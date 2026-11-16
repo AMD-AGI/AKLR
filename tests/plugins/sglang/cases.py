@@ -276,9 +276,9 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"topk": 16},
         layout_variant_name="gate_up_interleaved",
     ),
-    # Kimi-K3's MLA decode: two heads over a small latent cache
+    # absorbed MLA decode: two heads over a small latent cache
     PointSpec(
-        contract_id="kimi_k3_mla_decode@1.0",
+        contract_id="mla_decode@1.0",
         axes={"n_seqs": 4, "n_heads": 2, "n_slots": 64, "n_offsets": 5, "n_kv_tokens": 40},
         dtypes={
             "q": "bfloat16",
