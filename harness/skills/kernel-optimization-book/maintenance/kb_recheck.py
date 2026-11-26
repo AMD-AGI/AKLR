@@ -4,6 +4,7 @@
     python maintenance/kb_recheck.py                  # every frozen test case
     python maintenance/kb_recheck.py --shard 3/8      # the third of eight equal parts (one GPU of eight)
     python maintenance/kb_recheck.py --only small_m   # the test cases whose path holds the text
+    python maintenance/kb_recheck.py --from flips.txt # the test cases a file lists (those of an earlier run)
     python maintenance/kb_recheck.py --list           # what would run, and how many places each holds
 
 A statement of the book that gives a number names, in its evidence line, the test case that measures it
@@ -82,13 +83,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--shard", default="1/1", help="I/N: the I-th of N equal parts of the test cases")
     parser.add_argument("--only", default="", help="run the test cases whose path holds this text")
+    parser.add_argument("--from", dest="listed", type=Path, help="run the test cases this file lists, one path a line")
     parser.add_argument("--out", type=Path, default=Path("/tmp/kb_recheck"), help="records and the summary")
     parser.add_argument("--list", action="store_true", help="list what would run and stop")
     parser.add_argument("--timeout", type=int, default=5400, help="seconds one test case may take")
     args = parser.parse_args()
     part, parts = (int(text) for text in args.shard.split("/"))
+    listed = {line.strip() for line in args.listed.read_text().splitlines() if line.strip()} if args.listed else None
     checks = [check for index, check in enumerate(frozen())
-              if index % parts == part - 1 and args.only in str(check.relative_to(CHECKS))]
+              if index % parts == part - 1 and args.only in str(check.relative_to(CHECKS))
+              and (listed is None or str(check.relative_to(CHECKS)) in listed)]
     if args.list:
         for check in checks:
             count, unstable = places(check)
