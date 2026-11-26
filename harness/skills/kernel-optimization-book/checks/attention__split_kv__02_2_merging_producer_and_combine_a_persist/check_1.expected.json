@@ -1,0 +1,266 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=6 n_indices=45000 rows=30 splits_per_row=8 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"same producer + separate combine launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 6,
+    "n_indices": 45000,
+    "rows": 30,
+    "splits_per_row": 8,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "same producer + separate combine launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0587071623086064,
+   "ratio_low": 1.0573013921099057,
+   "ratio_high": 1.0601148015957869,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=6 n_indices=45000 rows=30 splits_per_row=8 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"in-launch merge, last arrival merges all slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 6,
+    "n_indices": 45000,
+    "rows": 30,
+    "splits_per_row": 8,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "in-launch merge, last arrival merges all slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1033715253525984,
+   "ratio_low": 1.0977326365817794,
+   "ratio_high": 1.1090393802537024,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=8 n_indices=60000 rows=40 splits_per_row=6 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"same producer + separate combine launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 8,
+    "n_indices": 60000,
+    "rows": 40,
+    "splits_per_row": 6,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "same producer + separate combine launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0304956615999625,
+   "ratio_low": 1.0296578848762603,
+   "ratio_high": 1.0313341199771044,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=8 n_indices=60000 rows=40 splits_per_row=6 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"in-launch merge, last arrival merges all slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 8,
+    "n_indices": 60000,
+    "rows": 40,
+    "splits_per_row": 6,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "in-launch merge, last arrival merges all slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002734166574676,
+   "ratio_low": 0.9996015492954003,
+   "ratio_high": 1.0009457356052216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=12 n_indices=90000 rows=60 splits_per_row=4 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"same producer + separate combine launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 12,
+    "n_indices": 90000,
+    "rows": 60,
+    "splits_per_row": 4,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "same producer + separate combine launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.039049509084411,
+   "ratio_low": 1.0380501102895363,
+   "ratio_high": 1.0400498700659289,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=12 n_indices=90000 rows=60 splits_per_row=4 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"in-launch merge, last arrival merges all slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 12,
+    "n_indices": 90000,
+    "rows": 60,
+    "splits_per_row": 4,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "in-launch merge, last arrival merges all slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0066869384703707,
+   "ratio_low": 1.0056056929899693,
+   "ratio_high": 1.007769346525524,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=16 n_indices=120000 rows=80 splits_per_row=3 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"same producer + separate combine launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 16,
+    "n_indices": 120000,
+    "rows": 80,
+    "splits_per_row": 3,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "same producer + separate combine launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0436297153408156,
+   "ratio_low": 1.0429311126626681,
+   "ratio_high": 1.0443287859748003,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=16 n_indices=120000 rows=80 splits_per_row=3 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"in-launch merge, last arrival merges all slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 16,
+    "n_indices": 120000,
+    "rows": 80,
+    "splits_per_row": 3,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "in-launch merge, last arrival merges all slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0035950233359072,
+   "ratio_low": 1.0027855613896757,
+   "ratio_high": 1.0044051386906714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=24 n_indices=180000 rows=120 splits_per_row=2 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"same producer + separate combine launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 24,
+    "n_indices": 180000,
+    "rows": 120,
+    "splits_per_row": 2,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "same producer + separate combine launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0537683889617262,
+   "ratio_low": 1.0529864969375997,
+   "ratio_high": 1.0545508615774737,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fwd_cprr query_length=5 n_heads=128 batch=24 n_indices=180000 rows=120 splits_per_row=2 ctas=240\", [\"bounded-wait in-launch merge, each split its slice\", \"in-launch merge, last arrival merges all slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fwd_cprr",
+    "query_length": 5,
+    "n_heads": 128,
+    "batch": 24,
+    "n_indices": 180000,
+    "rows": 120,
+    "splits_per_row": 2,
+    "ctas": 240
+   },
+   "labels": [
+    "bounded-wait in-launch merge, each split its slice",
+    "in-launch merge, last arrival merges all slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0016759925240015,
+   "ratio_low": 1.00092211119992,
+   "ratio_high": 1.0024304416615466,
+   "median": null
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 5,
+ "runs": 6,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -9,7 +9,7 @@
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
   "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g1"
+  "lane": "n012_g3"
  },
  "points": [
   {
@@ -31,9 +31,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.057923963645419,
-   "ratio_low": 1.0569255637989596,
-   "ratio_high": 1.0589233066067838,
+   "ratio": 1.0583999376222066,
+   "ratio_low": 1.057426852660679,
+   "ratio_high": 1.0593739180540358,
    "median": null
   },
   {
@@ -55,7 +55,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 24.751847340245973
+   "median": 24.57084461738973
   },
   {
    "key": "[\"value\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -76,7 +76,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 22.130591869484164
+   "median": 22.324150942273242
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -97,9 +97,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3290028090498411,
-   "ratio_low": 1.3275150274939227,
-   "ratio_high": 1.3304922580022958,
+   "ratio": 1.3251366070116333,
+   "ratio_low": 1.323682896846259,
+   "ratio_high": 1.3265919136872064,
    "median": null
   },
   {
@@ -121,7 +121,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 58.176790761107
+   "median": 58.2886180125732
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C, last slice overlapped, single buffer (OVL)\"], null]",
@@ -142,9 +142,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0146790465064963,
-   "ratio_low": 1.013802580845128,
-   "ratio_high": 1.0155562699012441,
+   "ratio": 1.0141057866601961,
+   "ratio_low": 1.0131924760690816,
+   "ratio_high": 1.0150199205265082,
    "median": null
   },
   {
@@ -166,9 +166,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0853165805702965,
-   "ratio_low": 1.084651732413702,
-   "ratio_high": 1.085981836252236,
+   "ratio": 1.0863386289389596,
+   "ratio_low": 1.0849974465141123,
+   "ratio_high": 1.0876814692205166,
    "median": null
   },
   {
@@ -190,7 +190,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 27.811764432152444
+   "median": 27.791190770739785
   },
   {
    "key": "[\"value\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -211,7 +211,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 28.185857627090634
+   "median": 28.479616403240097
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -232,9 +232,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3863646810169357,
-   "ratio_low": 1.3848580022677144,
-   "ratio_high": 1.387872998981766,
+   "ratio": 1.3836330789789084,
+   "ratio_low": 1.3822619886738907,
+   "ratio_high": 1.385005529292839,
    "median": null
   },
   {
@@ -256,7 +256,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 87.24402593539166
+   "median": 87.55062047531776
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, row group stored after its own MFMAs (d0)\"], null]",
@@ -277,9 +277,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9949150328514463,
-   "ratio_low": 0.9943159230967324,
-   "ratio_high": 0.9955145035905213,
+   "ratio": 0.9942744462273507,
+   "ratio_low": 0.9934318442801668,
+   "ratio_high": 0.9951177628466538,
    "median": null
   },
   {
@@ -301,9 +301,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0045418651779485,
-   "ratio_low": 1.004004333701496,
-   "ratio_high": 1.0050796844420908,
+   "ratio": 1.0036070212409391,
+   "ratio_low": 1.0027584452011795,
+   "ratio_high": 1.0044563153811534,
    "median": null
   },
   {
@@ -325,9 +325,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9921773386449168,
-   "ratio_low": 0.9916468334154477,
-   "ratio_high": 0.992708127680867,
+   "ratio": 0.9913961404633612,
+   "ratio_low": 0.9906243308936238,
+   "ratio_high": 0.9921685513609617,
    "median": null
   },
   {
@@ -349,9 +349,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9972483135583112,
-   "ratio_low": 0.99672605030723,
-   "ratio_high": 0.997770850464228,
+   "ratio": 0.9971051194417087,
+   "ratio_low": 0.9964085843385715,
+   "ratio_high": 0.9978021414546913,
    "median": null
   },
   {
@@ -373,9 +373,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0288062652570495,
-   "ratio_low": 1.028372235809832,
-   "ratio_high": 1.0292404778884823,
+   "ratio": 1.0292630156243718,
+   "ratio_low": 1.0289427417552164,
+   "ratio_high": 1.0295833891835755,
    "median": null
   },
   {
@@ -397,7 +397,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.822952496404596
+   "median": 8.94256695842491
   },
   {
    "key": "[\"value\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -418,7 +418,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 31.873653125505783
+   "median": 31.787464053716434
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -439,9 +439,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0971239616637105,
-   "ratio_low": 1.0965709702385324,
-   "ratio_high": 1.0976772319577668,
+   "ratio": 1.0981731244216477,
+   "ratio_low": 1.0976970040737501,
+   "ratio_high": 1.098649451284262,
    "median": null
   },
   {
@@ -463,7 +463,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 98.46082717396735
+   "median": 99.7975984743012
   },
   {
    "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -484,9 +484,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0916150506589068,
-   "ratio_low": 1.090910298161701,
-   "ratio_high": 1.0923202584420177,
+   "ratio": 1.0921090345445088,
+   "ratio_low": 1.091680176366146,
+   "ratio_high": 1.0925380611965154,
    "median": null
   },
   {
@@ -508,7 +508,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 28.53028717611965
+   "median": 28.63625242383505
   },
   {
    "key": "[\"value\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -529,7 +529,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 29.502884998707046
+   "median": 29.497489025389847
   },
   {
    "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -550,9 +550,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.399624231703765,
-   "ratio_low": 1.398562647160323,
-   "ratio_high": 1.4006866220471799,
+   "ratio": 1.4013187815092858,
+   "ratio_low": 1.400616000755601,
+   "ratio_high": 1.4020219148940896,
    "median": null
   },
   {
@@ -574,7 +574,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 94.36588516291815
+   "median": 94.49746804957101
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -595,9 +595,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0095498765274156,
-   "ratio_low": 1.0091585579458828,
-   "ratio_high": 1.0099413468494562,
+   "ratio": 1.0096103128712366,
+   "ratio_low": 1.0092404282606355,
+   "ratio_high": 1.0099803330438122,
    "median": null
   },
   {
@@ -619,7 +619,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 17.51899489562134
+   "median": 17.498446262387077
   },
   {
    "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -640,7 +640,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.4052719895123005
+   "median": 5.498890431336699
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -661,9 +661,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2111339478588858,
-   "ratio_low": 1.2098803666247078,
-   "ratio_high": 1.2123888279536406,
+   "ratio": 1.2123584850571318,
+   "ratio_low": 1.2118202097535806,
+   "ratio_high": 1.2128969994558063,
    "median": null
   },
   {
@@ -685,7 +685,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.10445478721725
+   "median": 9.221572245108364
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"LDS-staged C, last slice overlapped (OVL)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -706,9 +706,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9863391533302087,
-   "ratio_low": 0.98503701941349,
-   "ratio_high": 0.9876430085555723,
+   "ratio": 0.9875610423729476,
+   "ratio_low": 0.9871086784793235,
+   "ratio_high": 0.9880136135721062,
    "median": null
   },
   {
@@ -730,7 +730,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 18.717472556092005
+   "median": 18.71991854006696
   },
   {
    "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", null, \"share of the store cost the overlap recovers\"]",
@@ -751,7 +751,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -6.734538089944947
+   "median": -6.817219270404429
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
@@ -772,9 +772,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2265170106430325,
-   "ratio_low": 1.2229590955316934,
-   "ratio_high": 1.2300852766810593,
+   "ratio": 1.2308090089650872,
+   "ratio_low": 1.2300404009865353,
+   "ratio_high": 1.2315780972191035,
    "median": null
   },
   {
@@ -796,7 +796,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -12.355776268819742
+   "median": -12.645469244910977
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, row group stored after its own MFMAs (d0)\"], null]",
@@ -817,9 +817,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9929756962872197,
-   "ratio_low": 0.9923863909726515,
-   "ratio_high": 0.9935653515468869,
+   "ratio": 0.9927992047952158,
+   "ratio_low": 0.9922689500860726,
+   "ratio_high": 0.9933297428650913,
    "median": null
   },
   {
@@ -841,9 +841,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0074831909480848,
-   "ratio_low": 1.006965518010266,
-   "ratio_high": 1.0080011300174303,
+   "ratio": 1.007593724980209,
+   "ratio_low": 1.0070949856290514,
+   "ratio_high": 1.0080927113199267,
    "median": null
   },
   {
@@ -865,9 +865,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0141839916835957,
-   "ratio_low": 1.0136753456914829,
-   "ratio_high": 1.01469289290609,
+   "ratio": 1.014487571187535,
+   "ratio_low": 1.013975906081651,
+   "ratio_high": 1.0149994944861225,
    "median": null
   },
   {
@@ -889,9 +889,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0023387885520767,
-   "ratio_low": 1.0018079727203213,
-   "ratio_high": 1.0028698856407743,
+   "ratio": 1.0023280233083125,
+   "ratio_low": 1.001848395892477,
+   "ratio_high": 1.002807880342181,
    "median": null
   },
   {
@@ -913,9 +913,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.009429326719542,
-   "ratio_low": 1.0088227383916921,
-   "ratio_high": 1.010036279778861,
+   "ratio": 1.0095979312504206,
+   "ratio_low": 1.0091354849180558,
+   "ratio_high": 1.0100605895033983,
    "median": null
   }
  ]

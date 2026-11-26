@@ -1,0 +1,304 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=8 ctas=256 stream=Q loads\", [\"no nt (delivered)\", \"Q loads nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "ctas": 256,
+    "stream": "Q loads"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "Q loads nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0221074439388613,
+   "ratio_low": 1.02116161826269,
+   "ratio_high": 1.023054145662657,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=8 ctas=256 stream=key gathers\", [\"no nt (delivered)\", \"key gathers nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "ctas": 256,
+    "stream": "key gathers"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "key gathers nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0732959698400013,
+   "ratio_low": 1.0723702402054847,
+   "ratio_high": 1.0742224986158255,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=8 ctas=256 stream=partial-output stores\", [\"no nt (delivered)\", \"partial-output stores nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "ctas": 256,
+    "stream": "partial-output stores"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "partial-output stores nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0396098998946075,
+   "ratio_low": 1.038630410625085,
+   "ratio_high": 1.040590312879842,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=32 ctas=512 stream=Q loads\", [\"no nt (delivered)\", \"Q loads nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "ctas": 512,
+    "stream": "Q loads"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "Q loads nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0123144585266382,
+   "ratio_low": 1.0110229898230851,
+   "ratio_high": 1.0136075769369033,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=32 ctas=512 stream=key gathers\", [\"no nt (delivered)\", \"key gathers nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "ctas": 512,
+    "stream": "key gathers"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "key gathers nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.112922068322599,
+   "ratio_low": 1.1110771963751453,
+   "ratio_high": 1.114770003560807,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=32 ctas=512 stream=partial-output stores\", [\"no nt (delivered)\", \"partial-output stores nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "ctas": 512,
+    "stream": "partial-output stores"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "partial-output stores nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0074748981644868,
+   "ratio_low": 1.0063578488587834,
+   "ratio_high": 1.0085931873861433,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=64 ctas=512 stream=Q loads\", [\"no nt (delivered)\", \"Q loads nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "ctas": 512,
+    "stream": "Q loads"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "Q loads nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0032449620164674,
+   "ratio_low": 0.9993393142702084,
+   "ratio_high": 1.007165873931863,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=64 ctas=512 stream=key gathers\", [\"no nt (delivered)\", \"key gathers nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "ctas": 512,
+    "stream": "key gathers"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "key gathers nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1077065917757565,
+   "ratio_low": 1.1043196330773388,
+   "ratio_high": 1.1111039383083492,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=64 ctas=512 stream=partial-output stores\", [\"no nt (delivered)\", \"partial-output stores nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "ctas": 512,
+    "stream": "partial-output stores"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "partial-output stores nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0014236291875325,
+   "ratio_low": 0.997821466692005,
+   "ratio_high": 1.0050387955871423,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=112 ctas=1024 stream=Q loads\", [\"no nt (delivered)\", \"Q loads nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "ctas": 1024,
+    "stream": "Q loads"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "Q loads nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0089726662818794,
+   "ratio_low": 1.0051165016457955,
+   "ratio_high": 1.0128436252285495,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=112 ctas=1024 stream=key gathers\", [\"no nt (delivered)\", \"key gathers nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "ctas": 1024,
+    "stream": "key gathers"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "key gathers nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0990461877047708,
+   "ratio_low": 1.095476100319297,
+   "ratio_high": 1.1026279097794323,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode_fp8_dense n_heads=96 query_length=1 page_size=1 batch=112 ctas=1024 stream=partial-output stores\", [\"no nt (delivered)\", \"partial-output stores nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode_fp8_dense",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "ctas": 1024,
+    "stream": "partial-output stores"
+   },
+   "labels": [
+    "no nt (delivered)",
+    "partial-output stores nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0028595131533264,
+   "ratio_low": 0.9993319705851923,
+   "ratio_high": 1.006399507596249,
+   "median": null
+  }
+ ]
+}

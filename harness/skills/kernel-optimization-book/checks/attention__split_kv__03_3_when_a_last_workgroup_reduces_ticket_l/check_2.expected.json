@@ -1,0 +1,536 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=1 splits=8 ctas=8 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"sglang Triton split-K launch + reduce launch (two launches)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 1,
+    "splits": 8,
+    "ctas": 8,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "sglang Triton split-K launch + reduce launch (two launches)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3857259730580196,
+   "ratio_low": 1.3809115778971892,
+   "ratio_high": 1.3905571530739669,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=1 splits=8 ctas=8 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"8-head FlyDSL, last arrival merges, agent-scope release + acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 1,
+    "splits": 8,
+    "ctas": 8,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "8-head FlyDSL, last arrival merges, agent-scope release + acquire fences"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0625808141329256,
+   "ratio_low": 1.0580126195295225,
+   "ratio_high": 1.067168732888526,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=1 splits=8 ctas=8 cus=256 what=fences\", null, \"h8_fence minus h8, us: an agent-scope release + acquire per arriving wave\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 1,
+    "splits": 8,
+    "ctas": 8,
+    "cus": 256,
+    "what": "fences"
+   },
+   "labels": null,
+   "what": "h8_fence minus h8, us: an agent-scope release + acquire per arriving wave",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5680499999999995
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=1 splits=8 ctas=8 cus=256\", [\"8-head FlyDSL, last arrival merges, merger stores the word back to zero\", \"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 1,
+    "splits": 8,
+    "ctas": 8,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last arrival merges, merger stores the word back to zero",
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0198606024803458,
+   "ratio_low": 1.0165409648979524,
+   "ratio_high": 1.0231910807411366,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=8 splits=8 ctas=64 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"sglang Triton split-K launch + reduce launch (two launches)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 8,
+    "splits": 8,
+    "ctas": 64,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "sglang Triton split-K launch + reduce launch (two launches)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5059441783473646,
+   "ratio_low": 1.5020626656089062,
+   "ratio_high": 1.5098357213871436,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=8 splits=8 ctas=64 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"8-head FlyDSL, last arrival merges, agent-scope release + acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 8,
+    "splits": 8,
+    "ctas": 64,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "8-head FlyDSL, last arrival merges, agent-scope release + acquire fences"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.216732736764463,
+   "ratio_low": 1.213548427486866,
+   "ratio_high": 1.2199254015599328,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=8 splits=8 ctas=64 cus=256 what=fences\", null, \"h8_fence minus h8, us: an agent-scope release + acquire per arriving wave\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 8,
+    "splits": 8,
+    "ctas": 64,
+    "cus": 256,
+    "what": "fences"
+   },
+   "labels": null,
+   "what": "h8_fence minus h8, us: an agent-scope release + acquire per arriving wave",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.070175
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=8 splits=8 ctas=64 cus=256\", [\"8-head FlyDSL, last arrival merges, merger stores the word back to zero\", \"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 8,
+    "splits": 8,
+    "ctas": 64,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last arrival merges, merger stores the word back to zero",
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0129410170248305,
+   "ratio_low": 1.0105210426828046,
+   "ratio_high": 1.0153667866700402,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=32 splits=8 ctas=256 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"sglang Triton split-K launch + reduce launch (two launches)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 32,
+    "splits": 8,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "sglang Triton split-K launch + reduce launch (two launches)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6695480672288106,
+   "ratio_low": 1.666809490193737,
+   "ratio_high": 1.67229114376081,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=32 splits=8 ctas=256 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"8-head FlyDSL, last arrival merges, agent-scope release + acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 32,
+    "splits": 8,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "8-head FlyDSL, last arrival merges, agent-scope release + acquire fences"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7587351939482188,
+   "ratio_low": 1.7564475277294538,
+   "ratio_high": 1.7610258397132816,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=32 splits=8 ctas=256 cus=256 what=fences\", null, \"h8_fence minus h8, us: an agent-scope release + acquire per arriving wave\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 32,
+    "splits": 8,
+    "ctas": 256,
+    "cus": 256,
+    "what": "fences"
+   },
+   "labels": null,
+   "what": "h8_fence minus h8, us: an agent-scope release + acquire per arriving wave",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.081925000000002
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=32 splits=8 ctas=256 cus=256\", [\"8-head FlyDSL, last arrival merges, merger stores the word back to zero\", \"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 32,
+    "splits": 8,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last arrival merges, merger stores the word back to zero",
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001596063310385,
+   "ratio_low": 1.000954291456442,
+   "ratio_high": 1.0022382466427706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=128 splits=2 ctas=256 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"sglang Triton split-K launch + reduce launch (two launches)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "sglang Triton split-K launch + reduce launch (two launches)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6938660028017125,
+   "ratio_low": 1.6919368508340955,
+   "ratio_high": 1.6957973543947544,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=128 splits=2 ctas=256 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"8-head FlyDSL, last arrival merges, agent-scope release + acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "8-head FlyDSL, last arrival merges, agent-scope release + acquire fences"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4452966612690887,
+   "ratio_low": 1.4443877609428108,
+   "ratio_high": 1.4462061335330587,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=128 splits=2 ctas=256 cus=256 what=fences\", null, \"h8_fence minus h8, us: an agent-scope release + acquire per arriving wave\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "ctas": 256,
+    "cus": 256,
+    "what": "fences"
+   },
+   "labels": null,
+   "what": "h8_fence minus h8, us: an agent-scope release + acquire per arriving wave",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.781275000000004
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=128 splits=2 ctas=256 cus=256\", [\"8-head FlyDSL, last arrival merges, merger stores the word back to zero\", \"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last arrival merges, merger stores the word back to zero",
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998937575589095,
+   "ratio_low": 0.9995184918743613,
+   "ratio_high": 1.0002691641356327,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=8 topk=2048 n_tokens=256 splits=1 ctas=256 cus=256\", [\"8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)\", \"sglang Triton split-K launch + reduce launch (two launches)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 8,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "8-head FlyDSL, last split to arrive merges all (batched loads, no fence, word never zeroed)",
+    "sglang Triton split-K launch + reduce launch (two launches)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7563220344988542,
+   "ratio_low": 1.7550504443714727,
+   "ratio_high": 1.7575945459339148,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=1 splits=16 ctas=16 cus=256\", [\"16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)\", \"16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 1,
+    "splits": 16,
+    "ctas": 16,
+    "cus": 256
+   },
+   "labels": [
+    "16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)",
+    "16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0346212587852834,
+   "ratio_low": 1.0328445406474445,
+   "ratio_high": 1.0364010332662767,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=8 splits=16 ctas=128 cus=256\", [\"16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)\", \"16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 8,
+    "splits": 16,
+    "ctas": 128,
+    "cus": 256
+   },
+   "labels": [
+    "16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)",
+    "16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999078182041394,
+   "ratio_low": 0.9974772243958321,
+   "ratio_high": 1.0006817092347313,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=32 splits=8 ctas=256 cus=256\", [\"16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)\", \"16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 32,
+    "splits": 8,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)",
+    "16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0024648966941558,
+   "ratio_low": 1.0019023799952604,
+   "ratio_high": 1.00302772921727,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=2 ctas=256 cus=256\", [\"16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)\", \"16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)",
+    "16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000312066439545,
+   "ratio_low": 0.9995838950132968,
+   "ratio_high": 1.0004787184455994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 ctas=256 cus=256\", [\"16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)\", \"16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "ctas": 256,
+    "cus": 256
+   },
+   "labels": [
+    "16-head FlyDSL bounded wait, merger stores the word back to zero (delivered)",
+    "16-head FlyDSL bounded wait, word not zeroed (claim by compare-swap every launch)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997590400925965,
+   "ratio_low": 0.999342761987067,
+   "ratio_high": 1.000175491599553,
+   "median": null
+  }
+ ]
+}

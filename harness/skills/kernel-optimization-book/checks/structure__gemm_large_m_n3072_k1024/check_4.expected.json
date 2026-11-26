@@ -1,7 +1,7 @@
 {
  "check": "check_4.py",
  "frozen": "2026-11-26",
- "runs": 7,
+ "runs": 8,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -29,7 +29,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.9001
+   "median": 4.8900500000000005
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave 64x96\", null, \"kernel time\"]",
@@ -67,7 +67,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 11.3002
+   "median": 11.292075
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=4096 m=512 kernel=p3A four-wave 64x96\", null, \"kernel time\"]",
@@ -86,7 +86,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 20.585324999999997
+   "median": 20.593325
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave 64x96\", null, \"time that does not scale with K (intercept, K 512-4096)\"]",
@@ -105,7 +105,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.462483695652173
+   "median": 2.4614576086956514
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave 64x96\", null, \"main-loop time at K 1024 (slope x 1024)\"]",
@@ -124,7 +124,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.4951356521739125
+   "median": 4.496536086956521
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=512 m=1024 kernel=p3A four-wave 128x96\", null, \"kernel time\"]",
@@ -143,7 +143,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.2241
+   "median": 6.2321
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave 128x96\", null, \"kernel time\"]",
@@ -162,7 +162,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.192175
+   "median": 9.20005
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=2048 m=1024 kernel=p3A four-wave 128x96\", null, \"kernel time\"]",
@@ -181,7 +181,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 15.698149999999998
+   "median": 15.71405
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=4096 m=1024 kernel=p3A four-wave 128x96\", null, \"kernel time\"]",
@@ -200,7 +200,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 29.082349999999998
+   "median": 29.2652
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave 128x96\", null, \"time that does not scale with K (intercept, K 512-4096)\"]",
@@ -219,7 +219,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.780621739130435
+   "median": 2.732178804347827
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave 128x96\", null, \"main-loop time at K 1024 (slope x 1024)\"]",
@@ -238,7 +238,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.557775217391304
+   "median": 6.602618043478261
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=p3A four-wave 128x192\", null, \"kernel time\"]",
@@ -257,7 +257,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.262125000000001
+   "median": 9.27505
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave 128x192\", null, \"kernel time\"]",
@@ -276,7 +276,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 13.989199999999999
+   "median": 14.0001
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=2048 m=2048 kernel=p3A four-wave 128x192\", null, \"kernel time\"]",
@@ -295,7 +295,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 23.6644
+   "median": 23.72225
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave 128x192\", null, \"kernel time\"]",
@@ -314,7 +314,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 43.258325
+   "median": 43.31545
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave 128x192\", null, \"time that does not scale with K (intercept, K 512-4096)\"]",
@@ -333,7 +333,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.287169565217393
+   "median": 4.299730978260872
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave 128x192\", null, \"main-loop time at K 1024 (slope x 1024)\"]",
@@ -352,7 +352,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.72982739130435
+   "median": 9.695078478260868
   }
  ]
 }

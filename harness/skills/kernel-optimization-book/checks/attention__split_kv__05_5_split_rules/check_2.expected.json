@@ -1,0 +1,380 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=32 block_k=64 keys_a=2048 keys_b=2053 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2053 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2053,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2053 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.246426721470553,
+   "ratio_low": 1.244758512589431,
+   "ratio_high": 1.2480971660631346,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=32 block_k=64 keys_a=2048 keys_b=2112 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2112 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2112,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2112 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2606829206954617,
+   "ratio_low": 1.2597938296930828,
+   "ratio_high": 1.261572639167822,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=32 block_k=64 keys_a=2048 keys_b=2047 tiles_per_split_a=1 tiles_per_split_b=1\", [\"2048 keys (1 tiles/split)\", \"2047 keys (1 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2047,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 1
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2047 keys (1 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9965290089839623,
+   "ratio_low": 0.9954505717085507,
+   "ratio_high": 0.9976086146016202,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=32 block_k=64 keys_a=2112 keys_b=2049 tiles_per_split_a=2 tiles_per_split_b=2\", [\"2112 keys (2 tiles/split)\", \"2049 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2112,
+    "keys_b": 2049,
+    "tiles_per_split_a": 2,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2112 keys (2 tiles/split)",
+    "2049 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9944612195377298,
+   "ratio_low": 0.9937858686416963,
+   "ratio_high": 0.9951370293845769,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=32 block_k=64 keys_a=2112 keys_b=2111 tiles_per_split_a=2 tiles_per_split_b=2\", [\"2112 keys (2 tiles/split)\", \"2111 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2112,
+    "keys_b": 2111,
+    "tiles_per_split_a": 2,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2112 keys (2 tiles/split)",
+    "2111 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9961493179331576,
+   "ratio_low": 0.9955619607232638,
+   "ratio_high": 0.9967370216694412,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=2 splits=32 block_k=64 keys_a=2048 keys_b=2053 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2053 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 2,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2053,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2053 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2595686449119572,
+   "ratio_low": 1.2589087993070873,
+   "ratio_high": 1.2602288363689036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=2 splits=32 block_k=64 keys_a=2048 keys_b=2112 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2112 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 2,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2112,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2112 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2625929653737529,
+   "ratio_low": 1.261812979395366,
+   "ratio_high": 1.2633734334981757,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=2 splits=32 block_k=64 keys_a=2048 keys_b=2047 tiles_per_split_a=1 tiles_per_split_b=1\", [\"2048 keys (1 tiles/split)\", \"2047 keys (1 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 2,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2047,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 1
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2047 keys (1 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.004597390696358,
+   "ratio_low": 1.0038520588622015,
+   "ratio_high": 1.005343275918375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=8 block_k=64 keys_a=2048 keys_b=2053 tiles_per_split_a=4 tiles_per_split_b=5\", [\"2048 keys (4 tiles/split)\", \"2053 keys (5 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 8,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2053,
+    "tiles_per_split_a": 4,
+    "tiles_per_split_b": 5
+   },
+   "labels": [
+    "2048 keys (4 tiles/split)",
+    "2053 keys (5 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.141883628236544,
+   "ratio_low": 1.1412093529543115,
+   "ratio_high": 1.1425583019094445,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=8 block_k=64 keys_a=2048 keys_b=2112 tiles_per_split_a=4 tiles_per_split_b=5\", [\"2048 keys (4 tiles/split)\", \"2112 keys (5 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 8,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2112,
+    "tiles_per_split_a": 4,
+    "tiles_per_split_b": 5
+   },
+   "labels": [
+    "2048 keys (4 tiles/split)",
+    "2112 keys (5 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1420067601321469,
+   "ratio_low": 1.1414061208633985,
+   "ratio_high": 1.142607715473785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=1 splits=8 block_k=64 keys_a=2048 keys_b=2047 tiles_per_split_a=4 tiles_per_split_b=4\", [\"2048 keys (4 tiles/split)\", \"2047 keys (4 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 1,
+    "splits": 8,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2047,
+    "tiles_per_split_a": 4,
+    "tiles_per_split_b": 4
+   },
+   "labels": [
+    "2048 keys (4 tiles/split)",
+    "2047 keys (4 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979176884078979,
+   "ratio_low": 0.9974948381619326,
+   "ratio_high": 0.9983407179052473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=32 splits=32 block_k=64 keys_a=2048 keys_b=2053 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2053 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 32,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2053,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2053 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.275488055488327,
+   "ratio_low": 1.273899269646013,
+   "ratio_high": 1.277078822837745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=32 splits=32 block_k=64 keys_a=2048 keys_b=2112 tiles_per_split_a=1 tiles_per_split_b=2\", [\"2048 keys (1 tiles/split)\", \"2112 keys (2 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 32,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2112,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 2
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2112 keys (2 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2869003558332035,
+   "ratio_low": 1.2850256993165539,
+   "ratio_high": 1.2887777471878081,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode heads=8 n_queries=32 splits=32 block_k=64 keys_a=2048 keys_b=2047 tiles_per_split_a=1 tiles_per_split_b=1\", [\"2048 keys (1 tiles/split)\", \"2047 keys (1 tiles/split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "heads": 8,
+    "n_queries": 32,
+    "splits": 32,
+    "block_k": 64,
+    "keys_a": 2048,
+    "keys_b": 2047,
+    "tiles_per_split_a": 1,
+    "tiles_per_split_b": 1
+   },
+   "labels": [
+    "2048 keys (1 tiles/split)",
+    "2047 keys (1 tiles/split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0067080978103793,
+   "ratio_low": 1.0052153881227341,
+   "ratio_high": 1.008203024119694,
+   "median": null
+  }
+ ]
+}

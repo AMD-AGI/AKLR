@@ -1,7 +1,7 @@
 {
  "check": "check_6.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 6,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -9,7 +9,7 @@
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
   "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g0"
+  "lane": "n012_g1"
  },
  "points": [
   {
@@ -28,7 +28,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1907958984375
+   "median": 0.1920166015625
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=SRC0 wait_states=0 wg_per_cu=8\", null, \"fraction of words wrong\"]",
@@ -46,7 +46,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.19085693359375
+   "median": 0.1902008056640625
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=SRC0 wait_states=2 wg_per_cu=1\", null, \"fraction of words wrong\"]",
@@ -100,7 +100,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1927490234375
+   "median": 0.191162109375
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=VDST wait_states=0 wg_per_cu=8\", null, \"fraction of words wrong\"]",

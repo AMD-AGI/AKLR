@@ -1,0 +1,961 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=96 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 96,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7547994522639756,
+   "ratio_low": 0.7525070527422756,
+   "ratio_high": 0.7570988352359276,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=96 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 96,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7541112148880661,
+   "ratio_low": 0.7512839453479504,
+   "ratio_high": 0.7569491241511546,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=96 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 96,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.752337109006428,
+   "ratio_low": 0.7492621627388928,
+   "ratio_high": 0.7554246747481854,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7408446096597386,
+   "ratio_low": 0.7377278569204064,
+   "ratio_high": 0.7439745300564217,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7424620963522,
+   "ratio_low": 0.7385440125342269,
+   "ratio_high": 0.7464009661768892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7410181967851428,
+   "ratio_low": 0.7381423587891128,
+   "ratio_high": 0.7439052391837937,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=512 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 512,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7131661109879388,
+   "ratio_low": 0.7110462279669888,
+   "ratio_high": 0.7152923141380811,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=512 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 512,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.72098446835181,
+   "ratio_low": 0.7190511625676509,
+   "ratio_high": 0.722922972196204,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=512 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 512,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8109787764869872,
+   "ratio_low": 0.8092981700129972,
+   "ratio_high": 0.8126628729455406,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8005599205984408,
+   "ratio_low": 0.7995237209992635,
+   "ratio_high": 0.8015974631341454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8823955571284561,
+   "ratio_low": 0.8812868153854035,
+   "ratio_high": 0.8835056937729543,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1861025530868607,
+   "ratio_low": 1.1849598263571852,
+   "ratio_high": 1.1872463818153969,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=6144 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 6144,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0423743112175663,
+   "ratio_low": 1.0343875031189045,
+   "ratio_high": 1.050422787794833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=6144 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 6144,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1131189541878057,
+   "ratio_low": 1.0987310634514487,
+   "ratio_high": 1.1276952544510503,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=6144 partials=16 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 6144,
+    "partials": 16,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4656173805633879,
+   "ratio_low": 1.4530722170163048,
+   "ratio_high": 1.478270853337349,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=4 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 4,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993696474242149,
+   "ratio_low": 0.9984269391443767,
+   "ratio_high": 1.000313245803134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=4 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 4,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999276416014876,
+   "ratio_low": 0.9985553871778138,
+   "ratio_high": 1.001301781831625,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=4 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 4,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9988267834759235,
+   "ratio_low": 0.9976618508647597,
+   "ratio_high": 0.9999930763355394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9660311330075608,
+   "ratio_low": 0.9652312182005948,
+   "ratio_high": 0.9668317107268802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6110862570277757,
+   "ratio_low": 0.6105365737310819,
+   "ratio_high": 0.6116364352198446,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=224 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 224,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6321075392431023,
+   "ratio_low": 0.6314786979022572,
+   "ratio_high": 0.632737006798946,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=2\", [\"combine unsliced, one WG per row-head\", \"combine 2 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 2
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 2 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.022182512454969,
+   "ratio_low": 1.0212559678133097,
+   "ratio_high": 1.023109897713477,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=4\", [\"combine unsliced, one WG per row-head\", \"combine 4 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 4
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 4 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.886849092400261,
+   "ratio_low": 0.8855330950789421,
+   "ratio_high": 0.8881670454349906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine unsliced_ctas=1536 partials=32 D=512 lanes=64 merge=two-pass kernel=Triton standalone slices=8\", [\"combine unsliced, one WG per row-head\", \"combine 8 column slices, weights recomputed per slice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "unsliced_ctas": 1536,
+    "partials": 32,
+    "D": 512,
+    "lanes": 64,
+    "merge": "two-pass",
+    "kernel": "Triton standalone",
+    "slices": 8
+   },
+   "labels": [
+    "combine unsliced, one WG per row-head",
+    "combine 8 column slices, weights recomputed per slice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2736860013116813,
+   "ratio_low": 1.2727706373286267,
+   "ratio_high": 1.274602023615408,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=16 partials=32 D=512 kernel=Triton standalone merge=two-pass\", [\"two-pass combine, 1 wave (64 lanes)\", \"two-pass combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 16,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass"
+   },
+   "labels": [
+    "two-pass combine, 1 wave (64 lanes)",
+    "two-pass combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5892279134426343,
+   "ratio_low": 0.5864619646985058,
+   "ratio_high": 0.5920069073165676,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=16 partials=32 D=512 kernel=Triton standalone merge=online\", [\"online combine, 1 wave (64 lanes)\", \"online combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 16,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "online"
+   },
+   "labels": [
+    "online combine, 1 wave (64 lanes)",
+    "online combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8183325177177806,
+   "ratio_low": 0.8161382924696285,
+   "ratio_high": 0.8205326422411954,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=16 partials=32 D=512 kernel=Triton standalone merge=two-pass 1 wave vs online 512 lanes\", [\"two-pass combine, 1 wave\", \"online combine, 8 waves (512 lanes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 16,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass 1 wave vs online 512 lanes"
+   },
+   "labels": [
+    "two-pass combine, 1 wave",
+    "online combine, 8 waves (512 lanes)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5874197003911181,
+   "ratio_low": 1.5780025415196683,
+   "ratio_high": 1.5968930587165464,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=32 D=512 kernel=Triton standalone merge=two-pass\", [\"two-pass combine, 1 wave (64 lanes)\", \"two-pass combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass"
+   },
+   "labels": [
+    "two-pass combine, 1 wave (64 lanes)",
+    "two-pass combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6385949231519064,
+   "ratio_low": 0.6379105163875609,
+   "ratio_high": 0.6392800642082991,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=32 D=512 kernel=Triton standalone merge=online\", [\"online combine, 1 wave (64 lanes)\", \"online combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "online"
+   },
+   "labels": [
+    "online combine, 1 wave (64 lanes)",
+    "online combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8008538731850046,
+   "ratio_low": 0.80023507659059,
+   "ratio_high": 0.8014731482753467,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=32 D=512 kernel=Triton standalone merge=two-pass 1 wave vs online 512 lanes\", [\"two-pass combine, 1 wave\", \"online combine, 8 waves (512 lanes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass 1 wave vs online 512 lanes"
+   },
+   "labels": [
+    "two-pass combine, 1 wave",
+    "online combine, 8 waves (512 lanes)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.514834614936795,
+   "ratio_low": 1.513443190267498,
+   "ratio_high": 1.516227318849755,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=4 D=512 kernel=Triton standalone merge=two-pass\", [\"two-pass combine, 1 wave (64 lanes)\", \"two-pass combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 4,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass"
+   },
+   "labels": [
+    "two-pass combine, 1 wave (64 lanes)",
+    "two-pass combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0034260649720552,
+   "ratio_low": 1.0011517081420158,
+   "ratio_high": 1.0057055885504986,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=4 D=512 kernel=Triton standalone merge=online\", [\"online combine, 1 wave (64 lanes)\", \"online combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 4,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "online"
+   },
+   "labels": [
+    "online combine, 1 wave (64 lanes)",
+    "online combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0011834442571375,
+   "ratio_low": 0.9996261481261859,
+   "ratio_high": 1.0027431664663224,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=96 partials=4 D=512 kernel=Triton standalone merge=two-pass 1 wave vs online 512 lanes\", [\"two-pass combine, 1 wave\", \"online combine, 8 waves (512 lanes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 96,
+    "partials": 4,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass 1 wave vs online 512 lanes"
+   },
+   "labels": [
+    "two-pass combine, 1 wave",
+    "online combine, 8 waves (512 lanes)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0039804035329212,
+   "ratio_low": 1.0024459107648285,
+   "ratio_high": 1.0055172452238137,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=128 partials=16 D=512 kernel=Triton standalone merge=two-pass\", [\"two-pass combine, 1 wave (64 lanes)\", \"two-pass combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 128,
+    "partials": 16,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass"
+   },
+   "labels": [
+    "two-pass combine, 1 wave (64 lanes)",
+    "two-pass combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7195936762077904,
+   "ratio_low": 0.7178831620419726,
+   "ratio_high": 0.7213082660489634,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=128 partials=16 D=512 kernel=Triton standalone merge=online\", [\"online combine, 1 wave (64 lanes)\", \"online combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 128,
+    "partials": 16,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "online"
+   },
+   "labels": [
+    "online combine, 1 wave (64 lanes)",
+    "online combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8422551207722736,
+   "ratio_low": 0.8413114438133532,
+   "ratio_high": 0.8431998562288637,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=128 partials=16 D=512 kernel=Triton standalone merge=two-pass 1 wave vs online 512 lanes\", [\"two-pass combine, 1 wave\", \"online combine, 8 waves (512 lanes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 128,
+    "partials": 16,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass 1 wave vs online 512 lanes"
+   },
+   "labels": [
+    "two-pass combine, 1 wave",
+    "online combine, 8 waves (512 lanes)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4664022184913839,
+   "ratio_low": 1.4642769097904254,
+   "ratio_high": 1.4685306119484047,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=1536 partials=32 D=512 kernel=Triton standalone merge=two-pass\", [\"two-pass combine, 1 wave (64 lanes)\", \"two-pass combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 1536,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass"
+   },
+   "labels": [
+    "two-pass combine, 1 wave (64 lanes)",
+    "two-pass combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2314828458786615,
+   "ratio_low": 1.229909991516354,
+   "ratio_high": 1.2330577116652701,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=1536 partials=32 D=512 kernel=Triton standalone merge=online\", [\"online combine, 1 wave (64 lanes)\", \"online combine, 8 waves (512 lanes, column-split)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 1536,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "online"
+   },
+   "labels": [
+    "online combine, 1 wave (64 lanes)",
+    "online combine, 8 waves (512 lanes, column-split)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5532312301832907,
+   "ratio_low": 1.551849093542722,
+   "ratio_high": 1.5546145978080455,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_kv_combine row_heads=1536 partials=32 D=512 kernel=Triton standalone merge=two-pass 1 wave vs online 512 lanes\", [\"two-pass combine, 1 wave\", \"online combine, 8 waves (512 lanes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_kv_combine",
+    "row_heads": 1536,
+    "partials": 32,
+    "D": 512,
+    "kernel": "Triton standalone",
+    "merge": "two-pass 1 wave vs online 512 lanes"
+   },
+   "labels": [
+    "two-pass combine, 1 wave",
+    "online combine, 8 waves (512 lanes)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.5981505647561733,
+   "ratio_low": 2.5940101611325352,
+   "ratio_high": 2.602297577044042,
+   "median": null
+  }
+ ]
+}

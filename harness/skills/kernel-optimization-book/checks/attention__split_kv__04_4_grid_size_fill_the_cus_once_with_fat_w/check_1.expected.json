@@ -1,0 +1,478 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=8 cache_seqlens=uniform 1..112431 num_cu=256 ctas=256\", [\"one chunk size for all rows, 256 CTAs\", \"per-row chunk sizes, 256 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 256 CTAs",
+    "per-row chunk sizes, 256 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3301446472158744,
+   "ratio_low": 1.3287251420725537,
+   "ratio_high": 1.3315656688465318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=8 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 256 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 256 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.0841033591970017,
+   "ratio_low": 2.0818585690074083,
+   "ratio_high": 2.0863505698598543,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=8 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 8,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.20785663636477,
+   "ratio_low": 1.2067618105520161,
+   "ratio_high": 1.2089524554502225,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=32 cache_seqlens=uniform 1..112431 num_cu=256 ctas=512\", [\"one chunk size for all rows, 512 CTAs\", \"per-row chunk sizes, 512 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 512
+   },
+   "labels": [
+    "one chunk size for all rows, 512 CTAs",
+    "per-row chunk sizes, 512 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0958968396683886,
+   "ratio_low": 1.0945001698091623,
+   "ratio_high": 1.0972952917901941,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=32 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 512 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 512 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3345939221352043,
+   "ratio_low": 1.3331658498577765,
+   "ratio_high": 1.3360235241476082,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=32 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 32,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0649737776399786,
+   "ratio_low": 1.0634891952026964,
+   "ratio_high": 1.0664604324866682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=64 cache_seqlens=uniform 1..112431 num_cu=256 ctas=512\", [\"one chunk size for all rows, 512 CTAs\", \"per-row chunk sizes, 512 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 512
+   },
+   "labels": [
+    "one chunk size for all rows, 512 CTAs",
+    "per-row chunk sizes, 512 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2580183423172069,
+   "ratio_low": 1.2561869585324779,
+   "ratio_high": 1.2598523960600536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=64 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 512 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 512 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1818376827764718,
+   "ratio_low": 1.180380692277415,
+   "ratio_high": 1.183296471696435,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=64 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 64,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0028443587170282,
+   "ratio_low": 1.0015189222362868,
+   "ratio_high": 1.004171549315266,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=80 cache_seqlens=uniform 1..112431 num_cu=256 ctas=768\", [\"one chunk size for all rows, 768 CTAs\", \"per-row chunk sizes, 768 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 80,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 768
+   },
+   "labels": [
+    "one chunk size for all rows, 768 CTAs",
+    "per-row chunk sizes, 768 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2515482448430968,
+   "ratio_low": 1.2490497375260723,
+   "ratio_high": 1.2540517499905726,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=80 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 768 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 80,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 768 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1930727911108698,
+   "ratio_low": 1.191140130264149,
+   "ratio_high": 1.1950085877582017,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=80 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 80,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9881032553024166,
+   "ratio_low": 0.9867775084103444,
+   "ratio_high": 0.9894307833506327,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=96 cache_seqlens=uniform 1..112431 num_cu=256 ctas=1024\", [\"one chunk size for all rows, 1024 CTAs\", \"per-row chunk sizes, 1024 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 96,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 1024
+   },
+   "labels": [
+    "one chunk size for all rows, 1024 CTAs",
+    "per-row chunk sizes, 1024 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1766383614161706,
+   "ratio_low": 1.17419461686316,
+   "ratio_high": 1.179087191912648,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=96 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 1024 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 96,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 1024 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1197161984013357,
+   "ratio_low": 1.117425702208482,
+   "ratio_high": 1.1220113896471124,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=96 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 96,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9843806760133719,
+   "ratio_low": 0.9829866628109933,
+   "ratio_high": 0.985776666122337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=112 cache_seqlens=uniform 1..112431 num_cu=256 ctas=1024\", [\"one chunk size for all rows, 1024 CTAs\", \"per-row chunk sizes, 1024 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "ctas": 1024
+   },
+   "labels": [
+    "one chunk size for all rows, 1024 CTAs",
+    "per-row chunk sizes, 1024 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1232847973021411,
+   "ratio_low": 1.120486885828074,
+   "ratio_high": 1.1260896953002948,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=112 cache_seqlens=uniform 1..112431 num_cu=256\", [\"one chunk size for all rows, 1024 CTAs\", \"per-row chunk sizes, 2048 CTAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256
+   },
+   "labels": [
+    "one chunk size for all rows, 1024 CTAs",
+    "per-row chunk sizes, 2048 CTAs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1077174708288753,
+   "ratio_low": 1.1043004151851143,
+   "ratio_high": 1.1111450999263017,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8 n_heads=96 query_length=1 page_size=1 batch=112 cache_seqlens=uniform 1..112431 num_cu=256 chunking=one chunk size\", [\"256 CTAs, 1 per CU\", \"512 CTAs, 2 per CU (2 rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 112,
+    "cache_seqlens": "uniform 1..112431",
+    "num_cu": 256,
+    "chunking": "one chunk size"
+   },
+   "labels": [
+    "256 CTAs, 1 per CU",
+    "512 CTAs, 2 per CU (2 rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9716845872626296,
+   "ratio_low": 0.9695537235223394,
+   "ratio_high": 0.9738201341681428,
+   "median": null
+  }
+ ]
+}

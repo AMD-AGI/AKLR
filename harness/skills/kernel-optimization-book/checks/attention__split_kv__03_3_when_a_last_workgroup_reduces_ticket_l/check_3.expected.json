@@ -1,0 +1,135 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=16 what=input change keeps tag\", null, \"input changes that left the tag unchanged (of 20000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 16,
+    "what": "input change keeps tag"
+   },
+   "labels": null,
+   "what": "input changes that left the tag unchanged (of 20000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=16 what=collision formula\", null, \"queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 16,
+    "what": "collision formula"
+   },
+   "labels": null,
+   "what": "queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=32 what=input change keeps tag\", null, \"input changes that left the tag unchanged (of 20000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 32,
+    "what": "input change keeps tag"
+   },
+   "labels": null,
+   "what": "input changes that left the tag unchanged (of 20000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=32 what=collision formula\", null, \"queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 32,
+    "what": "collision formula"
+   },
+   "labels": null,
+   "what": "queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=56 what=input change keeps tag\", null, \"input changes that left the tag unchanged (of 20000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 56,
+    "what": "input change keeps tag"
+   },
+   "labels": null,
+   "what": "input changes that left the tag unchanged (of 20000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=56 what=collision formula\", null, \"queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 56,
+    "what": "collision formula"
+   },
+   "labels": null,
+   "what": "queue pairs where the formula's distance did not collide, or was 0 for addresses unequal in the kept bits (of 2000; the statement implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=launch_tag tag_bits=16 what=period\", null, \"distinct tags over 2^16 consecutive dispatches of one queue\"]",
+   "kind": "value",
+   "place": {
+    "op": "launch_tag",
+    "tag_bits": 16,
+    "what": "period"
+   },
+   "labels": null,
+   "what": "distinct tags over 2^16 consecutive dispatches of one queue",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65536.0
+  }
+ ]
+}

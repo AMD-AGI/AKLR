@@ -1,0 +1,742 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 chunks_per_wave=8 workgroups=128 workgroups_per_cu=0.5 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 128,
+    "workgroups_per_cu": 0.5,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9958774049842893,
+   "ratio_low": 0.9942726229302483,
+   "ratio_high": 0.9974847771985956,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 chunks_per_wave=8 workgroups=128 workgroups_per_cu=0.5 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 128,
+    "workgroups_per_cu": 0.5,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1643078563035998,
+   "ratio_low": 1.1626357212332108,
+   "ratio_high": 1.1659823962852112,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 chunks_per_wave=8 workgroups=128 workgroups_per_cu=0.5 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 128,
+    "workgroups_per_cu": 0.5,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1856103388472201,
+   "ratio_low": 1.184152311639382,
+   "ratio_high": 1.187070161299908,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=2 chunks_per_wave=8 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030809596025922,
+   "ratio_low": 1.0024346482841544,
+   "ratio_high": 1.0037276876248231,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=2 chunks_per_wave=8 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.053684181561978,
+   "ratio_low": 1.052507550601548,
+   "ratio_high": 1.054862127914793,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=2 chunks_per_wave=8 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0458772838067525,
+   "ratio_low": 1.0449707989174175,
+   "ratio_high": 1.0467845550480654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=136 splits=1 chunks_per_wave=16 workgroups=136 workgroups_per_cu=0.531 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 136,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 136,
+    "workgroups_per_cu": 0.531,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008351239835989,
+   "ratio_low": 0.9994500860718878,
+   "ratio_high": 1.0022220812808238,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=136 splits=1 chunks_per_wave=16 workgroups=136 workgroups_per_cu=0.531 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 136,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 136,
+    "workgroups_per_cu": 0.531,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0340492616899717,
+   "ratio_low": 1.0328361701966358,
+   "ratio_high": 1.035263777989113,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=136 splits=1 chunks_per_wave=16 workgroups=136 workgroups_per_cu=0.531 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 136,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 136,
+    "workgroups_per_cu": 0.531,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.061192686444585,
+   "ratio_low": 1.0600847843401426,
+   "ratio_high": 1.0623017464253512,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 chunks_per_wave=16 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9965675633355969,
+   "ratio_low": 0.9962747292708242,
+   "ratio_high": 0.9968604834728022,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 chunks_per_wave=16 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0089038391366694,
+   "ratio_low": 1.0082686816686237,
+   "ratio_high": 1.0095393967212876,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 chunks_per_wave=16 workgroups=256 workgroups_per_cu=1.0 resident_per_cu=1 grid=kernel's own\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "chunks_per_wave": 16,
+    "workgroups": 256,
+    "workgroups_per_cu": 1.0,
+    "resident_per_cu": 1,
+    "grid": "kernel's own"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.02414526265497,
+   "ratio_low": 1.023769199446399,
+   "ratio_high": 1.0245214640035996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=4 chunks_per_wave=4 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 4,
+    "chunks_per_wave": 4,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997999921137156,
+   "ratio_low": 0.9995891423393387,
+   "ratio_high": 1.0000108863639932,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=4 chunks_per_wave=4 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 4,
+    "chunks_per_wave": 4,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0326000333214955,
+   "ratio_low": 1.032293919635971,
+   "ratio_high": 1.032906237781156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=128 splits=4 chunks_per_wave=4 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 128,
+    "splits": 4,
+    "chunks_per_wave": 4,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0311347570314313,
+   "ratio_low": 1.030851286547258,
+   "ratio_high": 1.0314183054662425,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=2 chunks_per_wave=8 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 1 chunk in flight\", \"DMA prologue 2 chunks in flight (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 1 chunk in flight",
+    "DMA prologue 2 chunks in flight (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0023195185714473,
+   "ratio_low": 1.0020095743345045,
+   "ratio_high": 1.0026295586811569,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=2 chunks_per_wave=8 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 2 chunks in flight (delivered)\", \"drain: vmcnt(0) before each chunk's reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered)",
+    "drain: vmcnt(0) before each chunk's reads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0254913622402986,
+   "ratio_low": 1.0251681072965788,
+   "ratio_high": 1.0258147191124318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=2 chunks_per_wave=8 workgroups=512 workgroups_per_cu=2.0 resident_per_cu=1 grid=forced\", [\"DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", \"DMA to an LDS pointer off the allocation (compiler-tracked)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 2,
+    "chunks_per_wave": 8,
+    "workgroups": 512,
+    "workgroups_per_cu": 2.0,
+    "resident_per_cu": 1,
+    "grid": "forced"
+   },
+   "labels": [
+    "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr",
+    "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0265090240306172,
+   "ratio_low": 1.0261841461488375,
+   "ratio_high": 1.0268340047649294,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "DMA prologue 2 chunks in flight (delivered), DMA pointer by inttoptr"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=DMA to an LDS pointer off the allocation (compiler-tracked)\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=DMA to an LDS pointer off the allocation (compiler-tracked)\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=DMA to an LDS pointer off the allocation (compiler-tracked)\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=DMA to an LDS pointer off the allocation (compiler-tracked)\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "DMA to an LDS pointer off the allocation (compiler-tracked)"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=drain: vmcnt(0) before each chunk's reads\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "drain: vmcnt(0) before each chunk's reads"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=64 splits=2 arm=drain: vmcnt(0) before each chunk's reads\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 64,
+    "splits": 2,
+    "arm": "drain: vmcnt(0) before each chunk's reads"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=drain: vmcnt(0) before each chunk's reads\", null, \"s_waitcnt vmcnt(0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "drain: vmcnt(0) before each chunk's reads"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=dsa_sparse_mla_decode n_heads=16 topk=2048 n_tokens=256 splits=1 arm=drain: vmcnt(0) before each chunk's reads\", null, \"s_waitcnt vmcnt(N>0) in the producer's final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "dsa_sparse_mla_decode",
+    "n_heads": 16,
+    "topk": 2048,
+    "n_tokens": 256,
+    "splits": 1,
+    "arm": "drain: vmcnt(0) before each chunk's reads"
+   },
+   "labels": null,
+   "what": "s_waitcnt vmcnt(N>0) in the producer's final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  }
+ ]
+}

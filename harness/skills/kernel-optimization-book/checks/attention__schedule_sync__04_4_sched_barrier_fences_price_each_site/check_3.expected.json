@@ -1,0 +1,432 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 5,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=2 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences deleted\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 2,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences deleted"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000444633497416,
+   "ratio_low": 0.9998263248447151,
+   "ratio_high": 1.0002626494474411,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=2 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences relaxed to 0x008\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 2,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences relaxed to 0x008"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999829706211819,
+   "ratio_low": 0.9997350558143252,
+   "ratio_high": 1.0002309469060784,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=2 n_pages=760149 table_width=112431\", [\"fence after each logits MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 2,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each logits MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9971103492844546,
+   "ratio_low": 0.9968775160239014,
+   "ratio_high": 0.9973432369261394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=2 n_pages=760149 table_width=112431\", [\"fence after each PV MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 2,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each PV MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9995772652166753,
+   "ratio_low": 0.9993220327758068,
+   "ratio_high": 0.9998325628453378,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=8 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences deleted\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences deleted"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991295110577072,
+   "ratio_low": 0.9984371351338004,
+   "ratio_high": 0.9998223671164198,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=8 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences relaxed to 0x008\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences relaxed to 0x008"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000433099288921,
+   "ratio_low": 0.9992366025932694,
+   "ratio_high": 1.000850668538421,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=8 n_pages=760149 table_width=112431\", [\"fence after each logits MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each logits MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.977700314334198,
+   "ratio_low": 0.976806268974971,
+   "ratio_high": 0.9785951779898772,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=8 n_pages=760149 table_width=112431\", [\"fence after each PV MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each PV MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0053555019465066,
+   "ratio_low": 1.004263280150596,
+   "ratio_high": 1.0064489116265858,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=32 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences deleted\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 32,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences deleted"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001755275615136,
+   "ratio_low": 0.9992385919514608,
+   "ratio_high": 1.0011133416888143,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=32 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences relaxed to 0x008\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 32,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences relaxed to 0x008"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0006074374271785,
+   "ratio_low": 0.9996758816568119,
+   "ratio_high": 1.0015398612750583,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=32 n_pages=760149 table_width=112431\", [\"fence after each logits MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 32,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each logits MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9677109599451074,
+   "ratio_low": 0.9669245567264622,
+   "ratio_high": 0.968498002748318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=32 n_pages=760149 table_width=112431\", [\"fence after each PV MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 32,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each PV MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0063898975547458,
+   "ratio_low": 1.0055786364592096,
+   "ratio_high": 1.0072018131436662,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=112 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences deleted\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences deleted"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0011061713199385,
+   "ratio_low": 0.9989602959268871,
+   "ratio_high": 1.003256656286785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=112 n_pages=760149 table_width=112431\", [\"delivered fences (mask 0)\", \"compute/memory cluster-boundary fences relaxed to 0x008\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "delivered fences (mask 0)",
+    "compute/memory cluster-boundary fences relaxed to 0x008"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0015216090763164,
+   "ratio_low": 0.9992853799092495,
+   "ratio_high": 1.0037628425404421,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=112 n_pages=760149 table_width=112431\", [\"fence after each logits MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each logits MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9721660201824963,
+   "ratio_low": 0.9704577006859573,
+   "ratio_high": 0.973877346873991,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flash_mla_with_kvcache kv=fp8_e4m3 n_heads=96 query_length=1 page_size=1 kernel=flydsl dense MLA decode batch=112 n_pages=760149 table_width=112431\", [\"fence after each PV MFMA relaxed to 0x008\", \"delivered fences (mask 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flash_mla_with_kvcache",
+    "kv": "fp8_e4m3",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kernel": "flydsl dense MLA decode",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "fence after each PV MFMA relaxed to 0x008",
+    "delivered fences (mask 0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0050449168536881,
+   "ratio_low": 1.0027673829495443,
+   "ratio_high": 1.0073276236032722,
+   "median": null
+  }
+ ]
+}

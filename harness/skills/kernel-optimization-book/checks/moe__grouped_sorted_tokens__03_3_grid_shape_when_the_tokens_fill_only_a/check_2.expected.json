@@ -1,0 +1,276 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=16 routes_per_expert=0.3 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"hardware order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 16,
+    "routes_per_expert": 0.3,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "hardware order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9975675690911501,
+   "ratio_low": 0.9970424200835196,
+   "ratio_high": 0.9980929946983259,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=16 routes_per_expert=0.3 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"aiter xcd_swizzle 8 (GROUP_M)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 16,
+    "routes_per_expert": 0.3,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "aiter xcd_swizzle 8 (GROUP_M)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9882109040178817,
+   "ratio_low": 0.9875228672604495,
+   "ratio_high": 0.9888994201511293,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=128 routes_per_expert=2.3 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"hardware order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 128,
+    "routes_per_expert": 2.3,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "hardware order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.00559918465656,
+   "ratio_low": 1.0048349176367986,
+   "ratio_high": 1.0063640329698924,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=128 routes_per_expert=2.3 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"aiter xcd_swizzle 8 (GROUP_M)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 128,
+    "routes_per_expert": 2.3,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "aiter xcd_swizzle 8 (GROUP_M)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.03619372527757,
+   "ratio_low": 1.034988907614182,
+   "ratio_high": 1.0373999454541551,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=893 routes_per_expert=15.9 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"hardware order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "routes_per_expert": 15.9,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "hardware order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.014189526013028,
+   "ratio_low": 1.0116844934895615,
+   "ratio_high": 1.0167007612488859,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=893 routes_per_expert=15.9 stage1_tile=32x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"aiter xcd_swizzle 8 (GROUP_M)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "routes_per_expert": 15.9,
+    "stage1_tile": "32x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "aiter xcd_swizzle 8 (GROUP_M)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1319492867485395,
+   "ratio_low": 1.1270696135299678,
+   "ratio_high": 1.1368500866219637,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=1536 routes_per_expert=27.4 stage1_tile=64x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"hardware order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 1536,
+    "routes_per_expert": 27.4,
+    "stage1_tile": "64x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "hardware order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0265976751204544,
+   "ratio_low": 1.0241839276117837,
+   "ratio_high": 1.0290171112333675,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=1536 routes_per_expert=27.4 stage1_tile=64x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"aiter xcd_swizzle 8 (GROUP_M)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 1536,
+    "routes_per_expert": 27.4,
+    "stage1_tile": "64x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "aiter xcd_swizzle 8 (GROUP_M)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1203876503349943,
+   "ratio_low": 1.116389907258683,
+   "ratio_high": 1.124399709153145,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=2732 routes_per_expert=48.8 stage1_tile=64x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"hardware order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "routes_per_expert": 48.8,
+    "stage1_tile": "64x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "hardware order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0495425256679327,
+   "ratio_low": 1.0432405449864641,
+   "ratio_high": 1.055882575192393,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=2732 routes_per_expert=48.8 stage1_tile=64x128x256\", [\"XCD-local (m-block's N tiles on one XCD)\", \"aiter xcd_swizzle 8 (GROUP_M)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "routes_per_expert": 48.8,
+    "stage1_tile": "64x128x256"
+   },
+   "labels": [
+    "XCD-local (m-block's N tiles on one XCD)",
+    "aiter xcd_swizzle 8 (GROUP_M)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1967958436585515,
+   "ratio_low": 1.1906377287649081,
+   "ratio_high": 1.2029858090287313,
+   "median": null
+  }
+ ]
+}
