@@ -390,6 +390,46 @@ def time_arms(task: Task, arms: dict, *, rounds: int = 16, seed: int = 0, warmup
     return out
 
 
+class Readings(list):
+    """One arm's readings, with the axes of the case they were taken at (None when no single case)."""
+
+    axes: dict | None = None
+
+
+def _case_axes(case: str) -> dict:
+    """The axes a case id names ("batch=8,n_pages=111670" -> {"batch": 8.0, "n_pages": 111670.0})."""
+    axes = {}
+    for part in str(case).split(","):
+        name, sep, text = part.partition("=")
+        if sep:
+            try:
+                axes[name.strip()] = float(text)
+            except ValueError:
+                axes[name.strip()] = text.strip()
+    return axes
+
+
+def _at_case(values: list[float], case: str) -> Readings:
+    readings = Readings(values)
+    readings.axes = _case_axes(case)
+    return readings
+
+
+def _same_case(place, *arms) -> None:
+    """Refuse a place that names another value of an axis than the case its readings were taken at. A schema
+    lists its workloads sorted, not in the order a check listed them: a check that pairs ``task.cases`` with
+    its own list by position labels every place after the first out-of-order one wrong."""
+    taken = [getattr(arm, "axes", None) for arm in arms]
+    if not isinstance(place, dict) or not taken[0] or any(axes != taken[0] for axes in taken):
+        return  # readings of no single case, or arms of different cases: the check says what the place is
+    for name, at in taken[0].items():
+        said = place.get(name)
+        if isinstance(at, float) and isinstance(said, (int, float)) and not isinstance(said, bool) and float(said) != at:
+            raise ValueError(f"the place says {name}={said} but its readings were taken at {name}={at:g}: the "
+                             "schema sorts its workloads, so task.cases is not in the order the workloads were "
+                             "listed in; take each place's axes from the case string")
+
+
 def time_kernels(task: Task, case: str, kernels: dict, *, baseline: bool = False, rounds: int = 16,
                  seed: int = 0) -> dict[str, list[float]]:
     """``time_arms`` on kernels' ``run`` functions at one case. Every kernel gets the same tensors, inputs and
@@ -400,7 +440,7 @@ def time_kernels(task: Task, case: str, kernels: dict, *, baseline: bool = False
     if baseline:
         api_call, function = task.api_call(case), task.contract.baseline.baseline
         arms["baseline"] = lambda: function(**api_call)
-    return time_arms(task, arms, rounds=rounds, seed=seed)
+    return {label: _at_case(values, case) for label, values in time_arms(task, arms, rounds=rounds, seed=seed).items()}
 
 
 def time_fn(task: Task, fn, *, readings: int = 5, warmup: int = 3) -> list[float]:
@@ -410,13 +450,13 @@ def time_fn(task: Task, fn, *, readings: int = 5, warmup: int = 3) -> list[float
 
 def time_kernel(task: Task, run, case: str, **kwargs) -> list[float]:
     call = task.kernel_call(case)
-    return time_fn(task, lambda: run(**call), **kwargs)
+    return _at_case(time_fn(task, lambda: run(**call), **kwargs), case)
 
 
 def time_baseline(task: Task, case: str, **kwargs) -> list[float]:
     call = task.api_call(case)
     baseline = task.contract.baseline.baseline
-    return time_fn(task, lambda: baseline(**call), **kwargs)
+    return _at_case(time_fn(task, lambda: baseline(**call), **kwargs), case)
 
 
 def accuracy(task: Task, run, case: str) -> dict:
@@ -512,6 +552,7 @@ def point(place, a: list[float], b: list[float], *, labels: tuple[str, str], cla
     this place), ``original`` whether this is the place the statement's evidence was measured at. For the
     ruler's floor at a place, pass the same arm twice under two labels and ``control=True``.
     ``gap_pct`` is how much slower b is than a (negative: b is faster)."""
+    _same_case(place, a, b)
     paired = len(a) == len(b) and len(a) >= 2
     mean, low, high = ratio_bounds(a, b) if paired else (statistics.median(b) / statistics.median(a),) * 3
     return {
@@ -526,6 +567,7 @@ def value(place, measured: list[float], *, what: str, claimed: float | None = No
           tolerance_pct: float = 10.0, original: bool = False, **extra) -> dict:
     """One place of a statement that gives a number (a time, a count, a limit), for a check's ``points``:
     the readings, the number the statement gives, and whether the median is within ``tolerance_pct`` of it."""
+    _same_case(place, measured)
     median = statistics.median(measured)
     off = None if not claimed else 100.0 * (median - claimed) / claimed
     return {
