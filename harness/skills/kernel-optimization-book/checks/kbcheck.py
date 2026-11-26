@@ -695,6 +695,8 @@ def values_agree(unit: str | None, a: float, b: float) -> bool:
     within 5%), anything else (a count of rare events, a wall time, a share) only to being zero or not."""
     if a is None or b is None:
         return a is b
+    if math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
+        return (math.isnan(a) and math.isnan(b)) or a == b  # a NaN or an infinity is a result of its own
     if (a == 0) != (b == 0) or a * b < 0:
         return False
     if a == 0:
