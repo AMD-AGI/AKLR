@@ -1,0 +1,544 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=40 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl call, sized by local experts\", \"flydsl call, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 40,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl call, sized by local experts",
+    "flydsl call, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0823367821408667,
+   "ratio_low": 1.0818896732602783,
+   "ratio_high": 1.0827840757966278,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=40 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 40,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8066236010939045,
+   "ratio_low": 1.800773655656532,
+   "ratio_high": 1.8124925505085472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=40 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 40,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6770473362904934,
+   "ratio_low": 0.6742629946688012,
+   "ratio_high": 0.6798431757377041,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=40 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter fused_moe, sized by local experts\", \"aiter fused_moe, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 40,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter fused_moe, sized by local experts",
+    "aiter fused_moe, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0170136862732617,
+   "ratio_low": 1.0159542771688905,
+   "ratio_high": 1.018074200100233,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl call, sized by local experts\", \"flydsl call, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl call, sized by local experts",
+    "flydsl call, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.081883613397645,
+   "ratio_low": 1.081164949764577,
+   "ratio_high": 1.0826027547352648,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7307681883969557,
+   "ratio_low": 1.7287147302830679,
+   "ratio_high": 1.7328240857161974,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2847500939944045,
+   "ratio_low": 1.2812438416672136,
+   "ratio_high": 1.288265941532891,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter fused_moe, sized by local experts\", \"aiter fused_moe, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter fused_moe, sized by local experts",
+    "aiter fused_moe, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0627740213893102,
+   "ratio_low": 1.0615637326062455,
+   "ratio_high": 1.063985690022584,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl call, sized by local experts\", \"flydsl call, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl call, sized by local experts",
+    "flydsl call, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0790765482605604,
+   "ratio_low": 1.0779497650480419,
+   "ratio_high": 1.0802045093019992,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3870921141608474,
+   "ratio_low": 1.386336579917363,
+   "ratio_high": 1.3878480601600351,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2543841087592098,
+   "ratio_low": 1.2534972590944466,
+   "ratio_high": 1.255271585870361,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter fused_moe, sized by local experts\", \"aiter fused_moe, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter fused_moe, sized by local experts",
+    "aiter fused_moe, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0397318280229992,
+   "ratio_low": 1.0390288424175658,
+   "ratio_high": 1.0404352892540758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=128\", [\"flydsl call, sized by local experts\", \"flydsl call, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 128
+   },
+   "labels": [
+    "flydsl call, sized by local experts",
+    "flydsl call, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0492134771357624,
+   "ratio_low": 1.0482353127926685,
+   "ratio_high": 1.0501925542562363,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=128\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 128
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.268069571728141,
+   "ratio_low": 1.2666974567024212,
+   "ratio_high": 1.269443173059556,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=128\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 128
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.142076903282352,
+   "ratio_low": 1.140809521070139,
+   "ratio_high": 1.143345693492694,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=128\", [\"aiter fused_moe, sized by local experts\", \"aiter fused_moe, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 128
+   },
+   "labels": [
+    "aiter fused_moe, sized by local experts",
+    "aiter fused_moe, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0225315531249635,
+   "ratio_low": 1.020727662667198,
+   "ratio_high": 1.0243386315249223,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=64\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 64
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.161240177451345,
+   "ratio_low": 1.160677473816582,
+   "ratio_high": 1.1618031538883187,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=64\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 64
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1014712856762785,
+   "ratio_low": 1.10041270541268,
+   "ratio_high": 1.1025308842779686,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 n_experts=112 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=64\", [\"aiter fused_moe, sized by local experts\", \"aiter fused_moe, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 64
+   },
+   "labels": [
+    "aiter fused_moe, sized by local experts",
+    "aiter fused_moe, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0250204834495686,
+   "ratio_low": 1.0239247849599311,
+   "ratio_high": 1.026117354442497,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=448 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl call, sized by local experts\", \"flydsl call, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 448,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl call, sized by local experts",
+    "flydsl call, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0096550875420316,
+   "ratio_low": 1.0087052006290853,
+   "ratio_high": 1.0106058689533375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=448 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"flydsl sort alone, sized by local experts\", \"flydsl sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 448,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "flydsl sort alone, sized by local experts",
+    "flydsl sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5128497833684258,
+   "ratio_low": 1.5115431513584776,
+   "ratio_high": 1.5141575448778577,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 n_experts=448 global_experts=896 topk=16 inter_dim=3072 model_dim=3584 sort_block_m=32\", [\"aiter sort alone, sized by local experts\", \"aiter sort alone, sized by 896 global experts\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "n_experts": 448,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "model_dim": 3584,
+    "sort_block_m": 32
+   },
+   "labels": [
+    "aiter sort alone, sized by local experts",
+    "aiter sort alone, sized by 896 global experts"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1963003389891402,
+   "ratio_low": 1.1948971563870396,
+   "ratio_high": 1.1977051693660343,
+   "median": null
+  }
+ ]
+}

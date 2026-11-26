@@ -1,0 +1,250 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=8 routes_per_expert=0.14 sort=32-row unit capped at 16 routes stage2_bn=128\", [\"stage-2 BM 16 strided 32 (padding rows skipped), BN 128\", \"stage-2 BM 32 (whole sort block), BN 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 8,
+    "routes_per_expert": 0.14,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 128
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32 (padding rows skipped), BN 128",
+    "stage-2 BM 32 (whole sort block), BN 128"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.012406909093107,
+   "ratio_low": 1.0117843212787405,
+   "ratio_high": 1.0130298800084747,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=8 routes_per_expert=0.14 sort=32-row unit capped at 16 routes stage2_bn=256\", [\"stage-2 BM 16 strided 32, BN 256\", \"stage-2 BM 32 (whole sort block), BN 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 8,
+    "routes_per_expert": 0.14,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 256
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32, BN 256",
+    "stage-2 BM 32 (whole sort block), BN 256"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0123332185338725,
+   "ratio_low": 1.011835452135368,
+   "ratio_high": 1.0128312298055793,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=8 routes_per_expert=0.14 sort=32-row unit capped at 16 routes part=stage-1 padding-row MFMA skip\", [\"stage 1 skips padding-row MFMAs\", \"stage 1 MFMAs on padding rows (no skip)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 8,
+    "routes_per_expert": 0.14,
+    "sort": "32-row unit capped at 16 routes",
+    "part": "stage-1 padding-row MFMA skip"
+   },
+   "labels": [
+    "stage 1 skips padding-row MFMAs",
+    "stage 1 MFMAs on padding rows (no skip)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0165286913944456,
+   "ratio_low": 1.015961047375794,
+   "ratio_high": 1.0170966525706622,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=16 routes_per_expert=0.29 sort=32-row unit capped at 16 routes stage2_bn=128\", [\"stage-2 BM 16 strided 32 (padding rows skipped), BN 128\", \"stage-2 BM 32 (whole sort block), BN 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 16,
+    "routes_per_expert": 0.29,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 128
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32 (padding rows skipped), BN 128",
+    "stage-2 BM 32 (whole sort block), BN 128"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0067249491279284,
+   "ratio_low": 1.0062333091745455,
+   "ratio_high": 1.0072168292938364,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=16 routes_per_expert=0.29 sort=32-row unit capped at 16 routes stage2_bn=256\", [\"stage-2 BM 16 strided 32, BN 256\", \"stage-2 BM 32 (whole sort block), BN 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 16,
+    "routes_per_expert": 0.29,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 256
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32, BN 256",
+    "stage-2 BM 32 (whole sort block), BN 256"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.005998347326483,
+   "ratio_low": 1.0056643983833145,
+   "ratio_high": 1.0063324071634019,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=16 routes_per_expert=0.29 sort=32-row unit capped at 16 routes part=stage-1 padding-row MFMA skip\", [\"stage 1 skips padding-row MFMAs\", \"stage 1 MFMAs on padding rows (no skip)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 16,
+    "routes_per_expert": 0.29,
+    "sort": "32-row unit capped at 16 routes",
+    "part": "stage-1 padding-row MFMA skip"
+   },
+   "labels": [
+    "stage 1 skips padding-row MFMAs",
+    "stage 1 MFMAs on padding rows (no skip)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.024524158669287,
+   "ratio_low": 1.0240425238471123,
+   "ratio_high": 1.0250060200173106,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=32 routes_per_expert=0.57 sort=32-row unit capped at 16 routes stage2_bn=128\", [\"stage-2 BM 16 strided 32 (padding rows skipped), BN 128\", \"stage-2 BM 32 (whole sort block), BN 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 32,
+    "routes_per_expert": 0.57,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 128
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32 (padding rows skipped), BN 128",
+    "stage-2 BM 32 (whole sort block), BN 128"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.008524328133338,
+   "ratio_low": 1.007924566610321,
+   "ratio_high": 1.0091244465420748,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=32 routes_per_expert=0.57 sort=32-row unit capped at 16 routes stage2_bn=256\", [\"stage-2 BM 16 strided 32, BN 256\", \"stage-2 BM 32 (whole sort block), BN 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 32,
+    "routes_per_expert": 0.57,
+    "sort": "32-row unit capped at 16 routes",
+    "stage2_bn": 256
+   },
+   "labels": [
+    "stage-2 BM 16 strided 32, BN 256",
+    "stage-2 BM 32 (whole sort block), BN 256"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0041115213563103,
+   "ratio_low": 1.0036174557712063,
+   "ratio_high": 1.0046058301623757,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 inter_dim=384 n_experts=896 topk=16 dtype=mxfp8 x mxfp4 n_tokens=32 routes_per_expert=0.57 sort=32-row unit capped at 16 routes part=stage-1 padding-row MFMA skip\", [\"stage 1 skips padding-row MFMAs\", \"stage 1 MFMAs on padding rows (no skip)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "n_experts": 896,
+    "topk": 16,
+    "dtype": "mxfp8 x mxfp4",
+    "n_tokens": 32,
+    "routes_per_expert": 0.57,
+    "sort": "32-row unit capped at 16 routes",
+    "part": "stage-1 padding-row MFMA skip"
+   },
+   "labels": [
+    "stage 1 skips padding-row MFMAs",
+    "stage 1 MFMAs on padding rows (no skip)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.009171997775414,
+   "ratio_low": 1.008720887538433,
+   "ratio_high": 1.00962330975348,
+   "median": null
+  }
+ ]
+}

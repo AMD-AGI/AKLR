@@ -1,0 +1,591 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=893 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9770500331702111,
+   "ratio_low": 0.9760195495073234,
+   "ratio_high": 0.9780816048200967,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=893 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.954376520154899,
+   "ratio_low": 0.9534457292593088,
+   "ratio_high": 0.9553082197248528,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=893 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9832163065526995,
+   "ratio_low": 0.9825051035122895,
+   "ratio_high": 0.9839280244095345,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=893 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9603996984296168,
+   "ratio_low": 0.9595900302799031,
+   "ratio_high": 0.9612100497486965,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=893 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, all DMAs at the step head, fenced\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, all DMAs at the step head, fenced"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0237574086709846,
+   "ratio_low": 1.0228834284975734,
+   "ratio_high": 1.024632135597469,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2732 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9831972035981186,
+   "ratio_low": 0.9823998174911335,
+   "ratio_high": 0.983995236920822,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2732 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9735063286687967,
+   "ratio_low": 0.9726231490165369,
+   "ratio_high": 0.9743903102825346,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2732 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9939620652262433,
+   "ratio_low": 0.9929246403762023,
+   "ratio_high": 0.9950005739957237,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2732 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9841650865292461,
+   "ratio_low": 0.9829982253523575,
+   "ratio_high": 0.9853333328205439,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2732 dtype=bf16 waves_per_simd=2 tiles=256\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, all DMAs at the step head, fenced\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 256
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, all DMAs at the step head, fenced"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.00995460907026,
+   "ratio_low": 1.0091546711798933,
+   "ratio_high": 1.0107551810563173,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=9397 dtype=bf16 waves_per_simd=2 tiles=864\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 864
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9820497085043809,
+   "ratio_low": 0.9811884792882671,
+   "ratio_high": 0.9829116936565643,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=9397 dtype=bf16 waves_per_simd=2 tiles=864\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 864
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9706764949346663,
+   "ratio_low": 0.9698283345826777,
+   "ratio_high": 0.9715253970426514,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=9397 dtype=bf16 waves_per_simd=2 tiles=864\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 864
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9946786644267451,
+   "ratio_low": 0.9937857481311241,
+   "ratio_high": 0.995572383007479,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=9397 dtype=bf16 waves_per_simd=2 tiles=864\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 864
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.983159193685297,
+   "ratio_low": 0.9823719574949947,
+   "ratio_high": 0.9839470607372751,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=9397 dtype=bf16 waves_per_simd=2 tiles=864\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, all DMAs at the step head, fenced\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 864
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, all DMAs at the step head, fenced"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0117167909484406,
+   "ratio_low": 1.0109095637040917,
+   "ratio_high": 1.0125246627764866,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16384 dtype=bf16 waves_per_simd=2 tiles=1504\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 1504
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9892520116073421,
+   "ratio_low": 0.9876163362001623,
+   "ratio_high": 0.9908903959956714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16384 dtype=bf16 waves_per_simd=2 tiles=1504\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 1504
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9836086838902851,
+   "ratio_low": 0.9815633671876335,
+   "ratio_high": 0.9856582624883519,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16384 dtype=bf16 waves_per_simd=2 tiles=1504\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 1504
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0068812595879764,
+   "ratio_low": 1.0054436989302995,
+   "ratio_high": 1.0083208756373638,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16384 dtype=bf16 waves_per_simd=2 tiles=1504\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 1504
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0011373633377318,
+   "ratio_low": 0.9997403977162674,
+   "ratio_high": 1.0025362809788927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16384 dtype=bf16 waves_per_simd=2 tiles=1504\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, all DMAs at the step head, fenced\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 1504
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, all DMAs at the step head, fenced"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0057373707750699,
+   "ratio_low": 1.0040949342597558,
+   "ratio_high": 1.0073824938866556,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=4096 dtype=bf16 waves_per_simd=2 tiles=384\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 384
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.977921290450945,
+   "ratio_low": 0.9772622595583275,
+   "ratio_high": 0.9785807657705453,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=4096 dtype=bf16 waves_per_simd=2 tiles=384\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 384
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9624010457038997,
+   "ratio_low": 0.9617088733185879,
+   "ratio_high": 0.9630937162676356,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=4096 dtype=bf16 waves_per_simd=2 tiles=384\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 384
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.991623479541118,
+   "ratio_low": 0.9909972969970705,
+   "ratio_high": 0.9922500577518132,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=4096 dtype=bf16 waves_per_simd=2 tiles=384\", [\"8-wave, all DMAs at the step head, fenced\", \"8-wave, DMAs spread 1 per 4 MFMAs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 384
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head, fenced",
+    "8-wave, DMAs spread 1 per 4 MFMAs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9758857721717468,
+   "ratio_low": 0.9751668928198772,
+   "ratio_high": 0.9766051814713886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=4096 dtype=bf16 waves_per_simd=2 tiles=384\", [\"8-wave, all DMAs at the step head (delivered)\", \"8-wave, all DMAs at the step head, fenced\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "waves_per_simd": 2,
+    "tiles": 384
+   },
+   "labels": [
+    "8-wave, all DMAs at the step head (delivered)",
+    "8-wave, all DMAs at the step head, fenced"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.016126587576278,
+   "ratio_low": 1.0154139672728781,
+   "ratio_high": 1.0168397079985583,
+   "median": null
+  }
+ ]
+}

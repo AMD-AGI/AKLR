@@ -1,0 +1,338 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=512 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 512,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0053941660291983,
+   "ratio_low": 1.0047282258424963,
+   "ratio_high": 1.006060547605244,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=512 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 512,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.067153743701339,
+   "ratio_low": 1.0666411711174915,
+   "ratio_high": 1.0676665626010617,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=1024 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 1024,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0195392924102522,
+   "ratio_low": 1.0189048432423535,
+   "ratio_high": 1.0201741366354018,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=1024 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 1024,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000537959975596,
+   "ratio_low": 0.999794068884444,
+   "ratio_high": 1.0012824045546835,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=2048 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.007853698087492,
+   "ratio_low": 1.0071835956526651,
+   "ratio_high": 1.0085242463568966,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=2048 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0419441673581933,
+   "ratio_low": 1.0410982397180952,
+   "ratio_high": 1.0427907823431977,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=4096 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0137353768679487,
+   "ratio_low": 1.0130418179625527,
+   "ratio_high": 1.014429410604637,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=28672 k=512 m=4096 kernel=1bb4b87c persistent store=head C store; tail nt\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "kernel": "1bb4b87c persistent",
+    "store": "head C store; tail nt"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0889127528236011,
+   "ratio_low": 1.0876796722300843,
+   "ratio_high": 1.0901472313358147,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=256 kernel=ecae7e3c store=64x64 tile\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 256,
+    "kernel": "ecae7e3c",
+    "store": "64x64 tile"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0680627094567003,
+   "ratio_low": 1.0663182904113184,
+   "ratio_high": 1.0698099822445655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=256 kernel=ecae7e3c store=64x64 tile\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 256,
+    "kernel": "ecae7e3c",
+    "store": "64x64 tile"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0638838657248313,
+   "ratio_low": 1.062150618526718,
+   "ratio_high": 1.0656199412843814,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=1024 kernel=ecae7e3c store=128x128 register-direct (CDIR)\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "kernel": "ecae7e3c",
+    "store": "128x128 register-direct (CDIR)"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1102599550109244,
+   "ratio_low": 1.1094975544538652,
+   "ratio_high": 1.1110228794579255,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=1024 kernel=ecae7e3c store=128x128 register-direct (CDIR)\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "kernel": "ecae7e3c",
+    "store": "128x128 register-direct (CDIR)"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0325835590280743,
+   "ratio_low": 1.0321395283259391,
+   "ratio_high": 1.0330277807540575,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=2048 kernel=ecae7e3c store=128x224 tile\", [\"C store sc1 (aux 16)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "kernel": "ecae7e3c",
+    "store": "128x224 tile"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1232794699569262,
+   "ratio_low": 1.122603367527454,
+   "ratio_high": 1.12395597957785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=2048 kernel=ecae7e3c store=128x224 tile\", [\"C store sc1 (aux 16)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "kernel": "ecae7e3c",
+    "store": "128x224 tile"
+   },
+   "labels": [
+    "C store sc1 (aux 16)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.025204872976623,
+   "ratio_low": 1.0245863475481307,
+   "ratio_high": 1.0258237717984429,
+   "median": null
+  }
+ ]
+}

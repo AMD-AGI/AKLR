@@ -1,0 +1,96 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 5,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=7\", [\"LDS-DMA ring, each stage A DMA then B (nt)\", \"same, B DMA then A\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 7
+   },
+   "labels": [
+    "LDS-DMA ring, each stage A DMA then B (nt)",
+    "same, B DMA then A"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0034314192533496,
+   "ratio_low": 0.9995217738041657,
+   "ratio_high": 1.007356357343413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=14\", [\"LDS-DMA ring, each stage A DMA then B (nt)\", \"same, B DMA then A\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 14
+   },
+   "labels": [
+    "LDS-DMA ring, each stage A DMA then B (nt)",
+    "same, B DMA then A"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.995452159343401,
+   "ratio_low": 0.9919544439179251,
+   "ratio_high": 0.9989622080098564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=56\", [\"LDS-DMA ring, each stage A DMA then B (nt)\", \"same, B DMA then A\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 56
+   },
+   "labels": [
+    "LDS-DMA ring, each stage A DMA then B (nt)",
+    "same, B DMA then A"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.001360549969355,
+   "ratio_low": 0.9974170846471201,
+   "ratio_high": 1.0053196064810601,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=98\", [\"LDS-DMA ring, each stage A DMA then B (nt)\", \"same, B DMA then A\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 98
+   },
+   "labels": [
+    "LDS-DMA ring, each stage A DMA then B (nt)",
+    "same, B DMA then A"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.999439502107202,
+   "ratio_low": 0.995168706215437,
+   "ratio_high": 1.0037286262456606,
+   "median": null
+  }
+ ]
+}

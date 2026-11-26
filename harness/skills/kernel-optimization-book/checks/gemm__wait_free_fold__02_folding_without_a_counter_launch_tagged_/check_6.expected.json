@@ -1,0 +1,418 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 split=4 fold_tiles=16 fold_workgroups=64\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"unsplit, whole K per workgroup (KW waves split K in the workgroup)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "split": 4,
+    "fold_tiles": 16,
+    "fold_workgroups": 64
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6444629821887181,
+   "ratio_low": 0.6428934894656169,
+   "ratio_high": 0.6460363065067075,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"unsplit, whole K per workgroup (KW waves split K in the workgroup)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8092012138691238,
+   "ratio_low": 0.80717568306918,
+   "ratio_high": 0.811231827546448,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"partials only, split 0 writes\", \"planes stored + vmcnt(0) + barrier, no counter\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "partials only, split 0 writes",
+    "planes stored + vmcnt(0) + barrier, no counter"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0955420246700571,
+   "ratio_low": 1.0934009687729553,
+   "ratio_high": 1.0976872731008087,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"planes stored + vmcnt(0) + barrier, no counter\", \"counter round trip, folder writes its own partial\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "planes stored + vmcnt(0) + barrier, no counter",
+    "counter round trip, folder writes its own partial"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0593730716996603,
+   "ratio_low": 1.0570244120898145,
+   "ratio_high": 1.0617269499230972,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"counter round trip, folder writes its own partial\", \"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "counter round trip, folder writes its own partial",
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1274801819628997,
+   "ratio_low": 1.1240194786832423,
+   "ratio_high": 1.1309515402778274,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", null, \"arrival cost: counter round trip minus store+wait, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": null,
+   "what": "arrival cost: counter round trip minus store+wait, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.43097500000000055
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", null, \"peer-read cost: full fold minus counter-own, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus counter-own, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9799999999999982
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "split 4, tagged counter, fold; counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0304804312296423,
+   "ratio_low": 1.0281423267668455,
+   "ratio_high": 1.0328238527894367,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 64 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "split": 4,
+    "fold_tiles": 32,
+    "fold_workgroups": 128
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "split 4, tagged counter, fold; counters 64 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9947649591642401,
+   "ratio_low": 0.9923980568354653,
+   "ratio_high": 0.9971375066336873,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"unsplit, whole K per workgroup (KW waves split K in the workgroup)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.377766396586513,
+   "ratio_low": 1.3718762347500528,
+   "ratio_high": 1.3836818478810022,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"partials only, split 0 writes\", \"planes stored + vmcnt(0) + barrier, no counter\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "partials only, split 0 writes",
+    "planes stored + vmcnt(0) + barrier, no counter"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1094138973605598,
+   "ratio_low": 1.107131517967451,
+   "ratio_high": 1.111700981936034,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"planes stored + vmcnt(0) + barrier, no counter\", \"counter round trip, folder writes its own partial\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "planes stored + vmcnt(0) + barrier, no counter",
+    "counter round trip, folder writes its own partial"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0719720731776181,
+   "ratio_low": 1.0708191465797392,
+   "ratio_high": 1.0731262411053184,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"counter round trip, folder writes its own partial\", \"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "counter round trip, folder writes its own partial",
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1087061983292503,
+   "ratio_low": 1.107037064043917,
+   "ratio_high": 1.1103778492505236,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", null, \"arrival cost: counter round trip minus store+wait, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": null,
+   "what": "arrival cost: counter round trip minus store+wait, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6278000000000024
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", null, \"peer-read cost: full fold minus counter-own, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus counter-own, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0120999999999993
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "split 4, tagged counter, fold; counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0085987474831084,
+   "ratio_low": 1.0072649503041389,
+   "ratio_high": 1.009934310845756,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 64 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split": 4,
+    "fold_tiles": 64,
+    "fold_workgroups": 256
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "split 4, tagged counter, fold; counters 64 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9961461958005309,
+   "ratio_low": 0.9946562189603394,
+   "ratio_high": 0.997638404598802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=8192 split=4 fold_tiles=128 fold_workgroups=512\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"unsplit, whole K per workgroup (KW waves split K in the workgroup)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 8192,
+    "split": 4,
+    "fold_tiles": 128,
+    "fold_workgroups": 512
+   },
+   "labels": [
+    "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart",
+    "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.988334240191456,
+   "ratio_low": 1.9851884132137945,
+   "ratio_high": 1.9914850522009202,
+   "median": null
+  }
+ ]
+}

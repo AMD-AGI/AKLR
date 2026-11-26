@@ -1,0 +1,568 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots arm=full fold (per-element tagged slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots",
+    "arm": "full fold (per-element tagged slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots",
+    "arm": "no vmcnt(0) between slot stores and partner loads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 180.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "full fold (per-element tagged slots)",
+    "no vmcnt(0) between slot stores and partner loads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1253806194198326,
+   "ratio_low": 1.1222789711415495,
+   "ratio_high": 1.1284908397397286,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", [\"store + wait, no partner slot reads\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "store + wait, no partner slot reads",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.178983923678022,
+   "ratio_low": 1.1759218112492706,
+   "ratio_high": 1.1820540098788699,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"store + wait, no partner slot reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "store + wait, no partner slot reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0464334936935702,
+   "ratio_low": 1.0456396133578731,
+   "ratio_high": 1.0472279767665575,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.233728266262946,
+   "ratio_low": 1.2307140260433642,
+   "ratio_high": 1.23674988889949,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.444925000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split": 4,
+    "workgroups": 96,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1480000000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots arm=full fold (per-element tagged slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots",
+    "arm": "full fold (per-element tagged slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots",
+    "arm": "no vmcnt(0) between slot stores and partner loads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "full fold (per-element tagged slots)",
+    "no vmcnt(0) between slot stores and partner loads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1730483049021747,
+   "ratio_low": 1.172280981930349,
+   "ratio_high": 1.1738161301294767,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", [\"store + wait, no partner slot reads\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "store + wait, no partner slot reads",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.108376189340764,
+   "ratio_low": 1.1077752945483454,
+   "ratio_high": 1.1089774100788445,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"store + wait, no partner slot reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "store + wait, no partner slot reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0621981832218843,
+   "ratio_low": 1.0615428305620125,
+   "ratio_high": 1.0628539404693966,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1773151746441548,
+   "ratio_low": 1.1765029856905975,
+   "ratio_high": 1.178127924285534,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2909500000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 192,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8357499999999987
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots arm=full fold (per-element tagged slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots",
+    "arm": "full fold (per-element tagged slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots",
+    "arm": "no vmcnt(0) between slot stores and partner loads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "full fold (per-element tagged slots)",
+    "no vmcnt(0) between slot stores and partner loads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1354666369925346,
+   "ratio_low": 1.1349223678956888,
+   "ratio_high": 1.1360111671018145,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", [\"store + wait, no partner slot reads\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "store + wait, no partner slot reads",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.233092554771143,
+   "ratio_low": 1.2324277647981439,
+   "ratio_high": 1.2337577033417988,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"store + wait, no partner slot reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "store + wait, no partner slot reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0692412694300373,
+   "ratio_low": 1.0688237014405935,
+   "ratio_high": 1.0696590005549218,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", [\"no scratch store (partials only)\", \"full fold (per-element tagged slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": [
+    "no scratch store (partials only)",
+    "full fold (per-element tagged slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3184734485882248,
+   "ratio_low": 1.3177429137077639,
+   "ratio_high": 1.319204388465143,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.9890000000000008
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "tile": "32x64",
+    "split": 4,
+    "workgroups": 384,
+    "form": "per-element tagged slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.1240499999999987
+  }
+ ]
+}

@@ -174,7 +174,7 @@
     "4 K waves 4 stages (16x16 tile, BK 128, 4 K waves, 4 stages)"
    ],
    "what": null,
-   "outcome": "unstable",
+   "outcome": "tie",
    "ratio": 1.0087935014810596,
    "ratio_low": 1.0077700323540946,
    "ratio_high": 1.0098180100208076,
@@ -384,7 +384,7 @@
     "BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)"
    ],
    "what": null,
-   "outcome": "unstable",
+   "outcome": "b",
    "ratio": 0.9896464496022316,
    "ratio_low": 0.9885245278971347,
    "ratio_high": 0.9907696446275919,

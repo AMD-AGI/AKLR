@@ -1,0 +1,164 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-26",
+ "runs": 7,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=56 b_mib=49 b=cold\", [\"LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 56,
+    "b_mib": 49,
+    "b": "cold"
+   },
+   "labels": [
+    "LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0282774615562484,
+   "ratio_low": 1.0246999698011217,
+   "ratio_high": 1.0318674432573451,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=56 b_mib=49 b=reused, 20 calls back to back\", [\"LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 56,
+    "b_mib": 49,
+    "b": "reused, 20 calls back to back"
+   },
+   "labels": [
+    "LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9385596692695161,
+   "ratio_low": 0.9382344778108594,
+   "ratio_high": 0.9388849734393204,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64 b_mib=18 b=cold\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64,
+    "b_mib": 18,
+    "b": "cold"
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0017198172291484,
+   "ratio_low": 0.9997412663048153,
+   "ratio_high": 1.003702283830359,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64 b_mib=18 b=reused, 20 calls back to back\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64,
+    "b_mib": 18,
+    "b": "reused, 20 calls back to back"
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8551329150489366,
+   "ratio_low": 0.8547511426806673,
+   "ratio_high": 0.8555148579348385,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=1\", [\"groups of 32, R=4 (8 starts evenly spaced)\", \"same groups, R=1 (adjacent starts)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 1
+   },
+   "labels": [
+    "groups of 32, R=4 (8 starts evenly spaced)",
+    "same groups, R=1 (adjacent starts)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.053680632183668,
+   "ratio_low": 1.050778989046277,
+   "ratio_high": 1.0565902879792721,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=4\", [\"groups of 32, R=4 (8 starts evenly spaced)\", \"same groups, R=1 (adjacent starts)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 4
+   },
+   "labels": [
+    "groups of 32, R=4 (8 starts evenly spaced)",
+    "same groups, R=1 (adjacent starts)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0423437337749104,
+   "ratio_low": 1.040218769226137,
+   "ratio_high": 1.0444730392127997,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=8\", [\"groups of 64, R=7\", \"same groups, R=1 (adjacent starts)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 8
+   },
+   "labels": [
+    "groups of 64, R=7",
+    "same groups, R=1 (adjacent starts)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9921202779337033,
+   "ratio_low": 0.9898332965140809,
+   "ratio_high": 0.9944125433582506,
+   "median": null
+  }
+ ]
+}

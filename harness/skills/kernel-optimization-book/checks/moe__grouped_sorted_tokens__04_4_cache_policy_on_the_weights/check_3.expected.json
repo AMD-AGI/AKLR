@@ -1,0 +1,889 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=16 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 16,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.003447021244153,
+   "ratio_low": 1.0027518885850313,
+   "ratio_high": 1.0041426357865995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=16 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 16,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0172512949825323,
+   "ratio_low": 1.0164451484622516,
+   "ratio_high": 1.0180580808606898,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=16 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 nt, no branch\", \"w2 per-block branch (nothing repeats)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 16,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 nt, no branch",
+    "w2 per-block branch (nothing repeats)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9965648198946475,
+   "ratio_low": 0.9958744548444014,
+   "ratio_high": 0.9972556635231927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=64 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 64,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0038006016212606,
+   "ratio_low": 1.0025934185390124,
+   "ratio_high": 1.0050092382249136,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=64 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 64,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0179318721649189,
+   "ratio_low": 1.016832158744256,
+   "ratio_high": 1.019032774935857,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=64 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=33 repeated_blocks=0\", [\"w2 nt, no branch\", \"w2 per-block branch (nothing repeats)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 64,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 33,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 nt, no branch",
+    "w2 per-block branch (nothing repeats)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9962137882612122,
+   "ratio_low": 0.9950157291750261,
+   "ratio_high": 0.9974132898829602,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 55,
+    "repeated_blocks": 44
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0431775430596546,
+   "ratio_low": 1.038138007684884,
+   "ratio_high": 1.0482415423463574,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 55,
+    "repeated_blocks": 44
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0059254484422855,
+   "ratio_low": 1.001685568957566,
+   "ratio_high": 1.0101832742552759,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", null, \"per-block gain over all-nt, us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 55,
+    "repeated_blocks": 44
+   },
+   "labels": null,
+   "what": "per-block gain over all-nt, us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.39415000000001
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", null, \"skip-probe bound (all-nt minus probe), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 55,
+    "repeated_blocks": 44
+   },
+   "labels": null,
+   "what": "skip-probe bound (all-nt minus probe), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.818224999999998
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 55,
+    "repeated_blocks": 44
+   },
+   "labels": null,
+   "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -22.686225000000007
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 256,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 92,
+    "repeated_blocks": 92
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0649905830503015,
+   "ratio_low": 1.053730727100463,
+   "ratio_high": 1.0763707585018403,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 256,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 92,
+    "repeated_blocks": 92
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0013628036606297,
+   "ratio_low": 0.9927072218804477,
+   "ratio_high": 1.0100938549189238,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", null, \"per-block gain over all-nt, us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 256,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 92,
+    "repeated_blocks": 92
+   },
+   "labels": null,
+   "what": "per-block gain over all-nt, us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.74300000000001
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", null, \"skip-probe bound (all-nt minus probe), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 256,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 92,
+    "repeated_blocks": 92
+   },
+   "labels": null,
+   "what": "skip-probe bound (all-nt minus probe), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65.78440000000002
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 256,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 92,
+    "repeated_blocks": 92
+   },
+   "labels": null,
+   "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -49.721575000000016
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 64,
+    "m_blocks": 303,
+    "repeated_blocks": 303
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0534379410026982,
+   "ratio_low": 1.0522005826526342,
+   "ratio_high": 1.0546767544514493,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 64,
+    "m_blocks": 303,
+    "repeated_blocks": 303
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000890133480688,
+   "ratio_low": 0.9999399662872751,
+   "ratio_high": 1.0018412035459991,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", null, \"per-block gain over all-nt, us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 64,
+    "m_blocks": 303,
+    "repeated_blocks": 303
+   },
+   "labels": null,
+   "what": "per-block gain over all-nt, us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 31.345199999999977
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", null, \"skip-probe bound (all-nt minus probe), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 64,
+    "m_blocks": 303,
+    "repeated_blocks": 303
+   },
+   "labels": null,
+   "what": "skip-probe bound (all-nt minus probe), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 245.78852500000005
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 64,
+    "m_blocks": 303,
+    "repeated_blocks": 303
+   },
+   "labels": null,
+   "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -214.432375
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=128 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 512,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 128,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9922329750322955,
+   "ratio_low": 0.9908073890087116,
+   "ratio_high": 0.9936606122068226,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=128 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 512,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 128,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0150773979684586,
+   "ratio_low": 1.0138397633861063,
+   "ratio_high": 1.0163165433806431,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=128 repeated_blocks=0\", [\"w2 nt, no branch\", \"w2 per-block branch (nothing repeats)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 512,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 128,
+    "repeated_blocks": 0
+   },
+   "labels": [
+    "w2 nt, no branch",
+    "w2 per-block branch (nothing repeats)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0078278238711547,
+   "ratio_low": 1.0063798320224229,
+   "ratio_high": 1.0092778991086102,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 190,
+    "repeated_blocks": 124
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0045698971498482,
+   "ratio_low": 1.0022042064439864,
+   "ratio_high": 1.0069411720395318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 190,
+    "repeated_blocks": 124
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9922601968145003,
+   "ratio_low": 0.990133907276603,
+   "ratio_high": 0.9943910525097281,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", null, \"per-block gain over all-nt, us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 190,
+    "repeated_blocks": 124
+   },
+   "labels": null,
+   "what": "per-block gain over all-nt, us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2680750000000103
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", null, \"skip-probe bound (all-nt minus probe), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 190,
+    "repeated_blocks": 124
+   },
+   "labels": null,
+   "what": "skip-probe bound (all-nt minus probe), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 36.27540000000003
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 190,
+    "repeated_blocks": 124
+   },
+   "labels": null,
+   "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -35.138724999999994
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 96,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 34,
+    "repeated_blocks": 2
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 nt on every block"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0036965594236145,
+   "ratio_low": 1.0018275781532688,
+   "ratio_high": 1.0055690274126978,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 cached on every block\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 96,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 34,
+    "repeated_blocks": 2
+   },
+   "labels": [
+    "w2 cached on repeated blocks, nt elsewhere",
+    "w2 cached on every block"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.016712643184114,
+   "ratio_low": 1.0149694666142426,
+   "ratio_high": 1.018458813602228,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", null, \"per-block gain over all-nt, us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 96,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 34,
+    "repeated_blocks": 2
+   },
+   "labels": null,
+   "what": "per-block gain over all-nt, us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4969250000000045
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", null, \"skip-probe bound (all-nt minus probe), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 96,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 34,
+    "repeated_blocks": 2
+   },
+   "labels": null,
+   "what": "skip-probe bound (all-nt minus probe), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3870500000000021
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 33,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 96,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_tile_m": 32,
+    "m_blocks": 34,
+    "repeated_blocks": 2
+   },
+   "labels": null,
+   "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.324025000000006
+  }
+ ]
+}

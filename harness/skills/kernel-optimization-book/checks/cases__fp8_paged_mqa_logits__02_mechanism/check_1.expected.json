@@ -1,0 +1,177 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=1 n_pages=111670 max_blocks=4097 max_seq_len=262208 pages_per_wave=2.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 1,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "pages_per_wave": 2.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9721443515702836,
+   "ratio_low": 0.971392816966465,
+   "ratio_high": 0.9728964676116534,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=2 n_pages=111670 max_blocks=4097 max_seq_len=262208 pages_per_wave=4.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 2,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "pages_per_wave": 4.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0359519233743275,
+   "ratio_low": 1.035295755541538,
+   "ratio_high": 1.0366085070846307,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=4 n_pages=111670 max_blocks=4097 max_seq_len=262208 pages_per_wave=8.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 4,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "pages_per_wave": 8.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0185086359852935,
+   "ratio_low": 1.018161160793288,
+   "ratio_high": 1.0188562297626604,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=1 n_pages=111670 max_blocks=1024 max_seq_len=65536 pages_per_wave=1.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 1,
+    "n_pages": 111670,
+    "max_blocks": 1024,
+    "max_seq_len": 65536,
+    "pages_per_wave": 1.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9638929076478441,
+   "ratio_low": 0.9632936393499887,
+   "ratio_high": 0.9644925487525758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=1 n_pages=111670 max_blocks=16384 max_seq_len=1048576 pages_per_wave=8.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 1,
+    "n_pages": 111670,
+    "max_blocks": 16384,
+    "max_seq_len": 1048576,
+    "pages_per_wave": 8.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0256785944142692,
+   "ratio_low": 1.02513783166098,
+   "ratio_high": 1.0262196424212546,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=4 n_pages=111670 max_blocks=1024 max_seq_len=65536 pages_per_wave=2.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 4,
+    "n_pages": 111670,
+    "max_blocks": 1024,
+    "max_seq_len": 65536,
+    "pages_per_wave": 2.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.965188714925684,
+   "ratio_low": 0.9632645903138659,
+   "ratio_high": 0.9671166829835905,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=4 n_pages=111670 max_blocks=16384 max_seq_len=1048576 pages_per_wave=16.0\", [\"small body, 2 pages in flight (delivered)\", \"small body, 1 page in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 4,
+    "n_pages": 111670,
+    "max_blocks": 16384,
+    "max_seq_len": 1048576,
+    "pages_per_wave": 16.0
+   },
+   "labels": [
+    "small body, 2 pages in flight (delivered)",
+    "small body, 1 page in flight"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9915608158250698,
+   "ratio_low": 0.9911011336746202,
+   "ratio_high": 0.9920207111804815,
+   "median": null
+  }
+ ]
+}

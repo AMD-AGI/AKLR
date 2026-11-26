@@ -1,0 +1,368 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9482266798174768,
+   "ratio_low": 0.945547299058183,
+   "ratio_high": 0.9509136530909265,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=2 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 2,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.0223817264249533,
+   "ratio_low": 1.0184605966809113,
+   "ratio_high": 1.026317952735833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=4 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 4,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9924321417498485,
+   "ratio_low": 0.9912012096709382,
+   "ratio_high": 0.9936646024727599,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=8 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 8,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0564375817151292,
+   "ratio_low": 1.0557011522601203,
+   "ratio_high": 1.0571745248840247,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=16 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 16,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.990855392265281,
+   "ratio_low": 0.9898016223606729,
+   "ratio_high": 0.991910284042178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=32 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 32,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.932832147388681,
+   "ratio_low": 0.9316823930081324,
+   "ratio_high": 0.9339833206380906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.362020999427176,
+   "ratio_low": 1.3609112969320016,
+   "ratio_high": 1.3631316067863413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=128 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 128,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.349173640193319,
+   "ratio_low": 1.3414374502334716,
+   "ratio_high": 1.3569544454537785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=256 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0491549197886116,
+   "ratio_low": 1.048801483375466,
+   "ratio_high": 1.0495084753065642,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=262144 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 262144,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.574125610215215,
+   "ratio_low": 1.573193717923791,
+   "ratio_high": 1.5750580545195496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=16 n_pages=262144 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 16,
+    "n_pages": 262144,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3986183383014494,
+   "ratio_low": 1.3946765060607957,
+   "ratio_high": 1.4025713115065819,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=262144 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 262144,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0847648750245233,
+   "ratio_low": 1.0839951678589193,
+   "ratio_high": 1.0855351287323434,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=6621 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 6621,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6850091400480531,
+   "ratio_low": 1.683199003975832,
+   "ratio_high": 1.6868212227662693,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=6621 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 6621,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.774526616132239,
+   "ratio_low": 1.7714986254274991,
+   "ratio_high": 1.777559782526972,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=256 n_pages=52289 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 256,
+    "n_pages": 52289,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8079884249586669,
+   "ratio_low": 1.806481173555263,
+   "ratio_high": 1.8094969339488234,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=512 n_pages=111670 max_blocks=4097\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 512,
+    "n_pages": 111670,
+    "max_blocks": 4097
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0612242204137912,
+   "ratio_low": 1.0600415704423773,
+   "ratio_high": 1.0624081898249267,
+   "median": null
+  }
+ ]
+}

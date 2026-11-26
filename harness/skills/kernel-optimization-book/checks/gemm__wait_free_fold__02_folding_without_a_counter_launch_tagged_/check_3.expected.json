@@ -1,0 +1,592 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots arm=full fold (per-wave tag slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "full fold (per-wave tag slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "no vmcnt(0) between tag store and tag reads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "full fold (per-wave tag slots)",
+    "no vmcnt(0) between tag store and tag reads"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0030800387032852,
+   "ratio_low": 1.0010089351123663,
+   "ratio_high": 1.0051554274408534,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", [\"store + wait + tag check, no peer plane reads\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "store + wait + tag check, no peer plane reads",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0386098163581774,
+   "ratio_low": 1.036206789361413,
+   "ratio_high": 1.0410184161216969,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"store + wait + tag check, no peer plane reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "store + wait + tag check, no peer plane reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1903561600384067,
+   "ratio_low": 1.1875421715557175,
+   "ratio_high": 1.19317681652108,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.236315592778315,
+   "ratio_low": 1.2333736036159038,
+   "ratio_high": 1.2392645995225897,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.53695
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "tile": "16x32",
+    "waves": 1,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2910249999999994
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=full fold (per-wave tag slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "full fold (per-wave tag slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "no vmcnt(0) between tag store and tag reads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "full fold (per-wave tag slots)",
+    "no vmcnt(0) between tag store and tag reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0151399846701088,
+   "ratio_low": 1.0117868465236848,
+   "ratio_high": 1.0185042353699998,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"store + wait + tag check, no peer plane reads\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "store + wait + tag check, no peer plane reads",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0406710952300648,
+   "ratio_low": 1.0372873463491104,
+   "ratio_high": 1.0440658822833537,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"store + wait + tag check, no peer plane reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "store + wait + tag check, no peer plane reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.159814322986298,
+   "ratio_low": 1.1561982033933074,
+   "ratio_high": 1.1634417523364502,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.206985241765667,
+   "ratio_low": 1.203085163727539,
+   "ratio_high": 1.2108979628062706,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.8809250000000004
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "tile": "64x32",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.434075
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=full fold (per-wave tag slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "full fold (per-wave tag slots)",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots",
+    "arm": "no vmcnt(0) between tag store and tag reads",
+    "scratch": "0xFF bytes before each call"
+   },
+   "labels": null,
+   "what": "wrong calls of 600 (NaN-prefilled output, bitwise)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "full fold (per-wave tag slots)",
+    "no vmcnt(0) between tag store and tag reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0104321901204583,
+   "ratio_low": 1.0095226426056954,
+   "ratio_high": 1.011342557108353,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"store + wait + tag check, no peer plane reads\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "store + wait + tag check, no peer plane reads",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0532109844687418,
+   "ratio_low": 1.0524182353635552,
+   "ratio_high": 1.0540043307235434,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"store + wait + tag check, no peer plane reads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "store + wait + tag check, no peer plane reads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1459903826382412,
+   "ratio_low": 1.1446737582183835,
+   "ratio_high": 1.1473085214632734,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"no scratch store, no tag (partials only)\", \"full fold (per-wave tag slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": [
+    "no scratch store, no tag (partials only)",
+    "full fold (per-wave tag slots)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2069696590901322,
+   "ratio_low": 1.2055959574136166,
+   "ratio_high": 1.2083449260143448,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"fold cost: full fold minus partials only, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "fold cost: full fold minus partials only, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.418199999999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 128,
+    "tile": "64x64",
+    "waves": 2,
+    "split": 4,
+    "workgroups": 256,
+    "form": "per-wave tag slots"
+   },
+   "labels": null,
+   "what": "peer-read cost: full fold minus no-peer-reads arm, per round",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7120500000000005
+  }
+ ]
+}

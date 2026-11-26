@@ -1,0 +1,640 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=8 kernel=n4096_k2048 builder\", [\"4 waves split K (delivered)\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 8,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "4 waves split K (delivered)",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0352951688000422,
+   "ratio_low": 1.0335489817808474,
+   "ratio_high": 1.0370443060123673,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=8 kernel=n4096_k2048 builder\", [\"2 waves split K\", \"4 waves split K (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 8,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K (delivered)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9919799783850386,
+   "ratio_low": 0.99079609931755,
+   "ratio_high": 0.993165272041914,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=8 kernel=n4096_k2048 builder\", [\"2 waves split K\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 8,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "2 waves split K",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0269920791684009,
+   "ratio_low": 1.0256404086965198,
+   "ratio_high": 1.0283455309790912,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 kernel=n4096_k2048 builder\", [\"4 waves split K (delivered)\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "4 waves split K (delivered)",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0340598849590623,
+   "ratio_low": 1.03246705723454,
+   "ratio_high": 1.0356551700018517,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 kernel=n4096_k2048 builder\", [\"2 waves split K\", \"4 waves split K (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K (delivered)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9827819984440458,
+   "ratio_low": 0.9812549757238779,
+   "ratio_high": 0.9843113975072088,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 kernel=n4096_k2048 builder\", [\"2 waves split K\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "2 waves split K",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0162554402508872,
+   "ratio_low": 1.014422513232812,
+   "ratio_high": 1.0180916791251269,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=64 kernel=n4096_k2048 builder\", [\"4 waves 2x2, no K split (delivered)\", \"8 waves 2x2x2, K split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 64,
+    "kernel": "n4096_k2048 builder"
+   },
+   "labels": [
+    "4 waves 2x2, no K split (delivered)",
+    "8 waves 2x2x2, K split 2"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0011927776369023,
+   "ratio_low": 0.998731972714243,
+   "ratio_high": 1.0036596458087943,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=32 kernel=n512_k4096 builder 8x8 tile, R=4\", [\"1 waves split K\", \"2 waves split K (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "kernel": "n512_k4096 builder 8x8 tile, R=4"
+   },
+   "labels": [
+    "1 waves split K",
+    "2 waves split K (delivered)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8457764455168199,
+   "ratio_low": 0.8425968932835118,
+   "ratio_high": 0.8489679958389945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=32 kernel=n512_k4096 builder 8x8 tile, R=4\", [\"2 waves split K (delivered)\", \"4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "kernel": "n512_k4096 builder 8x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K (delivered)",
+    "4 waves split K"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0042015268204463,
+   "ratio_low": 1.0010112582251238,
+   "ratio_high": 1.0074019629474789,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=32 kernel=n512_k4096 builder 8x8 tile, R=4\", [\"2 waves split K (delivered)\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "kernel": "n512_k4096 builder 8x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K (delivered)",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1482996243953094,
+   "ratio_low": 1.143272595826472,
+   "ratio_high": 1.153348757068036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=64 kernel=n512_k4096 builder 16x8 tile, R=4\", [\"2 waves split K, packed path\", \"4 waves split K, packed path\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 64,
+    "kernel": "n512_k4096 builder 16x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K, packed path",
+    "4 waves split K, packed path"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0586780133169815,
+   "ratio_low": 1.0581002692767942,
+   "ratio_high": 1.059256072817041,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=64 kernel=n512_k4096 builder 16x8 tile, R=4\", [\"2 waves split K, packed path\", \"8 waves split K, packed path\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 64,
+    "kernel": "n512_k4096 builder 16x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K, packed path",
+    "8 waves split K, packed path"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2605284446390816,
+   "ratio_low": 1.259922003135252,
+   "ratio_high": 1.2611351780429627,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=64 kernel=n512_k4096 builder 16x8 tile, R=4\", [\"2 waves split K, loads 10 windows ahead (delivered)\", \"4 waves split K, packed path\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 64,
+    "kernel": "n512_k4096 builder 16x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K, loads 10 windows ahead (delivered)",
+    "4 waves split K, packed path"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.234497012403266,
+   "ratio_low": 1.232736801749199,
+   "ratio_high": 1.2362597364418135,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=64 kernel=n512_k4096 builder 16x8 tile, R=4\", [\"2 waves split K, loads 10 windows ahead (delivered)\", \"8 waves split K, packed path\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 64,
+    "kernel": "n512_k4096 builder 16x8 tile, R=4"
+   },
+   "labels": [
+    "2 waves split K, loads 10 windows ahead (delivered)",
+    "8 waves split K, packed path"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4698695726009758,
+   "ratio_low": 1.467911286978885,
+   "ratio_high": 1.471830470698774,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 kernel=skw 16x4 tile, R=6 slots a wave grid=256\", [\"4 waves split K\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "kernel": "skw 16x4 tile, R=6 slots a wave",
+    "grid": 256
+   },
+   "labels": [
+    "4 waves split K",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0029564617270679,
+   "ratio_low": 0.9993505965164518,
+   "ratio_high": 1.0065753376508035,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 kernel=skw 16x4 tile, R=6 slots a wave grid=256\", [\"2 waves split K\", \"4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "kernel": "skw 16x4 tile, R=6 slots a wave",
+    "grid": 256
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7644787811043912,
+   "ratio_low": 0.7614694399699992,
+   "ratio_high": 0.7675000152099094,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=8 kernel=skw 16x4 tile, R=4 slots a wave grid=512\", [\"4 waves split K\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 8,
+    "kernel": "skw 16x4 tile, R=4 slots a wave",
+    "grid": 512
+   },
+   "labels": [
+    "4 waves split K",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1141800826126422,
+   "ratio_low": 1.1105572901451484,
+   "ratio_high": 1.1178146931334496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=8 kernel=skw 16x4 tile, R=4 slots a wave grid=512\", [\"2 waves split K\", \"4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 8,
+    "kernel": "skw 16x4 tile, R=4 slots a wave",
+    "grid": 512
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0013701319062718,
+   "ratio_low": 0.9995477506262875,
+   "ratio_high": 1.0031958357624184,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8 kernel=skw 16x16 tile, R=3 slots a wave grid=384\", [\"4 waves split K\", \"8 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8,
+    "kernel": "skw 16x16 tile, R=3 slots a wave",
+    "grid": 384
+   },
+   "labels": [
+    "4 waves split K",
+    "8 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1246261369141646,
+   "ratio_low": 1.122372013416071,
+   "ratio_high": 1.1268847874965793,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8 kernel=skw 16x16 tile, R=3 slots a wave grid=384\", [\"2 waves split K\", \"4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8,
+    "kernel": "skw 16x16 tile, R=3 slots a wave",
+    "grid": 384
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0384709333442375,
+   "ratio_low": 1.0357635380510593,
+   "ratio_high": 1.0411854055319039,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 kernel=skw 16x16 tile, R=4 slots a wave grid=256\", [\"2 waves split K\", \"4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "kernel": "skw 16x16 tile, R=4 slots a wave",
+    "grid": 256
+   },
+   "labels": [
+    "2 waves split K",
+    "4 waves split K"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9205942449890764,
+   "ratio_low": 0.919790517889548,
+   "ratio_high": 0.9213986743977045,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 kernel=skw 4 waves, 16x4 tile step=R 2->4\", [\"4 slots a wave\", \"2 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "kernel": "skw 4 waves, 16x4 tile",
+    "step": "R 2->4"
+   },
+   "labels": [
+    "4 slots a wave",
+    "2 slots a wave"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.483043963882794,
+   "ratio_low": 1.4807624561965724,
+   "ratio_high": 1.4853289868373154,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 kernel=skw 4 waves, 16x4 tile step=R 4->6\", [\"6 slots a wave\", \"4 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "kernel": "skw 4 waves, 16x4 tile",
+    "step": "R 4->6"
+   },
+   "labels": [
+    "6 slots a wave",
+    "4 slots a wave"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.141377124525769,
+   "ratio_low": 1.1378537002400693,
+   "ratio_high": 1.1449114592815004,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 kernel=skw 4 waves, 16x4 tile step=R 6->10\", [\"10 slots a wave\", \"6 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "kernel": "skw 4 waves, 16x4 tile",
+    "step": "R 6->10"
+   },
+   "labels": [
+    "10 slots a wave",
+    "6 slots a wave"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.00230292584017,
+   "ratio_low": 0.9981924519160917,
+   "ratio_high": 1.0064303263557566,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 kernel=skw 4 waves, 16x16 tile step=R 2->4\", [\"4 slots a wave\", \"2 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "kernel": "skw 4 waves, 16x16 tile",
+    "step": "R 2->4"
+   },
+   "labels": [
+    "4 slots a wave",
+    "2 slots a wave"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0125854301608448,
+   "ratio_low": 1.010515408312117,
+   "ratio_high": 1.01465969241048,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 kernel=skw 4 waves, 16x16 tile step=R 4->6\", [\"6 slots a wave\", \"4 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "kernel": "skw 4 waves, 16x16 tile",
+    "step": "R 4->6"
+   },
+   "labels": [
+    "6 slots a wave",
+    "4 slots a wave"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9932710509063354,
+   "ratio_low": 0.9911523094704568,
+   "ratio_high": 0.9953943214798945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 kernel=skw 4 waves, 16x16 tile step=R 6->10\", [\"10 slots a wave\", \"6 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "kernel": "skw 4 waves, 16x16 tile",
+    "step": "R 6->10"
+   },
+   "labels": [
+    "10 slots a wave",
+    "6 slots a wave"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.97041604073707,
+   "ratio_low": 0.9683048230988662,
+   "ratio_high": 0.9725318615124364,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 kernel=skw 4 waves, 16x16 tile step=R 2->4\", [\"4 slots a wave\", \"2 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "kernel": "skw 4 waves, 16x16 tile",
+    "step": "R 2->4"
+   },
+   "labels": [
+    "4 slots a wave",
+    "2 slots a wave"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9978963674832568,
+   "ratio_low": 0.9969324882956301,
+   "ratio_high": 0.998861178592653,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 kernel=skw 4 waves, 16x16 tile step=R 4->6\", [\"6 slots a wave\", \"4 slots a wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "kernel": "skw 4 waves, 16x16 tile",
+    "step": "R 4->6"
+   },
+   "labels": [
+    "6 slots a wave",
+    "4 slots a wave"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9904171001089113,
+   "ratio_low": 0.9893963393902546,
+   "ratio_high": 0.9914389139469328,
+   "median": null
+  }
+ ]
+}

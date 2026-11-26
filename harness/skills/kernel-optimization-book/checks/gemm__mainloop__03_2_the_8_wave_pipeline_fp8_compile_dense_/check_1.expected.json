@@ -1,0 +1,560 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=7168 k=512 m=2048 tile=256x256 waves_per_simd=2 tiles=224 k_steps=4\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 7168,
+    "k": 512,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 224,
+    "k_steps": 4
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.028603115680254,
+   "ratio_low": 1.0247001193899716,
+   "ratio_high": 1.0325209781540703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=7168 k=512 m=4096 tile=256x256 waves_per_simd=2 tiles=448 k_steps=4\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 448,
+    "k_steps": 4
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0014971488970918,
+   "ratio_low": 1.000060920153335,
+   "ratio_high": 1.0029354402681974,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=7168 k=512 m=1024 tile=256x256 waves_per_simd=2 tiles=112 k_steps=4\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 7168,
+    "k": 512,
+    "m": 1024,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 112,
+    "k_steps": 4
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0490792066864874,
+   "ratio_low": 1.048818434020545,
+   "ratio_high": 1.0493400441895655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 tile=256x256 waves_per_simd=2 tiles=200 k_steps=56\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 200,
+    "k_steps": 56
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.042776075521845,
+   "ratio_low": 1.0405615323838149,
+   "ratio_high": 1.044995331693326,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 tile=256x256 waves_per_simd=2 tiles=800 k_steps=56\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 800,
+    "k_steps": 56
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0634678019984167,
+   "ratio_low": 1.0618754228324732,
+   "ratio_high": 1.065062569082334,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 waves_per_simd=2 tiles=256 k_steps=16\", [\"s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)\", \"barrier per MFMA cluster, no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 256,
+    "k_steps": 16
+   },
+   "labels": [
+    "s_setprio(1)/(0) + barrier per MFMA cluster (aiter 8-wave)",
+    "barrier per MFMA cluster, no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0667670030477419,
+   "ratio_low": 1.0658645874953936,
+   "ratio_high": 1.0676701826313173,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 waves_per_simd=2 tiles=256 k_steps=16 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 256,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0628464812166762,
+   "ratio_low": 1.0624914750773233,
+   "ratio_high": 1.063201605972848,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 waves_per_simd=2 tiles=256 k_steps=16 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 256,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(1)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0542381589856709,
+   "ratio_low": 1.053864819776471,
+   "ratio_high": 1.0546116304529767,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 waves_per_simd=2 tiles=256 k_steps=16 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"no end-of-iteration drain (aiter 8-wave)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 256,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "no end-of-iteration drain (aiter 8-wave)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9908414694591205,
+   "ratio_low": 0.9904502311671363,
+   "ratio_high": 0.9912328622943581,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 waves_per_simd=2 tiles=256 k_steps=16 loop_wait_vmcnt=6\", [\"no end-of-iteration drain (aiter 8-wave)\", \"end-of-iteration vmcnt(6) = the loop's wait count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 256,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "no end-of-iteration drain (aiter 8-wave)",
+    "end-of-iteration vmcnt(6) = the loop's wait count"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9996305612611162,
+   "ratio_low": 0.9992761601431386,
+   "ratio_high": 0.9999850880702263,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 waves_per_simd=2 tiles=384 k_steps=12 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 384,
+    "k_steps": 12,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0520021913490394,
+   "ratio_low": 1.0515506430466777,
+   "ratio_high": 1.0524539335515912,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 waves_per_simd=2 tiles=384 k_steps=12 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 384,
+    "k_steps": 12,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(1)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0431859796689003,
+   "ratio_low": 1.0427229475734745,
+   "ratio_high": 1.0436492173785996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 waves_per_simd=2 tiles=384 k_steps=12 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"no end-of-iteration drain (aiter 8-wave)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 384,
+    "k_steps": 12,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "no end-of-iteration drain (aiter 8-wave)"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.0139196626365719,
+   "ratio_low": 1.0111812746010862,
+   "ratio_high": 1.0166654665224308,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 waves_per_simd=2 tiles=384 k_steps=12 loop_wait_vmcnt=6\", [\"no end-of-iteration drain (aiter 8-wave)\", \"end-of-iteration vmcnt(6) = the loop's wait count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 384,
+    "k_steps": 12,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "no end-of-iteration drain (aiter 8-wave)",
+    "end-of-iteration vmcnt(6) = the loop's wait count"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9976068126205682,
+   "ratio_low": 0.9971107941511276,
+   "ratio_high": 0.9981030778372344,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 waves_per_simd=2 tiles=512 k_steps=16 loop_wait_vmcnt=4\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "waves_per_simd": 2,
+    "tiles": 512,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 4
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1522888623997234,
+   "ratio_low": 1.1504822577489398,
+   "ratio_high": 1.1540983039654984,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 waves_per_simd=2 tiles=512 k_steps=16 loop_wait_vmcnt=4\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "waves_per_simd": 2,
+    "tiles": 512,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 4
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(1)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1276827825895754,
+   "ratio_low": 1.1260675717498618,
+   "ratio_high": 1.129300310258334,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 waves_per_simd=2 tiles=512 k_steps=16 loop_wait_vmcnt=4\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"no end-of-iteration drain (aiter 8-wave)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "waves_per_simd": 2,
+    "tiles": 512,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 4
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "no end-of-iteration drain (aiter 8-wave)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9978287220293682,
+   "ratio_low": 0.9974871476760618,
+   "ratio_high": 0.9981704133496339,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 waves_per_simd=2 tiles=512 k_steps=16 loop_wait_vmcnt=4\", [\"no end-of-iteration drain (aiter 8-wave)\", \"end-of-iteration vmcnt(4) = the loop's wait count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "waves_per_simd": 2,
+    "tiles": 512,
+    "k_steps": 16,
+    "loop_wait_vmcnt": 4
+   },
+   "labels": [
+    "no end-of-iteration drain (aiter 8-wave)",
+    "end-of-iteration vmcnt(4) = the loop's wait count"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0018455218438698,
+   "ratio_low": 1.0015420416365641,
+   "ratio_high": 1.0021490940096076,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 tile=256x256 waves_per_simd=2 tiles=200 k_steps=56 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 200,
+    "k_steps": 56,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1264221982220477,
+   "ratio_low": 1.1252799865002234,
+   "ratio_high": 1.1275655693420954,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 tile=256x256 waves_per_simd=2 tiles=200 k_steps=56 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"end-of-iteration s_waitcnt vmcnt(1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 200,
+    "k_steps": 56,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "end-of-iteration s_waitcnt vmcnt(1)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.103951567895318,
+   "ratio_low": 1.1029811562891076,
+   "ratio_high": 1.1049228332773886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 tile=256x256 waves_per_simd=2 tiles=200 k_steps=56 loop_wait_vmcnt=6\", [\"end-of-iteration s_waitcnt vmcnt(3)\", \"no end-of-iteration drain (aiter 8-wave)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 200,
+    "k_steps": 56,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "end-of-iteration s_waitcnt vmcnt(3)",
+    "no end-of-iteration drain (aiter 8-wave)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9881047908787617,
+   "ratio_low": 0.9872271143483541,
+   "ratio_high": 0.9889832476917213,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 tile=256x256 waves_per_simd=2 tiles=200 k_steps=56 loop_wait_vmcnt=6\", [\"no end-of-iteration drain (aiter 8-wave)\", \"end-of-iteration vmcnt(6) = the loop's wait count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "tile": "256x256",
+    "waves_per_simd": 2,
+    "tiles": 200,
+    "k_steps": 56,
+    "loop_wait_vmcnt": 6
+   },
+   "labels": [
+    "no end-of-iteration drain (aiter 8-wave)",
+    "end-of-iteration vmcnt(6) = the loop's wait count"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.999704476735707,
+   "ratio_low": 0.9992058765560902,
+   "ratio_high": 1.0002033257150407,
+   "median": null
+  }
+ ]
+}

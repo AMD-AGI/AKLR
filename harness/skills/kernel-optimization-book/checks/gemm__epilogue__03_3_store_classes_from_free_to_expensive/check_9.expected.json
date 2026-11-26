@@ -1,0 +1,85 @@
+{
+ "check": "check_9.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=512 m=16 tile=16x64 C_bytes=229376\", [\"row-permuted B fill, 16 B C stores\", \"B fill in order, 8 B C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 512,
+    "m": 16,
+    "tile": "16x64",
+    "C_bytes": 229376
+   },
+   "labels": [
+    "row-permuted B fill, 16 B C stores",
+    "B fill in order, 8 B C stores"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.992675517173534,
+   "ratio_low": 0.9913258564526779,
+   "ratio_high": 0.9940270154173896,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=512 m=64 tile=32x64 C_bytes=917504\", [\"row-permuted B fill, 16 B C stores\", \"B fill in order, 8 B C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "tile": "32x64",
+    "C_bytes": 917504
+   },
+   "labels": [
+    "row-permuted B fill, 16 B C stores",
+    "B fill in order, 8 B C stores"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0586932359673007,
+   "ratio_low": 1.0546544835007043,
+   "ratio_high": 1.0627474546569506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=512 m=128 tile=64x64 C_bytes=1835008\", [\"row-permuted B fill, 16 B C stores\", \"B fill in order, 8 B C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "tile": "64x64",
+    "C_bytes": 1835008
+   },
+   "labels": [
+    "row-permuted B fill, 16 B C stores",
+    "B fill in order, 8 B C stores"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1711397369737095,
+   "ratio_low": 1.1706038518253135,
+   "ratio_high": 1.1716758674424093,
+   "median": null
+  }
+ ]
+}

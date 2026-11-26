@@ -1,0 +1,292 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=256 kernel=5a9a1fa1 store=2 B per lane (K split over 4 waves)\", [\"C store default (aux 0)\", \"C store nt (aux 2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 256,
+    "kernel": "5a9a1fa1",
+    "store": "2 B per lane (K split over 4 waves)"
+   },
+   "labels": [
+    "C store default (aux 0)",
+    "C store nt (aux 2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0170800797971205,
+   "ratio_low": 1.016328169372722,
+   "ratio_high": 1.0178325465076705,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=256 kernel=5a9a1fa1 store=2 B per lane (K split over 4 waves)\", [\"C store default (aux 0)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 256,
+    "kernel": "5a9a1fa1",
+    "store": "2 B per lane (K split over 4 waves)"
+   },
+   "labels": [
+    "C store default (aux 0)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.039818832908421,
+   "ratio_low": 1.0392471081599743,
+   "ratio_high": 1.0403908721818593,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=256 kernel=5a9a1fa1 store=2 B per lane (K split over 4 waves)\", [\"C store sc0 (aux 1)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 256,
+    "kernel": "5a9a1fa1",
+    "store": "2 B per lane (K split over 4 waves)"
+   },
+   "labels": [
+    "C store sc0 (aux 1)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999884796627951,
+   "ratio_low": 0.9994327416161881,
+   "ratio_high": 1.000544526729473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=1024 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store nt (aux 2)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 1024,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store nt (aux 2)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.01277939341899,
+   "ratio_low": 1.0124461981175064,
+   "ratio_high": 1.0131126983748027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=1024 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store sc0 (aux 1)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 1024,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store sc0 (aux 1)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9997243644248521,
+   "ratio_low": 0.9995149004026957,
+   "ratio_high": 0.9999338723434793,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=1024 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store default (aux 0)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 1024,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store default (aux 0)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9819153889538458,
+   "ratio_low": 0.9815561716386236,
+   "ratio_high": 0.9822747377308051,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=2048 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store nt (aux 2)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 2048,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store nt (aux 2)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9851946066223408,
+   "ratio_low": 0.9847413415123589,
+   "ratio_high": 0.985648080365038,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=2048 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store sc0 (aux 1)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 2048,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store sc0 (aux 1)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0000419627273482,
+   "ratio_low": 0.9997221168480924,
+   "ratio_high": 1.0003619109364263,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=2048 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store default (aux 0)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 2048,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store default (aux 0)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0294643235633798,
+   "ratio_low": 1.0290325127876492,
+   "ratio_high": 1.0298963155389695,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=4096 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store nt (aux 2)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store nt (aux 2)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.989527267262203,
+   "ratio_low": 0.9889046482645942,
+   "ratio_high": 0.9901502782636485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=4096 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store sc0 (aux 1)\", \"C store default (aux 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store sc0 (aux 1)",
+    "C store default (aux 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9998375644305294,
+   "ratio_low": 0.9996623858953245,
+   "ratio_high": 1.0000127736636175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=4096 kernel=5a9a1fa1 store=4 B per lane (column pair)\", [\"C store default (aux 0)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "5a9a1fa1",
+    "store": "4 B per lane (column pair)"
+   },
+   "labels": [
+    "C store default (aux 0)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0187534702704626,
+   "ratio_low": 1.018358802773515,
+   "ratio_high": 1.0191482907217841,
+   "median": null
+  }
+ ]
+}

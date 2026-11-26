@@ -1,0 +1,328 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=896 global_experts=896 topk=16 inter_dim=384 n_tokens=893 local_routes_per_token=16\", [\"MXFP8 route rows + moe_reduce, a4476f79 plan\", \"atomic bf16 stage 2 (delivered knobs), a4476f79 plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "local_routes_per_token": 16
+   },
+   "labels": [
+    "MXFP8 route rows + moe_reduce, a4476f79 plan",
+    "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9693866222902021,
+   "ratio_low": 0.9673115129532408,
+   "ratio_high": 0.971466183221818,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=896 global_experts=896 topk=16 inter_dim=384 n_tokens=893 local_routes_per_token=16\", [\"bf16 route rows + moe_reduce, a4476f79 plan\", \"atomic bf16 stage 2 (delivered knobs), a4476f79 plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "local_routes_per_token": 16
+   },
+   "labels": [
+    "bf16 route rows + moe_reduce, a4476f79 plan",
+    "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9279025955288097,
+   "ratio_low": 0.9243876258961138,
+   "ratio_high": 0.9314309307791024,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=896 global_experts=896 topk=16 inter_dim=384 n_tokens=2732 local_routes_per_token=16\", [\"MXFP8 route rows + moe_reduce, a4476f79 plan\", \"atomic bf16 stage 2 (delivered knobs), a4476f79 plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "local_routes_per_token": 16
+   },
+   "labels": [
+    "MXFP8 route rows + moe_reduce, a4476f79 plan",
+    "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2133034244294578,
+   "ratio_low": 1.2027661805754695,
+   "ratio_high": 1.2239329834065615,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=896 global_experts=896 topk=16 inter_dim=384 n_tokens=2732 local_routes_per_token=16\", [\"bf16 route rows + moe_reduce, a4476f79 plan\", \"atomic bf16 stage 2 (delivered knobs), a4476f79 plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "local_routes_per_token": 16
+   },
+   "labels": [
+    "bf16 route rows + moe_reduce, a4476f79 plan",
+    "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.074335129636601,
+   "ratio_low": 1.0704580813140485,
+   "ratio_high": 1.0782262200818278,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=893 local_routes_per_token=2\", [\"atomic bf16 stage 2 (delivered knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 893,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (delivered knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0931750566767002,
+   "ratio_low": 1.0929078933146792,
+   "ratio_high": 1.093442285347301,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=893 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 893,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0848487653925762,
+   "ratio_low": 1.0845815357897914,
+   "ratio_high": 1.0851160608379538,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=893 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"bf16 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 893,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "bf16 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1330299264879393,
+   "ratio_low": 1.1325137034841593,
+   "ratio_high": 1.1335463847967662,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=2732 local_routes_per_token=2\", [\"atomic bf16 stage 2 (delivered knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 2732,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (delivered knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2083415994006774,
+   "ratio_low": 1.2077667948118807,
+   "ratio_high": 1.2089166775524807,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=2732 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 2732,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1988332657055523,
+   "ratio_low": 1.1982281999263118,
+   "ratio_high": 1.1994386370230843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=2732 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"bf16 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 2732,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "bf16 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4268423067378209,
+   "ratio_low": 1.426224526875859,
+   "ratio_high": 1.4274603541957682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=16384 local_routes_per_token=2\", [\"atomic bf16 stage 2 (delivered knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 16384,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (delivered knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2405724765254915,
+   "ratio_low": 1.2392146865067564,
+   "ratio_high": 1.2419317542555612,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=16384 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"MXFP8 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 16384,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "MXFP8 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2399543931027626,
+   "ratio_low": 1.238626231789663,
+   "ratio_high": 1.2412839785843712,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=16384 local_routes_per_token=2\", [\"atomic bf16 stage 2 (plain knobs)\", \"bf16 route rows + moe_reduce\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 16384,
+    "local_routes_per_token": 2
+   },
+   "labels": [
+    "atomic bf16 stage 2 (plain knobs)",
+    "bf16 route rows + moe_reduce"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4765715654850284,
+   "ratio_low": 1.474795720500014,
+   "ratio_high": 1.4783495488173184,
+   "median": null
+  }
+ ]
+}

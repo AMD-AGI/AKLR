@@ -1,0 +1,100 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=stream 4-byte buffer loads bytes_mib=512 workgroups=1024 waves=4 lines=whole by one load\", [\"4 B loads nt, lines whole\", \"4 B loads cached, lines whole\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream 4-byte buffer loads",
+    "bytes_mib": 512,
+    "workgroups": 1024,
+    "waves": 4,
+    "lines": "whole by one load"
+   },
+   "labels": [
+    "4 B loads nt, lines whole",
+    "4 B loads cached, lines whole"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0932266879457566,
+   "ratio_low": 1.0920223340963247,
+   "ratio_high": 1.0944323700356,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=stream 4-byte buffer loads bytes_mib=512 workgroups=1024 waves=4 lines=split across 4 waves\", [\"4 B loads nt, lines split\", \"4 B loads cached, lines split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream 4-byte buffer loads",
+    "bytes_mib": 512,
+    "workgroups": 1024,
+    "waves": 4,
+    "lines": "split across 4 waves"
+   },
+   "labels": [
+    "4 B loads nt, lines split",
+    "4 B loads cached, lines split"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6484027453945261,
+   "ratio_low": 0.6476920285692073,
+   "ratio_high": 0.6491142420942043,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=stream 4-byte buffer loads bytes_mib=64 workgroups=1024 waves=4 lines=whole by one load\", [\"4 B loads nt, lines whole\", \"4 B loads cached, lines whole\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream 4-byte buffer loads",
+    "bytes_mib": 64,
+    "workgroups": 1024,
+    "waves": 4,
+    "lines": "whole by one load"
+   },
+   "labels": [
+    "4 B loads nt, lines whole",
+    "4 B loads cached, lines whole"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0274114248328428,
+   "ratio_low": 1.0263449652134846,
+   "ratio_high": 1.028478992594354,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=stream 4-byte buffer loads bytes_mib=64 workgroups=1024 waves=4 lines=split across 4 waves\", [\"4 B loads nt, lines split\", \"4 B loads cached, lines split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream 4-byte buffer loads",
+    "bytes_mib": 64,
+    "workgroups": 1024,
+    "waves": 4,
+    "lines": "split across 4 waves"
+   },
+   "labels": [
+    "4 B loads nt, lines split",
+    "4 B loads cached, lines split"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.5118307444676767,
+   "ratio_low": 0.5106005338564439,
+   "ratio_high": 0.5130639190753169,
+   "median": null
+  }
+ ]
+}

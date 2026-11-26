@@ -1,0 +1,108 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=512 m=1024 tile=TILE_M=128 pipelined C_bytes=14680064\", [\"register-direct C store from row-permuted B fill\", \"C staged through LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 512,
+    "m": 1024,
+    "tile": "TILE_M=128 pipelined",
+    "C_bytes": 14680064
+   },
+   "labels": [
+    "register-direct C store from row-permuted B fill",
+    "C staged through LDS"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0037337496079113,
+   "ratio_low": 1.0034399769569322,
+   "ratio_high": 1.0040276082654005,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=512 m=4096 tile=TILE_M=256 pipelined C_bytes=58720256\", [\"register-direct C store from row-permuted B fill\", \"C staged through LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "tile": "TILE_M=256 pipelined",
+    "C_bytes": 58720256
+   },
+   "labels": [
+    "register-direct C store from row-permuted B fill",
+    "C staged through LDS"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0077547301327399,
+   "ratio_low": 1.0067407446581882,
+   "ratio_high": 1.0087697368896307,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=256 tile=64x64 C_bytes=1835008\", [\"register-direct C store from row-permuted B fill\", \"C staged through LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 256,
+    "tile": "64x64",
+    "C_bytes": 1835008
+   },
+   "labels": [
+    "register-direct C store from row-permuted B fill",
+    "C staged through LDS"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9970309437796286,
+   "ratio_low": 0.9961481473286502,
+   "ratio_high": 0.9979145225736511,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=3584 k=512 m=1024 tile=128x128 (direct with CDOV overlap) C_bytes=7340032\", [\"register-direct C store from row-permuted B fill\", \"C staged through LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "tile": "128x128 (direct with CDOV overlap)",
+    "C_bytes": 7340032
+   },
+   "labels": [
+    "register-direct C store from row-permuted B fill",
+    "C staged through LDS"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0181470816160638,
+   "ratio_low": 1.0175971956841416,
+   "ratio_high": 1.0186972646935946,
+   "median": null
+  }
+ ]
+}

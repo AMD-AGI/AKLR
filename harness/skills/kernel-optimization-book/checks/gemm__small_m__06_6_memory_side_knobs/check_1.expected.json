@@ -1,0 +1,415 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 9,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=6144 m=1 b_mib=72\", [\"strip LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 6144,
+    "m": 1,
+    "b_mib": 72
+   },
+   "labels": [
+    "strip LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0927076557554263,
+   "ratio_low": 1.0915170640913305,
+   "ratio_high": 1.0938995460785692,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=6144 m=32 b_mib=72\", [\"strip LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 6144,
+    "m": 32,
+    "b_mib": 72
+   },
+   "labels": [
+    "strip LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0471878159251473,
+   "ratio_low": 1.0451503458735518,
+   "ratio_high": 1.049229257926068,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=6144 m=128 b_mib=72\", [\"strip LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 6144,
+    "m": 128,
+    "b_mib": 72
+   },
+   "labels": [
+    "strip LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0153318134741938,
+   "ratio_low": 1.0132758736159306,
+   "ratio_high": 1.0173919248407413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=1 b_mib=48\", [\"strip LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 1,
+    "b_mib": 48
+   },
+   "labels": [
+    "strip LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0642280738540613,
+   "ratio_low": 1.0630201640560482,
+   "ratio_high": 1.0654373561999615,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=128 b_mib=48\", [\"strip LDS-DMA ring, B sc0 nt\", \"same, B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 128,
+    "b_mib": 48
+   },
+   "labels": [
+    "strip LDS-DMA ring, B sc0 nt",
+    "same, B sc0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0080608800288788,
+   "ratio_low": 1.0064306868700967,
+   "ratio_high": 1.0096937137368511,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=1 b_mib=16\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 1,
+    "b_mib": 16
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0081901724676816,
+   "ratio_low": 1.007227709691009,
+   "ratio_high": 1.0091535549317174,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=64 b_mib=16\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 64,
+    "b_mib": 16
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0034722390059245,
+   "ratio_low": 1.0021323486926648,
+   "ratio_high": 1.004813920805163,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1 b_mib=18\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1,
+    "b_mib": 18
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.02344912501746,
+   "ratio_low": 1.0224110180915593,
+   "ratio_high": 1.024488285987156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128 b_mib=18\", [\"band LDS-DMA kernel, B nt\", \"same, B no policy bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128,
+    "b_mib": 18
+   },
+   "labels": [
+    "band LDS-DMA kernel, B nt",
+    "same, B no policy bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.006915420871153,
+   "ratio_low": 1.005445234467294,
+   "ratio_high": 1.0083877570172237,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=1 b_mib=28\", [\"column strips, B into LDS ring offen nt lds\", \"same, B offen lds\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 1,
+    "b_mib": 28
+   },
+   "labels": [
+    "column strips, B into LDS ring offen nt lds",
+    "same, B offen lds"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0496167088414925,
+   "ratio_low": 1.048761445539779,
+   "ratio_high": 1.0504726696090774,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=16 b_mib=28\", [\"column strips, B into LDS ring offen nt lds\", \"same, B offen lds\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 16,
+    "b_mib": 28
+   },
+   "labels": [
+    "column strips, B into LDS ring offen nt lds",
+    "same, B offen lds"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.034983213889993,
+   "ratio_low": 1.0339857760995674,
+   "ratio_high": 1.035981613862074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 b_mib=8\", [\"LDS-DMA ring, A and B sc0 nt\", \"same, A and B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "b_mib": 8
+   },
+   "labels": [
+    "LDS-DMA ring, A and B sc0 nt",
+    "same, A and B sc0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9953287418110732,
+   "ratio_low": 0.9945445500302894,
+   "ratio_high": 0.9961135519218745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=16 b_mib=8\", [\"LDS-DMA ring, A and B sc0 nt\", \"same, A and B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 16,
+    "b_mib": 8
+   },
+   "labels": [
+    "LDS-DMA ring, A and B sc0 nt",
+    "same, A and B sc0"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8717115783945171,
+   "ratio_low": 0.8700168971245112,
+   "ratio_high": 0.8734095606861654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=64 b_mib=8\", [\"LDS-DMA ring, A and B sc0 nt\", \"same, A and B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 64,
+    "b_mib": 8
+   },
+   "labels": [
+    "LDS-DMA ring, A and B sc0 nt",
+    "same, A and B sc0"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6339235279102317,
+   "ratio_low": 0.6316371645064689,
+   "ratio_high": 0.6362181673590213,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=128 b_mib=8\", [\"LDS-DMA ring, A and B sc0 nt\", \"same, A and B sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 128,
+    "b_mib": 8
+   },
+   "labels": [
+    "LDS-DMA ring, A and B sc0 nt",
+    "same, A and B sc0"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.5880195422352696,
+   "ratio_low": 0.5835081095507789,
+   "ratio_high": 0.5925658553687783,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=163840 k=256 m=1 b_mib=80\", [\"split-K-in-workgroup skinny, B nt\", \"same, B no bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 163840,
+    "k": 256,
+    "m": 1,
+    "b_mib": 80
+   },
+   "labels": [
+    "split-K-in-workgroup skinny, B nt",
+    "same, B no bits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8593172610706257,
+   "ratio_low": 0.8585675446974629,
+   "ratio_high": 0.8600676321093923,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=163840 k=256 m=1 b_mib=80\", [\"split-K-in-workgroup skinny, B sc0\", \"same, B no bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 163840,
+    "k": 256,
+    "m": 1,
+    "b_mib": 80
+   },
+   "labels": [
+    "split-K-in-workgroup skinny, B sc0",
+    "same, B no bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999521141556524,
+   "ratio_low": 0.9995471246313009,
+   "ratio_high": 1.0003572677708314,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=163840 k=256 m=8 b_mib=80\", [\"split-K-in-workgroup skinny, B nt\", \"same, B no bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 163840,
+    "k": 256,
+    "m": 8,
+    "b_mib": 80
+   },
+   "labels": [
+    "split-K-in-workgroup skinny, B nt",
+    "same, B no bits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8526757464792095,
+   "ratio_low": 0.8518098701678204,
+   "ratio_high": 0.8535425029656385,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=163840 k=256 m=8 b_mib=80\", [\"split-K-in-workgroup skinny, B sc0\", \"same, B no bits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 163840,
+    "k": 256,
+    "m": 8,
+    "b_mib": 80
+   },
+   "labels": [
+    "split-K-in-workgroup skinny, B sc0",
+    "same, B no bits"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9998713271914115,
+   "ratio_low": 0.999579840621125,
+   "ratio_high": 1.0001628987618323,
+   "median": null
+  }
+ ]
+}

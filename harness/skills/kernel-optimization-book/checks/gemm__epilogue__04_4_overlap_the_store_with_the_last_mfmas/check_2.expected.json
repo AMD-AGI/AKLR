@@ -1,0 +1,280 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=2048 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0004324432138407,
+   "ratio_low": 0.9996874263871266,
+   "ratio_high": 1.0011780152641752,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=2048 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0091729579453277,
+   "ratio_low": 1.007835549811187,
+   "ratio_high": 1.0105121408338094,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=3072 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 3072,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9978877931579853,
+   "ratio_low": 0.9973593030036563,
+   "ratio_high": 0.9984165633536619,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=3072 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 3072,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9886618540003222,
+   "ratio_low": 0.9881092362420955,
+   "ratio_high": 0.9892147808199115,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=4096 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0127916165537512,
+   "ratio_low": 1.0122542003790085,
+   "ratio_high": 1.0133293180482732,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=4096 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0201248512687815,
+   "ratio_low": 1.0194962188470442,
+   "ratio_high": 1.0207538713120856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=6144 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 6144,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9695607209210405,
+   "ratio_low": 0.9671719812812631,
+   "ratio_high": 0.9719553603151294,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=6144 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 6144,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9436815690296836,
+   "ratio_low": 0.9430389209462523,
+   "ratio_high": 0.9443246550553355,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=8192 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 8192,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0119485141403652,
+   "ratio_low": 1.0111864267199315,
+   "ratio_high": 1.0127111759130856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=8192 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 8192,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9648091015070883,
+   "ratio_low": 0.9625944582564577,
+   "ratio_high": 0.9670288399924624,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=16384 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 16384,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0029528426781185,
+   "ratio_low": 1.002166763307324,
+   "ratio_high": 1.0037395386336971,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=16384 dtype=bf16 kernel=gemm_n28672_k512 persistent, 256x256 head tiles\", [\"C store after the tile's own K loop (delivered)\", \"last C pass's store deferred into the next tile's K loop, after K-block 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 16384,
+    "dtype": "bf16",
+    "kernel": "gemm_n28672_k512 persistent, 256x256 head tiles"
+   },
+   "labels": [
+    "C store after the tile's own K loop (delivered)",
+    "last C pass's store deferred into the next tile's K loop, after K-block 3"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9889964329541756,
+   "ratio_low": 0.9875138378977,
+   "ratio_high": 0.9904812538914614,
+   "median": null
+  }
+ ]
+}

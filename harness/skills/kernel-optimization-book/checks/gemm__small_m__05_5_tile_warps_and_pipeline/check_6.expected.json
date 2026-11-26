@@ -1,0 +1,369 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, A first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, A first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0056622090916891,
+   "ratio_low": 1.004800349440378,
+   "ratio_high": 1.0065248079963842,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, B first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, B first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.006755990558754,
+   "ratio_low": 1.0057347360013194,
+   "ratio_high": 1.007778282130059,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, A first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, A first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.008302953947831,
+   "ratio_low": 1.0072052354134444,
+   "ratio_high": 1.0094018688481006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, B first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, B first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.009386241182806,
+   "ratio_low": 1.0080549175969566,
+   "ratio_high": 1.0107193230285074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, A first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, A first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0072361812773187,
+   "ratio_low": 1.0057432546889025,
+   "ratio_high": 1.0087313239678943,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, B first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, B first"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0104937887303247,
+   "ratio_low": 1.008621327364381,
+   "ratio_high": 1.0123697262388722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=16 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, A first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, A first"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0061314037123135,
+   "ratio_low": 1.0045395857873962,
+   "ratio_high": 1.0077257440707337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=16 kernel=n6144_k1536 builder, 32x128 tile\", [\"2 waves (1x2x1), no K split, A first (delivered)\", \"4 waves (1x2x2), K split 2, B first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "n6144_k1536 builder, 32x128 tile"
+   },
+   "labels": [
+    "2 waves (1x2x1), no K split, A first (delivered)",
+    "4 waves (1x2x2), K split 2, B first"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0146856198688192,
+   "ratio_low": 1.0131101261047541,
+   "ratio_high": 1.0162635636928892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1
+   },
+   "labels": [
+    "same kernel, loop LDS reads + MFMAs deleted (probe)",
+    "delivered kernel"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0183619326231381,
+   "ratio_low": 1.016655147331107,
+   "ratio_high": 1.0200715833076681,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=1\", null, \"time removed by deleting the loop's compute\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1
+   },
+   "labels": null,
+   "what": "time removed by deleting the loop's compute",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.8160168032958897
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8
+   },
+   "labels": [
+    "same kernel, loop LDS reads + MFMAs deleted (probe)",
+    "delivered kernel"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0246700680005005,
+   "ratio_low": 1.0226865415393633,
+   "ratio_high": 1.0266574415614693,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=8\", null, \"time removed by deleting the loop's compute\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 8
+   },
+   "labels": null,
+   "what": "time removed by deleting the loop's compute",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0846341053006667
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=32\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32
+   },
+   "labels": [
+    "same kernel, loop LDS reads + MFMAs deleted (probe)",
+    "delivered kernel"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0218787915171157,
+   "ratio_low": 1.0207457771246413,
+   "ratio_high": 1.0230130635406696,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=32\", null, \"time removed by deleting the loop's compute\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32
+   },
+   "labels": null,
+   "what": "time removed by deleting the loop's compute",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.3029077185627638
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64
+   },
+   "labels": [
+    "same kernel, loop LDS reads + MFMAs deleted (probe)",
+    "delivered kernel"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0363001000407894,
+   "ratio_low": 1.0344507391204922,
+   "ratio_high": 1.0381527671947082,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=64\", null, \"time removed by deleting the loop's compute\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64
+   },
+   "labels": null,
+   "what": "time removed by deleting the loop's compute",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.491074319507095
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128
+   },
+   "labels": [
+    "same kernel, loop LDS reads + MFMAs deleted (probe)",
+    "delivered kernel"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0761690067835747,
+   "ratio_low": 1.0748940458266567,
+   "ratio_high": 1.077445480006235,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=128\", null, \"time removed by deleting the loop's compute\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128
+   },
+   "labels": null,
+   "what": "time removed by deleting the loop's compute",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.115231927020076
+  }
+ ]
+}

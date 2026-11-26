@@ -1,0 +1,328 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t32x128x256_atomic_sbm32 m_blocks=128\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 512,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t32x128x256_atomic_sbm32",
+    "m_blocks": 128
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0114693212223187,
+   "ratio_low": 1.0094368411056598,
+   "ratio_high": 1.013505893695484,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=1 stage1_kernel=flydsl_moe1_afp4_wfp4_bf16_t32x128x256_w4_bnt0_fp4 m_blocks=128\", [\"w1 loads non-temporal\", \"w1 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 512,
+    "dtype": "mxfp4 a4w4",
+    "stage": 1,
+    "stage1_kernel": "flydsl_moe1_afp4_wfp4_bf16_t32x128x256_w4_bnt0_fp4",
+    "m_blocks": 128
+   },
+   "labels": [
+    "w1 loads non-temporal",
+    "w1 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0486182381981288,
+   "ratio_low": 1.0470215422063467,
+   "ratio_high": 1.0502173691332117,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=3112 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t128x256x256_scatter_sbm128_ldspa m_blocks=128\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 3112,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t128x256x256_scatter_sbm128_ldspa",
+    "m_blocks": 128
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0051643590130952,
+   "ratio_low": 1.0021751629463638,
+   "ratio_high": 1.0081624709794177,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t64x128x256_atomic_sbm64 m_blocks=128\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t64x128x256_atomic_sbm64",
+    "m_blocks": 128
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.016778892030119,
+   "ratio_low": 1.0112324246022224,
+   "ratio_high": 1.0223557810506982,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=1 stage1_kernel=flydsl_mxmoe_g1_a4w4_64x128x256_swiglu_xcd2 m_blocks=128\", [\"w1 loads non-temporal\", \"w1 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 1024,
+    "dtype": "mxfp4 a4w4",
+    "stage": 1,
+    "stage1_kernel": "flydsl_mxmoe_g1_a4w4_64x128x256_swiglu_xcd2",
+    "m_blocks": 128
+   },
+   "labels": [
+    "w1 loads non-temporal",
+    "w1 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0864303555674681,
+   "ratio_low": 1.0800022547699681,
+   "ratio_high": 1.0928967159886684,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t64x256x256_atomic_persist_sbm64 m_blocks=188\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t64x256x256_atomic_persist_sbm64",
+    "m_blocks": 188
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9927827772210281,
+   "ratio_low": 0.9900066915076979,
+   "ratio_high": 0.9955666473785987,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=2048 dtype=mxfp4 a4w4 stage=1 stage1_kernel=flydsl_mxmoe_g1_a4w4_64x256x256_swiglu_xcd2 m_blocks=188\", [\"w1 loads non-temporal\", \"w1 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 1,
+    "stage1_kernel": "flydsl_mxmoe_g1_a4w4_64x256x256_swiglu_xcd2",
+    "m_blocks": 188
+   },
+   "labels": [
+    "w1 loads non-temporal",
+    "w1 loads cached"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9649423698136897,
+   "ratio_low": 0.9622343268077707,
+   "ratio_high": 0.9676580341408584,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=8192 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t128x256x256_scatter_sbm128_ldspa m_blocks=319\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 128,
+    "topk": 4,
+    "inter_dim": 768,
+    "n_tokens": 8192,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t128x256x256_scatter_sbm128_ldspa",
+    "m_blocks": 319
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9418898441105664,
+   "ratio_low": 0.940707696181381,
+   "ratio_high": 0.9430734775955012,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=513 topk=11 inter_dim=512 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t32x128x256_atomic_sbm32 m_blocks=476\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 513,
+    "topk": 11,
+    "inter_dim": 512,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t32x128x256_atomic_sbm32",
+    "m_blocks": 476
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0281907082308528,
+   "ratio_low": 1.026702358821604,
+   "ratio_high": 1.0296812152118118,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=513 topk=11 inter_dim=512 n_tokens=128 dtype=mxfp4 a4w4 stage=1 stage1_kernel=flydsl_moe1_afp4_wfp4_bf16_t32x64x256_w3_bnt0_fp4 m_blocks=476\", [\"w1 loads non-temporal\", \"w1 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 513,
+    "topk": 11,
+    "inter_dim": 512,
+    "n_tokens": 128,
+    "dtype": "mxfp4 a4w4",
+    "stage": 1,
+    "stage1_kernel": "flydsl_moe1_afp4_wfp4_bf16_t32x64x256_w3_bnt0_fp4",
+    "m_blocks": 476
+   },
+   "labels": [
+    "w1 loads non-temporal",
+    "w1 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0542361329767682,
+   "ratio_low": 1.0525958912915934,
+   "ratio_high": 1.055878930621745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=513 topk=11 inter_dim=512 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_kernel=flydsl_moe2_layout_afp4_wfp4_bf16_t64x128x256_atomic_sbm64 m_blocks=516\", [\"w2 loads non-temporal\", \"w2 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 513,
+    "topk": 11,
+    "inter_dim": 512,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 2,
+    "stage2_kernel": "flydsl_moe2_layout_afp4_wfp4_bf16_t64x128x256_atomic_sbm64",
+    "m_blocks": 516
+   },
+   "labels": [
+    "w2 loads non-temporal",
+    "w2 loads cached"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.006878802790688,
+   "ratio_low": 1.0065205136235693,
+   "ratio_high": 1.0072372194973112,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=513 topk=11 inter_dim=512 n_tokens=2048 dtype=mxfp4 a4w4 stage=1 stage1_kernel=flydsl_moe1_afp4_wfp4_bf16_t64x64x256_w4_bnt0_fp4 m_blocks=516\", [\"w1 loads non-temporal\", \"w1 loads cached\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 513,
+    "topk": 11,
+    "inter_dim": 512,
+    "n_tokens": 2048,
+    "dtype": "mxfp4 a4w4",
+    "stage": 1,
+    "stage1_kernel": "flydsl_moe1_afp4_wfp4_bf16_t64x64x256_w4_bnt0_fp4",
+    "m_blocks": 516
+   },
+   "labels": [
+    "w1 loads non-temporal",
+    "w1 loads cached"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0452504759620431,
+   "ratio_low": 1.0448756327182236,
+   "ratio_high": 1.045625453678764,
+   "median": null
+  }
+ ]
+}

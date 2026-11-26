@@ -1,0 +1,316 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=4097 context=full\", [\"sort prepass + 128-band body\", \"sort prepass + 64-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "sort prepass + 128-band body",
+    "sort prepass + 64-band body"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1544255706468411,
+   "ratio_low": 1.1538211673519125,
+   "ratio_high": 1.1550302905448564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=4097 context=full\", [\"sort prepass + 128-band body\", \"sort prepass + 256-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "sort prepass + 128-band body",
+    "sort prepass + 256-band body"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0049191284154433,
+   "ratio_low": 1.0034784954770546,
+   "ratio_high": 1.0063618295827703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=4097 context=full\", [\"delivered (band if table >= 1024 else slice)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "delivered (band if table >= 1024 else slice)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3432418496817506,
+   "ratio_low": 1.3342512438661722,
+   "ratio_high": 1.3522930370357031,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=4097 context=full\", [\"sort prepass + 128-band body\", \"sort prepass + 64-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "sort prepass + 128-band body",
+    "sort prepass + 64-band body"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2120937730997297,
+   "ratio_low": 1.2111570737820152,
+   "ratio_high": 1.2130311968533,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=4097 context=full\", [\"sort prepass + 128-band body\", \"sort prepass + 256-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "sort prepass + 128-band body",
+    "sort prepass + 256-band body"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0240887088661086,
+   "ratio_low": 1.023048795957261,
+   "ratio_high": 1.025129678829969,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=4097 context=full\", [\"delivered (band if table >= 1024 else slice)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "context": "full"
+   },
+   "labels": [
+    "delivered (band if table >= 1024 else slice)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8401007512416372,
+   "ratio_low": 1.8350107115879766,
+   "ratio_high": 1.8452049098884522,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=512 context=full\", [\"slice body (table < 1024 pages)\", \"sort prepass + 128-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full"
+   },
+   "labels": [
+    "slice body (table < 1024 pages)",
+    "sort prepass + 128-band body"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0460169328201059,
+   "ratio_low": 1.0447018523466187,
+   "ratio_high": 1.0473336687292067,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=512 context=full arm=band body\", null, \"aiter / band-body time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full",
+    "arm": "band body"
+   },
+   "labels": null,
+   "what": "aiter / band-body time",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7983338910177931
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=512 context=full arm=slice body\", null, \"aiter / slice-body time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full",
+    "arm": "slice body"
+   },
+   "labels": null,
+   "what": "aiter / slice-body time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8355245488802647
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=64 n_pages=111670 max_blocks=512 context=full\", [\"delivered (band if table >= 1024 else slice)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full"
+   },
+   "labels": [
+    "delivered (band if table >= 1024 else slice)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8357395174504959,
+   "ratio_low": 0.8326403334129692,
+   "ratio_high": 0.8388502370110006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=512 context=full\", [\"slice body (table < 1024 pages)\", \"sort prepass + 128-band body\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full"
+   },
+   "labels": [
+    "slice body (table < 1024 pages)",
+    "sort prepass + 128-band body"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9227196665883337,
+   "ratio_low": 0.922363313910677,
+   "ratio_high": 0.9230761569419245,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=512 context=full arm=band body\", null, \"aiter / band-body time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full",
+    "arm": "band body"
+   },
+   "labels": null,
+   "what": "aiter / band-body time",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9042803521408054
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=512 context=full arm=slice body\", null, \"aiter / slice-body time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full",
+    "arm": "slice body"
+   },
+   "labels": null,
+   "what": "aiter / slice-body time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8341726295744794
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 batch=256 n_pages=111670 max_blocks=512 context=full\", [\"delivered (band if table >= 1024 else slice)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "batch": 256,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "context": "full"
+   },
+   "labels": [
+    "delivered (band if table >= 1024 else slice)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8339240191607803,
+   "ratio_low": 0.8332475455210674,
+   "ratio_high": 0.8346010419969327,
+   "median": null
+  }
+ ]
+}

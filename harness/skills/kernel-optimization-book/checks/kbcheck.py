@@ -684,6 +684,16 @@ def _drifted(want: dict, got: dict) -> bool:
     return not swapped and abs(math.log(got["ratio"] / want["ratio"])) <= FLIP_TOLERANCE
 
 
+def places_agree(a: dict, b: dict) -> bool:
+    """Whether two readings of one place (merged points of two GPUs) show the same result: the same outcome, or a
+    comparison that one reads as a tie and the other as a small win with the two ratios within FLIP_TOLERANCE."""
+    if a["kind"] != "comparison":
+        return a.get("within") == b.get("within")
+    if a["winner"] == b["winner"]:
+        return True
+    return {a["winner"], b["winner"]} != {"a", "b"} and abs(math.log(a["ratio"] / b["ratio"])) <= FLIP_TOLERANCE
+
+
 def compare_with_expected(expected: dict, records: list[dict]) -> list[str]:
     """The places whose outcome in ``records`` is not the expected one, one line each: FLIP, or DRIFT for a
     comparison that only moved across the tie line (see ``_drifted``); a DRIFT does not fail a re-run."""

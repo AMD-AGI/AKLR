@@ -1,0 +1,184 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=256 kernel=8480caae HIP scale_bytes=57344\", [\"E8M0 1 B scale store default\", \"E8M0 1 B scale store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 256,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 57344
+   },
+   "labels": [
+    "E8M0 1 B scale store default",
+    "E8M0 1 B scale store nontemporal"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0022158367036753,
+   "ratio_low": 1.0012565587191018,
+   "ratio_high": 1.0031760337476485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=256 kernel=8480caae HIP scale_bytes=57344\", [\"16 B FP8 data store default\", \"16 B FP8 data store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 256,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 57344
+   },
+   "labels": [
+    "16 B FP8 data store default",
+    "16 B FP8 data store nontemporal"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9901046609613908,
+   "ratio_low": 0.989196552537888,
+   "ratio_high": 0.9910136030522845,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=1792 kernel=8480caae HIP scale_bytes=401408\", [\"E8M0 1 B scale store default\", \"E8M0 1 B scale store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 1792,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 401408
+   },
+   "labels": [
+    "E8M0 1 B scale store default",
+    "E8M0 1 B scale store nontemporal"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0129579807662266,
+   "ratio_low": 1.0124052254138505,
+   "ratio_high": 1.0135110379132517,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=1792 kernel=8480caae HIP scale_bytes=401408\", [\"16 B FP8 data store default\", \"16 B FP8 data store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 1792,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 401408
+   },
+   "labels": [
+    "16 B FP8 data store default",
+    "16 B FP8 data store nontemporal"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0202148299881681,
+   "ratio_low": 1.0194985415974425,
+   "ratio_high": 1.020931621635189,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=16384 kernel=8480caae HIP scale_bytes=3670016\", [\"E8M0 1 B scale store default\", \"E8M0 1 B scale store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 16384,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 3670016
+   },
+   "labels": [
+    "E8M0 1 B scale store default",
+    "E8M0 1 B scale store nontemporal"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0056064205056843,
+   "ratio_low": 1.005356266938903,
+   "ratio_high": 1.0058566363158805,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=16384 kernel=8480caae HIP scale_bytes=3670016\", [\"16 B FP8 data store default\", \"16 B FP8 data store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 16384,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 3670016
+   },
+   "labels": [
+    "16 B FP8 data store default",
+    "16 B FP8 data store nontemporal"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1362870666266423,
+   "ratio_low": 1.135921238145631,
+   "ratio_high": 1.1366530129243408,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=65536 kernel=8480caae HIP scale_bytes=14680064\", [\"E8M0 1 B scale store default\", \"E8M0 1 B scale store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 65536,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 14680064
+   },
+   "labels": [
+    "E8M0 1 B scale store default",
+    "E8M0 1 B scale store nontemporal"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0019421886616529,
+   "ratio_low": 1.0016319115760655,
+   "ratio_high": 1.002252561862259,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=quant_mxfp8 hidden_size=7168 n_tokens=65536 kernel=8480caae HIP scale_bytes=14680064\", [\"16 B FP8 data store default\", \"16 B FP8 data store nontemporal\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "quant_mxfp8",
+    "hidden_size": 7168,
+    "n_tokens": 65536,
+    "kernel": "8480caae HIP",
+    "scale_bytes": 14680064
+   },
+   "labels": [
+    "16 B FP8 data store default",
+    "16 B FP8 data store nontemporal"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0363235471258752,
+   "ratio_low": 1.0356458617654214,
+   "ratio_high": 1.0370016759366094,
+   "median": null
+  }
+ ]
+}

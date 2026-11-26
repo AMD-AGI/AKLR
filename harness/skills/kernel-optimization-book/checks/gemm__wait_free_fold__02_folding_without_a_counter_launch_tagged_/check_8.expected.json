@@ -1,0 +1,104 @@
+{
+ "check": "check_8.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=256 split_workgroups=128 unsplit_workgroups=256\", [\"split 2 over workgroups, tagged per-wave counter, 32x32 tiles\", \"unsplit, 16x16 tiles, 4 waves split K in the workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256,
+    "split_workgroups": 128,
+    "unsplit_workgroups": 256
+   },
+   "labels": [
+    "split 2 over workgroups, tagged per-wave counter, 32x32 tiles",
+    "unsplit, 16x16 tiles, 4 waves split K in the workgroup"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8539068706579231,
+   "ratio_low": 0.8527072402205758,
+   "ratio_high": 0.8551081887943053,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=512 split_workgroups=256 unsplit_workgroups=256\", [\"split 2 over workgroups, tagged per-wave counter, 32x32 tiles\", \"unsplit, 32x16 tiles, 4 waves split K in the workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "split_workgroups": 256,
+    "unsplit_workgroups": 256
+   },
+   "labels": [
+    "split 2 over workgroups, tagged per-wave counter, 32x32 tiles",
+    "unsplit, 32x16 tiles, 4 waves split K in the workgroup"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1383631086988395,
+   "ratio_low": 1.1374026345088675,
+   "ratio_high": 1.1393243939566262,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 split_workgroups=256 unsplit_workgroups=256\", [\"split 4 over workgroups, tagged per-wave counter, 64x64 tiles\", \"unsplit, 32x32 tiles, 4 waves split K in the workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "split_workgroups": 256,
+    "unsplit_workgroups": 256
+   },
+   "labels": [
+    "split 4 over workgroups, tagged per-wave counter, 64x64 tiles",
+    "unsplit, 32x32 tiles, 4 waves split K in the workgroup"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1084149907905572,
+   "ratio_low": 1.1069162112836444,
+   "ratio_high": 1.109915799665174,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=2048 split_workgroups=512 unsplit_workgroups=512\", [\"split 4 over workgroups, tagged per-wave counter, 64x64 tiles\", \"unsplit, 32x32 tiles, 4 waves split K in the workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 2048,
+    "split_workgroups": 512,
+    "unsplit_workgroups": 512
+   },
+   "labels": [
+    "split 4 over workgroups, tagged per-wave counter, 64x64 tiles",
+    "unsplit, 32x32 tiles, 4 waves split K in the workgroup"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1320299609200644,
+   "ratio_low": 1.130465861873409,
+   "ratio_high": 1.1335962240354547,
+   "median": null
+  }
+ ]
+}
