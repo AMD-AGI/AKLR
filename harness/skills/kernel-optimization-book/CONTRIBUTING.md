@@ -110,6 +110,16 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   repositories as `file:line`; a line about source with no public copy says what that source does and cites
   nothing. Where the reader needs such code, it is an entry of that kernel's case page, and the sentence the code
   supports points there (§ Code). The text stays readable.
+- **A measured number has a test case.** Its evidence line ends `check: checks/<order>/check_<k>.py`: a script
+  that builds the arms, checks each arm's output against the baseline, times them in paired rounds and records
+  who was faster at each place (a shape and two arms), with a control. It was run three times on one GPU and again
+  on a second GPU, and what the two agreed on is frozen beside it (`check_<k>.expected.json`): a gap under 1% is a
+  tie, a place the two GPUs disagree on is `unstable` and the page names no winner there. The sentence says what
+  the test case shows, over the range it was run on, and nothing wider (`checks/README.md`). A number recorded
+  once on a kernel or a tool that is not here, which no test case can cover, goes under `## Unverified records` at
+  the end of the page, before `## Evidence`: a reader takes those as hypotheses. `maintenance/kb_lint.py` rejects
+  an evidence line that names a test case without a frozen result and lists the marked statements that have none
+  (`--require-checks` makes each an error).
 - **A number measured on another kind of kernel, or in another language, says so in the sentence** ("on a grouped
   GEMM", "on an attention kernel", "in Triton"), not only in its evidence line: readers do not read the evidence.
   The op packages' numbers were measured on FlyDSL kernels unless a sentence says otherwise, and each package's
@@ -177,7 +187,8 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
 3. Review, in the pull request that adds it: each claim against its source or a run, no existing page that covers
    it, `basis` set.
 
-An edit to an existing page passes lint and review the same way, and a new number in it gets an evidence line. A
+An edit to an existing page passes lint and review the same way, and a new number in it gets an evidence line
+with its test case, frozen after a second GPU agreed (§ Evidence). A
 knowledge patch proposed by an optimization loop's distill step is reviewed like any other edit; one run covers
 this skill, its language folders included.
 
@@ -187,6 +198,10 @@ this skill, its language folders included.
   version. Re-read each `language-note`
   against the new source; a `source-semantics` page is possibly stale, not wrong. Set `flydsl` once the page is
   checked. Move the links pinned to `v0.3.2` and re-check `flydsl/guides.md` against the new version.
+- **Re-run**: `python maintenance/kb_recheck.py` runs every frozen test case again and lists the places whose
+  outcome changed (FLIP). Run it on a schedule and after a change of GPU driver, FlyDSL or the timer: a FLIP means
+  the page that cites the test case no longer says what a run shows. Read the page again, then either correct the
+  statement or, when the new result is the right one, freeze it again from runs on two GPUs.
 - **Gaps**: the `KB: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
   up; `maintenance/kb_gaps.py` collects them) are the next pages to write. Kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others.
@@ -200,6 +215,9 @@ this skill, its language folders included.
 |---|---|
 | `python maintenance/kb_lint.py [page ...]` | checks front matter (the form of `sources`, and its case pages against the ones the text links and the ones that link the page), sections, the entries of a case's `## Code`, marks and evidence lines, forbidden headings, links, `§<n>` references, architecture names, duplicate levers, sizes, and that nothing cites the repository the book is kept in; exit 1 on an error; `--repo-root` for a copy of the skill |
 | `python maintenance/kb_lint.py --stale <version>` | lists pages and evidence lines checked against another FlyDSL version |
+| `python maintenance/kb_recheck.py [--shard I/N] [--only <text>] [--list]` | runs the frozen test cases again on this GPU and reports each place whose outcome changed; exit 2 on a FLIP (`checks/README.md`) |
+| `python analysis/advise.py <schema.json> [--times <json>]` | what the book has for a task's shapes: each workload's floor, the nearest delivered kernels, the comparisons measured near these shapes (`SKILL.md` § Start with the task's numbers) |
+| `python analysis/roofline.py <schema.json> [--times <json>]` | each workload's floor from the probed laws, and how near a kernel's times come to it |
 | `python maintenance/kb_index.py [--check]` | rebuilds the generated `INDEX.md` of `patterns/`, `cases/` and `pitfalls/`, and writes the case pages into each page's `sources` |
 | `python maintenance/kb_quote_check.py <sidecar.tsv>` | checks that each quote of an evidence sidecar is at the source line it names |
 | `python maintenance/kb_numbers_guard.py <page> [--rev REV]` | lists the numbers an edit changed outside `## Evidence` and code |
