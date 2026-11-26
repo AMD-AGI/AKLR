@@ -28,6 +28,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3202812182928079,
    "ratio_low": 1.3175607379009864,
@@ -50,6 +51,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1897765929302329,
    "ratio_low": 1.1879939048453656,
@@ -72,6 +74,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2125098211665917,
    "ratio_low": 1.2105074185580447,
@@ -94,6 +97,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3978716188124563,
    "ratio_low": 1.3968445224202704,
@@ -116,6 +120,7 @@
     "128x128 tile, LDS padded to 80 KiB/WG (2 fit)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000403201353898,
    "ratio_low": 0.9997934437334032,
@@ -138,6 +143,7 @@
     "128x128 tile, LDS padded to 81 KiB/WG (1 fits)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2118222958620617,
    "ratio_low": 1.209756386303547,
@@ -160,6 +166,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0001640807761911,
    "ratio_low": 0.9998739748990192,
@@ -182,6 +189,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.289274357936427,
    "ratio_low": 1.2860708769888924,
@@ -204,6 +212,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.444519022533323,
    "ratio_low": 1.4430594609364267,
@@ -226,6 +235,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5166819469559754,
    "ratio_low": 1.5148499148339836,
@@ -248,6 +258,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4833991899397179,
    "ratio_low": 1.4824096408245595,
@@ -270,6 +281,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4355449065416528,
    "ratio_low": 1.4349831341499033,
@@ -292,6 +304,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.465958027808708,
    "ratio_low": 1.4614295120622924,
@@ -314,6 +327,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0002216628319716,
    "ratio_low": 1.000005418264575,
@@ -336,6 +350,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5694556487370348,
    "ratio_low": 1.5640939130248832,
@@ -358,6 +373,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6659248595335407,
    "ratio_low": 1.6652316832018783,
@@ -380,6 +396,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2586666565790263,
    "ratio_low": 1.2563750215913323,
@@ -402,6 +419,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0001258016198922,
    "ratio_low": 0.9999443799814638,
@@ -424,6 +442,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 6.670096925419523,
    "ratio_low": 6.662019238437088,
@@ -446,6 +465,7 @@
     "128x128 tile, 1 WG/CU (LDS padded to 160 KiB)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8250450600704944,
    "ratio_low": 1.8244242552158454,
@@ -468,6 +488,7 @@
     "128x128 tile, 2 WG/CU (64 KiB LDS)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4556159564645192,
    "ratio_low": 1.4536941441345368,

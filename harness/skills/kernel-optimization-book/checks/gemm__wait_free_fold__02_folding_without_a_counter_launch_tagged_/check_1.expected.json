@@ -28,6 +28,7 @@
     "whole K, one workgroup per 16x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8876870440830489,
    "ratio_low": 0.8844845654120618,
@@ -50,6 +51,7 @@
     "whole K, one workgroup per 16x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9302989549590435,
    "ratio_low": 0.9283624061605367,
@@ -72,6 +74,7 @@
     "whole K, one workgroup per 16x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0369548031292433,
    "ratio_low": 1.0330280464633925,
@@ -94,6 +97,7 @@
     "whole K, one workgroup per 16x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1282947058372574,
    "ratio_low": 1.1253762704408068,
@@ -116,6 +120,7 @@
     "whole K, one workgroup per 32x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3686427259100518,
    "ratio_low": 1.3668484232306715,
@@ -138,6 +143,7 @@
     "whole K, one workgroup per 64x8 tile, 4 waves split K"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6822497866914448,
    "ratio_low": 1.679160890262778,

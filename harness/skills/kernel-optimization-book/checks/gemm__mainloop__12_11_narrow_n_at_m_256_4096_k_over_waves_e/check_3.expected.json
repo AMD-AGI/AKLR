@@ -27,6 +27,7 @@
     "8x8 tile, BK 128, 8 K waves, 3 stages, K tiles interleaved over waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9974116858290266,
    "ratio_low": 0.9965821055608507,
@@ -48,6 +49,7 @@
     "8x8 tile, BK 128, 8 K waves, 3 stages, issue next DMA before the wait"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.00041352200134,
    "ratio_low": 0.9996672096663335,
@@ -69,6 +71,7 @@
     "16x16 tile, BK 128, 8 K waves, 2 stages, K tiles interleaved over waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 0.9818510872626134,
    "ratio_low": 0.9749742643023702,
@@ -90,6 +93,7 @@
     "16x16 tile, BK 128, 8 K waves, 2 stages, issue next DMA before the wait"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.067394433113193,
    "ratio_low": 1.066011336800568,
@@ -111,6 +115,7 @@
     "32x16 tile, BK 64, 4 K waves, 4 stages, K tiles interleaved over waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.055427255404298,
    "ratio_low": 1.0538645722230544,
@@ -132,6 +137,7 @@
     "32x16 tile, BK 64, 4 K waves, 4 stages, issue next DMA before the wait"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.001080143493127,
    "ratio_low": 0.9989497943282619,
@@ -153,6 +159,7 @@
     "8x8 tile, BK 128, 8 K waves, 3 stages, K tiles interleaved over waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9988883319328845,
    "ratio_low": 0.9976623364707539,
@@ -174,6 +181,7 @@
     "8x8 tile, BK 128, 8 K waves, 3 stages, issue next DMA before the wait"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0099224136661564,
    "ratio_low": 1.0091778507026006,
@@ -195,6 +203,7 @@
     "16x16 tile, BK 128, 4 K waves, 2 stages, K tiles interleaved over waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0404296724305944,
    "ratio_low": 1.0392051501304953,
@@ -216,6 +225,7 @@
     "16x16 tile, BK 128, 4 K waves, 2 stages, issue next DMA before the wait"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9838780768992423,
    "ratio_low": 0.9835137520807498,
@@ -237,6 +247,7 @@
     "16x16 tile, BK 128, 4 K waves (interleaved), 2 stages, wave 0 folds"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000723143439026,
    "ratio_low": 0.9995269719848071,
@@ -258,6 +269,7 @@
     "16x16 tile, BK 128, 4 K waves (interleaved), 2 stages, wave 0 folds"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0019154010867144,
    "ratio_low": 1.0006245141158667,
@@ -279,6 +291,7 @@
     "16x16 tile, BK 128, 4 K waves (interleaved), 2 stages, wave 0 folds"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9970158172012089,
    "ratio_low": 0.9957723131569061,

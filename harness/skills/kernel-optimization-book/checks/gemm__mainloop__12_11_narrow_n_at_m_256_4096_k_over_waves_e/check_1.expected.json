@@ -27,6 +27,7 @@
     "BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9953228699701997,
    "ratio_low": 0.9944819249126274,
@@ -48,6 +49,7 @@
     "2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9996379227197113,
    "ratio_low": 0.9988187854421462,
@@ -69,6 +71,7 @@
     "4 stages (8x8 tile, BK 128, 8 K waves, 4 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0004839551716866,
    "ratio_low": 0.9995318424691684,
@@ -90,6 +93,7 @@
     "4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9956393120734273,
    "ratio_low": 0.9947913098941439,
@@ -111,6 +115,7 @@
     "1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6738054424464528,
    "ratio_low": 1.6701696404132043,
@@ -132,6 +137,7 @@
     "BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0740023242197723,
    "ratio_low": 1.0708873623967798,
@@ -153,6 +159,7 @@
     "4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1173067112793007,
    "ratio_low": 1.1160622014103443,
@@ -174,6 +181,7 @@
     "4 K waves 4 stages (16x16 tile, BK 128, 4 K waves, 4 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0087935014810596,
    "ratio_low": 1.0077700323540946,
@@ -195,6 +203,7 @@
     "16 K waves BK 64 (16x16 tile, BK 64, 16 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0905433266218874,
    "ratio_low": 1.0861793108675177,
@@ -216,6 +225,7 @@
     "1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.5952400344791586,
    "ratio_low": 2.5928922700844126,
@@ -237,6 +247,7 @@
     "kept 32x16 tile, BK 64, 4 K waves, 4 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.934241490213367,
    "ratio_low": 0.933153338005243,
@@ -258,6 +269,7 @@
     "3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0241170282361862,
    "ratio_low": 1.022162562203496,
@@ -279,6 +291,7 @@
     "6 stages (32x16 tile, BK 64, 4 K waves, 6 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0505584813226807,
    "ratio_low": 1.0491422355007942,
@@ -300,6 +313,7 @@
     "8 K waves 2 stages (32x16 tile, BK 64, 8 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0736191753182536,
    "ratio_low": 1.0724834398462482,
@@ -321,6 +335,7 @@
     "1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.906561090632157,
    "ratio_low": 1.9044521157524155,
@@ -342,6 +357,7 @@
     "3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9787088057200656,
    "ratio_low": 0.9776121849143757,
@@ -363,6 +379,7 @@
     "5 stages (32x16 tile, BK 64, 4 K waves, 5 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0034013550160217,
    "ratio_low": 1.0017264813631828,
@@ -384,6 +401,7 @@
     "BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9896464496022316,
    "ratio_low": 0.9885245278971347,
@@ -405,6 +423,7 @@
     "1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0938894028383388,
    "ratio_low": 1.0927363583366398,
@@ -426,6 +445,7 @@
     "kept 32x16 tile, BK 64, 4 K waves, 4 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.453954897764123,
    "ratio_low": 1.4497939451841027,
@@ -447,6 +467,7 @@
     "BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.099672511596418,
    "ratio_low": 1.0988278585786673,
@@ -468,6 +489,7 @@
     "2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9776243711740522,
    "ratio_low": 0.9769822296098828,
@@ -489,6 +511,7 @@
     "4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1183448822434057,
    "ratio_low": 1.117701170244862,
@@ -510,6 +533,7 @@
     "16 K waves 2 stages (8x8 tile, BK 128, 16 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9658772968776959,
    "ratio_low": 0.9650658396909803,
@@ -531,6 +555,7 @@
     "1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 3.2222992073514742,
    "ratio_low": 3.2207232960250294,
@@ -552,6 +577,7 @@
     "BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9210155182421166,
    "ratio_low": 0.9207369643695709,
@@ -573,6 +599,7 @@
     "4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8966551511974508,
    "ratio_low": 0.8963051491270327,
@@ -594,6 +621,7 @@
     "1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1325463226130121,
    "ratio_low": 1.1319025436973602,

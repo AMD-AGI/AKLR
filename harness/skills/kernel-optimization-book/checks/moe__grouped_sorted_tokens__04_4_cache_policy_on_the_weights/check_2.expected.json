@@ -33,6 +33,7 @@
     "aiter's builder given b_nt 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9984037742685072,
    "ratio_low": 0.9972408475831891,
@@ -60,6 +61,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0215134617671346,
    "ratio_low": 1.020290948585607,
@@ -87,6 +89,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9982043156375928,
    "ratio_low": 0.9971093902084125,
@@ -114,6 +117,7 @@
     "w2 sc0 (GLC, L1 bypass)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9993440514065642,
    "ratio_low": 0.9982206405163827,
@@ -141,6 +145,7 @@
     "w2 nt, persist_m 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.016628240849024,
    "ratio_low": 1.0154726674055807,
@@ -168,6 +173,7 @@
     "w2 nt, aiter XCD swizzle group 1"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1014203339547706,
    "ratio_low": 1.0971992101065795,
@@ -195,6 +201,7 @@
     "aiter's builder given b_nt 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0007074026993275,
    "ratio_low": 1.0002085743350457,
@@ -222,6 +229,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9946300524383049,
    "ratio_low": 0.9938975951590089,
@@ -249,6 +257,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9996667871723659,
    "ratio_low": 0.9990732852608587,
@@ -276,6 +285,7 @@
     "aiter's builder given b_nt 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.996582036598741,
    "ratio_low": 0.9937850091493651,
@@ -303,6 +313,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9843001099446496,
    "ratio_low": 0.9813591933221124,
@@ -330,6 +341,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0004095882503212,
    "ratio_low": 0.9975225537570468,
@@ -357,6 +369,7 @@
     "aiter's builder given b_nt 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0005759913828105,
    "ratio_low": 0.9997730387798799,
@@ -384,6 +397,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0150916578233957,
    "ratio_low": 1.0141043339268943,
@@ -411,6 +425,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9998904770457947,
    "ratio_low": 0.9990548309132464,
@@ -438,6 +453,7 @@
     "w2 sc0 (GLC, L1 bypass)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0004017214186836,
    "ratio_low": 0.9994685290590617,
@@ -465,6 +481,7 @@
     "w2 nt, persist_m 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0379620926942965,
    "ratio_low": 1.0368714321822725,
@@ -492,6 +509,7 @@
     "w2 nt, aiter XCD swizzle group 1"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0241382961986556,
    "ratio_low": 1.0231414777374412,
@@ -519,6 +537,7 @@
     "aiter's builder given b_nt 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9901208476848831,
    "ratio_low": 0.9805339925555111,
@@ -546,6 +565,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9331442754689956,
    "ratio_low": 0.9245440260348796,
@@ -573,6 +593,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9984656298793833,
    "ratio_low": 0.9911356129630773,
@@ -600,6 +621,7 @@
     "w2 sc0 (GLC, L1 bypass)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9985606497657188,
    "ratio_low": 0.9915306582202876,
@@ -627,6 +649,7 @@
     "w2 nt, persist_m 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0854725651612986,
    "ratio_low": 1.0778373922320363,
@@ -654,6 +677,7 @@
     "w2 nt, aiter XCD swizzle group 1"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.117065695567295,
    "ratio_low": 1.1080139818221881,
@@ -681,6 +705,7 @@
     "aiter's builder given b_nt 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.003203628730084,
    "ratio_low": 1.00229392384659,
@@ -708,6 +733,7 @@
     "w2 loads cached (aiter's build)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9533047789644339,
    "ratio_low": 0.9524430432815217,
@@ -735,6 +761,7 @@
     "w2 nt, w2 scales nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0047569006581643,
    "ratio_low": 1.0039448719925734,

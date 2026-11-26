@@ -28,6 +28,7 @@
     "split-K 8, 512 wg (two rounds)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0510744207827891,
    "ratio_low": 1.049927988371903,
@@ -50,6 +51,7 @@
     "split-K 2, 128 wg"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1785219708221524,
    "ratio_low": 1.1773006151926564,
@@ -72,6 +74,7 @@
     "B nt, split-K 4"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9374959688746064,
    "ratio_low": 0.9365823704070217,
@@ -91,6 +94,7 @@
    },
    "labels": null,
    "what": "B read rate of split-K 4, 256 wg (TB/s)",
+   "unit": "TB/s",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -110,6 +114,7 @@
    },
    "labels": null,
    "what": "B read rate of the delivered kernel (TB/s)",
+   "unit": "TB/s",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -132,6 +137,7 @@
     "split-K 8, 512 wg (two rounds)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.196665866913546,
    "ratio_low": 1.1946171208563396,
@@ -154,6 +160,7 @@
     "B nt, split-K 4"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9506421030439212,
    "ratio_low": 0.949209353656133,
@@ -176,6 +183,7 @@
     "split-K 2, 8 wg"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6736299092032294,
    "ratio_low": 1.6693101554168857,
@@ -198,6 +206,7 @@
     "B nt, split-K 8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0027682751610345,
    "ratio_low": 1.00054468208508,
@@ -220,6 +229,7 @@
     "no split, 8 wg"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.725339394401223,
    "ratio_low": 1.7221024451069327,
@@ -242,6 +252,7 @@
     "B nt, split-K 8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0026120184490752,
    "ratio_low": 1.0017544295696605,
@@ -264,6 +275,7 @@
     "split-K 2, 64 wg"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6026440256103762,
    "ratio_low": 1.5987417115699778,

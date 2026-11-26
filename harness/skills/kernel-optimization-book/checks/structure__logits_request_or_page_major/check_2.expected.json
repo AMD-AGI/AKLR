@@ -31,6 +31,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8678779038483159,
    "ratio_low": 0.86721834166357,
@@ -56,6 +57,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2587843141081274,
    "ratio_low": 1.2567413277561579,
@@ -81,6 +83,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.7061299293452118,
    "ratio_low": 0.7048732185222382,
@@ -106,6 +109,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.594835005789045,
    "ratio_low": 1.5917950564783505,
@@ -131,6 +135,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8028175534662929,
    "ratio_low": 0.8015410801270729,
@@ -156,6 +161,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.421913252008027,
    "ratio_low": 2.4157319994662383,
@@ -181,6 +187,7 @@
     "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2043093141842263,
    "ratio_low": 1.2014163737250305,
@@ -206,6 +213,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9595549965003094,
    "ratio_low": 0.9576768002977339,
@@ -231,6 +239,7 @@
     "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.890051975144122,
    "ratio_low": 0.8889834536011461,
@@ -256,6 +265,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.6616656533931361,
    "ratio_low": 0.6596176899208734,
@@ -281,6 +291,7 @@
     "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.6943682785448754,
    "ratio_low": 0.693207583127081,
@@ -306,6 +317,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5303403399945261,
    "ratio_low": 1.5267878995174757,
@@ -331,6 +343,7 @@
     "request-major, a wave per page, query in registers (p2B small-batch path)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0578276432141291,
    "ratio_low": 1.056634316327324,

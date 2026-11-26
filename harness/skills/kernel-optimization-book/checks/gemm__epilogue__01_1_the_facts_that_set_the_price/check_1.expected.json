@@ -26,6 +26,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000270911675027,
    "ratio_low": 0.999294132577855,
@@ -46,6 +47,7 @@
     "paired dword, 16-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0002431091551978,
    "ratio_low": 0.9991891725064006,
@@ -66,6 +68,7 @@
     "dwordx4, 4-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0000318828878647,
    "ratio_low": 0.9989515387681378,
@@ -86,6 +89,7 @@
     "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0460796192856185,
    "ratio_low": 1.0449952727691885,
@@ -106,6 +110,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9989767373904227,
    "ratio_low": 0.9981052342374368,
@@ -126,6 +131,7 @@
     "scalar bf16, 32-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9989489708421546,
    "ratio_low": 0.9979569109732271,
@@ -146,6 +152,7 @@
     "dwordx2, 16-lane runs (128 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9991980316383522,
    "ratio_low": 0.9981540089454236,
@@ -166,6 +173,7 @@
     "dwordx4, 16-lane runs (256 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0046932050110902,
    "ratio_low": 1.0037494653601757,
@@ -186,6 +194,7 @@
     "paired dword 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.048983270189366,
    "ratio_low": 1.047953607925435,
@@ -206,6 +215,7 @@
     "dwordx4 8-lane 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0621184353080568,
    "ratio_low": 1.0611012237677728,
@@ -226,6 +236,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0053988968085104,
    "ratio_low": 1.0048618126942626,
@@ -246,6 +257,7 @@
     "paired dword, 16-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000001166158897,
    "ratio_low": 0.9993256155151944,
@@ -266,6 +278,7 @@
     "dwordx4, 4-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9982095363482305,
    "ratio_low": 0.9975081450761837,
@@ -286,6 +299,7 @@
     "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0304123055762409,
    "ratio_low": 1.0297269531182869,
@@ -306,6 +320,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3488785727834853,
    "ratio_low": 1.3477924563362884,
@@ -326,6 +341,7 @@
     "scalar bf16, 32-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3416367872215236,
    "ratio_low": 1.3404528856406266,
@@ -346,6 +362,7 @@
     "dwordx2, 16-lane runs (128 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9597013977986746,
    "ratio_low": 0.9590689354448863,
@@ -366,6 +383,7 @@
     "dwordx4, 16-lane runs (256 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8996911071498531,
    "ratio_low": 0.89892833840656,
@@ -386,6 +404,7 @@
     "paired dword 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1204484509634653,
    "ratio_low": 1.1196199727806042,
@@ -406,6 +425,7 @@
     "dwordx4 8-lane 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1307179782456824,
    "ratio_low": 1.12972200272763,
@@ -426,6 +446,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0837155266754699,
    "ratio_low": 1.0831839076357732,
@@ -446,6 +467,7 @@
     "paired dword, 16-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9743748861619088,
    "ratio_low": 0.9740964943344831,
@@ -466,6 +488,7 @@
     "dwordx4, 4-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9553517894941006,
    "ratio_low": 0.9549769197767863,
@@ -486,6 +509,7 @@
     "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2379595873360816,
    "ratio_low": 1.2375382938422563,
@@ -506,6 +530,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3148763646370403,
    "ratio_low": 1.314323721470449,
@@ -526,6 +551,7 @@
     "scalar bf16, 32-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1822129300301742,
    "ratio_low": 1.181743436159459,
@@ -546,6 +572,7 @@
     "dwordx2, 16-lane runs (128 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9424467407853966,
    "ratio_low": 0.9421145176231053,
@@ -566,6 +593,7 @@
     "dwordx4, 16-lane runs (256 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9387060275898697,
    "ratio_low": 0.9383895437941419,
@@ -586,6 +614,7 @@
     "paired dword 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.7909615398921221,
    "ratio_low": 1.7900150019872776,
@@ -606,6 +635,7 @@
     "dwordx4 8-lane 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8364602456894554,
    "ratio_low": 1.8354380196997948,
@@ -626,6 +656,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0878600534457725,
    "ratio_low": 1.0869300654290661,
@@ -646,6 +677,7 @@
     "paired dword, 16-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0184064157616946,
    "ratio_low": 1.0182403701477747,
@@ -666,6 +698,7 @@
     "dwordx4, 4-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0172325856720805,
    "ratio_low": 1.017048773226799,
@@ -686,6 +719,7 @@
     "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5953451408058028,
    "ratio_low": 1.5946211213482326,
@@ -706,6 +740,7 @@
     "scalar bf16, 16-lane runs (32 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1109224477391886,
    "ratio_low": 1.110045601573337,
@@ -726,6 +761,7 @@
     "scalar bf16, 32-lane runs (64 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0399964081847517,
    "ratio_low": 1.0397365448535658,
@@ -746,6 +782,7 @@
     "dwordx2, 16-lane runs (128 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9720244827606555,
    "ratio_low": 0.9717815367345635,
@@ -766,6 +803,7 @@
     "dwordx4, 16-lane runs (256 B)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9660904243697985,
    "ratio_low": 0.9658914336910832,
@@ -786,6 +824,7 @@
     "paired dword 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.820225131624315,
    "ratio_low": 2.8184900809475835,
@@ -806,6 +845,7 @@
     "dwordx4 8-lane 128 B blocks at 144 B pitch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.810933108822342,
    "ratio_low": 2.8091242530671825,

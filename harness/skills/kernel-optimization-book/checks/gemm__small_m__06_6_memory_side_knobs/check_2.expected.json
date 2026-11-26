@@ -26,6 +26,7 @@
     "all blocks start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1474677105581166,
    "ratio_low": 1.1461204093160826,
@@ -46,6 +47,7 @@
     "start bid mod k_loops, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0561830769530618,
    "ratio_low": 1.0553932584828318,
@@ -66,6 +68,7 @@
     "all blocks start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1463086565187783,
    "ratio_low": 1.1447225465270052,
@@ -86,6 +89,7 @@
     "start bid mod k_loops, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0431380594157018,
    "ratio_low": 1.042044474921049,
@@ -106,6 +110,7 @@
     "all blocks start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0948322768862053,
    "ratio_low": 1.0921573868823773,
@@ -126,6 +131,7 @@
     "start bid mod k_loops, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0290227537978782,
    "ratio_low": 1.026529265798355,
@@ -146,6 +152,7 @@
     "all blocks start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0018668838467855,
    "ratio_low": 0.9999396895112315,
@@ -166,6 +173,7 @@
     "all strips start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.050683370918913,
    "ratio_low": 1.0481017564054107,
@@ -186,6 +194,7 @@
     "all strips start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 1.0004501561829042,
    "ratio_low": 0.9967836978405691,
@@ -206,6 +215,7 @@
     "all strips start at k-tile 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0174809415221686,
    "ratio_low": 1.015464489449284,
@@ -226,6 +236,7 @@
     "start strip mod loops, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0816803425958266,
    "ratio_low": 1.078927019860507,
@@ -246,6 +257,7 @@
     "start strip mod loops, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.063623305682894,
    "ratio_low": 1.0605416298807524,
@@ -266,6 +278,7 @@
     "all blocks start at line 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0767725349614927,
    "ratio_low": 1.0749840020701995,
@@ -286,6 +299,7 @@
     "all blocks start at line 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0984850611564934,
    "ratio_low": 1.0968092238347231,
@@ -306,6 +320,7 @@
     "all blocks start at line 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1441177386684733,
    "ratio_low": 1.1430650401330185,
@@ -326,6 +341,7 @@
     "K-line start pid*1 mod 28, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0186072740337857,
    "ratio_low": 1.0148487271991882,
@@ -346,6 +362,7 @@
     "K-line start pid*1 mod 28, per block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0061995267257084,
    "ratio_low": 1.0021458587650378,
@@ -366,6 +383,7 @@
     "K-line start ((pid//8)*7) mod 28, 4 starts"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0960471496432855,
    "ratio_low": 1.093794378391627,

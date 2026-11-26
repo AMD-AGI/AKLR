@@ -27,6 +27,7 @@
     "4 waves (1x2x2), K split 2, A first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0056622090916891,
    "ratio_low": 1.004800349440378,
@@ -48,6 +49,7 @@
     "4 waves (1x2x2), K split 2, B first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.006755990558754,
    "ratio_low": 1.0057347360013194,
@@ -69,6 +71,7 @@
     "4 waves (1x2x2), K split 2, A first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.008302953947831,
    "ratio_low": 1.0072052354134444,
@@ -90,6 +93,7 @@
     "4 waves (1x2x2), K split 2, B first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.009386241182806,
    "ratio_low": 1.0080549175969566,
@@ -111,6 +115,7 @@
     "4 waves (1x2x2), K split 2, A first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0072361812773187,
    "ratio_low": 1.0057432546889025,
@@ -132,6 +137,7 @@
     "4 waves (1x2x2), K split 2, B first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0104937887303247,
    "ratio_low": 1.008621327364381,
@@ -153,6 +159,7 @@
     "4 waves (1x2x2), K split 2, A first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0061314037123135,
    "ratio_low": 1.0045395857873962,
@@ -174,6 +181,7 @@
     "4 waves (1x2x2), K split 2, B first"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0146856198688192,
    "ratio_low": 1.0131101261047541,
@@ -194,6 +202,7 @@
     "delivered kernel"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0183619326231381,
    "ratio_low": 1.016655147331107,
@@ -211,6 +220,7 @@
    },
    "labels": null,
    "what": "time removed by deleting the loop's compute",
+   "unit": "%",
    "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
@@ -231,6 +241,7 @@
     "delivered kernel"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0246700680005005,
    "ratio_low": 1.0226865415393633,
@@ -248,6 +259,7 @@
    },
    "labels": null,
    "what": "time removed by deleting the loop's compute",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -268,6 +280,7 @@
     "delivered kernel"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0218787915171157,
    "ratio_low": 1.0207457771246413,
@@ -285,6 +298,7 @@
    },
    "labels": null,
    "what": "time removed by deleting the loop's compute",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -305,6 +319,7 @@
     "delivered kernel"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0363001000407894,
    "ratio_low": 1.0344507391204922,
@@ -322,6 +337,7 @@
    },
    "labels": null,
    "what": "time removed by deleting the loop's compute",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -342,6 +358,7 @@
     "delivered kernel"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0761690067835747,
    "ratio_low": 1.0748940458266567,
@@ -359,6 +376,7 @@
    },
    "labels": null,
    "what": "time removed by deleting the loop's compute",
+   "unit": "%",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,

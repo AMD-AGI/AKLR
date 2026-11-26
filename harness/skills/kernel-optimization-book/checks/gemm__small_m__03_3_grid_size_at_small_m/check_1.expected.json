@@ -28,6 +28,7 @@
     "256 real + 8 empty interleaved (rows of 32+1), R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.33059181695132,
    "ratio_low": 1.318511850591717,
@@ -50,6 +51,7 @@
     "256 real + 8 empty at the tail, R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9929820594514344,
    "ratio_low": 0.9858926933364838,
@@ -72,6 +74,7 @@
     "256 real + 8 empty interleaved (rows of 32+1), R=8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0193673057358381,
    "ratio_low": 1.0146001512407583,
@@ -93,6 +96,7 @@
     "256 WGs, 4-col tiles, R=8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9941124472156166,
    "ratio_low": 0.9878776559315523,
@@ -115,6 +119,7 @@
     "128 real + 8 empty interleaved (rows of 16+1), R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.012099522993537,
    "ratio_low": 1.007277253221626,
@@ -137,6 +142,7 @@
     "256 real + 8 empty interleaved (rows of 32+1), R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.007716826450841,
    "ratio_low": 1.0030618621178566,
@@ -159,6 +165,7 @@
     "512 real + 16 empty interleaved (rows of 32+1), R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0010808846635175,
    "ratio_low": 0.9964449141536207,
@@ -181,6 +188,7 @@
     "128 WGs, 8-col tiles, R=8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0784133866157675,
    "ratio_low": 1.0711145435076797,
@@ -203,6 +211,7 @@
     "128 WGs, 8-col tiles, R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0775283938525224,
    "ratio_low": 1.070287180375541,
@@ -225,6 +234,7 @@
     "132 WGs, 8-col tiles, R=8"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.7754383224933336,
    "ratio_low": 0.769072557505871,
@@ -247,6 +257,7 @@
     "132 WGs, 8-col tiles, R=6"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8152111881758944,
    "ratio_low": 0.8108435763415914,
@@ -268,6 +279,7 @@
     "416 WGs, 8-col tiles"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2194364579236958,
    "ratio_low": 1.2137877079359598,
@@ -289,6 +301,7 @@
     "832 WGs, 4-col tiles"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5920004987271934,
    "ratio_low": 1.5770882400239954,
@@ -310,6 +323,7 @@
     "256 WGs, 4-col tiles"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.7246755756707908,
    "ratio_low": 0.7220319148863492,

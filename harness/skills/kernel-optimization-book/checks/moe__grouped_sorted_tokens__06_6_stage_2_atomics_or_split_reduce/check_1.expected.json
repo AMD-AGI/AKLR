@@ -30,6 +30,7 @@
     "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9693866222902021,
    "ratio_low": 0.9673115129532408,
@@ -54,6 +55,7 @@
     "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9279025955288097,
    "ratio_low": 0.9243876258961138,
@@ -78,6 +80,7 @@
     "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2133034244294578,
    "ratio_low": 1.2027661805754695,
@@ -102,6 +105,7 @@
     "atomic bf16 stage 2 (delivered knobs), a4476f79 plan"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.074335129636601,
    "ratio_low": 1.0704580813140485,
@@ -126,6 +130,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0931750566767002,
    "ratio_low": 1.0929078933146792,
@@ -150,6 +155,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0848487653925762,
    "ratio_low": 1.0845815357897914,
@@ -174,6 +180,7 @@
     "bf16 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1330299264879393,
    "ratio_low": 1.1325137034841593,
@@ -198,6 +205,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2083415994006774,
    "ratio_low": 1.2077667948118807,
@@ -222,6 +230,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1988332657055523,
    "ratio_low": 1.1982281999263118,
@@ -246,6 +255,7 @@
     "bf16 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4268423067378209,
    "ratio_low": 1.426224526875859,
@@ -270,6 +280,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2405724765254915,
    "ratio_low": 1.2392146865067564,
@@ -294,6 +305,7 @@
     "MXFP8 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2399543931027626,
    "ratio_low": 1.238626231789663,
@@ -318,6 +330,7 @@
     "bf16 route rows + moe_reduce"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4765715654850284,
    "ratio_low": 1.474795720500014,

@@ -34,6 +34,7 @@
     "aiter split-K 4, atomics in the launch (t32x96x128 x3)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0373846093494847,
    "ratio_low": 1.03510696309511,
@@ -54,6 +55,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.047437904843782,
    "ratio_low": 1.0462196373377461,
@@ -74,6 +76,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0096910012002218,
    "ratio_low": 1.0081624953681079,
@@ -102,6 +105,7 @@
     "split-K 4 across workgroups + fold launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8942146240300364,
    "ratio_low": 0.8924003253334574,
@@ -122,6 +126,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9727455651468202,
    "ratio_low": 0.9703402388300341,
@@ -142,6 +147,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0878211326525409,
    "ratio_low": 1.0850420403283838,
@@ -170,6 +176,7 @@
     "split-K 4 across workgroups + fold launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.6458508381119321,
    "ratio_low": 0.6441717498246252,
@@ -190,6 +197,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.7752755472213866,
    "ratio_low": 0.7722424475348199,
@@ -210,6 +218,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2003941180719255,
    "ratio_low": 1.1967781605115055,
@@ -230,6 +239,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8098494199262902,
    "ratio_low": 1.7998384300276804,
@@ -250,6 +260,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.564176678166555,
    "ratio_low": 1.5624831521605747,
@@ -270,6 +281,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.9418834491639891,
    "ratio_low": 1.9330068708560904,
@@ -290,6 +302,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1663452141944348,
    "ratio_low": 1.1610026416651167,
@@ -310,6 +323,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8127686708509805,
    "ratio_low": 1.8080638459381038,
@@ -330,6 +344,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3033287913834506,
    "ratio_low": 1.3027871412279544,
@@ -350,6 +365,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.7845014344445496,
    "ratio_low": 1.7815516959020177,
@@ -370,6 +386,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2634018753776113,
    "ratio_low": 1.2623072649462,
@@ -390,6 +407,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.65184975930707,
    "ratio_low": 1.6499216434235462,
@@ -410,6 +428,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.25944855664994,
    "ratio_low": 1.2562213439500587,
@@ -430,6 +449,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5617650164618433,
    "ratio_low": 1.555345987981754,
@@ -450,6 +470,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4506475026617776,
    "ratio_low": 1.44877791495008,
@@ -470,6 +491,7 @@
     "skw: 16x16 tile, 4 waves split the whole K, private rings (448 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.136368158220885,
    "ratio_low": 1.1358025479903682,
@@ -490,6 +512,7 @@
     "aiter t32x32x256 x3, whole K a workgroup, 2 N-waves (224 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.171688739186208,
    "ratio_low": 1.1709168737248372,
@@ -510,6 +533,7 @@
     "skw: 16x16 tile, 4 waves split the whole K, private rings (448 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.3365858771126464,
    "ratio_low": 2.3353345463218735,
@@ -530,6 +554,7 @@
     "aiter t32x32x256 x3, whole K a workgroup, 2 N-waves (224 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2412633131227235,
    "ratio_low": 1.2399625549133058,
@@ -550,6 +575,7 @@
     "aiter t16x32x128 x3, split-K 1 (192 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0713742898234258,
    "ratio_low": 1.0679454740007104,
@@ -570,6 +596,7 @@
     "aiter t16x16x128 x3, split-K 1 (384 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0809140791745964,
    "ratio_low": 1.0786592442923875,
@@ -590,6 +617,7 @@
     "aiter t16x32x128 x3, split-K 1 (192 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0714000764177614,
    "ratio_low": 1.0697015602048523,
@@ -610,6 +638,7 @@
     "aiter t16x16x128 x3, split-K 1 (384 workgroups)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.044316893047887,
    "ratio_low": 1.0409827124372202,

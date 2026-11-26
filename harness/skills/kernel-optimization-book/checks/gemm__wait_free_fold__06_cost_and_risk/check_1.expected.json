@@ -27,6 +27,7 @@
     "counters torch.zeros per call"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1211836777718027,
    "ratio_low": 1.1182697677445064,
@@ -48,6 +49,7 @@
     "counters torch.zeros per call"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.104756168926578,
    "ratio_low": 1.1039305346388715,
@@ -69,6 +71,7 @@
     "counters torch.zeros per call"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.078303423757341,
    "ratio_low": 1.076195749063328,
@@ -89,6 +92,7 @@
     "torch.zeros(64,int32) then GEMM"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4733533372828773,
    "ratio_low": 1.4715318222662062,
@@ -109,6 +113,7 @@
     "torch.zeros(64,int32) then GEMM"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8748492492900795,
    "ratio_low": 1.8719417475206026,
@@ -129,6 +134,7 @@
     "torch.zeros(64,int32) then GEMM"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6954060107555369,
    "ratio_low": 1.6882558110660626,
@@ -149,6 +155,7 @@
     "torch.zeros(64,int32) then GEMM"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0332285855496115,
    "ratio_low": 1.03249162174144,

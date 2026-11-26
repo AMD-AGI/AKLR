@@ -28,6 +28,7 @@
     "sort prepass + 64-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1544255706468411,
    "ratio_low": 1.1538211673519125,
@@ -50,6 +51,7 @@
     "sort prepass + 256-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0049191284154433,
    "ratio_low": 1.0034784954770546,
@@ -72,6 +74,7 @@
     "aiter deepgemm_fp8_paged_mqa_logits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3432418496817506,
    "ratio_low": 1.3342512438661722,
@@ -94,6 +97,7 @@
     "sort prepass + 64-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2120937730997297,
    "ratio_low": 1.2111570737820152,
@@ -116,6 +120,7 @@
     "sort prepass + 256-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0240887088661086,
    "ratio_low": 1.023048795957261,
@@ -138,6 +143,7 @@
     "aiter deepgemm_fp8_paged_mqa_logits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8401007512416372,
    "ratio_low": 1.8350107115879766,
@@ -160,6 +166,7 @@
     "sort prepass + 128-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0460169328201059,
    "ratio_low": 1.0447018523466187,
@@ -180,6 +187,7 @@
    },
    "labels": null,
    "what": "aiter / band-body time",
+   "unit": "x",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -200,6 +208,7 @@
    },
    "labels": null,
    "what": "aiter / slice-body time",
+   "unit": "x",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -222,6 +231,7 @@
     "aiter deepgemm_fp8_paged_mqa_logits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8357395174504959,
    "ratio_low": 0.8326403334129692,
@@ -244,6 +254,7 @@
     "sort prepass + 128-band body"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9227196665883337,
    "ratio_low": 0.922363313910677,
@@ -264,6 +275,7 @@
    },
    "labels": null,
    "what": "aiter / band-body time",
+   "unit": "x",
    "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
@@ -284,6 +296,7 @@
    },
    "labels": null,
    "what": "aiter / slice-body time",
+   "unit": "x",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -306,6 +319,7 @@
     "aiter deepgemm_fp8_paged_mqa_logits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8339240191607803,
    "ratio_low": 0.8332475455210674,

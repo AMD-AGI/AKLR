@@ -26,6 +26,7 @@
     "same, A sc0 nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 1.0176505459335878,
    "ratio_low": 1.0135909220425112,
@@ -46,6 +47,7 @@
     "same, A sc0 nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0402323092491552,
    "ratio_low": 1.0371055257602577,
@@ -66,6 +68,7 @@
     "same, A sc0 nt"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0306924210254493,
    "ratio_low": 1.026268484411084,
@@ -87,6 +90,7 @@
     "same, C store no bits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9996868936612733,
    "ratio_low": 0.9990093838165777,
@@ -108,6 +112,7 @@
     "same, C store no bits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9902559794718967,
    "ratio_low": 0.9880558022144073,
@@ -129,6 +134,7 @@
     "same, C store no bits"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9626077588048317,
    "ratio_low": 0.9599931680979125,
@@ -150,6 +156,7 @@
     "same, no prefetch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0955756991889425,
    "ratio_low": 1.0917985980360287,
@@ -171,6 +178,7 @@
     "same, no prefetch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0640540592867613,
    "ratio_low": 1.0608417831245205,
@@ -192,6 +200,7 @@
     "same + 32 workgroups prefetching from tile 7 of 14"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6961175740464047,
    "ratio_low": 1.6943282290805697,
@@ -213,6 +222,7 @@
     "strip ring, K block 256, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0926120180655183,
    "ratio_low": 1.0916645502367672,
@@ -234,6 +244,7 @@
     "strip ring, K block 512, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0865186282083772,
    "ratio_low": 1.0847999409502995,
@@ -255,6 +266,7 @@
     "strip ring, K block 256, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0953572624715506,
    "ratio_low": 1.0939985652258417,
@@ -276,6 +288,7 @@
     "strip ring, K block 512, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1043429599666714,
    "ratio_low": 1.1025431740012475,
@@ -297,6 +310,7 @@
     "strip ring, K block 1024, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0606556829056095,
    "ratio_low": 1.0598409950391279,
@@ -318,6 +332,7 @@
     "strip ring, K block 1024, B sc0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0537800413179284,
    "ratio_low": 1.0530771973629334,

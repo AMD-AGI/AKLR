@@ -29,6 +29,7 @@
     "block_k 128 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2845688166221525,
    "ratio_low": 1.283380620849462,
@@ -52,6 +53,7 @@
     "block_k 64 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.117463625100179,
    "ratio_low": 2.1163341504032736,
@@ -76,6 +78,7 @@
     "block_k 512 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1508741196940981,
    "ratio_low": 1.1502372492938289,
@@ -99,6 +102,7 @@
     "block_k 256 x 3 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.997916657000046,
    "ratio_low": 0.9969361583978078,
@@ -122,6 +126,7 @@
     "block_k 128 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0823639806566232,
    "ratio_low": 1.080131572814216,
@@ -145,6 +150,7 @@
     "block_k 64 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5421096692637921,
    "ratio_low": 1.5395956004352833,
@@ -169,6 +175,7 @@
     "block_k 512 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1635821884860051,
    "ratio_low": 1.1614775205795351,
@@ -192,6 +199,7 @@
     "block_k 256 x 3 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0318929386670141,
    "ratio_low": 1.0301837642655822,
@@ -215,6 +223,7 @@
     "block_k 128 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2617857488112614,
    "ratio_low": 1.2593794170119854,
@@ -238,6 +247,7 @@
     "block_k 64 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2802494158841589,
    "ratio_low": 1.2786385124051054,
@@ -262,6 +272,7 @@
     "block_k 512 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1603207983797774,
    "ratio_low": 1.1593309978691297,
@@ -285,6 +296,7 @@
     "block_k 128 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0505687321949067,
    "ratio_low": 1.0491295649476826,
@@ -309,6 +321,7 @@
     "block_k 512 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1375890095616983,
    "ratio_low": 1.1359917542908637,
@@ -332,6 +345,7 @@
     "block_k 256 x 4 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.98751614767312,
    "ratio_low": 0.9869388711386448,
@@ -355,6 +369,7 @@
     "block_k 128 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8868794733518888,
    "ratio_low": 0.8862155849089225,
@@ -379,6 +394,7 @@
     "block_k 512 x 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.7166837593913749,
    "ratio_low": 1.7158447153139467,
@@ -405,6 +421,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9063024424185152,
    "ratio_low": 0.9052449928660522,
@@ -431,6 +448,7 @@
     "stages 3"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0353563059531186,
    "ratio_low": 1.0334713041790509,
@@ -456,6 +474,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9383459488587229,
    "ratio_low": 0.9365574431631685,
@@ -482,6 +501,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9752754808412963,
    "ratio_low": 0.9721183894723209,
@@ -508,6 +528,7 @@
     "stages 3"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0059007033864538,
    "ratio_low": 1.0030671757195349,
@@ -534,6 +555,7 @@
     "stages 4"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8516697906181194,
    "ratio_low": 0.8501668241558192,
@@ -559,6 +581,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9810302921738219,
    "ratio_low": 0.9789210740676421,
@@ -585,6 +608,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.250574961638653,
    "ratio_low": 1.249593787573522,
@@ -611,6 +635,7 @@
     "stages 3"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9903654825225079,
    "ratio_low": 0.9899223265702087,
@@ -636,6 +661,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2385262753138315,
    "ratio_low": 1.237617762263673,
@@ -662,6 +688,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8952076037725126,
    "ratio_low": 0.8945808095982267,
@@ -688,6 +715,7 @@
     "stages 3"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0171225222725977,
    "ratio_low": 1.0165319368210322,
@@ -714,6 +742,7 @@
     "stages 4"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8125703344211693,
    "ratio_low": 0.812001752188686,
@@ -739,6 +768,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9105358159067062,
    "ratio_low": 0.9099787425087411,
@@ -765,6 +795,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.094615957727861,
    "ratio_low": 1.0932511858000555,
@@ -791,6 +822,7 @@
     "stages 3"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0014947497233835,
    "ratio_low": 1.0009547170063986,
@@ -817,6 +849,7 @@
     "stages 4"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9968903272506083,
    "ratio_low": 0.9963288822967737,
@@ -842,6 +875,7 @@
     "stages 2"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0962521346278857,
    "ratio_low": 1.0948283573342463,

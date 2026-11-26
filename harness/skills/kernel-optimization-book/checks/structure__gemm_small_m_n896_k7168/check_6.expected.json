@@ -26,6 +26,7 @@
     "p1B: 32x32 tile, split 8, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0205160577634722,
    "ratio_low": 1.0180370152218507,
@@ -46,6 +47,7 @@
     "p1B: 32x32 tile, split 4, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9256712824072384,
    "ratio_low": 0.9238627241048023,
@@ -66,6 +68,7 @@
     "p1B: 64x56 tile, split 4, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0040161692947414,
    "ratio_low": 1.0030387264755751,
@@ -86,6 +89,7 @@
     "p1B: 32x32 tile, split 8, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0673283145607104,
    "ratio_low": 1.0649462955275173,
@@ -106,6 +110,7 @@
     "p1B: 32x32 tile, split 4, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0969870266282316,
    "ratio_low": 1.0922503656755802,
@@ -126,6 +131,7 @@
     "p1B: 64x56 tile, split 4, device scope, every split reads partners"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9860062907507717,
    "ratio_low": 0.9852803627896675,

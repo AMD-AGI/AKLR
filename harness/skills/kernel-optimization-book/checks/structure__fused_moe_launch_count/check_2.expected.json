@@ -30,6 +30,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0531821208914998,
    "ratio_low": 1.0528654800446078,
@@ -54,6 +55,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0330147854025185,
    "ratio_low": 1.0327606316724813,
@@ -78,6 +80,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.077711669451902,
    "ratio_low": 1.0775256197195244,
@@ -98,6 +101,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -118,6 +122,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -142,6 +147,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9995233420297034,
    "ratio_low": 0.9991995587257226,
@@ -166,6 +172,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9997984346791411,
    "ratio_low": 0.9994372010825613,
@@ -190,6 +197,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.075944623641919,
    "ratio_low": 1.0755743240864086,
@@ -210,6 +218,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -230,6 +239,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -254,6 +264,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0050019493265658,
    "ratio_low": 1.0047790789625053,
@@ -278,6 +289,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0025763266049272,
    "ratio_low": 1.00241584988967,
@@ -302,6 +314,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0764546430165265,
    "ratio_low": 1.0761826955251765,
@@ -322,6 +335,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -342,6 +356,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -366,6 +381,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9977521764561088,
    "ratio_low": 0.9975747542538063,
@@ -390,6 +406,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9981272948652299,
    "ratio_low": 0.9980202506876119,
@@ -414,6 +431,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0761902423818637,
    "ratio_low": 1.0758595311066024,
@@ -434,6 +452,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -454,6 +473,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -478,6 +498,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0010572352660434,
    "ratio_low": 1.0008657055899508,
@@ -502,6 +523,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000332699363447,
    "ratio_low": 1.0001877191369286,
@@ -526,6 +548,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.080827538054962,
    "ratio_low": 1.080419677848095,
@@ -546,6 +569,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -566,6 +590,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -590,6 +615,7 @@
     "stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.013135456215551,
    "ratio_low": 1.0129516768212188,
@@ -614,6 +640,7 @@
     "p4B, stage 1 no K split (2 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0081658947433731,
    "ratio_low": 1.0079755768057583,
@@ -638,6 +665,7 @@
     "stage 1 K split 4 wave-groups (8 waves)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1043190607583253,
    "ratio_low": 1.1036902943254685,
@@ -658,6 +686,7 @@
    },
    "labels": null,
    "what": "p4B prologue (sort, quant, zero) alone",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -678,6 +707,7 @@
    },
    "labels": null,
    "what": "p4B prologue share of the call",
+   "unit": "%",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,

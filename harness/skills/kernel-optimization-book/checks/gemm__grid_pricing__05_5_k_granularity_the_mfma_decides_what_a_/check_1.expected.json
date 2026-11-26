@@ -27,6 +27,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.007256570054082,
    "ratio_low": 1.0066819418117823,
@@ -48,6 +49,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9994765248346716,
    "ratio_low": 0.9992325814601095,
@@ -69,6 +71,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9996917558483316,
    "ratio_low": 0.9994413797292327,
@@ -90,6 +93,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0094326408879952,
    "ratio_low": 1.0078968289645904,
@@ -111,6 +115,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9945662448356241,
    "ratio_low": 0.9943088269354139,
@@ -132,6 +137,7 @@
     "32x32x16 bf16 MFMA, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0065418955832028,
    "ratio_low": 1.0063335978653032,
@@ -153,6 +159,7 @@
     "library (aiter baseline)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0204156526813433,
    "ratio_low": 1.0193124082005542,
@@ -174,6 +181,7 @@
     "library (aiter baseline)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.6378601269629566,
    "ratio_low": 0.6372352325144935,
@@ -195,6 +203,7 @@
     "library (aiter baseline)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.4673650112913875,
    "ratio_low": 0.46694357350454346,
@@ -216,6 +225,7 @@
     "library (aiter baseline)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.3235408700271863,
    "ratio_low": 0.3234202352211927,

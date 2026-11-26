@@ -51,6 +51,7 @@ RESULTS = Path(os.environ.get("KBCHECK_RESULTS", "/exp/results"))
 AKLR_ROOT = Path(os.environ.get("KBCHECK_AKLR", "/exp/aklr"))
 MIN_EFFECT = float(os.environ.get("KBCHECK_MIN_EFFECT", "0.01"))
 FLIP_TOLERANCE = float(os.environ.get("KBCHECK_FLIP_TOLERANCE", "0.02"))  # see _drifted
+VALUE_TOLERANCE = float(os.environ.get("KBCHECK_VALUE_TOLERANCE", "0.10"))  # see values_agree
 _REGISTRY = None
 _LOCK_HELD = False
 _QUIET_DEPTH = 0
@@ -665,7 +666,7 @@ def freeze(check: Path, folders: list[Path], unstable: frozenset = frozenset()) 
         "check": check.name, "frozen": time.strftime("%Y-%m-%d", time.gmtime()), "runs": len(records),
         "stack": (records[-1].get("stack") if records else None),
         "points": [{"key": _point_key(item), "kind": item["kind"], "place": item["place"],
-                    "labels": item.get("labels"), "what": item.get("what"),
+                    "labels": item.get("labels"), "what": item.get("what"), "unit": item.get("unit"),
                     "outcome": "unstable" if _point_key(item) in unstable else _outcome(item),
                     "ratio": item.get("ratio"), "ratio_low": item.get("ratio_low"),
                     "ratio_high": item.get("ratio_high"), "median": item.get("median")} for item in points],
@@ -684,10 +685,32 @@ def _drifted(want: dict, got: dict) -> bool:
     return not swapped and abs(math.log(got["ratio"] / want["ratio"])) <= FLIP_TOLERANCE
 
 
+EXACT_UNITS = frozenset({"", "count", "vgpr", "instructions", "AGPRs", "abs", "dB"})  # read off code or one output
+RATE_UNITS = frozenset({"us", "TB/s", "GB/s", "TF/s", "TFLOP/s", "x"})                # a time or a rate of the GPU
+
+
+def values_agree(unit: str | None, a: float, b: float) -> bool:
+    """Whether two GPUs read the same number for a value no statement claims a number for. A count read off the
+    code or an accuracy is held to 2%, a time or a rate to VALUE_TOLERANCE (10%: two GPUs read 9 in 10 of them
+    within 5%), anything else (a count of rare events, a wall time, a share) only to being zero or not."""
+    if a is None or b is None:
+        return a is b
+    if (a == 0) != (b == 0) or a * b < 0:
+        return False
+    if a == 0:
+        return True
+    gap = abs(math.log(b / a))
+    unit = unit or ""
+    return gap <= 0.02 if unit in EXACT_UNITS else gap <= VALUE_TOLERANCE if unit in RATE_UNITS else True
+
+
 def places_agree(a: dict, b: dict) -> bool:
     """Whether two readings of one place (merged points of two GPUs) show the same result: the same outcome, or a
-    comparison that one reads as a tie and the other as a small win with the two ratios within FLIP_TOLERANCE."""
+    comparison that one reads as a tie and the other as a small win with the two ratios within FLIP_TOLERANCE; a
+    value with no claimed number, by ``values_agree``."""
     if a["kind"] != "comparison":
+        if a.get("within") is None and b.get("within") is None:
+            return values_agree(a.get("unit"), a.get("median"), b.get("median"))
         return a.get("within") == b.get("within")
     if a["winner"] == b["winner"]:
         return True
@@ -703,6 +726,10 @@ def compare_with_expected(expected: dict, records: list[dict]) -> list[str]:
         got = now.get(want["key"])
         if got is None:
             flips.append(f"MISSING {place_text(want['place'])} {want.get('labels') or want.get('what')}")
+        elif want["outcome"] is None and got["kind"] == "value" and _outcome(got) is None:
+            if not values_agree(want.get("unit"), want.get("median"), got.get("median")):
+                flips.append(f"FLIP {place_text(want['place'])} {want.get('what')}: {got.get('median'):.4g} "
+                             f"{want.get('unit') or ''}, was {want.get('median'):.4g}")
         elif want["outcome"] != "unstable" and _outcome(got) != want["outcome"] and _drifted(want, got):
             flips.append(f"DRIFT {place_text(want['place'])} {want.get('labels')}: expected {want['outcome']}, got "
                          f"{_outcome(got)} (ratio {got['ratio']:.4f}, was {want['ratio']:.4f})")

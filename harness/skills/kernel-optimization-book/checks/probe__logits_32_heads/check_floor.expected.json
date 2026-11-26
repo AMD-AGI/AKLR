@@ -28,6 +28,7 @@
     "p2B (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0070216834048662,
    "ratio_low": 1.0012611832746503,
@@ -50,6 +51,7 @@
     "p2A (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0666916289921724,
    "ratio_low": 1.0602819970186004,
@@ -72,6 +74,7 @@
     "read only, every block-table reference (G256 W4 D2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9334643661947859,
    "ratio_low": 0.9289335619592455,
@@ -94,6 +97,7 @@
     "two empty launches (G1024 each)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8817864910069322,
    "ratio_low": 1.865037685018186,
@@ -113,6 +117,7 @@
    },
    "labels": null,
    "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -135,6 +140,7 @@
     "p2B (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1167795713039765,
    "ratio_low": 1.113016972778386,
@@ -157,6 +163,7 @@
     "p2A (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1881843601162727,
    "ratio_low": 1.1847457521181743,
@@ -179,6 +186,7 @@
     "read only, every block-table reference (G256 W4 D2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3819001348918019,
    "ratio_low": 1.3756211865036458,
@@ -201,6 +209,7 @@
     "two empty launches (G1024 each)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8655289410767693,
    "ratio_low": 1.8582518840112578,
@@ -220,6 +229,7 @@
    },
    "labels": null,
    "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -242,6 +252,7 @@
     "p2B (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1851260654786249,
    "ratio_low": 1.1754909951618946,
@@ -264,6 +275,7 @@
     "p2A (A/B kernel)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2107068175447073,
    "ratio_low": 1.2075573117856244,
@@ -286,6 +298,7 @@
     "read only, every block-table reference (G256 W4 D2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 3.7769388581743493,
    "ratio_low": 3.7530428764083723,
@@ -308,6 +321,7 @@
     "two empty launches (G1024 each)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8721739109786633,
    "ratio_low": 1.8614475231239103,
@@ -327,6 +341,7 @@
    },
    "labels": null,
    "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,

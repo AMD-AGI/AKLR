@@ -26,6 +26,7 @@
     "all blocks start at k-block 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.175656778454067,
    "ratio_low": 1.1739933703571837,
@@ -46,6 +47,7 @@
     "all blocks start at k-block 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1968054508083004,
    "ratio_low": 1.1958464648999045,
@@ -66,6 +68,7 @@
     "all blocks start at k-block 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.336627507916496,
    "ratio_low": 1.3306621886764292,
@@ -86,6 +89,7 @@
     "start (bid*16) mod loops"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0382506987676332,
    "ratio_low": 1.036090026717573,
@@ -106,6 +110,7 @@
     "all blocks start at k-block 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4819861406067818,
    "ratio_low": 1.475290537185356,
@@ -126,6 +131,7 @@
     "start (bid*16) mod loops"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1506814635129397,
    "ratio_low": 1.1490891114344415,
@@ -146,6 +152,7 @@
     "every M-block starts at its K window 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9995718639541648,
    "ratio_low": 0.9986091869611219,
@@ -166,6 +173,7 @@
     "every M-block starts at its K window 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0250183068012642,
    "ratio_low": 1.0237947637320435,
@@ -186,6 +194,7 @@
     "strips in dispatch order, K-start groups on that index"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.017859791808928,
    "ratio_low": 1.0161294757319737,
@@ -206,6 +215,7 @@
     "strips in dispatch order, K-start groups on that index"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.983426673799781,
    "ratio_low": 0.9820768827948927,

@@ -26,6 +26,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8919839362834492,
    "ratio_low": 1.8784942404710914,
@@ -43,6 +44,7 @@
    },
    "labels": null,
    "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "unit": "TF/s",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -63,6 +65,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.572276899796752,
    "ratio_low": 1.5659412331633782,
@@ -83,6 +86,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.3586789882694408,
    "ratio_low": 1.3575037945399806,
@@ -103,6 +107,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.6192017056405195,
    "ratio_low": 0.6178403391243357,
@@ -123,6 +128,7 @@
     "launch, two kernels"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.9163932144361087,
    "ratio_low": 1.9086650238211678,
@@ -140,6 +146,7 @@
    },
    "labels": null,
    "what": "empty launch, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -157,6 +164,7 @@
    },
    "labels": null,
    "what": "two empty launches, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -177,6 +185,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5160113729559557,
    "ratio_low": 1.5123208758464506,
@@ -194,6 +203,7 @@
    },
    "labels": null,
    "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "unit": "TF/s",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -214,6 +224,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.651569878231653,
    "ratio_low": 2.6393735311069806,
@@ -234,6 +245,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.322319274681486,
    "ratio_low": 1.3201792092512592,
@@ -254,6 +266,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9489942684273015,
    "ratio_low": 0.9471571007928394,
@@ -274,6 +287,7 @@
     "launch, two kernels"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.919320651314427,
    "ratio_low": 1.9089595938920505,
@@ -291,6 +305,7 @@
    },
    "labels": null,
    "what": "empty launch, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -308,6 +323,7 @@
    },
    "labels": null,
    "what": "two empty launches, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -328,6 +344,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.306905167826471,
    "ratio_low": 1.303690220806802,
@@ -345,6 +362,7 @@
    },
    "labels": null,
    "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "unit": "TF/s",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -365,6 +383,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 4.868578076973277,
    "ratio_low": 4.862958240951346,
@@ -385,6 +404,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2687692539165247,
    "ratio_low": 1.267766978860535,
@@ -405,6 +425,7 @@
     "p3A, four-wave LDS-DMA ring"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0814666481499084,
    "ratio_low": 1.0780450994643973,
@@ -425,6 +446,7 @@
     "launch, two kernels"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.9141114285429355,
    "ratio_low": 1.9061980929059703,
@@ -442,6 +464,7 @@
    },
    "labels": null,
    "what": "empty launch, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -459,6 +482,7 @@
    },
    "labels": null,
    "what": "two empty launches, tile grid",
+   "unit": "us",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,

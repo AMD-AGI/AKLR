@@ -29,6 +29,7 @@
     "2 waves along K, LDS reduction (w1x1x2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0078160485219219,
    "ratio_low": 1.0072356398189632,
@@ -50,6 +51,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -71,6 +73,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -94,6 +97,7 @@
     "2 waves along K, LDS reduction (w1x1x2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.001527379060919,
    "ratio_low": 1.0002379541115665,
@@ -115,6 +119,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -136,6 +141,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -159,6 +165,7 @@
     "2 waves along K, LDS reduction (w1x1x2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0053417976288852,
    "ratio_low": 1.0027406160485484,
@@ -180,6 +187,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -201,6 +209,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -224,6 +233,7 @@
     "2 waves along K, LDS reduction (w1x1x2)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.991377506927596,
    "ratio_low": 0.9911364614337702,
@@ -245,6 +255,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -266,6 +277,7 @@
    },
    "labels": null,
    "what": "SNR against the baseline",
+   "unit": "dB",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -288,6 +300,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0152432494322212,
    "ratio_low": 1.014998367225973,
@@ -310,6 +323,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0101855362799954,
    "ratio_low": 1.0099226429751709,
@@ -332,6 +346,7 @@
     "4 waves, 2 x 2 (256 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9962670056447008,
    "ratio_low": 0.9960387076176814,
@@ -354,6 +369,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0352980668741847,
    "ratio_low": 1.0349306725880019,
@@ -376,6 +392,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0306771901247924,
    "ratio_low": 1.0303953924792477,
@@ -398,6 +415,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0253930538622409,
    "ratio_low": 1.0248910785985883,
@@ -420,6 +438,7 @@
     "4 waves, 2 x 2 (256 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0271907233949278,
    "ratio_low": 1.0266988978860239,
@@ -442,6 +461,7 @@
     "2 waves along N (128 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0142106799385655,
    "ratio_low": 1.0139549238368586,
@@ -464,6 +484,7 @@
     "4 waves, 2 x 2 (256 threads)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.999369428172392,
    "ratio_low": 0.9990763242988109,

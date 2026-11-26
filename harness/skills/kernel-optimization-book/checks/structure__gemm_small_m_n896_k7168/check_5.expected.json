@@ -23,6 +23,7 @@
    },
    "labels": null,
    "what": "floor: p1B ring at m 1 (B read once)",
+   "unit": "us",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -40,6 +41,7 @@
    },
    "labels": null,
    "what": "p1A time (its table)",
+   "unit": "us",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -60,6 +62,7 @@
     "p1A 64x64 tile, split 8 (A re-read 14x, 112 WGs + pad)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2663203007047021,
    "ratio_low": 1.2651381510437967,
@@ -80,6 +83,7 @@
     "p1A 64x32 tile, split 4 (224 -> 112 WGs + pad)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2893168487230529,
    "ratio_low": 1.2881229316413667,
@@ -97,6 +101,7 @@
    },
    "labels": null,
    "what": "p1A time (its table)",
+   "unit": "us",
    "outcome": false,
    "ratio": null,
    "ratio_low": null,
@@ -117,6 +122,7 @@
     "p1A 64x32 tile, split 4 (A re-read 28x, 448 WGs)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4947571762562437,
    "ratio_low": 1.492417107885082,
@@ -137,6 +143,7 @@
     "p1A 128x64 tile, split 4 (A re-read 14x, 112 WGs)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4406320395592305,
    "ratio_low": 1.439089943946184,
@@ -157,6 +164,7 @@
     "p1A 64x64 tile, split 8 (448 WGs)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2406964967324732,
    "ratio_low": 1.2387592132885767,

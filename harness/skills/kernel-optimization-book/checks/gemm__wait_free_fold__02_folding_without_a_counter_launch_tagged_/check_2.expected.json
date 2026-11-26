@@ -30,6 +30,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0067628650600065,
    "ratio_low": 1.004413939508089,
@@ -54,6 +55,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1262359287152965,
    "ratio_low": 1.1236155917937376,
@@ -78,6 +80,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9887609535731269,
    "ratio_low": 0.9878949053718236,
@@ -102,6 +105,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.086666191049058,
    "ratio_low": 1.085260703902742,
@@ -126,6 +130,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9787830382813824,
    "ratio_low": 0.9753238799899492,
@@ -150,6 +155,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0496741203420044,
    "ratio_low": 1.0456813550838522,
@@ -174,6 +180,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9812092378225007,
    "ratio_low": 0.9782143372157167,
@@ -198,6 +205,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0459770642108461,
    "ratio_low": 1.0423773957805216,
@@ -222,6 +230,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9530529743345312,
    "ratio_low": 0.9517328113354219,
@@ -246,6 +255,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.01841829829566,
    "ratio_low": 1.0169909137771067,
@@ -270,6 +280,7 @@
     "tagged counter, CAS reset + atomic add (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9754124666765381,
    "ratio_low": 0.9747604495285088,
@@ -294,6 +305,7 @@
     "tagged counter, compare-and-swap chain (split 4)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0398477041233616,
    "ratio_low": 1.03884030786071,

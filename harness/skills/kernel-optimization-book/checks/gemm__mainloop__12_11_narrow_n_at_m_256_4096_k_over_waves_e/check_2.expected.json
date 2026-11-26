@@ -27,6 +27,7 @@
     "8x16 tile, BK 128, 8 K waves, 3 stages, UNROLL, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0451481504546192,
    "ratio_low": 1.0443162588147046,
@@ -48,6 +49,7 @@
     "8x16 tile, BK 128, 8 K waves, 2 stages, UNROLL, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.000227753599686,
    "ratio_low": 0.9994298954291909,
@@ -69,6 +71,7 @@
     "8x16 tile, BK 128, 12 K waves, 2 stages, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0809436633005478,
    "ratio_low": 1.0803185153489108,
@@ -90,6 +93,7 @@
     "8x16 tile, BK 128, 4 K waves, 2 stages, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1306032847624432,
    "ratio_low": 1.1297293664266466,
@@ -111,6 +115,7 @@
     "16x16 tile, BK 128, 4 K waves, 4 stages, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0126661034835318,
    "ratio_low": 1.0121068807288214,
@@ -132,6 +137,7 @@
     "32x16 tile, BK 128, 4 K waves, 3 stages, UNROLL, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.002349762260165,
    "ratio_low": 1.000923168240414,
@@ -153,6 +159,7 @@
     "32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold by wave 0"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.004336339065235,
    "ratio_low": 1.0040727464325998,
@@ -174,6 +181,7 @@
     "32x32 tile, BK 64, 3 K waves, 3 stages, UNROLL, fold spread over the waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0209552960055424,
    "ratio_low": 1.0206819816449852,
@@ -195,6 +203,7 @@
     "32x32 tile, BK 64, 3 K waves, 5 stages, UNROLL, fold spread over the waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0183230035660047,
    "ratio_low": 1.0179869648852329,
@@ -216,6 +225,7 @@
     "32x32 tile, BK 256, 2 K waves, 2 stages, UNROLL, fold spread over the waves"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.107063591796204,
    "ratio_low": 1.1066654069610886,
@@ -233,6 +243,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -253,6 +264,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.764734436917588,
    "ratio_low": 1.7577397943259534,
@@ -273,6 +285,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2202577170574036,
    "ratio_low": 1.215241497528235,
@@ -290,6 +303,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -310,6 +324,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.5290468098378442,
    "ratio_low": 1.5235686759927913,
@@ -330,6 +345,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2267526828657338,
    "ratio_low": 1.224580651916193,
@@ -347,6 +363,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -367,6 +384,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.796727648003936,
    "ratio_low": 1.7954602407083222,
@@ -387,6 +405,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.4868968819559816,
    "ratio_low": 1.4844473393983308,
@@ -404,6 +423,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -424,6 +444,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2285699743104763,
    "ratio_low": 1.226936188759903,
@@ -444,6 +465,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2256408744091445,
    "ratio_low": 1.2241514420732644,
@@ -461,6 +483,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -481,6 +504,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.6452472534908311,
    "ratio_low": 1.6441270279251146,
@@ -501,6 +525,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0854149158493245,
    "ratio_low": 1.0832797130262404,
@@ -518,6 +543,7 @@
    },
    "labels": null,
    "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "unit": "bool",
    "outcome": true,
    "ratio": null,
    "ratio_low": null,
@@ -538,6 +564,7 @@
     "torch.matmul"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.395394274086348,
    "ratio_low": 1.39296395001168,
@@ -558,6 +585,7 @@
     "aiter baseline"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0482159870584884,
    "ratio_low": 1.0468061401339113,

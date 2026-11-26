@@ -29,6 +29,7 @@
     "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.033392455717423,
    "ratio_low": 1.031050060646325,
@@ -52,6 +53,7 @@
     "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0023370114469683,
    "ratio_low": 1.0004660914197983,
@@ -75,6 +77,7 @@
     "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.053190078600595,
    "ratio_low": 1.0503408745599272,
@@ -98,6 +101,7 @@
     "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.035294225135291,
    "ratio_low": 1.0333917580715835,
@@ -121,6 +125,7 @@
     "32x32x16 bf16 atom, 128x128x64 4 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0008761369418357,
    "ratio_low": 0.9991933559170527,
@@ -144,6 +149,7 @@
     "32x32x16 bf16 atom, 128x128x64 4 waves 2 stages"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9846232812074505,
    "ratio_low": 0.9832827996647193,

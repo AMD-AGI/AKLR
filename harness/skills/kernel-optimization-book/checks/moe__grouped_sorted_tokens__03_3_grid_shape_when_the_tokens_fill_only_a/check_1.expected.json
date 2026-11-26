@@ -32,6 +32,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0370557739254338,
    "ratio_low": 1.0364828532813426,
@@ -58,6 +59,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.028979982092376,
    "ratio_low": 1.0284037283409815,
@@ -84,6 +86,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0393370096685353,
    "ratio_low": 1.0389511038368702,
@@ -110,6 +113,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0362163792596442,
    "ratio_low": 1.035936395084593,
@@ -136,6 +140,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0304722523262433,
    "ratio_low": 1.0301917526764772,
@@ -162,6 +167,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0558384160935996,
    "ratio_low": 1.0554673499770117,
@@ -188,6 +194,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0114194442917288,
    "ratio_low": 1.0111598809579514,
@@ -214,6 +221,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0612369898214624,
    "ratio_low": 1.0609217242658968,
@@ -240,6 +248,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9491928167083424,
    "ratio_low": 0.9488659391928512,
@@ -266,6 +275,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9820348982783164,
    "ratio_low": 0.9816240631108208,
@@ -292,6 +302,7 @@
     "stage-2 tile-N 128, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9243550280159426,
    "ratio_low": 0.923463127853332,
@@ -318,6 +329,7 @@
     "stage-2 tile-N 256, tile-M 32, atomic, K split 2 over workgroups"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9563795197593669,
    "ratio_low": 0.9556962171103709,

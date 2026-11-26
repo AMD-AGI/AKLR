@@ -27,6 +27,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.224000849113878,
    "ratio_low": 2.2217162637446153,
@@ -48,6 +49,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0750231752208912,
    "ratio_low": 1.073216809525328,
@@ -69,6 +71,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.7101918168765557,
    "ratio_low": 2.70839042108284,
@@ -90,6 +93,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0869122966108018,
    "ratio_low": 1.0860194997859287,
@@ -111,6 +115,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 3.5214490257146367,
    "ratio_low": 3.474692084873774,
@@ -132,6 +137,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.00574917398483,
    "ratio_low": 1.004535085309563,
@@ -153,6 +159,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 2.4034460946394964,
    "ratio_low": 2.3857069344495567,
@@ -174,6 +181,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.067007734359787,
    "ratio_low": 1.0654954598233213,
@@ -192,6 +200,7 @@
    },
    "labels": null,
    "what": "elements differing bitwise from call 1, over 19 repeat calls (statement: 0)",
+   "unit": "elements",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -210,6 +219,7 @@
    },
    "labels": null,
    "what": "elements differing bitwise from call 1, over 19 repeat calls (statement: 0)",
+   "unit": "elements",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -228,6 +238,7 @@
    },
    "labels": null,
    "what": "elements differing bitwise from call 1, over 19 repeat calls (statement: 0)",
+   "unit": "elements",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -246,6 +257,7 @@
    },
    "labels": null,
    "what": "elements differing bitwise from call 1, over 19 repeat calls (statement: 0)",
+   "unit": "elements",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -267,6 +279,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8916714349275503,
    "ratio_low": 1.8891588062948856,
@@ -288,6 +301,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1770963702919532,
    "ratio_low": 1.1754122685449468,
@@ -309,6 +323,7 @@
     "split-K 1, same tile"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.8276653015443562,
    "ratio_low": 1.8083752999306637,
@@ -330,6 +345,7 @@
     "split-K, separate fixed-order reduce launch"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 1.0159394601034046,
    "ratio_low": 1.0084813853806742,

@@ -30,6 +30,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 1.028603115680254,
    "ratio_low": 1.0247001193899716,
@@ -54,6 +55,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0014971488970918,
    "ratio_low": 1.000060920153335,
@@ -78,6 +80,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0490792066864874,
    "ratio_low": 1.048818434020545,
@@ -102,6 +105,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.042776075521845,
    "ratio_low": 1.0405615323838149,
@@ -126,6 +130,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0634678019984167,
    "ratio_low": 1.0618754228324732,
@@ -150,6 +155,7 @@
     "barrier per MFMA cluster, no s_setprio"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0667670030477419,
    "ratio_low": 1.0658645874953936,
@@ -175,6 +181,7 @@
     "end-of-iteration s_waitcnt vmcnt(0)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0628464812166762,
    "ratio_low": 1.0624914750773233,
@@ -200,6 +207,7 @@
     "end-of-iteration s_waitcnt vmcnt(1)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0542381589856709,
    "ratio_low": 1.053864819776471,
@@ -225,6 +233,7 @@
     "no end-of-iteration drain (aiter 8-wave)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9908414694591205,
    "ratio_low": 0.9904502311671363,
@@ -250,6 +259,7 @@
     "end-of-iteration vmcnt(6) = the loop's wait count"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9996305612611162,
    "ratio_low": 0.9992761601431386,
@@ -275,6 +285,7 @@
     "end-of-iteration s_waitcnt vmcnt(0)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0520021913490394,
    "ratio_low": 1.0515506430466777,
@@ -300,6 +311,7 @@
     "end-of-iteration s_waitcnt vmcnt(1)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0431859796689003,
    "ratio_low": 1.0427229475734745,
@@ -325,6 +337,7 @@
     "no end-of-iteration drain (aiter 8-wave)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "unstable",
    "ratio": 1.0139196626365719,
    "ratio_low": 1.0111812746010862,
@@ -350,6 +363,7 @@
     "end-of-iteration vmcnt(6) = the loop's wait count"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9976068126205682,
    "ratio_low": 0.9971107941511276,
@@ -375,6 +389,7 @@
     "end-of-iteration s_waitcnt vmcnt(0)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1522888623997234,
    "ratio_low": 1.1504822577489398,
@@ -400,6 +415,7 @@
     "end-of-iteration s_waitcnt vmcnt(1)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1276827825895754,
    "ratio_low": 1.1260675717498618,
@@ -425,6 +441,7 @@
     "no end-of-iteration drain (aiter 8-wave)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9978287220293682,
    "ratio_low": 0.9974871476760618,
@@ -450,6 +467,7 @@
     "end-of-iteration vmcnt(4) = the loop's wait count"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0018455218438698,
    "ratio_low": 1.0015420416365641,
@@ -475,6 +493,7 @@
     "end-of-iteration s_waitcnt vmcnt(0)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1264221982220477,
    "ratio_low": 1.1252799865002234,
@@ -500,6 +519,7 @@
     "end-of-iteration s_waitcnt vmcnt(1)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.103951567895318,
    "ratio_low": 1.1029811562891076,
@@ -525,6 +545,7 @@
     "no end-of-iteration drain (aiter 8-wave)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9881047908787617,
    "ratio_low": 0.9872271143483541,
@@ -550,6 +571,7 @@
     "end-of-iteration vmcnt(6) = the loop's wait count"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.999704476735707,
    "ratio_low": 0.9992058765560902,

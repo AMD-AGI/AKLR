@@ -28,6 +28,7 @@
     "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0008275167954848,
    "ratio_low": 1.0005987634079012,
@@ -50,6 +51,7 @@
     "direct register store, 8 B per lane"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0391090909517238,
    "ratio_low": 1.0381803327378698,
@@ -72,6 +74,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9596613730734042,
    "ratio_low": 0.95875490583205,
@@ -94,6 +97,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.997192856995788,
    "ratio_low": 0.9969808720891967,
@@ -116,6 +120,7 @@
     "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0007866987050225,
    "ratio_low": 1.0003405884261827,
@@ -138,6 +143,7 @@
     "direct register store, 8 B per lane"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.0677300294263705,
    "ratio_low": 1.0672321603670372,
@@ -160,6 +166,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9165963149670052,
    "ratio_low": 0.9162405710619522,
@@ -182,6 +189,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9786774103518233,
    "ratio_low": 0.9782725864743399,
@@ -204,6 +212,7 @@
     "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 1.0001508016884342,
    "ratio_low": 0.9995165184243004,
@@ -226,6 +235,7 @@
     "direct register store, 8 B per lane"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.1258613892622658,
    "ratio_low": 1.1240147470447321,
@@ -248,6 +258,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.8406805986851699,
    "ratio_low": 0.8398447476880125,
@@ -270,6 +281,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9464898267615187,
    "ratio_low": 0.945393483146163,
@@ -292,6 +304,7 @@
     "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
    "ratio": 0.9999924418399301,
    "ratio_low": 0.9991623852036404,
@@ -314,6 +327,7 @@
     "direct register store, 8 B per lane"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
    "ratio": 1.2809596291371734,
    "ratio_low": 1.2795267243160429,
@@ -336,6 +350,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.7308806357394907,
    "ratio_low": 0.7297674570427859,
@@ -358,6 +373,7 @@
     "CShuffle via LDS, 16 B stores"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
    "ratio": 0.9362285881003996,
    "ratio_low": 0.9342323970129404,
