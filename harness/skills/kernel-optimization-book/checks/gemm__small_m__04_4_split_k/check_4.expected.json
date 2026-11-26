@@ -1,0 +1,292 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"fp32 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "fp32 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.979475537835181,
+   "ratio_low": 0.9773384580901469,
+   "ratio_high": 0.9816172905876047,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"bf16 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "bf16 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9791301999181824,
+   "ratio_low": 0.9773881099379846,
+   "ratio_high": 0.9808753949878203,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=partials scope\", [\"24-bit packed partials, sc1 (agent)\", \"24-bit packed partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partials scope"
+   },
+   "labels": [
+    "24-bit packed partials, sc1 (agent)",
+    "24-bit packed partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0002868939045442,
+   "ratio_low": 0.9984796890114289,
+   "ratio_high": 1.0020973697600655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"fp32 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "fp32 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0031204673339207,
+   "ratio_low": 1.0026314679080393,
+   "ratio_high": 1.0036097052526542,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"bf16 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "bf16 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 0.9897913119444454,
+   "ratio_low": 0.9892462096454904,
+   "ratio_high": 0.9903367146099961,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=partials scope\", [\"24-bit packed partials, sc1 (agent)\", \"24-bit packed partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partials scope"
+   },
+   "labels": [
+    "24-bit packed partials, sc1 (agent)",
+    "24-bit packed partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999205367495558,
+   "ratio_low": 0.999526310621935,
+   "ratio_high": 1.0003149183650695,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"fp32 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "fp32 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0361522513615251,
+   "ratio_low": 1.0356234284698664,
+   "ratio_high": 1.036681344287294,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"bf16 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "bf16 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9373390213444528,
+   "ratio_low": 0.9367777874706185,
+   "ratio_high": 0.9379005914596725,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=partials scope\", [\"24-bit packed partials, sc1 (agent)\", \"24-bit packed partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partials scope"
+   },
+   "labels": [
+    "24-bit packed partials, sc1 (agent)",
+    "24-bit packed partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001885655815081,
+   "ratio_low": 0.9996353538734098,
+   "ratio_high": 1.0007420834444387,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"fp32 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "fp32 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0128644168844723,
+   "ratio_low": 1.0125752060168465,
+   "ratio_high": 1.0131537103562598,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=partial packing\", [\"24-bit packed partials, sc0 sc1\", \"bf16 partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partial packing"
+   },
+   "labels": [
+    "24-bit packed partials, sc0 sc1",
+    "bf16 partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.977855199748032,
+   "ratio_low": 0.9774217850017818,
+   "ratio_high": 0.9782888066818776,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=partials scope\", [\"24-bit packed partials, sc1 (agent)\", \"24-bit packed partials, sc0 sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "partials scope"
+   },
+   "labels": [
+    "24-bit packed partials, sc1 (agent)",
+    "24-bit packed partials, sc0 sc1"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999505172456552,
+   "ratio_low": 0.9996729410873809,
+   "ratio_high": 1.0002281704776608,
+   "median": null
+  }
+ ]
+}

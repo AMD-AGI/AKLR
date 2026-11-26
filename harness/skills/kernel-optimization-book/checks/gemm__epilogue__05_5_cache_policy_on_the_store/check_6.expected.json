@@ -1,0 +1,208 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=40 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1|nt (aux 18)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 40,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1|nt (aux 18)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.059204160235765,
+   "ratio_low": 1.0538371698043996,
+   "ratio_high": 1.064598483719252,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=40 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 40,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0040570874607537,
+   "ratio_low": 1.0000937918431905,
+   "ratio_high": 1.008036089317352,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=64 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1|nt (aux 18)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 64,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1|nt (aux 18)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0542783321631162,
+   "ratio_low": 1.0505833350143061,
+   "ratio_high": 1.05798632495299,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=64 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 64,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.004477811472049,
+   "ratio_low": 1.000803306784163,
+   "ratio_high": 1.0081658073071063,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=96 kernel=f8ab3dbe split_k=3 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1|nt (aux 18)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 96,
+    "kernel": "f8ab3dbe",
+    "split_k": 3,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1|nt (aux 18)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.078630375141629,
+   "ratio_low": 1.077443156527476,
+   "ratio_high": 1.079818901934343,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=96 kernel=f8ab3dbe split_k=3 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 96,
+    "kernel": "f8ab3dbe",
+    "split_k": 3,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0006201827520058,
+   "ratio_low": 0.9994459276597907,
+   "ratio_high": 1.0017958174836628,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=112 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1|nt (aux 18)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 112,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1|nt (aux 18)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0528263457181195,
+   "ratio_low": 1.0468913677775435,
+   "ratio_high": 1.0587949699034152,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=144 k=7168 m=112 kernel=f8ab3dbe split_k=2 store=split-K partial planes, in-kernel fold\", [\"C store sc0|sc1 (aux 17)\", \"C store sc1 (aux 16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 144,
+    "k": 7168,
+    "m": 112,
+    "kernel": "f8ab3dbe",
+    "split_k": 2,
+    "store": "split-K partial planes, in-kernel fold"
+   },
+   "labels": [
+    "C store sc0|sc1 (aux 17)",
+    "C store sc1 (aux 16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0031462890004457,
+   "ratio_low": 0.9983291990414723,
+   "ratio_high": 1.0079866221498366,
+   "median": null
+  }
+ ]
+}

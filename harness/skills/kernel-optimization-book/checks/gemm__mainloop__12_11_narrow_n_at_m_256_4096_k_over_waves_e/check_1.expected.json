@@ -1,0 +1,604 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9953228699701997,
+   "ratio_low": 0.9944819249126274,
+   "ratio_high": 0.9961645261403345,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9996379227197113,
+   "ratio_low": 0.9988187854421462,
+   "ratio_high": 1.0004577317766716,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"4 stages (8x8 tile, BK 128, 8 K waves, 4 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "4 stages (8x8 tile, BK 128, 8 K waves, 4 stages)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0004839551716866,
+   "ratio_low": 0.9995318424691684,
+   "ratio_high": 1.0014369748173957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9956393120734273,
+   "ratio_low": 0.9947913098941439,
+   "ratio_high": 0.9964880371256277,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6738054424464528,
+   "ratio_low": 1.6701696404132043,
+   "ratio_high": 1.6774491592783574,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0740023242197723,
+   "ratio_low": 1.0708873623967798,
+   "ratio_high": 1.0771263467409289,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1173067112793007,
+   "ratio_low": 1.1160622014103443,
+   "ratio_high": 1.1185526088888436,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"4 K waves 4 stages (16x16 tile, BK 128, 4 K waves, 4 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "4 K waves 4 stages (16x16 tile, BK 128, 4 K waves, 4 stages)"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.0087935014810596,
+   "ratio_low": 1.0077700323540946,
+   "ratio_high": 1.0098180100208076,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"16 K waves BK 64 (16x16 tile, BK 64, 16 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "16 K waves BK 64 (16x16 tile, BK 64, 16 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0905433266218874,
+   "ratio_low": 1.0861793108675177,
+   "ratio_high": 1.0949248759762011,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.5952400344791586,
+   "ratio_low": 2.5928922700844126,
+   "ratio_high": 2.5975899246844203,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 builder=n64_k4096 _build_gemm private-ring\", [\"BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)\", \"kept 32x16 tile, BK 64, 4 K waves, 4 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)",
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.934241490213367,
+   "ratio_low": 0.933153338005243,
+   "ratio_high": 0.9353309113182304,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0241170282361862,
+   "ratio_low": 1.022162562203496,
+   "ratio_high": 1.0260752313823398,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"6 stages (32x16 tile, BK 64, 4 K waves, 6 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "6 stages (32x16 tile, BK 64, 4 K waves, 6 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0505584813226807,
+   "ratio_low": 1.0491422355007942,
+   "ratio_high": 1.051976638946571,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"8 K waves 2 stages (32x16 tile, BK 64, 8 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "8 K waves 2 stages (32x16 tile, BK 64, 8 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0736191753182536,
+   "ratio_low": 1.0724834398462482,
+   "ratio_high": 1.0747561135081887,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.906561090632157,
+   "ratio_low": 1.9044521157524155,
+   "ratio_high": 1.908672400973634,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "3 stages (32x16 tile, BK 64, 4 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9787088057200656,
+   "ratio_low": 0.9776121849143757,
+   "ratio_high": 0.9798066566425749,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"5 stages (32x16 tile, BK 64, 4 K waves, 5 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "5 stages (32x16 tile, BK 64, 4 K waves, 5 stages)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0034013550160217,
+   "ratio_low": 1.0017264813631828,
+   "ratio_high": 1.0050790290358322,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "BK 128 3 stages (32x16 tile, BK 128, 4 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 0.9896464496022316,
+   "ratio_low": 0.9885245278971347,
+   "ratio_high": 0.9907696446275919,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 builder=n64_k4096 _build_gemm private-ring\", [\"kept 32x16 tile, BK 64, 4 K waves, 4 stages\", \"1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages",
+    "1 wave, whole K (32x16 tile, BK 64, 1 K waves, 4 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0938894028383388,
+   "ratio_low": 1.0927363583366398,
+   "ratio_high": 1.0950436640210908,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 builder=n64_k4096 _build_gemm private-ring\", [\"delivered split-K fold (64-row tile, S 4)\", \"kept 32x16 tile, BK 64, 4 K waves, 4 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "delivered split-K fold (64-row tile, S 4)",
+    "kept 32x16 tile, BK 64, 4 K waves, 4 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.453954897764123,
+   "ratio_low": 1.4497939451841027,
+   "ratio_high": 1.458127792404207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "BK 64 (8x8 tile, BK 64, 8 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.099672511596418,
+   "ratio_low": 1.0988278585786673,
+   "ratio_high": 1.1005178138866778,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "2 stages (8x8 tile, BK 128, 8 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9776243711740522,
+   "ratio_low": 0.9769822296098828,
+   "ratio_high": 0.9782669347989061,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "4 K waves (8x8 tile, BK 128, 4 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1183448822434057,
+   "ratio_low": 1.117701170244862,
+   "ratio_high": 1.1189889649717546,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"16 K waves 2 stages (8x8 tile, BK 128, 16 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "16 K waves 2 stages (8x8 tile, BK 128, 16 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9658772968776959,
+   "ratio_low": 0.9650658396909803,
+   "ratio_high": 0.9666894363626949,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=256 builder=n64_k4096 _build_gemm private-ring\", [\"kept 8x8 tile, BK 128, 8 K waves, 3 stages\", \"1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 256,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x8 tile, BK 128, 8 K waves, 3 stages",
+    "1 wave, whole K (8x8 tile, BK 128, 1 K waves, 3 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.2222992073514742,
+   "ratio_low": 3.2207232960250294,
+   "ratio_high": 3.223875889776918,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "BK 64 (16x16 tile, BK 64, 8 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9210155182421166,
+   "ratio_low": 0.9207369643695709,
+   "ratio_high": 0.9212941563865694,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "4 K waves (16x16 tile, BK 128, 4 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8966551511974508,
+   "ratio_low": 0.8963051491270327,
+   "ratio_high": 0.8970052899416895,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 builder=n64_k4096 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages\", \"1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "builder": "n64_k4096 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages",
+    "1 wave, whole K (16x16 tile, BK 128, 1 K waves, 2 stages)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1325463226130121,
+   "ratio_low": 1.1319025436973602,
+   "ratio_high": 1.1331904676832367,
+   "median": null
+  }
+ ]
+}

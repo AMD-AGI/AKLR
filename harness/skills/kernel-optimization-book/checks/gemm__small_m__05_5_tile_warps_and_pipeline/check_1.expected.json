@@ -1,0 +1,852 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128\", [\"block_k 256 x 2 stages\", \"block_k 128 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 128 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2845688166221525,
+   "ratio_low": 1.283380620849462,
+   "ratio_high": 1.2857581124653688,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128\", [\"block_k 256 x 2 stages\", \"block_k 64 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 64 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.117463625100179,
+   "ratio_low": 2.1163341504032736,
+   "ratio_high": 2.1185937025908785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128 block_k 512 grid co-resident=True\", [\"block_k 256 x 2 stages\", \"block_k 512 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128,
+    "block_k 512 grid co-resident": true
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 512 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1508741196940981,
+   "ratio_low": 1.1502372492938289,
+   "ratio_high": 1.1515113427206687,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128\", [\"block_k 128 x 4 stages\", \"block_k 256 x 3 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128
+   },
+   "labels": [
+    "block_k 128 x 4 stages",
+    "block_k 256 x 3 stages"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.997916657000046,
+   "ratio_low": 0.9969361583978078,
+   "ratio_high": 0.9988981199343537,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=8 tile=16x64 split_k=4 grid=256\", [\"block_k 256 x 2 stages\", \"block_k 128 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 256
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 128 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0823639806566232,
+   "ratio_low": 1.080131572814216,
+   "ratio_high": 1.0846010024228339,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=8 tile=16x64 split_k=4 grid=256\", [\"block_k 256 x 2 stages\", \"block_k 64 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 256
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 64 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5421096692637921,
+   "ratio_low": 1.5395956004352833,
+   "ratio_high": 1.5446278434184477,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=8 tile=16x64 split_k=4 grid=256 block_k 512 grid co-resident=True\", [\"block_k 256 x 2 stages\", \"block_k 512 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 256,
+    "block_k 512 grid co-resident": true
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 512 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1635821884860051,
+   "ratio_low": 1.1614775205795351,
+   "ratio_high": 1.1656906701787242,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=8 tile=16x64 split_k=4 grid=256\", [\"block_k 128 x 4 stages\", \"block_k 256 x 3 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 256
+   },
+   "labels": [
+    "block_k 128 x 4 stages",
+    "block_k 256 x 3 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0318929386670141,
+   "ratio_low": 1.0301837642655822,
+   "ratio_high": 1.033604948753919,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768\", [\"block_k 256 x 2 stages\", \"block_k 128 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 128 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2617857488112614,
+   "ratio_low": 1.2593794170119854,
+   "ratio_high": 1.2641966784566272,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768\", [\"block_k 256 x 2 stages\", \"block_k 64 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 64 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2802494158841589,
+   "ratio_low": 1.2786385124051054,
+   "ratio_high": 1.2818623488735028,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768 block_k 512 grid co-resident=False\", [\"block_k 256 x 2 stages\", \"block_k 512 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768,
+    "block_k 512 grid co-resident": false
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 512 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1603207983797774,
+   "ratio_low": 1.1593309978691297,
+   "ratio_high": 1.1613114439511134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256\", [\"block_k 256 x 2 stages\", \"block_k 128 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 128 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0505687321949067,
+   "ratio_low": 1.0491295649476826,
+   "ratio_high": 1.0520098736524044,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256 block_k 512 grid co-resident=True\", [\"block_k 256 x 2 stages\", \"block_k 512 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256,
+    "block_k 512 grid co-resident": true
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 512 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1375890095616983,
+   "ratio_low": 1.1359917542908637,
+   "ratio_high": 1.1391885106449613,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256\", [\"block_k 128 x 6 stages\", \"block_k 256 x 4 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256
+   },
+   "labels": [
+    "block_k 128 x 6 stages",
+    "block_k 256 x 4 stages"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.98751614767312,
+   "ratio_low": 0.9869388711386448,
+   "ratio_high": 0.9880937618659923,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024\", [\"block_k 256 x 2 stages\", \"block_k 128 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 128 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8868794733518888,
+   "ratio_low": 0.8862155849089225,
+   "ratio_high": 0.8875438591319277,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024 block_k 512 grid co-resident=False\", [\"block_k 256 x 2 stages\", \"block_k 512 x 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024,
+    "block_k 512 grid co-resident": false
+   },
+   "labels": [
+    "block_k 256 x 2 stages",
+    "block_k 512 x 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7166837593913749,
+   "ratio_low": 1.7158447153139467,
+   "ratio_high": 1.7175232137594065,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768 block_k=256 wg_per_cu=3->2 lds_bytes=49152->73728\", [\"stages 3\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768,
+    "block_k": 256,
+    "wg_per_cu": "3->2",
+    "lds_bytes": "49152->73728"
+   },
+   "labels": [
+    "stages 3",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9063024424185152,
+   "ratio_low": 0.9052449928660522,
+   "ratio_high": 0.9073611272162044,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768 block_k=256 wg_per_cu=2->1 lds_bytes=73728->98304\", [\"stages 4\", \"stages 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768,
+    "block_k": 256,
+    "wg_per_cu": "2->1",
+    "lds_bytes": "73728->98304"
+   },
+   "labels": [
+    "stages 4",
+    "stages 3"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0353563059531186,
+   "ratio_low": 1.0334713041790509,
+   "ratio_high": 1.037244745879435,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x32 split_k=4 grid=768 block_k=256 step=2->4\", [\"stages 4\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x32",
+    "split_k": 4,
+    "grid": 768,
+    "block_k": 256,
+    "step": "2->4"
+   },
+   "labels": [
+    "stages 4",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9383459488587229,
+   "ratio_low": 0.9365574431631685,
+   "ratio_high": 0.9401378699909347,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x64 split_k=4 grid=384 block_k=128 wg_per_cu=4->2 lds_bytes=40960->61440\", [\"stages 3\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 384,
+    "block_k": 128,
+    "wg_per_cu": "4->2",
+    "lds_bytes": "40960->61440"
+   },
+   "labels": [
+    "stages 3",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9752754808412963,
+   "ratio_low": 0.9721183894723209,
+   "ratio_high": 0.9784428253090917,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x64 split_k=4 grid=384 block_k=128 wg_per_cu=2->2 lds_bytes=61440->81920\", [\"stages 4\", \"stages 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 384,
+    "block_k": 128,
+    "wg_per_cu": "2->2",
+    "lds_bytes": "61440->81920"
+   },
+   "labels": [
+    "stages 4",
+    "stages 3"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0059007033864538,
+   "ratio_low": 1.0030671757195349,
+   "ratio_high": 1.0087422353817301,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x64 split_k=4 grid=384 block_k=128 wg_per_cu=2->1 lds_bytes=81920->102400\", [\"stages 5\", \"stages 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 384,
+    "block_k": 128,
+    "wg_per_cu": "2->1",
+    "lds_bytes": "81920->102400"
+   },
+   "labels": [
+    "stages 5",
+    "stages 4"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8516697906181194,
+   "ratio_low": 0.8501668241558192,
+   "ratio_high": 0.8531754140979867,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 tile=16x64 split_k=4 grid=384 block_k=128 step=2->4\", [\"stages 4\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 384,
+    "block_k": 128,
+    "step": "2->4"
+   },
+   "labels": [
+    "stages 4",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9810302921738219,
+   "ratio_low": 0.9789210740676421,
+   "ratio_high": 0.9831440548762284,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128 block_k=256 wg_per_cu=2->1 lds_bytes=81920->122880\", [\"stages 3\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128,
+    "block_k": 256,
+    "wg_per_cu": "2->1",
+    "lds_bytes": "81920->122880"
+   },
+   "labels": [
+    "stages 3",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.250574961638653,
+   "ratio_low": 1.249593787573522,
+   "ratio_high": 1.251556906116182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128 block_k=256 wg_per_cu=1->1 lds_bytes=122880->163840\", [\"stages 4\", \"stages 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128,
+    "block_k": 256,
+    "wg_per_cu": "1->1",
+    "lds_bytes": "122880->163840"
+   },
+   "labels": [
+    "stages 4",
+    "stages 3"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 0.9903654825225079,
+   "ratio_low": 0.9899223265702087,
+   "ratio_high": 0.9908088368612792,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=16384 m=8 tile=16x64 split_k=4 grid=128 block_k=256 step=2->4\", [\"stages 4\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 16384,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 128,
+    "block_k": 256,
+    "step": "2->4"
+   },
+   "labels": [
+    "stages 4",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2385262753138315,
+   "ratio_low": 1.237617762263673,
+   "ratio_high": 1.2394354552871607,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024 block_k=128 wg_per_cu=4->2 lds_bytes=40960->61440\", [\"stages 3\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024,
+    "block_k": 128,
+    "wg_per_cu": "4->2",
+    "lds_bytes": "40960->61440"
+   },
+   "labels": [
+    "stages 3",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8952076037725126,
+   "ratio_low": 0.8945808095982267,
+   "ratio_high": 0.8958348371144318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024 block_k=128 wg_per_cu=2->2 lds_bytes=61440->81920\", [\"stages 4\", \"stages 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024,
+    "block_k": 128,
+    "wg_per_cu": "2->2",
+    "lds_bytes": "61440->81920"
+   },
+   "labels": [
+    "stages 4",
+    "stages 3"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0171225222725977,
+   "ratio_low": 1.0165319368210322,
+   "ratio_high": 1.017713450842921,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024 block_k=128 wg_per_cu=2->1 lds_bytes=81920->102400\", [\"stages 5\", \"stages 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024,
+    "block_k": 128,
+    "wg_per_cu": "2->1",
+    "lds_bytes": "81920->102400"
+   },
+   "labels": [
+    "stages 5",
+    "stages 4"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8125703344211693,
+   "ratio_low": 0.812001752188686,
+   "ratio_high": 0.8131393147879598,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=16x64 split_k=4 grid=1024 block_k=128 step=2->4\", [\"stages 4\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 64,
+    "tile": "16x64",
+    "split_k": 4,
+    "grid": 1024,
+    "block_k": 128,
+    "step": "2->4"
+   },
+   "labels": [
+    "stages 4",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9105358159067062,
+   "ratio_low": 0.9099787425087411,
+   "ratio_high": 0.9110932303354629,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256 block_k=128 wg_per_cu=4->2 lds_bytes=40960->61440\", [\"stages 3\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256,
+    "block_k": 128,
+    "wg_per_cu": "4->2",
+    "lds_bytes": "40960->61440"
+   },
+   "labels": [
+    "stages 3",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.094615957727861,
+   "ratio_low": 1.0932511858000555,
+   "ratio_high": 1.0959824333834454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256 block_k=128 wg_per_cu=2->2 lds_bytes=61440->81920\", [\"stages 4\", \"stages 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256,
+    "block_k": 128,
+    "wg_per_cu": "2->2",
+    "lds_bytes": "61440->81920"
+   },
+   "labels": [
+    "stages 4",
+    "stages 3"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0014947497233835,
+   "ratio_low": 1.0009547170063986,
+   "ratio_high": 1.00203507379754,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256 block_k=128 wg_per_cu=2->1 lds_bytes=81920->122880\", [\"stages 6\", \"stages 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256,
+    "block_k": 128,
+    "wg_per_cu": "2->1",
+    "lds_bytes": "81920->122880"
+   },
+   "labels": [
+    "stages 6",
+    "stages 4"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9968903272506083,
+   "ratio_low": 0.9963288822967737,
+   "ratio_high": 0.9974520885863544,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=8 tile=16x64 split_k=1 grid=256 block_k=128 step=2->4\", [\"stages 4\", \"stages 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 8,
+    "tile": "16x64",
+    "split_k": 1,
+    "grid": 256,
+    "block_k": 128,
+    "step": "2->4"
+   },
+   "labels": [
+    "stages 4",
+    "stages 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0962521346278857,
+   "ratio_low": 1.0948283573342463,
+   "ratio_high": 1.0976777634827934,
+   "median": null
+  }
+ ]
+}

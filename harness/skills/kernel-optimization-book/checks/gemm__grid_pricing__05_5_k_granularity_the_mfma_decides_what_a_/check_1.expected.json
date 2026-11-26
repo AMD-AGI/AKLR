@@ -1,0 +1,226 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4096 tile=128x128x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4096,
+    "tile": "128x128x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.007256570054082,
+   "ratio_low": 1.0066819418117823,
+   "ratio_high": 1.0078315263022823,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1024 tile=128x128x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1024,
+    "tile": "128x128x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9994765248346716,
+   "ratio_low": 0.9992325814601095,
+   "ratio_high": 0.9997205277633067,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=256 tile=128x128x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9996917558483316,
+   "ratio_low": 0.9994413797292327,
+   "ratio_high": 0.9999421946906699,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=512 m=4096 tile=128x128x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 512,
+    "m": 4096,
+    "tile": "128x128x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.0094326408879952,
+   "ratio_low": 1.0078968289645904,
+   "ratio_high": 1.0109707930492065,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1024 tile=128x128x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1024,
+    "tile": "128x128x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9945662448356241,
+   "ratio_low": 0.9943088269354139,
+   "ratio_high": 0.9948237293790878,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4096 tile=64x64x64 tile, 4 stages, 2x2 waves\", [\"16x16x32 bf16 MFMA\", \"32x32x16 bf16 MFMA, same tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4096,
+    "tile": "64x64x64 tile, 4 stages, 2x2 waves"
+   },
+   "labels": [
+    "16x16x32 bf16 MFMA",
+    "32x32x16 bf16 MFMA, same tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0065418955832028,
+   "ratio_low": 1.0063335978653032,
+   "ratio_high": 1.0067502364159693,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4096 tile=256x384x64, 2 stages, 2x4 waves, C via LDS in two halves\", [\"256x384 tile, 32x32x16 MFMA (delivered row)\", \"library (aiter baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4096,
+    "tile": "256x384x64, 2 stages, 2x4 waves, C via LDS in two halves"
+   },
+   "labels": [
+    "256x384 tile, 32x32x16 MFMA (delivered row)",
+    "library (aiter baseline)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0204156526813433,
+   "ratio_low": 1.0193124082005542,
+   "ratio_high": 1.021520091249808,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=2048 tile=256x384x64, 2 stages, 2x4 waves, C via LDS in two halves\", [\"256x384 tile, 32x32x16 MFMA (delivered row)\", \"library (aiter baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 2048,
+    "tile": "256x384x64, 2 stages, 2x4 waves, C via LDS in two halves"
+   },
+   "labels": [
+    "256x384 tile, 32x32x16 MFMA (delivered row)",
+    "library (aiter baseline)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6378601269629566,
+   "ratio_low": 0.6372352325144935,
+   "ratio_high": 0.6384856342040773,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1024 tile=256x384x64, 2 stages, 2x4 waves, C via LDS in two halves\", [\"256x384 tile, 32x32x16 MFMA (delivered row)\", \"library (aiter baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1024,
+    "tile": "256x384x64, 2 stages, 2x4 waves, C via LDS in two halves"
+   },
+   "labels": [
+    "256x384 tile, 32x32x16 MFMA (delivered row)",
+    "library (aiter baseline)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.4673650112913875,
+   "ratio_low": 0.46694357350454346,
+   "ratio_high": 0.46778682944497874,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=512 tile=256x384x64, 2 stages, 2x4 waves, C via LDS in two halves\", [\"256x384 tile, 32x32x16 MFMA (delivered row)\", \"library (aiter baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 512,
+    "tile": "256x384x64, 2 stages, 2x4 waves, C via LDS in two halves"
+   },
+   "labels": [
+    "256x384 tile, 32x32x16 MFMA (delivered row)",
+    "library (aiter baseline)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.3235408700271863,
+   "ratio_low": 0.3234202352211927,
+   "ratio_high": 0.32366154982961126,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,236 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 7,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=24 splits=4 delivered_fold=tree\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 24,
+    "splits": 4,
+    "delivered_fold": "tree"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 0.9875983775435045,
+   "ratio_low": 0.9860182155147276,
+   "ratio_high": 0.9891810718906484,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=32 splits=4 delivered_fold=tree\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 32,
+    "splits": 4,
+    "delivered_fold": "tree"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9830397119094525,
+   "ratio_low": 0.9813939342892926,
+   "ratio_high": 0.9846882494651289,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=40 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 40,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.098808615821451,
+   "ratio_low": 1.0918915741825264,
+   "ratio_high": 1.1057694763396178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=48 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 48,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0996246631094593,
+   "ratio_low": 1.0921588095290766,
+   "ratio_high": 1.1071415522802683,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=56 splits=4 delivered_fold=tree\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 56,
+    "splits": 4,
+    "delivered_fold": "tree"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.034878044389059,
+   "ratio_low": 1.0316965103886884,
+   "ratio_high": 1.038069389567905,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=64 splits=4 delivered_fold=tree\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 64,
+    "splits": 4,
+    "delivered_fold": "tree"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9846053900839886,
+   "ratio_low": 0.9819207765293335,
+   "ratio_high": 0.9872973434873463,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=80 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 80,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1077470893275714,
+   "ratio_low": 1.096072000170115,
+   "ratio_high": 1.119546538661014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=120 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 120,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0872418732130127,
+   "ratio_low": 1.0853390636064237,
+   "ratio_high": 1.0891480188134124,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=160 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 160,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0668715399527144,
+   "ratio_low": 1.0655054515301277,
+   "ratio_high": 1.0682393798422465,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3648 k=7168 m=240 splits=4 delivered_fold=share\", [\"bounded-wait share fold, every split sums 1/4 of the tile\", \"wait-free exchange-arrival tree, root split reads the other planes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3648,
+    "k": 7168,
+    "m": 240,
+    "splits": 4,
+    "delivered_fold": "share"
+   },
+   "labels": [
+    "bounded-wait share fold, every split sums 1/4 of the tile",
+    "wait-free exchange-arrival tree, root split reads the other planes"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1019283119154326,
+   "ratio_low": 1.0997960757759415,
+   "ratio_high": 1.1040646819403366,
+   "median": null
+  }
+ ]
+}

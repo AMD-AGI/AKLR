@@ -215,7 +215,11 @@ The K loop is one inline-asm region. The loop label and back edge are part of th
 
 What this buys:
 - No compiler-generated code between iterations, so the compiler cannot insert a conservative `vmcnt(0)` or
-  move instructions across the phases. Every wait is the one you wrote.
+  move instructions across the phases. Every wait is the one you wrote. A compiler loop fenced with
+  `sched_barrier(0)` every 2 MFMAs can keep the same property: in a 4-wave bf16 GEMM (N 6144, K 7168) whose K loop
+  is an `scf.for`, the final ISA keeps only the two `s_waitcnt vmcnt(0) lgkmcnt(0)` per 224-MFMA loop body that the
+  source writes, and the DMAs and `ds_read`s in their emit order *(field, E68)*. Read the final ISA before paying
+  for the asm rewrite.
 - Code size does not grow with K. The trip count can be a compile-time constant or a runtime SGPR.
 
 How Turbo structures it (FP8:1133-1230, 2187-2412):
@@ -244,14 +248,25 @@ How Turbo structures it (FP8:1133-1230, 2187-2412):
 - **Buffer select is free.** Each pool keeps one set of per-lane addresses. The buffer and tile deltas
   go into the 16-bit `ds_read` offset field (`_Tn4Pool` asserts the sum stays below 65536, FP8:1208).
 
-*(field, E13)* In one 4-wave whole loop built this way, on a grouped fp8 GEMM (its weight-gradient pass), the
-emit order was a sharp local optimum. Every perturbation lost:
+In a 4-wave loop (one wave per SIMD), where the G2S fills go decides several percent and where the fragment
+re-reads go does not. Measured on a 4-wave bf16 GEMM, N 6144, K 2048 and 7168, m 1024–16384 (120–1536 output tiles
+on 256 CUs), each arm one change of its order, which spreads the fills evenly over the MFMA slots; its K loop is a
+compiler loop fenced every 2 MFMAs, not one asm region *(field, E68, E69)*:
+
+| Perturbation | Time over fills spread by MFMA slot |
+|---|---|
+| All G2S fills at the head of the phase | slower at every place: 1.151 at 120 tiles and 1.179 at 240 (m 1024, 2048); 1.096 / 1.102 / 1.125 / 1.127 at 456 / 1008 / 1320 / 1536 tiles (K 7168); 1.076 at K 2048 (1008 tiles). A run of `buffer_load … lds` stalls the MFMA stream |
+| Fills spread by instruction count (MFMAs and `ds_read`s) instead of by MFMA slot | 1.022 / 1.029 / 1.010 at 456 / 1008 / 1320 tiles (K 7168), 1.019 at K 2048 (1008 tiles); at 1536 tiles the two arms were within the run-to-run spread; with one round of tiles or less, no difference at 120 tiles and 0.989 at 240 |
+| Each fragment re-read two MFMAs later (to avoid a read-after-write) | no difference at any place (0.999–1.002) |
+
+Spread the fills by MFMA slot. With no more tiles than 256 CUs, race that against spacing by instruction count.
+Leave the re-read offsets alone.
+
+*(field, E13)* One perturbation is recorded only on Turbo's 4-wave whole loop of a grouped fp8 GEMM (its
+weight-gradient pass), a kernel no test case here covers:
 
 | Perturbation | Effect on the weight-gradient group's geomean speed ratio against a frozen MXFP8 kernel (0.9696 before) |
 |---|---|
-| Refill two MFMAs later (to avoid a read-after-write) | −0.9 pp |
-| All G2S fills at the head of the phase | −15% (a run of `buffer_load … lds` stalls the MFMA stream) |
-| Spread fills by instruction count instead of by MFMA slot | −8% |
 | Separate each `m0` write from its `buffer_load` by one slot | −0.7 pp |
 
 *(field, E14)* At two waves per SIMD (an 8-wave bf16 loop) the head burst was fine: spreading the fills over the MFMAs lost 0–4%.
@@ -455,52 +470,60 @@ In FlyDSL (`FLYDSL_DUMP_IR=1` dumps the IR and the final ISA): `../flydsl/gemm.m
 
 ## 11. Narrow N at M 256–4096: K over waves, each with a private LDS ring
 
-Measured on three bf16 GEMMs: N=64/K=4096 at M256–4096, N=128/K=6144 at M256–2048,
-and N=256/K=6144 at M256–1024; each tuning run started from a `torch.matmul` call, and the library kernel it
-dispatched was not recorded. A one-round grid
-(`grid_pricing.md` §1) leaves each workgroup a small output tile and the whole K. The port gives each
-workgroup one tile and splits K over its KW waves: each wave streams its slice through its private LDS-DMA ring,
-waits on its own `vmcnt` and runs no `s_barrier` in the K loop. The fp32 partials meet in LDS,
-are added in wave order and rounded once, so the result repeated bitwise in the configurations tested. *(field, E26)*
-The port from the N 512 × K 4096 kernel (`../cases/bf16_k4096_splitk_hgemm.md`) and its accompanying
-tuning gained +29.9%, +26.9% and +11.9%, respectively, over that `torch.matmul` starting kernel, not over aiter's
-tuned bf16 GEMM. No arm isolated K-over-waves alone; it fell with M at N=128 (m=256
-+54.7%, m=2048 +8.0%) and N=256 (m=1024 +1.5%) but held at 25–34% over every m at N=64.
+For bf16 GEMMs with N 64–256, K 4096–16384 and M 256–4096, a one-round grid (`grid_pricing.md` §1) leaves each
+workgroup a small output tile and the whole K. Give each workgroup one tile and split its K over its KW waves: each
+wave streams its slice through its private LDS-DMA ring, waits on its own `vmcnt` and runs no `s_barrier` in the K
+loop. The fp32 partials meet in LDS, are added in wave order and rounded once, so the output repeated bitwise at all
+six places measured *(field, E67)*.
+
+What the split is worth is decided by how many workgroups the grid has against 256 CUs. On the same tile, BK and
+stages, one wave streaming the whole K took 1.676 / 2.604 / 1.904× the time of the kept K waves at N 64, K 4096,
+m 256 / 1024 / 2048 and 3.223× at K 16384, m 256 (256 workgroups each), but 1.095× at N 64, m 4096 (512 workgroups
+of 32×16) and 1.135× at N 256, K 6144, m 1024 (1024 workgroups of 16×16) *(field, E26)*. From about 512 workgroups
+a K split across workgroups beats more waves in one: at N 64, K 4096, m 4096 a split-K fold kernel (64-row tile, K
+split 4 ways over workgroups) took 9.66 against 14.17 µs for the best private-ring row *(field, E26)*, and at
+N 256, K 6144, m 1024 the kernel that also splits K 4 ways over workgroups took 11.02 µs *(field, E67)* against
+18.81 µs for the best private-ring arm (4 K waves, 16×16 tile) *(field, E26)*.
 
 The final kernels of this design beat aiter's tuned bf16 GEMM at every place tested: aiter over the kernel's time
 1.218 at N 64, m 256 (5.27 against 4.31 µs) and 1.228 at m 4096 (where the kernel also splits K across
 workgroups), 1.488 at N 128, m 256 and 1.228 at m 2048, 1.086 at N 256, m 256 and 1.047 at m 1024 (N 256 also
 splits K across workgroups); `torch.matmul` took 1.23–1.80× their time *(field, E67)*.
 
-What held inside it:
-- **BK = 128 (256 B per bf16 row).** *(field, E27)* At N=64 on the ported tiles it beat BK 64 at m 256–2048 (m=256
-  5.94 against 6.17 µs, m=2048 8.33 against 8.61) and tied at m=4096 (11.71 against 11.68); at N=128, m=2048
-  14.46–14.52 against 15.95 or more for BK 64 and 17.41 for BK 256. The final kernels keep BK 64 at N=64's
-  m=2048 (a 32×16 tile) and m=4096 fold, and at N=256's m=1024.
-- **Race the ring depth for each row.** The kept rows use two or three stages per wave, except N=64's
-  four-stage BK-64 row at m=2048 and its separate m=4096 fold path. Each wave has its whole ring in flight
-  with no barrier to drain, unlike the shared ring of `small_m.md` §5. *(field, E28)* In the tuning runs N=64, BK 64
-  with 6–8 stages read as with 4–5 (within 0.3% at m 256–2048), and m=4096 at 3 or 5 stages 11.73 against 11.65 µs;
-  at N=128, m=256, 3 stages with UNROLL 6.00 against 5.73 for 2, and at m=2048 BK 64 with 5–6 stages 13.17–13.35
-  against 12.99 for BK 128 with 3; at N=256, m=256 and 512 run 2 stages (+2.25% together with new K starts).
-  In paired sessions on rebuilt configurations, at two of these points: *(field, E37)* at N=128,
-  m=256, 3 stages with UNROLL were 4.025% slower than 2 stages (CI +3.980% to +4.070%), while UNROLL at 2 stages was
-  within ±0.3% of 2 stages alone (−0.011%, CI −0.049% to +0.027%): UNROLL by itself cost nothing there.
-  *(field, E38)* At N=64, m=4096, on the private-ring kernel without the fold path that row later took, 3 and 5
-  stages were 0.994% and 0.835% slower than 4 (CIs +0.949% to +1.039% and +0.787% to +0.884%). The best depth moved
-  with the row: race it, there is no fixed two- or three-stage rule.
-- **More K waves than the kept count lost.** *(field, E29)* N=128, m=256: 12 waves 5.98–6.04 against 5.52–5.54
-  µs for 8; N=64, m=2048: 8 waves 8.01–8.46 against 7.24 for 4; N=64, m=1024: 16 waves at BK 64 5.77 against 5.37
-  for 8 at BK 128. Fewer did not win either: at N=64, m 256–1024 8 waves tied with the port's 4 and were kept, and at
-  N=128, m=512 8 beat 4 (7.82 against 7.94 µs).
-- **Spread the fold over every thread.** *(field, E30)* At N=256, all 256 threads folding 1–4 columns each in wave
-  order, with packed stores, in place of wave 0 folding, in a round that also built the C descriptor in the prologue
-  (not timed apart): +2.15%; a padded row-major fold tile +0.61% more.
-- Race, do not adopt *(field, E31)*: issuing the next tile's DMA before the wait (`lgkmcnt(0)`, issue,
-  `vmcnt((S − 1) · loads)`) came with BK 128 in a +9.3% round at N=256 (not timed apart), read up to 5% slower at N=128
-  (m=256) and was not shown correct at N=64; giving wave w the K tiles w, w + KW, … in place of a contiguous
-  slice paid 1.1% at N=256, m 512–1024 and lost at N=64 and N=128; refilling a slot as soon as its fragments were
-  read lost at N=128 and N=256.
+Inside it no setting of BK, ring depth, K waves or loop order won at every row: race each at your row. Each wave has
+its whole ring in flight with no barrier to drain, unlike the shared ring of `small_m.md` §5, and the rings share
+the 160 KiB of LDS: KW × stages × (tile rows + tile columns) × BK × 2 bytes must fit, so at 8 waves and BK 128 a
+16×16 tile fits only 2 stages, and a 32×16 tile at 4 waves only 3 (estimated from that sum). Measured, time of the
+changed arm over the kept row's:
+- **BK 128 (256 B per bf16 row) or BK 64.** BK 64 took 1.089× at N 64, K 4096, m 1024 (16×16 tile, 8 waves) and
+  1.097× at K 16384, m 256 (8×8 tile, 8 waves); at N 128, K 6144, m 2048 (32×32 tile, 3 waves) BK 64 took 1.021×
+  at 3 stages and 1.019× at 5, and BK 256 with 2 waves 1.107× *(field, E26, E67)*. No difference at N 64, K 4096,
+  m 256 and m 4096. BK 64 was faster at N 64, m 2048 (32×16 tile, 4 waves: BK 128 at the 3 stages that fit 7.625
+  against 7.152 µs for BK 64 at 4) and at N 256, K 6144, m 1024 (16×16 tile, 8 waves: BK 64 0.921×)
+  *(field, E26)*.
+- **Ring depth.** At N 64, K 4096, m 256 (8 waves, BK 128) 2, 3 and 4 stages made no difference; at m 2048 (4 waves,
+  BK 64) 3 stages took 1.021× and 6 stages 1.050× the time of 4; at m 4096 on the private ring 3 stages took 0.979×
+  of 4 and 5 made no difference; at K 16384, m 256, 2 stages took 0.977× of 3 *(field, E26)*. At N 128, K 6144,
+  m 256, 3 stages with UNROLL took 1.045× of 2, and UNROLL at 2 stages made no difference *(field, E67)*.
+- **K waves per workgroup.** What moves the best count is the BK tiles each wave walks and the workgroups per CU.
+  At N 128, K 6144, m 256 (256 workgroups, 48 BK-128 tiles) 12 waves took 1.081× and 4 waves 1.131× the time of 8;
+  at m 512, 4 waves (4 stages) 1.013× of 8 *(field, E67)*. At N 64, K 4096 (32 BK-128 tiles): m 1024, 16 waves at
+  BK 64 took 1.112× and 4 waves 1.116× of 8 at 2 stages, and with 4 stages the 4-wave arm and the 8-wave row were
+  within the run-to-run spread; m 2048 (64 BK-64 tiles), 8 waves at 2 stages 1.074× of 4; m 256, 4 and 8 waves no
+  difference. More waves won where K is long and the grid one round: at K 16384, m 256 (128 tiles) 16 waves at 2
+  stages took 0.963× of 8, and 4 waves 1.117×. Fewer won where the grid is four rounds: at N 256, K 6144, m 1024
+  (1024 workgroups) 4 waves took 0.896× of 8 *(field, E26)*.
+- **Who folds the partials: no difference.** Wave 0 alone against all 256 threads with packed stores, on the N 256
+  kernel with K not split over workgroups: 1.001 at N 256, K 6144 and 8192, m 256, 0.998 at N 128, K 6144, m 256
+  *(field, E31)*; wave 0 alone against the waves in turn, at N 128, K 6144, m 1024 and 2048: 1.002, 1.004
+  *(field, E67)*.
+- **Loop order: race it.** Giving wave w the K tiles w, w + KW, … in place of a contiguous slice took 1.053× at
+  N 64, K 4096, m 2048 (32×16 tile, 4 waves, BK 64, 4 stages) and 1.046× at N 256, K 6144, m 1024 (16×16 tile,
+  4 waves); at N 64, m 1024 (16×16 tile, 8 waves, 2 stages) the two arms were within the run-to-run spread, and at
+  m 256 (K 4096 and 16384) there was no difference. Issuing the next tile's DMA before the wait (`lgkmcnt(0)`,
+  issue, `vmcnt((S − 1) · loads)`) kept the output as accurate and bitwise repeatable; it took 1.068× at N 64,
+  m 1024 and 0.985× at N 256, m 1024, with no difference at N 64, m 256, m 2048 and K 16384 *(field, E31)*. All of
+  these on the N 64 kernel's builder.
 
 At these M the next levers were a K split across workgroups as well (`grid_pricing.md` §2) and
 kernel-argument preload (`grid_pricing.md` §6). At N 1024–2048 a K split
@@ -569,17 +592,11 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E23 [2026-10, gfx950, FlyDSL 0.3.2, N=2, the run's bench harness (warmup 3, 20 iterations), whole call at n_tokens 9397 / 16384; registers from the ISA] A streamed from LDS in 16-row × 128-K sub-tiles, 3 in flight, against the whole A tile read from LDS one step ahead: 0.796 / 1.247 (re-run 0.797 / 1.246) against 0.864 / 1.350 ms, main kernel 202 → 40 + 128 = 168 VGPRs, scratch 0; ablation, 3 pairs: the version without it +8.50% [+8.26, +8.75]; `compile_hints={"waves_per_eu": 3}` on the old loop: 168 VGPRs, 210 spilled, 380 B private segment, 2.059 / 3.217 against 0.861 / 1.352 ms (fused MoE SiTUv2 EP8 stage 1, 64×128×256 tile, LDS 50,176 B)
 - E24 [2026-10, gfx950, FlyDSL 0.3.2, N=1 per arm (the kept arm: ablation, 3 pairs), the run's bench harness, whole call at n_tokens 9397 / 16384; ISA not read] 12 VMEM loads per K step (A scales, w1 scales, w1 k0, w1 k1) at 240 VGPRs: all at the step head 0.7198 / 1.1069 ms; 8 at the head and 4 after MFMA group 0: 0.7165 / 1.0912; (4,2,2,2,2,0) over five groups: 0.7244 / 1.1052; ablation of the kept split: +1.12% [+1.05, +1.19] (fused MoE SiTUv2 EP8 stage 1, 64×256×256 tile)
 - E25 [2026-10, gfx950, FlyDSL 0.3.2, N=2 sequential rounds per comparison on one GPU, torch.profiler stage-1 kernel time with L2 flushed; rocprofv3 PMC on one call per build] the pair tile (two 64-row groups sharing W1 through LDS, 8 waves, 128 VGPRs, 44 spilled, 180 B scratch, 81,920 B LDS) against the 4-wave 64×256×256 tile (234 VGPRs, 50,176 B LDS): 549 / 793–810 against 479–481 / 684–689 µs at n_tokens 9397 / 16384, and 553 / 814 against 472 / 697 in a separate measurement; pair ÷ 4-wave: MFMA instructions and busy cycles 1.00, GRBM_GUI_ACTIVE 1.20 / 1.22, LDS instructions 1.59 / 1.51, SQ_WAIT_INST_LDS 2.80 / 2.14; the pair with 2 waves per group (`waves_per_eu=2`, 256 VGPRs, no scratch): 536.4 / 749.9 and 531.2 / 740.8 against 513.5 / 738.0 and 504.8 / 729.4 µs (fused MoE SiTUv2, fp8 activations × MXFP4 weights, 112 of 896 experts local, top-16, model dim 3584, inter 3072)
-- E26 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladders (recorded), 3 pairs, the run's bench harness; started from torch.matmul] port of the N 512 × K 4096 kernel (per-wave K split with private LDS rings) together with tuning, measured over each step's parent, the tuning run's starting `torch.matmul` kernel (the library kernel it dispatched was not recorded), not isolated K-over-waves; N64/N256 iteration 1 and N128 iteration 2 (iteration 1 reverted): N=64 K=4096 +29.87% [+29.60, +30.14] (m=256 +29.26%, m=1024 +34.41%, m=2048 +25.03%, m=4096 +29.53%); N=128 K=6144 +26.91% [+26.71, +27.12] (m=256 +54.70%, m=512 +34.81%, m=1024 +10.09%, m=2048 +8.04%); N=256 K=6144 +11.94% [+11.39, +12.48] (m=256 +20.34%, m=512 +13.96%, m=1024 +1.51%); the run's final kernels' docstrings: waves split K, each with a private LDS ring and no barrier in its K loop, partials folded in a fixed order
-- E27 [2026-11, gfx950, FlyDSL 0.3.2, N=1–3, one bench-harness run per configuration] N=64 K=4096: BK 128, KW 4 5.943 / 5.987 / 6.145 / 8.330 / 11.706 against the port's BK 64 6.172 / 6.242 / 6.365 / 8.608 / 11.678 µs at m=256…4096; N=128 K=6144 m=2048: BK 128 KW 3 S3 14.49 / 14.52 / 14.50 (14.46 without the XCD box), BK 64 15.95–16.12, BK 256 KW 2 S2 17.41; final BK per m: N=64 128 / 128 / 128 / 64 (m=2048 a 32×16 tile at BK 64) and BK 64 in the m=4096 fold, N=128 128 throughout, N=256 128 / 128 / 64
-- E28 [2026-11, gfx950, FlyDSL 0.3.2, N=1–5, one bench-harness run per arm (N=64, N=128 m=256), per-kernel CUDA-graph timer medians over 5 rounds (N=128 m=2048); ablation 3 pairs (N=256)] N=64 BK 64 with 8 stages at m 256–1024 and 6 at m=2048: 6.160 / 6.222 / 6.357 / 8.602 against 6.172 / 6.242 / 6.365 / 8.608 at 4–5 stages; m=4096 5 stages 11.736, 3 stages 11.732 against the run's head 11.650; N=128 m=256 3 stages with UNROLL 6.000 / 5.999 against about 5.73; m=2048 BK 64 with 5–6 stages 13.172–13.345 against 12.986 (BK 128, 3 stages); N=256 two stages at m=256 and 512 with new K-walk rotations: +2.25% [+2.05, +2.44]
-- E29 [2026-11, gfx950, FlyDSL 0.3.2, N=1–3, per-kernel CUDA-graph timer over 3 rounds against the current kernel (N=128), one bench-harness run (N=64)] N=128 m=256: 12 K waves 5.975–6.037 against 5.522 / 5.535 for 8; N=64 m=2048: 8 waves 8.46 at 3 stages and 8.01 at 2 against 7.24 for 4; m=1024 16 waves at BK 64 5.77 against 5.37 (8 waves, BK 128); the port at m=256 / 512 / 1024 with 8 waves 6.163 / 6.208 / 6.364 against 6.172 / 6.242 / 6.365 with 4; N=128 m=512 BK 128 8 waves 2 stages 7.82, 4 waves 4 stages 7.94
-- E30 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladder (remeasured), 3 pairs, the run's bench harness] N=256 K=6144: the `kw == 0` fold replaced by all 256 threads folding G = 1, 2 or 4 columns in partial order, with packed stores and the C descriptor built early in the same kept change, not timed apart: +2.15% [+1.88, +2.41]; a padded row-major fold tile with vector LDS reads at m=512 / 1024: +0.61% [+0.21, +1.01] (m=1024 11.568 / 11.574 against 11.701 / 11.702 µs in the probe)
-- E31 [2026-11, gfx950, FlyDSL 0.3.2, N=1–4, bench-harness runs and interleaved probes on the per-kernel CUDA-graph timer; ablation 3 pairs] issue-before-wait: N=256 BK 128 with `ISSUE_FIRST` +9.29% [+9.13, +9.44] (m=1024 +12.58%; no BK 128 arm without it), N=128 EARLY=1 6.016 / 7.249 / 9.762 / 13.639 against 5.719 / 7.145 / 9.759 / 13.622, N=64 m=512 4.60 against 4.40 with `allclose: False` (`source_rejected` in the same runs; cause not isolated); K tiles interleaved over waves: N=256 9.542–9.572 / 12.355–12.373 against 9.645 / 12.499 (m=512 / 1024), N=64 slower at m=256, 1024, 2048, 4096, N=128 slower at every m (m=256 5.863 against 5.741); early slot release: N=128 m=256 6.082 / 6.069 against 5.938 / 5.932 and 5.712 against 5.554, m=1024 9.379 against 9.322; N=256 m=1024 11.723 against 11.582
+- E26 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] one knob changed from a kept row of the N 64 kernel's builder (K over waves, private LDS rings), arm over kept time: one wave streaming the whole K at the same tile, BK and stages N 64 K 4096 m 256 / 1024 / 2048 / 4096 1.6760 / 2.6044 / 1.9040 / 1.0952 (4.321 against 7.276 µs at m 256), K 16384 m 256 3.2230, N 256 K 6144 m 1024 (16×16 tile) 1.1354; BK 64 over BK 128 m 256 0.9958, m 1024 1.0885, K 16384 m 256 1.0972, N 256 m 1024 0.9211; m 2048 (32×16 tile, 4 waves) BK 128 at 3 stages 7.625 against BK 64 at 4 stages 7.152 µs, m 4096 BK 128 over BK 64 0.9918; stages m 256 2 / 4 over 3 0.9994 / 0.9997, m 2048 3 / 6 over 4 1.0207 / 1.0496, m 4096 3 / 5 over 4 0.9785 / 1.0035, K 16384 m 256 2 over 3 0.9772; K waves m 256 4 over 8 0.9957, m 1024 4 over 8 1.1162 (4 waves at 4 stages 1.0062), 16 at BK 64 over 8 1.1119, m 2048 8 over 4 1.0744, K 16384 m 256 4 / 16 over 8 1.1170 / 0.9629, N 256 m 1024 4 over 8 0.8962 (18.806 µs); split-K fold kernel (64-row tile, K split 4) at N 64 m 4096 9.661 against 14.171 µs; control 1.0002 (FlyDSL bf16 GEMM, N 64 K 4096 builder at N 64–256) check: checks/gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e/check_1.py
+- E31 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] arm over a contiguous K slice per wave with wait-then-issue, on the N 64 kernel's builder: K tiles interleaved over waves N 64 K 4096 m 256 / 1024 / 2048 0.9967 / 0.9488 / 1.0530, K 16384 m 256 0.9940, N 256 K 6144 m 1024 1.0462; next DMA issued before the wait 1.0000 / 1.0675 / 1.0006, 1.0099, 0.9849 (18.496 against 18.786 µs), output as accurate as the kept order and bitwise repeatable; on the N 256 kernel (K not split over workgroups), wave 0 folding over all 256 threads folding with packed stores: N 256 K 6144 / 8192 m 256 1.0012 / 1.0008, N 128 K 6144 m 256 0.9979; control 0.9993 (FlyDSL bf16 GEMMs, K over waves with private LDS rings) check: checks/gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e/check_3.py
 - E32 [2026-11, gfx950, FlyDSL 0.3.2, N=3–7, interleaved in-process probes on the per-kernel CUDA-graph timer, medians of 5–7 readings] N=7168 K=512 pipe, `s_setprio` mode 0 (the incumbent's placement) against mode 2 (none): m=1024 10.632–10.651 against 10.565–10.587, m=2048 16.311–16.448 against 16.842–16.864, m=4096 29.054–29.180 against 29.658–29.748 µs (3 processes); a 4-process confirmation at m=1024: no `s_setprio` 10.558–10.713 against 10.586–10.758; added priority: N=2048 m=2048 21.059 against 21.009; N=6144 m=1024 21.81 against 21.33–21.34; N=128 within about 0.02 µs; N=3584 around every K step's MFMAs +0.302 / +0.659 µs at m=2048 / 4096
 - E33 [2026-11, gfx950, FlyDSL 0.3.2, N=1–5, in-process runs and the run's bench harness (N=28672), interleaved probes on the per-kernel CUDA-graph timer (N=7168, N=3584); ablation 3 pairs] N=28672: m=256 3 + 3 stages with C aliased onto a B stage 11.17 → 10.88 (11.34 → 10.90 generalized), m=512 A 2 / B 3 bench harness 18.60 → 17.91 / 17.97, in-process 15.46 against 15.49; a separate in-process run (3 repetitions) read candidate against canonical m=256 12.09 against 11.79 and m=512 16.99 against 16.92; ablation (with the computed load waits) +5.66% [+5.52, +5.79], m=256 +19.17%, m=512 +9.01%; N=7168 m=2048 A2/B3 + A-before-B loads + vmcnt(4) + out-of-K B-load zeroing + C-in-A-stage-0 bundle +1.68 / +1.15 / +1.76% (not a B-stage-only ablation; original-source/configuration recompile in E36); A 3-deep at m=1024 10.641 against 10.577 (one run; that build's source was not kept); N=3584 m=4096 A 3 / B 2 −0.473 µs over 5 pairs, ablation +0.63%, m=4096 +2.48%; m=256 with separate A and B depths failed the stress check on 16 CUs (2 bad runs of 20), cause not found
 - E36 [2026-11, gfx950 MI355X, FlyDSL 0.3.2, N=24 sequential sessions × 3 cyclic readings; per-kernel CUDA-graph timer with L2 cold, rep=20, 90 s GPU ramp; session-mean latency ratios, t(23) Bonferroni 95% familywise CI over candidate + AA] N=7168 K=512 M=2048, original canonical vs candidate sources/configurations recompiled: A2/B3 + A-first + vmcnt(4) + out-of-K B-load zeroing + C-in-A-stage-0 bundle −0.970% latency [−1.015, −0.925]; AA −0.012% [−0.033, +0.009], inside the ±0.15% gate. GPU ISA: both 163840 B LDS, 204 VGPRs, no spills/scratch; bundle vmcnt(4) is present. Three input seeds pass the comparison with a float64 reference within the dot-product error bound and are cross-arm bitwise equal. The bundle as a whole, at this M only; B's third stage not timed alone. The interval treats the sequential sessions as independent; one process, no restarts.
-- E37 [2026-11, gfx950 MI355X, FlyDSL 0.3.2, N=24 sequential sessions × 3 cyclic readings; E36's cold-L2 ruler and session analysis, Bonferroni family candidate contrasts + AA, practical equivalence margin ±0.3%] N=128 K=6144 M=256, original tuning run builder, no new SCHED/UROT/PRO options and original unconditional scheduling: recorded S3+UNROLL vs S2 +4.025% latency [+3.980, +4.070]; diagnostic S2+UNROLL vs S2 −0.011% [−0.049, +0.027], equivalent, not a standalone UNROLL regression. GPU ISA: S2/S3+UNROLL/S2+UNROLL LDS 98304/147456/98304 B, VGPRs 44/42/42, no spills/scratch; three seeds pass the float64 comparison and cross-arm bitwise equality. Configurations rebuilt on the original builder; the tuning run's discarded build was not available, and its absolute 6.000/5.999 vs 5.734 µs were not re-timed. This M only.
-- E38 [2026-11, gfx950 MI355X, FlyDSL 0.3.2, N=24 sequential sessions × 3 cyclic readings; E36's cold-L2 ruler and session analysis, Bonferroni family candidate contrasts + AA] N=64 K=4096 M=4096, original tuning run builder `_build_gemm_impl`, private-wave, no rotation, A-first, only STAGES changed: S3 vs S4 +0.994% latency [+0.949, +1.039], S5 vs S4 +0.835% [+0.787, +0.884]. GPU ISA: S3/S4/S5 LDS 98304/131072/163840 B, VGPRs 72/90/110, no spills/scratch; three seeds pass the float64 comparison and cross-arm bitwise equality. Configurations rebuilt on the original builder; the tuning run's discarded build was not available, and its absolute 11.732/11.736 vs 11.650 µs were not re-timed; the fold path the m=4096 row later took was not in the comparison. This M only.
 - E39 [2026-11, gfx950 (MI355X), HIP 7.15, N=100 launches per arm, per-thread checksum compared bitwise with a global-memory reference, `s_sleep` skew] 4 waves, a two-slot LDS ring filled by buffer-load-to-LDS, each wave reading another's share: one barrier per phase, after the DMA wait (refilling the slot read a phase earlier) or before the in-place refill (each DMA drained a phase ahead, one more barrier before the loop), 0 of 100 wrong; the latter barrier removed, 100 of 100 (HIP microbenchmark)
 - E40 [2026-11, gfx950 (MI355X), HIP 7.15, N=100 launches × 8 rounds per configuration, cluster time from `s_memtime`] two waves on one SIMD, each cluster 256 independent `v_mfma_f32_16x16x32_bf16` wrapped in `s_setprio 1` / `s_setprio 0` on both waves, the other wave starting about 800 ticks in: the older wave ran its cluster uninterrupted either way, a younger one that started first took 8208 ticks against 4152–4160 alone (1.97×); every reading the same within 4 ticks without the raise (HIP microbenchmark)
 - E42 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] buffer-load-to-LDS DMA, asm wait and barrier, then a compiler-visible LDS read of another wave's share, fraction of outputs exact per launch: side-effecting + `~{{memory}}` 1, side-effecting only (Turbo's `wait_barrier`) 1, `~{{memory}}` only 1, neither 0 (at most 0.0053), 60 launches each (HIP microkernel, 4 waves, 2048 workgroups; the 'neither' arm made by editing the IR) check: checks/gemm__mainloop__05_4_register_plan_and_inline_asm_constrain/check_rule5.py
@@ -603,4 +620,6 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E64 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] rolled over fully unrolled K loop time: N 2304, K 1536 m 893 (12 K steps, 80 → 102 VGPRs) 1.0313, m 2732 (24, 102 → 104) 1.0897, m 4096 (24, 102 → 104) 1.0720, m 9397 (256 VGPRs, 2483 spilled unrolled) 0.1107 (53.748 against 485.520 µs); N 128, K 6144 m 512 (24, 108 → 108) 0.9997, m 1024 (12, 58 → 100) 1.0006, m 2048 (16, 76 → 216) 0.9999; control 1.0001 (FlyDSL bf16 GEMMs) check: checks/gemm__mainloop__08_7_occupancy_and_allocation_knobs/check_1.py
 - E65 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] tail body from tid over tail body from an opaque tid copy, time (VGPRs and spills plain / copy): m 512 0.9999 (232 / 232), m 1024 0.9857 (250 / 255, 2 spilled), m 2048 0.9961 (250 / 230), m 3072 0.9975 (252 / 238), m 4096 0.9997 (226 / 226); control 1.0002 (persistent FlyDSL bf16 GEMM N 28672 × K 512) check: checks/gemm__mainloop__08_7_occupancy_and_allocation_knobs/check_2.py
 - E66 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] aiter's tuned bf16 GEMM, N 8192 × K 8192, m 64–8192: achieved 3.438 TB/s at m 64, 2.438 at m 256, 1.554 at m 512, 1.109 at m 2048, 0.5694 at m 8192; best 1555 TFLOP/s; ridge (best FLOP/s over best B/s) 452.4 FLOP/B; crossover M 508.6; t(m) / t(64) 1.482 at m 256, 2.457 at m 512, 4.574 at m 2048, 17.83 at m 8192; control 0.9952 check: checks/gemm__mainloop__10_9_throughput_arithmetic/check_1.py
-- E67 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] aiter's bf16 GEMM over the narrow-N kernel's time: N 64 K 4096 m 256 1.2183 (5.272 / 4.308 µs), m 4096 (split-K fold path) 1.2279; N 128 K 6144 m 256 1.4882, m 2048 1.2275; N 256 K 6144 (K also split over workgroups) m 256 1.0856, m 1024 1.0466; `torch.matmul` over the kernel 1.2286–1.7967 (FlyDSL bf16 GEMMs, K over waves with private LDS rings) check: checks/gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e/check_2.py
+- E67 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] aiter's bf16 GEMM over the narrow-N kernel's time: N 64 K 4096 m 256 1.2183 (5.272 / 4.308 µs), m 4096 (split-K fold path) 1.2279; N 128 K 6144 m 256 1.4882, m 2048 1.2275; N 256 K 6144 (K also split over workgroups) m 256 1.0856, m 1024 1.0466; `torch.matmul` over the kernel 1.2286–1.7967; output bitwise equal on a repeat at all six places; N 256 m 1024 11.020 µs; on the N 128 kernel's builder, arm over kept time: m 256 12 / 4 K waves 1.0808 / 1.1305, 3 stages with UNROLL 1.0453, UNROLL at 2 stages 1.0002; m 512 4 waves at 4 stages 1.0128; m 1024 / 2048 wave 0 folding over the waves in turn 1.0022 / 1.0044; m 2048 BK 64 at 3 / 5 stages 1.0211 / 1.0185, BK 256 with 2 waves 1.1069; control 1.0001 (FlyDSL bf16 GEMMs, K over waves with private LDS rings) check: checks/gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e/check_2.py
+- E68 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] time over the order that spreads the G2S fills evenly over the MFMA slots, N 6144 K 7168 m 4224 / 9397 / 12288 / 16384 (456 / 1008 / 1320 / 1536 tiles) and K 2048 m 9397 (1008 tiles): all fills at the phase head 1.0955 / 1.1023 / 1.1251 / 1.1271 and 1.0760 (639.706 against 580.013 µs at K 7168 m 9397); fills spaced by instruction count 1.0221 / 1.0289 / 1.0104 / 1.0074 and 1.0188; fragment re-reads two MFMAs later 0.9989 / 1.0019 / 1.0010 / 0.9989 and 1.0007; control 1.0003; final ISA of each arm: two `s_waitcnt vmcnt(0) lgkmcnt(0)` per 224-MFMA loop body, as written, and DMAs and `ds_read`s in emit order (FlyDSL 4-wave bf16 GEMM, one wave per SIMD, `scf.for` K loop fenced with `sched_barrier(0)` every 2 MFMAs) check: checks/gemm__mainloop__04_3_the_4_wave_whole_loop_one_inline_asm_r/check_1.py
+- E69 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed by a kernel tracer built on rocprofiler-sdk with the cache flushed before each call, run again on a second GPU] the same arms with fewer tiles than CUs, N 6144 K 7168 m 1024 / 2048 (120 / 240 tiles): all fills at the phase head 1.1511 / 1.1788 (171.384 against 145.487 µs at m 2048); fills spaced by instruction count 0.9923 / 0.9886; fragment re-reads two MFMAs later 1.0006 / 1.0021; control 1.0001 (FlyDSL 4-wave bf16 GEMM, one wave per SIMD) check: checks/gemm__mainloop__04_3_the_4_wave_whole_loop_one_inline_asm_r/check_3.py

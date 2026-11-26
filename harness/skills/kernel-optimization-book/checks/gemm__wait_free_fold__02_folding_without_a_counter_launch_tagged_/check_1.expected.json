@@ -1,0 +1,148 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 split_cfg=TM16 TN32 W1 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 16x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_cfg": "TM16 TN32 W1 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 16x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8876870440830489,
+   "ratio_low": 0.8844845654120618,
+   "ratio_high": 0.8909011180605447,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=8 split_cfg=TM16 TN32 W1 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 16x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 8,
+    "split_cfg": "TM16 TN32 W1 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 16x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9302989549590435,
+   "ratio_low": 0.9283624061605367,
+   "ratio_high": 0.9322395433666771,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=12 split_cfg=TM16 TN32 W1 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 16x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 12,
+    "split_cfg": "TM16 TN32 W1 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 16x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0369548031292433,
+   "ratio_low": 1.0330280464633925,
+   "ratio_high": 1.0408964862222763,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 split_cfg=TM16 TN32 W1 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 16x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "split_cfg": "TM16 TN32 W1 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 16x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1282947058372574,
+   "ratio_low": 1.1253762704408068,
+   "ratio_high": 1.1312207096047386,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=32 split_cfg=TM32 TN32 W1 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 32x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 32,
+    "split_cfg": "TM32 TN32 W1 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 32x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3686427259100518,
+   "ratio_low": 1.3668484232306715,
+   "ratio_high": 1.3704393840240585,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 split_cfg=TM64 TN32 W2 S4 workgroups_split=256\", [\"split 4 across workgroups, per-wave tag slots\", \"whole K, one workgroup per 64x8 tile, 4 waves split K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 64,
+    "split_cfg": "TM64 TN32 W2 S4",
+    "workgroups_split": 256
+   },
+   "labels": [
+    "split 4 across workgroups, per-wave tag slots",
+    "whole K, one workgroup per 64x8 tile, 4 waves split K"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6822497866914448,
+   "ratio_low": 1.679160890262778,
+   "ratio_high": 1.6853443652922027,
+   "median": null
+  }
+ ]
+}

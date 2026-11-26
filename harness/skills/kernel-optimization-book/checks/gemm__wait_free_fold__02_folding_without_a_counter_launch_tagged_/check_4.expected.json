@@ -1,0 +1,170 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 split_tiles=24 split_workgroups=96\", [\"split 4, tagged slots, 16x64 tiles, 1 x 3 tiles per XCD\", \"whole K in the workgroup, 8x16 tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 64,
+    "split_tiles": 24,
+    "split_workgroups": 96
+   },
+   "labels": [
+    "split 4, tagged slots, 16x64 tiles, 1 x 3 tiles per XCD",
+    "whole K in the workgroup, 8x16 tiles"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.765622638736416,
+   "ratio_low": 0.7632329968083392,
+   "ratio_high": 0.7680197625063002,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=140 split_tiles=48 split_workgroups=192\", [\"split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD\", \"whole K in the workgroup, 16x16 tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 140,
+    "split_tiles": 48,
+    "split_workgroups": 192
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD",
+    "whole K in the workgroup, 16x16 tiles"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.89365267130626,
+   "ratio_low": 0.8929292884774204,
+   "ratio_high": 0.8943766401643897,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=196 split_tiles=48 split_workgroups=192\", [\"split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD\", \"whole K in the workgroup, 16x16 tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 196,
+    "split_tiles": 48,
+    "split_workgroups": 192
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD",
+    "whole K in the workgroup, 16x16 tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5021507361489037,
+   "ratio_low": 1.5012615561459246,
+   "ratio_high": 1.503040442803001,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 split_tiles=48 split_workgroups=192\", [\"split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD\", \"whole K in the workgroup, 16x16 tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "split_tiles": 48,
+    "split_workgroups": 192
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD",
+    "whole K in the workgroup, 16x16 tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5166040158927188,
+   "ratio_low": 1.515828788276351,
+   "ratio_high": 1.5173796399772508,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 split_tiles=48 split_workgroups=192\", [\"split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD\", \"split 4, tagged slots, 32x64 tiles, 1 x 6 tiles per XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 256,
+    "split_tiles": 48,
+    "split_workgroups": 192
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 2 x 3 tiles per XCD",
+    "split 4, tagged slots, 32x64 tiles, 1 x 6 tiles per XCD"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3048854595286654,
+   "ratio_low": 1.3021854367178562,
+   "ratio_high": 1.307591080715077,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 split_tiles=96 split_workgroups=384\", [\"split 4, tagged slots, 32x64 tiles, 4 x 3 tiles per XCD\", \"whole K in the workgroup, 16x16 tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "split_tiles": 96,
+    "split_workgroups": 384
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 4 x 3 tiles per XCD",
+    "whole K in the workgroup, 16x16 tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1606760042403468,
+   "ratio_low": 1.1598165275202452,
+   "ratio_high": 1.1615361178717314,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 split_tiles=96 split_workgroups=384\", [\"split 4, tagged slots, 32x64 tiles, 4 x 3 tiles per XCD\", \"split 4, tagged slots, 32x64 tiles, 2 x 6 tiles per XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 384,
+    "k": 7168,
+    "m": 512,
+    "split_tiles": 96,
+    "split_workgroups": 384
+   },
+   "labels": [
+    "split 4, tagged slots, 32x64 tiles, 4 x 3 tiles per XCD",
+    "split 4, tagged slots, 32x64 tiles, 2 x 6 tiles per XCD"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.929477093098047,
+   "ratio_low": 0.9290313041125817,
+   "ratio_high": 0.929923095992149,
+   "median": null
+  }
+ ]
+}

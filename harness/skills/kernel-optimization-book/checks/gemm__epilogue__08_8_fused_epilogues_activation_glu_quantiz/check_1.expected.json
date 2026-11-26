@@ -1,0 +1,1056 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 2 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0058786657118375,
+   "ratio_low": 1.0054656318103672,
+   "ratio_high": 1.0062918692829599,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.048269678574555,
+   "ratio_low": 1.0476128944192593,
+   "ratio_high": 1.0489268744901767,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 16 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 16 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0879821784841068,
+   "ratio_low": 1.087385104917792,
+   "ratio_high": 1.0885795798982485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1873718411573322,
+   "ratio_low": 1.1867529580992966,
+   "ratio_high": 1.187991046958393,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0364832203514125,
+   "ratio_low": 1.0358754057710988,
+   "ratio_high": 1.0370913915755482,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=8 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 8,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.6692187500000095
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1437308757710816,
+   "ratio_low": 1.1431178853088808,
+   "ratio_high": 1.14434419494593,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=32 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 32,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.594101562499999
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 2
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0056250000000224
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 2,
+    "fma_to": 8
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.273125000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 8,
+    "fma_to": 16
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.06296875
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 16,
+    "fma_to": 32
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.374531249999999
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 2 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0047605142934284,
+   "ratio_low": 1.0042316738955237,
+   "ratio_high": 1.0052896331850052,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0216114572227846,
+   "ratio_low": 1.02112461214509,
+   "ratio_high": 1.0220985344152735,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 16 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 16 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0387839226384907,
+   "ratio_low": 1.0382037096762644,
+   "ratio_high": 1.0393644598598952,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0547409944849122,
+   "ratio_low": 1.053974828552212,
+   "ratio_high": 1.0555077173666219,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0145091540522715,
+   "ratio_low": 1.013898966777447,
+   "ratio_high": 1.0151197085515657,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=8 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 8,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.675468749999977
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0388889686985152,
+   "ratio_low": 1.0378187599550994,
+   "ratio_high": 1.0399602810515387,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=32 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 32,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.484960937500004
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 2
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.088750000000064
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 2,
+    "fma_to": 8
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.801874999999978
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 8,
+    "fma_to": 16
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.497187499999994
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 16,
+    "fma_to": 32
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0428124999999935
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 2 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0037972421800234,
+   "ratio_low": 1.0032908322158365,
+   "ratio_high": 1.0043039077540932,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0131106419326057,
+   "ratio_low": 1.0124735028987024,
+   "ratio_high": 1.0137481819114693,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 16 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 16 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0245160833244058,
+   "ratio_low": 1.0239895640426704,
+   "ratio_high": 1.0250428733340509,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.029397814542611,
+   "ratio_low": 1.0288254231764304,
+   "ratio_high": 1.0299705243611437,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0125302106046126,
+   "ratio_low": 1.0119216784328544,
+   "ratio_high": 1.013139108725052,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=8 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 8,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.865624999999984
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0258033173296683,
+   "ratio_low": 1.0252373264661068,
+   "ratio_high": 1.0263696206532325,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=32 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 32,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.545078124999997
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 2
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.620312499999924
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 2,
+    "fma_to": 8
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.8487499999999795
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 8,
+    "fma_to": 16
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.53703125
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 512,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 16,
+    "fma_to": 32
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9522656250000039
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 2 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0036668542213298,
+   "ratio_low": 1.0032222272198037,
+   "ratio_high": 1.0041116782810604,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 1.0101759620847732,
+   "ratio_low": 1.0096095411260577,
+   "ratio_high": 1.0107427008224807,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 16 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 16 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0194798946366614,
+   "ratio_low": 1.0189738874396004,
+   "ratio_high": 1.019986153109331,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.03625635761114,
+   "ratio_low": 1.035630195396007,
+   "ratio_high": 1.036882898416161,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 8 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 8 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0085336082532117,
+   "ratio_low": 1.008005471486327,
+   "ratio_high": 1.009062021733321,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=8 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 8,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.361562499999927
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A ring, no added VALU",
+    "p3A ring + 32 dependent FMAs per K step, compiler-placed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0271277894684274,
+   "ratio_low": 1.026674821548504,
+   "ratio_high": 1.0275809572373509,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=32 placement=compiler\", null, \"cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 32,
+    "placement": "compiler"
+   },
+   "labels": null,
+   "what": "cycles per added compiler-placed FMA, FMAs 1-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.320390624999991
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 0,
+    "fma_to": 2
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.70375000000012
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 2,
+    "fma_to": 8
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.10791666666667
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 8,
+    "fma_to": 16
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.712812499999952
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "tiles": 768,
+    "kernel": "p3A bf16 one tile per WG",
+    "fma_from": 16,
+    "fma_to": 32
+   },
+   "labels": null,
+   "what": "cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.043125000000013
+  }
+ ]
+}

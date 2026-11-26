@@ -1,0 +1,1338 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 9,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "empty kernel (1-element zero_)"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.5095135044688175,
+   "ratio_low": 2.5095135044688175,
+   "ratio_high": 2.5095135044688175,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", null, \"tracer reading of the empty kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "empty kernel (1-element zero_)"
+   },
+   "labels": null,
+   "what": "tracer reading of the empty kernel",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.359075000000001
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", null, \"back-to-back reading of the empty kernel, clean\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "empty kernel (1-element zero_)"
+   },
+   "labels": null,
+   "what": "back-to-back reading of the empty kernel, clean",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.7370199412107468
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "empty kernel (1-element zero_)"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.9596500992774963
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 0\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 0"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.3315110006707864,
+   "ratio_low": 2.3315110006707864,
+   "ratio_high": 2.3315110006707864,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 0\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 0"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.463025
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 0\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 0"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.1702450811862946
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 150\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 150"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.289207237304972,
+   "ratio_low": 2.289207237304972,
+   "ratio_high": 2.289207237304972,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 150\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 150"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.464
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 150\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 150"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.155649840831757
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 300\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 300"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9063509779578707,
+   "ratio_low": 1.9063509779578707,
+   "ratio_high": 1.9063509779578707,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 300\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 300"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.47005
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 300\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 300"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.170044958591461
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 500\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 500"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4827638094174682,
+   "ratio_low": 1.4827638094174682,
+   "ratio_high": 1.4827638094174682,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 500\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 500"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.472075
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 500\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 500"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.1820500791072845
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 700\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 700"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.215150472252659,
+   "ratio_low": 1.215150472252659,
+   "ratio_high": 1.215150472252659,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 700\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 700"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.5
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 700\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 700"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.219449907541275
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 900"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0464155953467056,
+   "ratio_low": 1.0464155953467056,
+   "ratio_high": 1.0464155953467056,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", null, \"tracer reading of a spin kernel shorter than 4.4 us\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 900"
+   },
+   "labels": null,
+   "what": "tracer reading of a spin kernel shorter than 4.4 us",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.587125
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 900"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.451650083065033
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1200\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1200"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0198762539913044,
+   "ratio_low": 1.0198762539913044,
+   "ratio_high": 1.0198762539913044,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1200\", null, \"tracer minus back-to-back median (statement: 0 to 0.08)\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1200"
+   },
+   "labels": null,
+   "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11141745443344098
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1200\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1200"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.461460053920746
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1800\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1800"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.018477014625011,
+   "ratio_low": 1.018477014625011,
+   "ratio_high": 1.018477014625011,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1800\", null, \"tracer minus back-to-back median (statement: 0 to 0.08)\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1800"
+   },
+   "labels": null,
+   "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.13976489977836648
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1800\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 1800"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.515094876289368
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 3500\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 3500"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0150961134048038,
+   "ratio_low": 1.0150961134048038,
+   "ratio_high": 1.0150961134048038,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 3500\", null, \"tracer minus back-to-back median (statement: 0 to 0.08)\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 3500"
+   },
+   "labels": null,
+   "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1952873148918144
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 3500\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 3500"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.456949591636658
+  },
+  {
+   "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 5000\", [\"back-to-back, clean process\", \"tracer\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 5000"
+   },
+   "labels": [
+    "back-to-back, clean process",
+    "tracer"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0012054882410995,
+   "ratio_low": 1.0012054882410995,
+   "ratio_high": 1.0012054882410995,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 5000\", null, \"tracer minus back-to-back median (statement: 0 to 0.08)\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 5000"
+   },
+   "labels": null,
+   "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01348016433716026
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 5000\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 5000"
+   },
+   "labels": null,
+   "what": "back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 18.718820214271545
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1457109441839064,
+   "ratio_low": 1.1434065823856108,
+   "ratio_high": 1.1480199500723962,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1412944693972786
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.2520500000000006
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.848
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.516201890198467,
+   "ratio_low": 1.5080389682450326,
+   "ratio_high": 1.5244089975451312,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.499653985958868
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.7478200048208237
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.630229890346527
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "unstable",
+   "ratio": 0.9889581849080175,
+   "ratio_low": 0.984303959921146,
+   "ratio_high": 0.9936344171315865,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9923866882597816
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.042050093412399
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 8,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.014045000076294
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.265276071034434,
+   "ratio_low": 2.260561934720317,
+   "ratio_high": 2.270000038125955,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.2546733720043877
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.261075
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.6121
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 4.047122250246855,
+   "ratio_low": 4.031093398866039,
+   "ratio_high": 4.063214837207863,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.058568111020402
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.8888300657272339
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.666900157928467
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8839240459937288,
+   "ratio_low": 1.8735133251005007,
+   "ratio_high": 1.8943926170810623,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.885636605503723
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.072839915752411
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 64,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.720889747142792
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.306979684239914,
+   "ratio_low": 2.3020944842493427,
+   "ratio_high": 2.3118752509548366,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.297593332184009
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.276000000000001
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "AKLR rocprofiler-sdk tracer"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.815075
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.664965194390955,
+   "ratio_low": 3.6556733016659955,
+   "ratio_high": 3.67428070500058,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.6605781915378204
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.1170200407505035
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, clean"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.778089940547943
+  },
+  {
+   "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": [
+    "delivered flydsl bmm",
+    "aiter CK baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9219247096416492,
+   "ratio_low": 1.910199586567832,
+   "ratio_high": 1.9337218034729007,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline over delivered\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline over delivered",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.9383491690045354
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"delivered bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "delivered bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.037449955940247
+  },
+  {
+   "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
+   "kind": "value",
+   "place": {
+    "op": "bmm",
+    "n": 128,
+    "k": 512,
+    "batch": 12,
+    "m": 112,
+    "ruler": "back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1"
+   },
+   "labels": null,
+   "what": "baseline bmm time",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.833289802074432
+  }
+ ]
+}
