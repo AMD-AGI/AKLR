@@ -754,6 +754,8 @@ def regress(check: Path, out: Path) -> int:
                            env=dict(os.environ, KBCHECK_CHILD=str(index), **env), check=False,
                            stdout=subprocess.DEVNULL)
         records = _good_records(folder)
+        if not records and label == "screen":
+            continue  # a check that needs its own number of rounds cannot be screened: its full runs decide
         if not records:
             print(f"ERROR {check}: no run succeeded ({label})")
             return 1
