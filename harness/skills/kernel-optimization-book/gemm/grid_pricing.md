@@ -7,7 +7,7 @@ gens: [gfx950]
 dtypes: [bf16, fp8, mxfp4, mxfp6]
 regimes: [small-M, "M 256-4096 (bf16)", ragged-last-round, large-K, padded-K]
 flydsl: 0.3.2
-basis: measured N=3 (§3 and §4; §7 N=1; the other sections rest on field records, each with its N under Evidence)
+basis: measured N=3 (§3, §4 and §5; §7 N=1; the other sections rest on field records, each with its N under Evidence)
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/gemm/gemm_a16w16_gfx950.py:71
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_mxfp4_kernel.py
@@ -315,17 +315,20 @@ ceil(K_real / inst_k) < ceil(K_pad / inst_k)
 last iteration's feed bytes. Confirm the granule from counters: `SQ_INSTS_MFMA` should equal
 `M·N·K / (m·n·k of the instruction)`.
 
-A bigger MFMA shape is not a throughput lever. *(field, E19)* On gfx950 with fp8 A and B, measured on a grouped
-GEMM, `v_mfma_scale_f32_32x32x64_f8f6f4` occupies the matrix pipe exactly twice as long as
-`v_mfma_scale_f32_16x16x128_f8f6f4` (`SQ_VALU_MFMA_BUSY_CYCLES / SQ_INSTS_MFMA` = 64 vs 32), so pipe time per
-FLOP is unchanged; it needs 4× the accumulator registers per instruction and leaves fewer independent
-accumulation chains to hide dependencies. Swapping only the main-loop MFMA of that grouped GEMM was 0.8–3.0%
-slower on 12 of 12 shapes. Use the larger shape to fix K granularity, not to go faster, or to fit a tile in the
-register file: *(field, E45)* on a bf16 GEMM (N=6144, K=1536, m=4096) a 256×384 tile spilled in its K loop with
-16×16×32 MFMAs (256 VGPRs, 54 `scratch_` instructions, in a timing build that stored C directly) and fitted with
-32×32×16 and C staged through LDS in two halves (256 VGPRs, no scratch), at 67.08 µs against the library's 63.9–64.1;
-issuing the copies after the first K slice and a row-pair swizzle brought it to the library's time (63.86–63.90
-against 63.94 µs, 254 VGPRs). 32×32×16 tiles lost at m 512–2048.
+A bigger MFMA shape is not a throughput lever. *(field, E60)* On a bf16 FlyDSL GEMM (4-stage pipeline, 2×2 waves),
+swapping only the main-loop MFMA from 16×16×32 to 32×32×16, on the same tile and pipeline, made no difference at
+any of the six places tried: 128×128 tiles at N=6144, K=1536, m 256–4096 (96–1536 tiles, 24 K steps per tile), at
+N=6144, K=512, m=4096 (8 K steps; 0.9%, the largest gap) and at N=2048, K=7168, m=1024 (128 tiles, 112 K steps),
+and 64×64 tiles at N=6144, K=1536, m=4096. Choose the atom for K granularity (above) or to fit a tile in the
+register file, not for speed.
+
+What the larger atom lets you build is a larger tile, and the tile count against the 256 CUs decides whether that
+tile pays. *(field, E61)* At N=6144, K=1536 a 256×384 tile (32×32×16, 2×4 waves, C staged through LDS in two halves)
+beat aiter's library GEMM at m=4096, where it makes 256 tiles, one per CU: the library took 2.0% longer
+(63.60 against 62.58 µs). Under one round it lost, and its time stayed at 52.3–53.0 µs whatever m: the library was
+1.57× faster at m=2048 (128 tiles), 2.14× at m=1024 (64 tiles) and 3.09× at m=512 (32 tiles). With fewer tiles
+than CUs a tile's time does not fall with m; count the tiles at each m you serve before building a tile that fits
+only with the larger atom.
 
 Whether an instruction exists on the target is a five-second check:
 `echo '<instruction>' | llvm-mc -arch=amdgcn -mcpu=gfx950 -show-encoding`.
@@ -480,6 +483,13 @@ act on them without measuring.
 
 - §7, on an MXFP4 dense GEMM: *(field, E25)* removing the whole first prologue wait bounded the gain at 0.72%, so a
   half-wait reorganization was worth at most an estimated ~0.35% and was not built.
+- §5, on gpt-oss's MXFP8 grouped GEMM: *(field, E19)* `v_mfma_scale_f32_32x32x64_f8f6f4` occupied the matrix
+  pipe exactly twice as long per instruction as `v_mfma_scale_f32_16x16x128_f8f6f4` (`SQ_VALU_MFMA_BUSY_CYCLES /
+  SQ_INSTS_MFMA` = 64 vs 32), so pipe time per FLOP was unchanged; swapping only the main-loop MFMA was 0.8–3.0%
+  slower on 12 of 12 shapes.
+- §5, on the bf16 GEMM at N=6144, K=1536, m=4096: *(field, E45)* the 256×384 tile spilled in its K loop with
+  16×16×32 MFMAs (256 VGPRs, 54 `scratch_` instructions, in a timing build that stored C directly) and fitted with
+  32×32×16 and C staged through LDS in two halves (254–256 VGPRs, no scratch).
 
 ## Evidence
 
@@ -525,7 +535,7 @@ a Kimi-K3 bf16 GEMM of that N and K.
 - E42 [2026-11, gfx950, FlyDSL 0.3.2, N=2–3, the run's bench harness, back-to-back A/B; ablation: 3 pairs] N=28672 K=512 m=2048: plan H=768 head tiles, 256 tail items of 128 rows, 62.08 → 59.99, back to back 59.47 vs 61.91, ablation m=2048 +5.25% (the row also chose the stagger per m); m=1024 fixed plan (one 256-row head, one 192-row tail per workgroup): 34.14 / 34.09 vs 33.96 / 33.87 alone, ablation of the change with its stagger +6.51% at m=1024
 - E43 [2026-11, gfx950, FlyDSL 0.3.2, N=3, the run's bench harness (warmup 3, 20 iterations), ms] N=28672 K=512 m=512: next-tile prefetch skipped when every workgroup runs one item (K-blocks 6 and 7 issue no DMA, K-block 7 drops its mid-block wait and barrier) 0.0203 → 0.01920 ms; m=256 0.01540–0.01548 against 0.01540 for the build before it
 - E44 [2026-11, gfx950, FlyDSL 0.3.2, N=4–5, interleaved in-process probe on the per-kernel CUDA-graph timer, medians of 5 readings] N=7168 K=512 m=512, B panel kept in LDS for two 64-row sub-tiles per workgroup: −12.5% to −19.3% against the incumbent's 7.296–7.299 µs; with its stores removed (timing only) 7.372, −1.0% against the incumbent with its stores and +14% against the incumbent with its stores removed (6.459)
-- E45 [2026-11, gfx950, FlyDSL 0.3.2, N=1–3, medians of 4–8 alternating graph readings, ISA dumps] 256×384 tile at m=4096: first BK 64 build with 16×16×32 MFMAs and a direct per-lane C store (a timing proxy) `.vgpr_count` 256, 164 B scratch, 54 `scratch_` instructions with spills inside the K loop; with 32×32×16 and C staged through LDS in two halves `.vgpr_count` 256, 0 AGPRs, 0 `scratch_`, 67.08 against the library's 63.87–64.10; that row with the DMA after the first slice and the row-pair swizzle 63.86–63.90 against the library's 63.94, rebuilt at 254 VGPRs, 0 AGPRs, 0 `scratch_`; 32×32×16 at m=2048 39.07–52.83 against 33.89, m=1024 21.92–22.76 against 21.04, m=512 15.13–16.76 against 14.96 (bf16 GEMM N=6144, K=1536)
+- E45 [2026-11, gfx950, FlyDSL 0.3.2, N=1, ISA dumps] 256×384 tile at m=4096: first BK 64 build with 16×16×32 MFMAs and a direct per-lane C store (a timing proxy) `.vgpr_count` 256, 164 B scratch, 54 `scratch_` instructions with spills inside the K loop; with 32×32×16 and C staged through LDS in two halves `.vgpr_count` 256, 0 AGPRs, 0 `scratch_`; with the DMA after the first slice and the row-pair swizzle rebuilt at 254 VGPRs, 0 AGPRs, 0 `scratch_` (bf16 GEMM N=6144, K=1536)
 - E46 [2026-11, gfx950 (MI355X), HIP 7.15, N=3 repeats, peak resident workgroups per CU counted from `HW_ID` and `XCC_ID` on all 256 CUs] equal to the formula on every CU for 23 configurations at W = 1–4, 8 and 16, chosen to separate each term; one fewer at W = 5 (136 registers: 1 against 2) and W = 6 (80 VGPRs: 3 against 4), both equal to `floor(waves_per_simd / ceil(W / 4))` (occupancy probe kernels)
 - E48 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=7 rounds, arms rotated in one process, torch profiler kernel time, B read cold] aiter's FlyDSL bf16 HGEMM (`flydsl_hgemm`) at M 8–16, split-K 2, split-K 4 and a half-width tile against the base: +7.2% to +63.5% on the four shapes whose base launched 132–192 workgroups, −7.8% to −10.8% on 8×7168×16384, whose untuned base launched 112 (aiter dbd8bf5 `aiter/ops/flydsl/kernels/splitk_hgemm.py`)
 - E50 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=120 runs per arm (back to back, after a 512 MiB write, beside a copy on another stream), each compared bit for bit with the arm's first run] FlyDSL's `gemm_a16w16` atomic split-K (split 0 zeroes C, each split adds its partial): bf16 C 119 of 120 runs differed at M=1280, N=64, K=4096, split 8 and at M=512, N=2560, K=6144, split 3 (fp32 C 115 and 44 of 120); M=N=K=2048, split 4 0 of 120 (ROCm/FlyDSL@dd8373349:kernels/gemm/gemm_a16w16_gfx950.py)
@@ -537,3 +547,5 @@ a Kimi-K3 bf16 GEMM of that N and K.
 - E57 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] 64×256 and 128×256 against 64×128, conditions of E56: 64×128 over 64×256 at 8192×3072×12288 1.202 (915.53 against 761.52 µs), 8192×3072×3072 1.166 (234.72 against 201.32), 16384×21504×3072 1.076 (2821.44 against 2622.35), 512×3072×3072 0.625 (36.20 against 57.89), 8192×1024×2048 1.228 (61.11 against 49.77); 64×128 over 128×256 1.646 / 1.495 / 1.629 / 0.543 / 1.177 at the same shapes (Triton fp8 × MXFP4 GEMM, aiter `gemm_a8wfp4`) check: checks/gemm__grid_pricing__03_3_asymmetric_operand_widths_the_best_til/check_1.py
 - E58 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] one 128×128×64 8-wave code object (64 KiB static LDS) launched with 0 / 16 / 17 / 96 KiB of dynamic LDS: 45.051 / 45.056 / 54.497 / 54.505 µs; 80 over 64 KiB 1.0005, 81 over 80 KiB 1.2090, 160 over 81 KiB 1.0002, control 0.9996 (bf16 GEMM N=28672, K=512, m=1024) check: checks/gemm__grid_pricing__04_4_occupancy_moves_in_workgroup_sized_ste/check_1.py
 - E59 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, graph timer with the cache flushed, run again on a second GPU] three copies of one kernel differing only in the entry barrier, `vmcnt` 20 (stage 0 complete) / 25 (half of it outstanding) / 63 (none), read from the compiled ISA: no-wait over full time 0.997–1.000 and half over full 0.999–1.000 at K=1024 m 512–16384, K=4096 m=2048, K=8192 m=512 and 2048, all no difference, control 1.000; output |sum| of the no-wait arm equal to the full arm's at all ten places of a first run and at eight of nine of the recorded run (K=8192, m=512: 113594283 against 113594266); the half arm 1.63e17 against 1.14e8 at K=8192, m=512 in the first run, 113595491 in the recorded one (bf16 GEMM N=3072, one tile per workgroup, LDS ring filled by DMA, 16 / 64 / 128 K steps per tile) check: checks/gemm__grid_pricing__07_7_bound_the_gain_before_building_the_ill/check_1.py
+- E60 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of 32×32×16 over 16×16×32 bf16 MFMA, same tile, 4 stages, 2×2 waves, both atoms ≥ 50 dB SNR: 128×128 tile at N=6144, K=1536, m=4096 1.007 (95.40 against 94.55 µs), m=1024 0.999, m=256 1.000; N=6144, K=512, m=4096 1.009; N=2048, K=7168, m=1024 0.995; 64×64 tile at N=6144, K=1536, m=4096 1.007; control 1.000 (one bf16 FlyDSL GEMM with an option that selects the MFMA, N and K as listed) check: checks/gemm__grid_pricing__05_5_k_granularity_the_mfma_decides_what_a_/check_1.py
+- E61 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] 256×384×64 tile, 2 stages, 2×4 waves, 32×32×16, C through LDS in two halves (the delivered row) against aiter's library bf16 GEMM, library time over the tile's: m=4096 1.020 (63.60 against 62.58 µs), m=2048 0.638 (33.94 against 52.96), m=1024 0.467 (24.35 against 52.33), m=512 0.324 (17.06 against 52.67); µs from the first GPU, ratios over both (bf16 GEMM N=6144, K=1536) check: checks/gemm__grid_pricing__05_5_k_granularity_the_mfma_decides_what_a_/check_1.py

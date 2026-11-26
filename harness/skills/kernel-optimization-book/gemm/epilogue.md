@@ -7,7 +7,7 @@ gens: [gfx950]
 dtypes: [fp8, mxfp4, mxfp8, bf16]
 regimes: [large-M, "M 256-4096 (bf16)", beta-accumulate, fused-epilogue]
 flydsl: 0.3.2
-basis: measured N=3 (kernel time in a CUDA graph with the cache flushed, every check run again on a second GPU); the per-shape records of §5 and the other lines whose evidence names no check are field runs
+basis: measured N=3 (kernel time in a CUDA graph with the cache flushed, every check run again on a second GPU); the lines under Unverified records are field runs
 sources:
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/utils/gemm_helper.py
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_fp8_kernel.py
@@ -197,14 +197,21 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   128×224) it showed no difference, and on a 128×128 4-wave tile at m=1024 it took 1.2% longer. Double
   buffering the staging took 1.4% off the single-buffered overlap at m=2048 *(field, E73)*. The gain in percent
   falls as K grows, because one K block is a smaller share of the kernel; race it per m bucket.
-- **Fold the store into a phase with no G2S.** gfx950 has a single in-order `vmcnt` for loads and stores,
-  so a store in flight is serialized against operand DMA waits. FP4 therefore puts its fused C store in a
-  peeled tail phase that issues no fills, and paces it at `_CRATE` lines per MFMA (FP4:776, 1095-1233,
-  1745). Spent accumulators can be recycled as pack registers when the caller never reads them
-  (`acc_dead`, FP4:679).
-  - *(field, E40)* Moving a persistent bf16 kernel's C store into the next tile's K loop (N=28672, K=512) lost at
-    m=4096 (118.7–121.4 against 111.8 µs) and m=1024 (36.8–37.2 against 35.8) and read 57.2–57.7 against 58.0 at
-    m=2048 (single bench-harness runs, not paired), so the store stays after the tile's own K loop.
+- **Keeping the store out of a phase with G2S is the default; race the other placement.** gfx950 has one in-order
+  `vmcnt` for loads and stores (CDNA4 ISA), so a store in flight delays every later `vmcnt` wait for operand loads
+  unless the counts account for it. FP4 (Primus-Turbo) therefore puts its fused C store in a peeled tail phase
+  that issues no fills, and paces it at `_CRATE` lines per MFMA (FP4:776, 1095-1233, 1745). Spent accumulators can
+  be recycled as pack registers when the caller never reads them (`acc_dead`, FP4:679).
+  - Where in the next loop the store goes decides more than whether it moves. On a persistent bf16 GEMM (N=28672,
+    K=512, 256×256 head tiles, 8 waves: 896–7168 tiles for 256 CUs at m 2048–16384), the last of four LDS-staged C
+    passes was left in the wave's LDS slice and stored inside the next tile's K loop, with the `vmcnt` counts
+    corrected. Issued after the fourth K block it took 5.6% off at m=6144, 3.5% at m=8192, 1.1% at m=3072 and
+    m=16384, showed no difference at m=2048, and took 2.0% longer at m=4096; issued after the first K block it took
+    3.0% off at m=6144, 1.3% and 1.2% longer at m=4096 and 8192, and showed no difference at m 2048, 3072 and 16384
+    *(field, E79)*. The gain follows no simple count of tiles per workgroup here: keep the store after the tile's
+    own loop, and race a deferred last pass, issued mid-loop with exact `vmcnt` counts, at each m bucket where the
+    store is a large share of the tile. Carry the deferred pass staged in LDS (14 more VGPRs, no spills on this
+    tile); carried in registers it spilled.
 
 ## 5. Cache policy on the store
 
@@ -214,63 +221,42 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   *(field, E21)*. On a bf16 GEMM with N=3072, K=512, `sc1` beat the default by 3.6% at m=35107 and 3.0% at
   m=342073, `nt` beat it by 2.5% and 3.2%, and `sc1` against `nt` was 1.1% faster at m=35107 and no difference at
   m=342073 *(field, E22)*. The winner changes with M inside one kernel (the sign of `nt` below), so race the policy per
-  M bucket on your own build, and again after the loop changes.
-  - M 1–128, K=512, N=7168: *(field, E35)* `sc1` with paired 16 B stores gained 5.39% [+4.19, +6.60],
-    all 8 M faster, and `sc1` alone was 0.10–0.20 µs faster at every M but m=64. *(field, E48)* On the tuning run's
-    final source, paired sessions with the C-store aux the only edit put `sc1` 2.115–5.470% ahead of the default at
-    all 8 M on both inputs, m=64 included; the A/A intervals of those sessions spanned −0.227% to +0.240%.
-  - M 1–128, K=512, N=28672: `sc1` lost. *(field, E36)* An earlier tuning run build put `sc1` slower than the
-    default at 7 of 8 M in single paired readings (+0.3% to +5.5%, four of them above 1%; m=2 −0.4%).
-    *(field, E44)* On a later small-M tuning run build, with the C-store aux the only edit
-    and the ISA otherwise identical, `sc1` minus default for the two inputs was: m=1 +2.935%/+10.183%;
-    m=2 +3.037%/+8.472%; m=4 +3.882%/+12.581%; m=8 +13.363%/+12.190%; m=16 +0.465%/+0.415%;
-    m=32 +0.433%/+0.577%; **m=64 −0.992%/+0.615%**; m=128 +2.195%/+1.916%. Every simultaneous 95% interval
-    excluded zero (at m=64 [−1.034%, −0.951%] and [+0.561%, +0.669%]); every arm matched the reference and the
-    aux arms were bitwise equal to the default.
-  - M 256–4096, N=6144, K=1536: `sc1` over `sc0` and the default; `nt` slightly ahead of `sc1` at m 512–1024.
-    *(field, E41)* In the tuning run `sc1` won at m=256 (10.90 against 11.17 µs with `sc0`), was within 0.3% of `nt`
-    at m=1024, and the default read 2.2% slower at m=4096. *(field, E45)* On the tuning run's final source
-    (which dispatches m=256/512/1024/4096 and has no m=2048 path) both inputs put `sc1` ahead of
-    `sc0` at m=256 and of the default at m=4096; at m=512 `nt` read under 0.1% faster. At m=1024 `nt` was faster on
-    both: 100×(time(nt)/time(sc1)−1) was −0.434645% [−0.467335, −0.401956] and −0.207454% [−0.244206, −0.170701],
-    the second within ±0.3%.
-  - M 256–4096, N=7168, K=512: `sc1` over the default everywhere; against `nt` it depends on m. *(field, E41)* An
-    early race put `sc1` 2.4–2.9% ahead of `nt` at m=256, 2048 and 4096 and tied at m=1024; a later race on the
-    kept m ≤ 2048 store put it 1–2% ahead at m 256–512 and tied at m 1024–2048; the default read 5–12% slower at
-    m 256–2048 and 0.8% at m=4096. *(field, E46)* On the tuning run's final source `sc1` beat the
-    default at all five m on both inputs (3.203–9.924%) and `nt` at m=256/512. time(nt)/time(sc1)−1 was within
-    ±0.3% at m=1024 (+0.111912% [+0.071354, +0.152469] and −0.163521% [−0.189426, −0.137616]) and changed sign
-    beyond it at m=2048 (+2.036826% [+1.968119, +2.105533] and −0.383761% [−0.429174, −0.338349]); at m=4096
-    `sc1` led `nt` by 4.672% and 4.112%.
-  - M 512–4096, N=28672, K=512 (persistent, a head and a tail store): the head store's winner changed between
-    builds. *(field, E41)* On early builds head `nt` was faster at m=1024 and 4096 (35.83 against 36.83, 112.2
-    against 117.5 µs), m=2048 read nearly equal (59.53 against 59.46), and head `sc1` was faster at m=512
-    (18.53–18.54 against 18.61–18.62 µs). *(field, E47)* On a later build (at m=2048 a start delay of 3 on
-    half of each XCD's workgroups, `grid_pricing.md` §10, and kernel arguments preloaded; the final kernel uses 2 and no preload there), with
-    the tail kept at `nt`, head `sc1` was faster at each of m=512/1024/2048/4096 (at m=2048 by an interval that
-    crossed ±0.3%); no default arm was timed. The persistent round count alone does not pick the policy.
-  - M 512–4096, N=2048, K=2048: *(field, E41)* an early build read the default and `sc0` nearly equal at m=4096
-    (`nt` +0.6%, `sc1` +1.9%), and `nt` and the default nearly equal at m=512–2048 (`sc1` not raced there).
-    *(field, E47)* On the tuning run's final source the default and `sc0` were within ±0.3% at
-    m=4096 (`sc0` 0.027% faster) and `nt`/`sc1` slower by 0.688%/2.325%; `nt` was 0.496%/1.342% faster than the
-    default at m=512/1024 and 1.256% slower at m=2048, each beyond ±0.3%.
-  - N=3584, K=512: *(field, E41)* `sc1` paid on LDS-staged row stores (the default cost 1.39 µs at m=2048) and
-    went both ways on register-direct stores: it lost at m=256 (+0.44 µs), at m=1024 on a 64×224 tile (+0.82) and
-    at m=2048 (+1.9 against the default), and won on the kept m=1024 128×128 row-group store (the default +0.76,
-    `nt` +0.24 µs against it).
+  M bucket on your own build, and again after the loop changes. Leave `sc0` (aux=1) out of the race: it showed no
+  difference from the default wherever it was timed (bf16 GEMMs N=2048, K=2048, m 256–4096, and N=6144, K=1536,
+  m 256–1024, where it lost to `sc1` by as much as the default did) *(field, E82, E86, E87)*.
+  - M 2–64, N=7168, K=512 (a decode kernel with 16 B C stores, about 4.4 µs): `sc1` took 2.4% off the default at
+    m=2, 3.7% at m=16 and 5.0% at m=64, and as much off `nt` *(field, E80)*.
+  - M 1–128, N=28672, K=512 (a decode kernel, 16×64 to 64×128 tiles below m=128, 128×128 at m=128): the sign
+    follows the tile of the m bucket. `sc1` took 3.4% longer than the default at m=32, the two showed no difference
+    at m=1 and 64 and were within the run-to-run spread at m=8, and `sc1` took 5.9% off at m=128; `nt` took 2.4% and
+    1.3% longer than the default at m=32 and 64, showed no difference at m 1–8, and took 5.3% off at m=128
+    *(field, E81)*.
+  - M 256–1024, N=6144, K=1536: `sc1` took 2.4% off both `sc0` and the default at m=256, and 3.7% off both at
+    m=1024; against `nt` it took 1.3% off at m=256 and showed no difference at m=1024 *(field, E82)*.
+  - M 256–4096, N=7168, K=512: `sc1` took 5.2% off the default at m=256, 9.2% at m=1024, 5.1% at m=2048 and 1.9%
+    at m=4096, and 2.8%, 2.4% and 4.4% off `nt` at m=256, 2048 and 4096; at m=1024 `sc1` and `nt` showed no
+    difference *(field, E83)*. Drop the default; race `nt` against `sc1` per bucket.
+  - M 512–4096, N=28672, K=512 (persistent, 256×256 head tiles, a head and a tail store, the tail kept `nt`): head
+    `sc1` took 1.9% off head `nt` at m=1024 and 1.4% at m=4096 and showed no difference at m=512 and 2048; the
+    default head store took 6.7%, 4.2% and 8.9% longer than `sc1` at m=512, 2048 and 4096 and showed no difference
+    at m=1024 *(field, E84)*. A kernel that stores its head `nt` whenever a workgroup runs more than one round
+    leaves that gain unused: the round count does not pick the policy.
+  - M 1024–4096, N=2048, K=2048 (4 B per lane column-pair stores, C 4–16 MiB): both non-default policies change
+    sign between m=1024 and 2048. `nt` took 1.3% off the default at m=1024 and took 1.5% and 1.1% longer at m=2048
+    and 4096; `sc1` took 1.8% off at m=1024 and took 3.0% and 1.9% longer at m=2048 and 4096; `sc0` showed no
+    difference at any m *(field, E86)*.
+  - N=3584, K=512: `sc1` took 6.4% off the default at m=256 (64×64 tiles), 9.9% at m=1024 (128×128,
+    register-direct store) and 11.0% at m=2048 (128×224, LDS-staged), and 6.0%, 3.2% and 2.5% off `nt`
+    *(field, E85)*. A change of store structure is a new race.
   - Narrow N (N=256, K=6144, 96 K steps of 64; m 256–1024): no policy beat the default by 1% or more. On the
     direct C store at m=256 `sc1` took 3.0% and `nt` 3.7% longer than the default; on the split-K last-arrival store
     at m=512 and 1024 neither differed from it *(field, E77)*. A few KiB of C per tile behind a long K loop leaves
     the policy nothing to win. N 64–128 were not raced.
-- **Do not give `nt` to sub-line stores of 2 bytes per lane; race it on wider ones.** Their 32 B pieces rely on L2
-  to merge them into 64 B writes; `nt` breaks part of that merge and `sc1` all of it, while `sc0` keeps it.
-  *(field, E54)* `nt` cost 42–187% at 2 B per lane, `sc0` stayed within ±1.4% at every width, and at 4 B per lane
-  `nt` ranged from 38% faster to 30% slower. *(field, E32)* On a dense MXFP4 NT GEMM, on
-  the 10 shapes whose A and B fitted the LLC and C did not, the default policy and `sc0` both lost to `nt` on every
-  shape, by up to 6.4%. *(field, E34)* On another dense MXFP4 GEMM, whose A and B also fit the LLC and C did not
-  (estimated from the shapes), all eight `sc0`/`nt`/`sc1` combinations of its folded C stores read within 0.56% and
-  0.64% on two training shapes, inside the 2.0% spread of the default's own two reads: fitting A and B in the LLC does
-  not by itself predict that `nt` pays.
+- **Do not give `nt` or `sc1` to sub-line stores of 2 B per lane; race `nt` on wider ones.** Their 32 B pieces need
+  L2 to merge them into 64 B writes. On a bf16 GEMM (N=2048, K=2048, m=256, K split over 4 waves, 1 MiB of C stored
+  2 B per lane) `nt` took 1.7% and `sc1` 4.0% longer than the default, and `sc0` showed no difference
+  *(field, E87)*. At 4 B per lane `nt` ranged from 1.3% faster
+  to 1.5% slower across m on the same GEMM *(field, E86)*.
 - **`sc1` on whole-line C stores is a candidate to race, not one to avoid.** It beat the default at every m of both
   GEMMs above: by 2.4–15.8% at N=1536, K=128 (m 16–16384) and by 3.0–3.6% at N=3072, K=512 (m 35107–342073)
   *(field, E21, E22)*. Turbo uses system scope `sc0|sc1|nt` (aux=19; agent scope is `sc1` alone) only for a beta=1
@@ -280,7 +266,11 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   difference at m=16, 1.6% faster at m=893 and 23% slower at m=16384 *(field, E21)*; on the N=3072, K=512 GEMM it was
   2.5% and 3.2% faster at m=35107 and 342073 *(field, E22)*. Turbo's MXFP8 GEMM races it at a 1% margin instead of
   pinning it (MX8:968-974).
-- **Never mark byte-granular scale stores (E8M0) non-temporal.** They rely on L2 merging the write masks.
+- **Race `nt` on a quantization kernel's stores before using it; the data store pays more than the scale store.**
+  On a HIP MXFP8 per-group quantization (hidden 7168, 256–65536 tokens, 56 KiB to 14 MiB of scales), `nt` on the
+  1 B E8M0 scale store took 1.3% longer at 1792 tokens and showed no difference at 256, 16384 and 65536; `nt` on
+  the 16 B FP8 data store took 2.0% longer at 1792 tokens, 13.6% at 16384 and 3.6% at 65536 and showed no
+  difference at 256 *(field, E88)*. `nt` was never faster on either store.
 - **Do not cache split-K partials (aux 0) when one tile's splits can run on different XCDs and fold in the same
   kernel:** the folding workgroup reads stale partials. On a bf16 GEMM (N=144, K=7168, 2–3 splits folded by the
   last-arriving workgroup) aux-0 partials gave wrong output at every m from 40 to 112, SNR 3.7–10.8 dB in every run on
@@ -388,6 +378,13 @@ act on them without measuring.
     grouped fp8 weight-gradient kernel only the last-closed row-tiles were wrong. *(field, E53)* A minimal HIP
     kernel read no stale value with one wait state before such a read, so a passing test does not show the padding
     can go.
+- §5. *(field, E54)* In a HIP C-store microbenchmark (one 64×64 bf16 tile per workgroup, C 64 or 512 MiB), `nt`
+  cost 42–187% at 2 B per lane, `sc0` stayed within ±1.4% at every width, and at 4 B per lane `nt` ranged from 38%
+  faster to 30% slower. *(field, E32)* On a dense MXFP4 NT GEMM, on the 10 shapes whose A and B fitted the LLC and C
+  did not, the default policy and `sc0` both lost to `nt` on every shape, by up to 6.4%. *(field, E34)* On another
+  dense MXFP4 GEMM, whose A and B also fit the LLC and C did not (estimated from the shapes), all eight
+  `sc0`/`nt`/`sc1` combinations of its folded C stores read within 0.56% and 0.64% on two training shapes, inside the
+  2.0% spread of the default's own two reads: fitting A and B in the LLC does not by itself predict that `nt` pays.
 - §5. *(field, E24)* A non-temporal hint on byte-granular E8M0 scale stores cost 15–40% in MXFP8 cast kernels.
 
 ## Evidence
@@ -409,15 +406,6 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E30 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 / 16 / 32 dependent FMAs per K step over none: m=512 1.0506 / 1.0898 / 1.1892, m=2048 1.0207 / 1.0375 / 1.0523, m=8192 1.0139 / 1.0253 / 1.0299, m=16384 1.0104 / 1.0202 / 1.0380 (8 not agreed by the second GPU); compiler-placed 8 / 32: 1.0386 / 1.1453, 1.0126 / 1.0343, 1.0130 / 1.0266, 1.0081 / 1.0275; cycles per added FMA at 2.4 GHz, FMAs 3–8: 7.474 / 5.628 / 5.124 (m=512 / 2048 / 8192), FMAs 17–32: 6.372 / 1.894 / 0.914 / 4.112 (bf16 GEMM N=3072, K=1024, one workgroup per CU, tiles 64×96 / 128×192 / 256×192 / 256×256, 16 K steps) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_1.py
 - E32 [2026-09, gfx950, FlyDSL ?, N=1, the 18-shape tuning run score, one run per arm; the 8 deep-K shapes, whose code did not change, as in-run control (+0.31% / +0.19%, max drift 1.59% / 0.49%)] C store policy on the 10 shallow-K shapes (K ≤ 6144) set to aux 1 (`sc0`, without `nt`) or aux 0 (default write-back) instead of `nt`: all 10 slower in both arms, worst QKV_dgrad −6.42% / −5.17%, out_proj_fwd −3.56% / −3.24%; A (67 MB) + B (8 MB) fit the 256 MB LLC, C (268 MB) does not (Turbo MXFP4 dense NT GEMM, a GEMM tuning run over 18 shapes; reported 2026-09-26)
 - E34 [2026-09, gfx950, FlyDSL ?, N=2, `us_min` per arm, ABBA twice, FlyDSL disk cache cleared before each value, each arm's stores checked in the ISA dump] all eight `sc0`/`nt`/`sc1` combinations (aux 0–3, 16–19) of the folded C stores: linear1_fwd 0.4440–0.4465 ms, a 0.56% spread, against 2.0% between the aux=2 default's own two reads; linear2_dgrad 0.64% spread (Flux MXFP4 dense GEMM, 16384×21504×3072 and 16384×15360×3072)
-- E35 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladder (remeasured), 3 pairs, per-kernel CUDA-graph timer, one-sided 95% bounds; the aux race: a harness running the per-kernel CUDA-graph timer in one process, A-B-B-A over 4 rounds, medians, outputs `torch.equal`] C stores with `sc1` (aux=16) plus paired 16 B stores (B rows permuted in the fill so a lane's two N fragments are 8 adjacent C columns, one `buffer_store_dwordx4`): +5.39% [+4.19, +6.60], 8 / 0 cases, m=1 +4.09% … m=128 +7.42%; aux 0 / 16 / 17 / 18 / 2 at m=128 4.985 / 4.868 / 4.863 / 4.857 / 4.982 µs, at m=16 4.382 / 4.269 / 4.253 / 4.271 / 4.366; across the 8 m, aux=16 0.10–0.20 µs faster except m=64 (4.422 vs 4.411) (bf16 GEMM N=7168, K=512, m 1–128, whole-K LDS-DMA tile)
-- E36 [2026-11, gfx950, FlyDSL 0.3.2, N=1, the run's bench harness (warmup 3, 20 iterations), each arm paired with canonical in the same window] C store aux on all kernels at m=1 / 2 / 4 / 8 / 16 / 32 / 64 / 128: `sc1` (16) 6.653 / 6.444 / 6.380 / 6.602 / 6.618 / 7.199 / 8.095 / 10.888 µs, default (0) 6.306 / 6.471 / 6.345 / 6.433 / 6.584 / 7.177 / 7.939 / 10.694, `nt` (2) 6.443 / 6.425 / 6.363 / 6.520 / 6.615 / 7.216 / 8.054 / 10.615, `sc0` (1) 6.301 / 6.412 / 6.346 / 6.422 / 6.576 / 7.184 / 7.935 / 10.675 (bf16 GEMM N=28672, K=512, m 1–128, its skinny, band and row-owner kernels)
-- E40 [2026-11, gfx950, FlyDSL 0.3.2, N=1–2, the run's bench harness] N=28672 K=512 epilogue pass 3 deferred into the next tile's K loop: m=4096 118.70 / 118.72 (one store after K-blocks 0–3) and 119.87–121.4 (store after the mid-block barrier) against canonical 111.78; m=1024 36.82–37.24 against 35.81; m=2048 57.22–57.65 against 57.97; 254 VGPRs, no spills
-- E41 [2026-11, gfx950, FlyDSL 0.3.2, N=1–5, the run's bench harness and interleaved probes on the per-kernel CUDA-graph timer] C store aux: N=6144 K=1536 aux 1 / 2 / 3 / 16 at m=256 11.17 / 11.04 / 11.05 / 10.90, m=512 16.01 / 15.51 / 15.53 / 15.40, m=1024 22.75 / 21.83 / 21.84 / 21.89; m=4096 aux 0 64.45 against 63.04; N=7168 K=512 aux 2 against 16: m=256 6.11 against 5.94–5.95, m=2048 17.76 against 17.34, m=4096 32.51 against 31.66–31.70; on the kept m ≤ 2048 store aux 2 / 16 at m=256 / 512 / 1024 / 2048 / 4096 5.53 / 7.40 / 10.54 / 16.26 / 29.72 and 5.42 / 7.33 / 10.58 / 16.30 / 29.20; aux 0 at m=4096 31.77 against 31.52; aux 0 against the incumbent: m=2048 17.462 / 16.428, m=1024 12.287 / 10.946, m=512 7.899 / 7.293, m=256 5.835 / 5.536; aux 16 at m=1024 10.957 against 10.946; N=28672 K=512 aux 2 / 16 at m=4096 112.2 / 117.5, at m=2048 59.53 / 59.46, at m=1024 35.83 / 36.83; m=512 `sc1` 0.01853–0.01854 against 0.01861–0.01862 ms; N=2048 K=2048 m=4096 against aux 0: 1 −0.012, 2 +0.195, 16 +0.571, 18 +1.244 µs; `nt` against the default at m=512 / 1024 / 2048 10.639 / 15.389 / 21.009 against 10.659 / 15.389 / 21.009; N=3584 K=512 aux 0 on the canonical m=2048 row +1.391 µs, `sc1` on register-direct stores +0.440 (m=256) and 8.621 → 9.437 (m=1024, 64×224); on the kept m=1024 128×128 register-direct row against its `sc1`: aux 0 +0.758, `nt` +0.236; register-direct at m=2048 against the LDS-staged canonical: aux 0 +1.774, `sc1` +3.694; N=128 K=6144 m=2048 nt / `sc0 sc1` / `sc1` 13.091 / 13.210 / 13.209 against 13.019–13.025; N=256 K=6144 output `sc1` before the split-K rounds: m=512 8.784–8.815 against 8.850–8.882, m=1024 11.697–11.709 against 11.737–11.748, m=256 6.441 against 6.332, later kept only on the split-K output store; N=64 K=4096 output aux 16 / 2 / 17 at m=4096 9.947 / 10.094 / 9.941 against the run's head 9.79–9.94, the other cases tied
-- E44 [2026-11, gfx950-targeted compilation, FlyDSL 0.3.2, N=20 timing sessions per seed, small-M tuning run build of N=28672 K=512, its decode dispatch at m=1/2/4/8/16/32/64/128, aux0/2/16 C-store-only edits, two fixed seeds 731/1731, 5 readings/arm/session, cyclic order, per-kernel CUDA-graph timer with L2 cold, as of 2026-11-06, rep=20 ms] primary difference = mean of per-session 100*(mean(aux16)/mean(aux0)-1). Simultaneous 95% Bonferroni Student-t intervals (df=19, family=32: 8 M × 2 seeds × primary+AA), all primary signs resolved and all AA intervals inside ±0.15%; aux2 comparisons exploratory, outside the primary family. Per-seed percentages in §5; m=64 seed731 −0.992476% [−1.033694, −0.951258], seed1731 +0.614804% [+0.560733, +0.668875]. Independently compiled full-ISA hashes matched the archived compile hashes and normalized ISA differed only in C-store flags. The op's reference under its dot-product rounding bound, finite-output, aux/default bitwise, alternate-current-stream and corrupt-output rejection checks passed for all eight M × two seeds × three aux, before timing; raw keeps input hashes, PASS markers and timer samples, not output tensors. The two seeds ran in sequential time windows; no GPU idle snapshot or loaded code-object hash recorded.
-- E45 [2026-11, gfx950-targeted compilation, FlyDSL 0.3.2, N=2 fixed inputs per M, 20 timing sessions/input, 5 readings/arm/session; timer not recorded in the verdict] tuning run final source (N=6144 K=1536), its m=256/512/1024/4096 dispatch (no m=2048 path), C-store cache-only variants. Effect = mean per-session 100*(time(b)/time(a)-1); a=sc1, b=sc0 at m=256, nt at m=512/1024, default at m=4096. Primary simultaneous 95% Bonferroni Student-t intervals (df=19, family=16, four M × two inputs × primary+AA); every AA interval inside ±0.15%, equivalence = the whole interval inside ±0.3%. m=1024 both inputs nt faster, seed731 beyond ±0.3% and seed1731 within it (effects in §5); m=512 (in the family of 16, marked observation-only): −0.034% [−0.060, −0.007] and −0.078% [−0.119, −0.036]. Reference/allclose, finite sentinel, aux/default bitwise, current-stream and corrupt-output checks passed; source/variant/case hashes matched. Compile summaries only (MFMA counts, LDS allocation, load-cache and store-width histograms); full ISA and output tensors not archived; inputs in sequential windows.
-- E46 [2026-11, gfx950-targeted compilation, FlyDSL 0.3.2, N=2 fixed inputs per M, 20 timing sessions/input, 5 readings/arm/session; timer not recorded in the verdict] tuning run final source (N=7168 K=512), its m=256/512/1024/2048/4096 dispatch, C-store cache-only aux0/2/16 variants. Effect = mean per-session 100*(time(b)/time(sc1)-1), b=default or nt; primary simultaneous 95% Bonferroni Student-t intervals (df=19, family=30, five M × two inputs × two primary+AA), every AA interval inside ±0.15%. Both inputs: sc1 over default at all five M and over nt at m=256/512; sc1/nt signs differ between the inputs at m=1024 (both within ±0.3%) and m=2048 (both beyond it), effects in §5; m=4096 sc1/nt (in the family of 30, marked observation-only): +4.672% [+4.491, +4.853] and +4.112% [+4.038, +4.187]. Correctness checks, hash matches and compile summaries as in E45; inputs in sequential windows.
-- E47 [2026-11, gfx950, FlyDSL 0.3.2, N=20 sessions per M (inputs drawn anew each session, seed 731 + session, one process), 5 readings per arm per session, arm order rotated; per-kernel CUDA-graph timer with L2 cold (rep=20), as of 2026-11-06; simultaneous 95% Student-t intervals, df=19, Bonferroni families of 8 (N=28672: 4 contrasts + 4 AA) and 10 (N=2048: 6 contrasts + 4 AA); every AA interval inside ±0.15%] effect = mean per-session 100*(time(b)/time(a)-1). N=28672 K=512 tuning run build (K-start stagger 3 and kernel arguments preloaded at m=2048; the final source has stagger 2 and no preload at m=2048), its own dispatch, head C-store aux 2 or 16 with the tail fixed at aux 2, no default arm: time(nt)/time(sc1)-1 m=512 +0.445% [+0.285, +0.606]; time(sc1)/time(nt)-1 m=1024 −2.961% [−3.164, −2.758], m=2048 −0.307% [−0.510, −0.104], m=4096 −0.847% [−0.927, −0.766]. N=2048 K=2048 tuning run final source, C-store aux 0/1/2/16 only: time(nt)/time(default)-1 m=512 −0.496% [−0.561, −0.432], m=1024 −1.342% [−1.428, −1.256], m=2048 +1.256% [+1.118, +1.394]; m=4096 against the default: sc0 −0.027% [−0.050, −0.004], nt +0.688% [+0.362, +1.015], sc1 +2.325% [+2.128, +2.521]. Before timing, every aux output finite, bitwise equal to the baseline arm and within rtol=0.02/atol=0.002 of an fp32 matmul, a corrupted output rejected; the 24 archived ISAs carry the intended store bits, MFMA counts and LDS sizes equal per M.
-- E48 [2026-11, gfx950-targeted compilation, FlyDSL 0.3.2, N=2 fixed inputs per M, 20 timing sessions/input, 5 readings/arm/session; timer not recorded in the verdict; simultaneous 95% Bonferroni Student-t intervals, df=19, family=32] tuning run final source (bf16 GEMM N=7168 K=512, decode m=1–128), C-store aux 0/16 only: mean per-session 100*(time(default)/time(sc1)-1) 2.115–5.470% over 8 M × 2 inputs (m=64 +5.425% [+5.264, +5.586] and +5.470% [+5.341, +5.598]), every interval's lower end at or above +1.956%; AA intervals between −0.227% and +0.240%, outside ±0.15% on at least one input at m=1, 2, 4, 8, 32, 64 and 128.
 - E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=40 probe rounds per shape plus 6 s sustained segments per arm, in-process event timing, A/A 0.57%, sclk read from sysfs, power cap 1400 W] bf16 GEMM, M=N=8192, 256×128×64 tiles, the C store kept in a branch never taken: deleting it, K=1024 −22.74%, sustained clock 0.909–0.911× the store arm's; K=4096 −6.63%
 - E53 [2026-11, gfx950 (MI355X), HIP 7.15, N=20 launches at 1 and 10 at 3–5 workgroups per CU per kernel, every element checked exactly, wait states from the device ISA] 18 kernels whose `v_mfma_f32_32x32x16_bf16` accumulators a VALU add reads: the compiler padded builtin MFMAs' reads to at least 12 wait states, asm MFMAs' to as few as 1; 0 wrong elements in every kernel and launch, the 1-wait-state reads included (HIP microbenchmark)
 - E54 [2026-11, gfx950 (MI355X), HIP 7.15, N=21 rounds × 30 launches per arm, rotated, Bonferroni 95% t, A/A per group; rocprofv3 counters] HIP C-store microbenchmark, one 64×64 bf16 tile per workgroup, C 64 or 512 MiB, with or without operand reads, same bytes at 2–16 B per lane, only the cache bits differing; over the arms whose A/A resolved, `nt` against the default +41.87% to +187.28% at 2 B, −38.22% to +30.01% at 4 B; `sc0` within ±1.4% at every width and size. L2 write requests to memory at 2 B: default 1049937, `sc0` 1048576, `nt` 2453516, `sc1` 2097152 (none of 64 B)
@@ -443,3 +431,13 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E76 [2026-11, gfx950 (MI355X), HIP, N=3, the ruler of E58, run again on a second GPU] 4-wave sleep kernels with set static LDS and arch + AGPR registers, 512 workgroups: 16 KiB with 128 + 128 over the same at 256 workgroups 1.0026; against it, 80 KiB 0.9999, 256 + 0 0.9999, 64 + 192 1.0001; 81 KiB 1.9433, 96 KiB 1.9528, 136 + 128 1.9479, 64 + 200 1.9481 check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_2.py
 - E77 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc1` over default and `nt` over default: m=256 (direct C store) 1.0300 / 1.0370, m=512 (split-K last-arrival store) 0.9974 / 0.9985, m=1024 0.9943 / 0.9973 (bf16 GEMM N=256, K=6144) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_8.py
 - E78 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the split-K partial store's aux changed; aux 18 over aux 17 and aux 16 over aux 17: m=40 1.0619 / 1.0046, m=64 1.0539 / 1.0051, m=96 1.0785 / 1.0005, m=112 1.0562 / 1.0045; aux 0 output SNR 3.7–10.8 dB in every run on both GPUs, so its arms were not timed (bf16 GEMM N=144, K=7168, split 2 / 2 / 3 / 2, the last-arriving workgroup folds the partials in the same kernel) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_6.py
+- E79 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] deferred over after-loop store, the last of 4 LDS-staged C passes stored in the next tile's K loop after K-block 3 / after K-block 0: m=2048 1.0092 / 1.0004, m=3072 0.9887 / 0.9979, m=4096 1.0201 / 1.0128, m=6144 0.9437 / 0.9696, m=8192 0.9648 / 1.0119, m=16384 0.9890 / 1.0030; same-arm control 0.9997; 254 VGPRs against 240, no spills (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles, 8 waves) check: checks/gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas/check_2.py
+- E80 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=2 1.0245 / 1.0242, m=16 1.0386 / 1.0390, m=64 1.0528 / 1.0529; `sc1` 4.38–4.41 µs; same-arm control 1.0002 (bf16 decode GEMM N=7168, K=512, 16 B C stores) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_2.py
+- E81 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc1` over default and `nt` over default: m=1 0.9976 / 1.0004, m=8 1.0175 (the second GPU disagreed) / 1.0059, m=32 1.0336 / 1.0235, m=64 0.9955 / 1.0126, m=128 0.9409 / 0.9474 (bf16 decode GEMM N=28672, K=512, 128×128 tiles at m=128) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_2.py
+- E82 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc0` over `sc1`, default over `sc1`, `sc1` over `nt`: m=256 1.0242 / 1.0242 / 0.9875, m=1024 1.0388 / 1.0384 / 1.0042; same-arm control 1.0001 (bf16 GEMM N=6144, K=1536) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_3.py
+- E83 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=256 1.0552 / 1.0284, m=1024 1.1018 / 0.9994, m=2048 1.0541 / 1.0241, m=4096 1.0198 / 1.0455 (bf16 GEMM N=7168, K=512) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_3.py
+- E84 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the head C store's aux changed, the tail at `nt`; `nt` over `sc1` and default over `sc1`: m=512 1.0054 / 1.0672, m=1024 1.0195 / 1.0005, m=2048 1.0079 / 1.0419, m=4096 1.0137 / 1.0889; same-arm control 1.0002 (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_4.py
+- E85 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=256 (64×64) 1.0681 / 1.0639, m=1024 (128×128, register-direct store) 1.1103 / 1.0326, m=2048 (128×224, LDS-staged) 1.1233 / 1.0252 (bf16 GEMM N=3584, K=512) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_4.py
+- E86 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed, 4 B per lane column-pair stores; default over `nt`, `sc0` over default, `sc1` over default: m=1024 1.0128 / 0.9997 / 0.9819, m=2048 0.9852 / 1.0000 / 1.0295, m=4096 0.9895 / 0.9998 / 1.0188 (bf16 GEMM N=2048, K=2048, C 4 / 8 / 16 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_5.py
+- E87 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed, 2 B per lane stores (K split over 4 waves); `nt` over default, `sc1` over default, `sc0` over default: 1.0171 / 1.0398 / 1.0000; same-arm control 1.0003 (bf16 GEMM N=2048, K=2048, m=256, C 1 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_5.py
+- E88 [2026-11, gfx950 (MI355X), HIP, N=3, the ruler of E58, run again on a second GPU] `nt` over default on the 1 B E8M0 scale store and on the 16 B FP8 data store: 256 tokens 1.0022 / 0.9901, 1792 1.0130 / 1.0202, 16384 1.0056 / 1.1363, 65536 1.0019 / 1.0363; same-arm control 1.0003 (HIP MXFP8 per-group quantization, hidden 7168, scales 56 KiB to 14 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_7.py
