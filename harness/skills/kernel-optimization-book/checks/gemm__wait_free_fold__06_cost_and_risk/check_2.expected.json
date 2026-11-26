@@ -1,15 +1,15 @@
 {
  "check": "check_2.py",
  "frozen": "2026-11-26",
- "runs": 9,
+ "runs": 10,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g2"
+  "host": "a0d24375c705",
+  "lane": ""
  },
  "points": [
   {
@@ -30,7 +30,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=delivered: partials torch.empty and counters torch.zeros per call arm=eager, two streams\", null, \"wrong outputs of 400\"]",
@@ -50,7 +50,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=delivered: partials torch.empty and counters torch.zeros per call arm=replay on a stream beside eager on the capture stream\", null, \"wrong outputs of 400\"]",
@@ -70,7 +70,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=delivered: partials torch.empty and counters torch.zeros per call arm=two graphs of one capture stream replayed on two streams\", null, \"wrong outputs of 400\"]",
@@ -90,7 +90,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: partials and counters cached per (device, stream) arm=eager, one stream\", null, \"wrong outputs of 400\"]",
@@ -110,7 +110,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: partials and counters cached per (device, stream) arm=eager, two streams\", null, \"wrong outputs of 400\"]",
@@ -130,7 +130,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: partials and counters cached per (device, stream) arm=replay on a stream beside eager on the capture stream\", null, \"wrong outputs of 400\"]",
@@ -150,7 +150,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 20
+   "median": 34.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: partials and counters cached per (device, stream) arm=two graphs of one capture stream replayed on two streams\", null, \"wrong outputs of 400\"]",
@@ -170,7 +170,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 19
+   "median": 21.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: cached per stream eager, each capture its own slice of a region zeroed once before capture arm=eager, one stream\", null, \"wrong outputs of 400\"]",
@@ -190,7 +190,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: cached per stream eager, each capture its own slice of a region zeroed once before capture arm=eager, two streams\", null, \"wrong outputs of 400\"]",
@@ -210,7 +210,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: cached per stream eager, each capture its own slice of a region zeroed once before capture arm=replay on a stream beside eager on the capture stream\", null, \"wrong outputs of 400\"]",
@@ -230,7 +230,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 workspace=variant: cached per stream eager, each capture its own slice of a region zeroed once before capture arm=two graphs of one capture stream replayed on two streams\", null, \"wrong outputs of 400\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 counter=reset-then-add, kept across calls tile0_word_preset=0\", null, \"wrong outputs of 200\"]",
@@ -270,7 +270,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 counter=reset-then-add, kept across calls tile0_word_preset=1\", null, \"wrong outputs of 200\"]",
@@ -290,7 +290,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1
+   "median": 0.5
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 counter=reset-then-add, kept across calls tile0_word_preset=3\", null, \"wrong outputs of 200\"]",
@@ -310,7 +310,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6
+   "median": 5.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=64 counter=reset-then-add, kept across calls tile0_word_preset=4\", null, \"wrong outputs of 200\"]",
@@ -330,7 +330,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 200
+   "median": 200.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=eager, one stream\", null, \"wrong outputs of 400\"]",
@@ -350,7 +350,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=eager, two streams\", null, \"wrong outputs of 400\"]",
@@ -370,7 +370,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=replay on a stream beside eager on the capture stream\", null, \"wrong outputs of 400\"]",
@@ -390,7 +390,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=two graphs of one capture stream replayed on two streams\", null, \"wrong outputs of 400\"]",
@@ -410,7 +410,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=workspace prefilled 0xFF each call\", null, \"wrong outputs of 200\"]",
@@ -430,7 +430,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 fold=per-wave tag slots arm=one workspace reused, inputs alternating\", null, \"wrong outputs of 200\"]",
@@ -450,7 +450,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=eager, one stream\", null, \"wrong outputs of 400\"]",
@@ -470,7 +470,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=eager, two streams\", null, \"wrong outputs of 400\"]",
@@ -490,7 +490,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=replay on a stream beside eager on the capture stream\", null, \"wrong outputs of 400\"]",
@@ -510,7 +510,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=two graphs of one capture stream replayed on two streams\", null, \"wrong outputs of 400\"]",
@@ -530,7 +530,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=workspace prefilled 0xFF each call\", null, \"wrong outputs of 200\"]",
@@ -550,7 +550,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 fold=per-wave tag slots arm=one workspace reused, inputs alternating\", null, \"wrong outputs of 200\"]",
@@ -570,7 +570,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   }
  ]
 }

@@ -1,0 +1,480 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.17446180562056485,
+   "ratio_low": 0.1742876441875407,
+   "ratio_high": 0.17463614108890227,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0065083046941992,
+   "ratio_low": 1.0060120034927216,
+   "ratio_high": 1.007004850738563,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"runs of 46 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 46 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8967790705319916,
+   "ratio_low": 0.8962996797268207,
+   "ratio_high": 0.897258717741967,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"runs of 138 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 138 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4194869158049215,
+   "ratio_low": 0.4191460262150031,
+   "ratio_high": 0.4198280826388199,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=mild hot_groups_at=0-1-2-3 hot_share=0.044 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "mild",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.044,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8984621533481331,
+   "ratio_low": 0.8976688760467086,
+   "ratio_high": 0.8992561316751736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=mild hot_groups_at=0-1-2-3 hot_share=0.044 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "mild",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.044,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999753481347643,
+   "ratio_low": 0.9989966483490822,
+   "ratio_high": 1.0005108877176847,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9886532643830083,
+   "ratio_low": 0.9884266222934158,
+   "ratio_high": 0.9888799584406839,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.605 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9960762292024142,
+   "ratio_low": 0.9958819323632483,
+   "ratio_high": 0.9962705639489469,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=moderate hot_groups_at=0-1-2-3 hot_share=0.253 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "moderate",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.253,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.2483313638170566,
+   "ratio_low": 0.2479984455327507,
+   "ratio_high": 0.248664729017809,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=moderate hot_groups_at=0-1-2-3 hot_share=0.253 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "moderate",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.253,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0176619022027187,
+   "ratio_low": 1.016681639030533,
+   "ratio_high": 1.0186431105241527,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=balanced hot_groups_at=0-1-2-3 hot_share=0.031 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.032336118375204,
+   "ratio_low": 1.0313316996455288,
+   "ratio_high": 1.0333415153129424,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=balanced hot_groups_at=0-1-2-3 hot_share=0.031 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.00177122553288,
+   "ratio_low": 1.0009989763332117,
+   "ratio_high": 1.0025440705062107,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-8-16-24 hot_share=0.605 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-8-16-24",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.23205629358075155,
+   "ratio_low": 0.23180605359822418,
+   "ratio_high": 0.232306803703113,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_groups_at=0-8-16-24 hot_share=0.605 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-8-16-24",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0069495924945553,
+   "ratio_low": 1.0064337815410107,
+   "ratio_high": 1.0074656678082046,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=8 m_out=512 n_out=512 tiles_per_group=16 tiles=128 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.619 dtype=bf16 tile=128x128\", [\"8 contiguous XCD slices\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 8,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 128,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.619,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9927562903037729,
+   "ratio_low": 0.9925002858513583,
+   "ratio_high": 0.9930123607896995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=8 m_out=512 n_out=512 tiles_per_group=16 tiles=128 tokens=32768 skew=heavy hot_groups_at=0-1-2-3 hot_share=0.619 dtype=bf16 tile=128x128\", [\"runs of 8 tiles per XCD\", \"bid%8 round-robin\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 8,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 128,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_groups_at": "0-1-2-3",
+    "hot_share": 0.619,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "runs of 8 tiles per XCD",
+    "bid%8 round-robin"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9960901124073391,
+   "ratio_low": 0.99590082203823,
+   "ratio_high": 0.9962794387547738,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,172 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=5760 k=2944 layout=nt xcd_placement=slices tile=128x128x64 band=1D GROUP_M 2 vs 2D group_n 6\", [\"1D band: GROUP_M 2 row pair sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 5760,
+    "k": 2944,
+    "layout": "nt",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 2 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 2 row pair sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9227767076389939,
+   "ratio_low": 0.9218673940563714,
+   "ratio_high": 0.9236869181523428,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=5760 k=2944 layout=nt xcd_placement=slices tile=128x128x64 band=1D GROUP_M 8 vs 2D group_n 6\", [\"1D band: GROUP_M 8 sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 5760,
+    "k": 2944,
+    "layout": "nt",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 8 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 8 sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.003926331709065,
+   "ratio_low": 1.0030973845982987,
+   "ratio_high": 1.0047559638513375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=2944 k=11520 layout=nt xcd_placement=slices tile=128x128x64 band=1D GROUP_M 2 vs 2D group_n 6\", [\"1D band: GROUP_M 2 row pair sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 2944,
+    "k": 11520,
+    "layout": "nt",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 2 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 2 row pair sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9404915944251245,
+   "ratio_low": 0.9392418091204874,
+   "ratio_high": 0.941743042734211,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=2944 k=11520 layout=nt xcd_placement=slices tile=128x128x64 band=1D GROUP_M 8 vs 2D group_n 6\", [\"1D band: GROUP_M 8 sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 2944,
+    "k": 11520,
+    "layout": "nt",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 8 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 8 sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0218847084968385,
+   "ratio_low": 1.0204271348329683,
+   "ratio_high": 1.023344364152566,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=5760 k=2944 layout=nn xcd_placement=slices tile=128x128x64 band=1D GROUP_M 2 vs 2D group_n 6\", [\"1D band: GROUP_M 2 row pair sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 5760,
+    "k": 2944,
+    "layout": "nn",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 2 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 2 row pair sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9702301247591341,
+   "ratio_low": 0.9685680833928971,
+   "ratio_high": 0.9718950181515221,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=16 tokens_per_group=2048 n=5760 k=2944 layout=nn xcd_placement=slices tile=128x128x64 band=1D GROUP_M 8 vs 2D group_n 6\", [\"1D band: GROUP_M 8 sweeping all N\", \"2D band: 6-wide group_n column band sweeping all 16 M blocks of the group\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 16,
+    "tokens_per_group": 2048,
+    "n": 5760,
+    "k": 2944,
+    "layout": "nn",
+    "xcd_placement": "slices",
+    "tile": "128x128x64",
+    "band": "1D GROUP_M 8 vs 2D group_n 6"
+   },
+   "labels": [
+    "1D band: GROUP_M 8 sweeping all N",
+    "2D band: 6-wide group_n column band sweeping all 16 M blocks of the group"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017796425422674,
+   "ratio_low": 1.0004100900133972,
+   "ratio_high": 1.0031510699763868,
+   "median": null
+  }
+ ]
+}

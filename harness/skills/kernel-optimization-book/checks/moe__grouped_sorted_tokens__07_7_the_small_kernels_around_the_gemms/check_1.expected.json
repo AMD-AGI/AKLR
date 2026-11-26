@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 8,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,9 +31,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0638923784262273,
-   "ratio_low": 1.0634721247121892,
-   "ratio_high": 1.0643127982124923,
+   "ratio": 1.0632029625581467,
+   "ratio_low": 1.0628092701437029,
+   "ratio_high": 1.0635968008065815,
    "median": null
   },
   {
@@ -55,7 +55,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0570375
+   "median": 4.044512500000003
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -76,7 +76,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.8382500000000093
+   "median": 3.828975000000014
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of two more small nodes (2 sort phases)\"]",
@@ -97,7 +97,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.114075
+   "median": 8.089025000000007
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=128 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (2 sort-phase kernels)\"], null]",
@@ -118,9 +118,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0227840341592602,
-   "ratio_low": 1.022643506608381,
-   "ratio_high": 1.0229245810208691,
+   "ratio": 1.022613992307313,
+   "ratio_low": 1.0224867143188991,
+   "ratio_high": 1.0227412861391467,
    "median": null
   },
   {
@@ -142,7 +142,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.191175000000001
+   "median": 4.15053749999997
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=128 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -163,7 +163,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.975900000000024
+   "median": 3.9379499999999723
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=128 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of two more small nodes (2 sort phases)\"]",
@@ -184,7 +184,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.382350000000002
+   "median": 8.30107499999994
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (2 sort-phase kernels)\"], null]",
@@ -205,9 +205,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1962791629169478,
-   "ratio_low": 1.1958177617722936,
-   "ratio_high": 1.1967407420912508,
+   "ratio": 1.1952895557686045,
+   "ratio_low": 1.194803677581383,
+   "ratio_high": 1.1957756315427746,
    "median": null
   },
   {
@@ -229,7 +229,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.145925
+   "median": 4.129612499999999
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.9498500000000014
+   "median": 3.9320499999999967
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of two more small nodes (2 sort phases)\"]",
@@ -271,7 +271,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.29185
+   "median": 8.259224999999997
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=1 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (1 sort-phase kernels)\"], null]",
@@ -292,9 +292,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.7663692916204683,
-   "ratio_low": 1.764468690132119,
-   "ratio_high": 1.7682719403460612,
+   "ratio": 1.7663030154415098,
+   "ratio_low": 1.7645556904574886,
+   "ratio_high": 1.7680520706880647,
    "median": null
   },
   {
@@ -316,7 +316,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.213149999999999
+   "median": 8.204075
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=1 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -337,7 +337,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0151
+   "median": 3.9509750000000015
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=1024 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (2 sort-phase kernels)\"], null]",
@@ -358,9 +358,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.03022686973425,
-   "ratio_low": 1.0300222236511005,
-   "ratio_high": 1.0304315564767352,
+   "ratio": 1.0303992699475324,
+   "ratio_low": 1.030214503472647,
+   "ratio_high": 1.0305840695598374,
    "median": null
   },
   {
@@ -382,7 +382,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.858974999999987
+   "median": 6.8805875000000185
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=1024 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -403,7 +403,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.3480500000000575
+   "median": 4.29007500000003
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=1024 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of two more small nodes (2 sort phases)\"]",
@@ -424,7 +424,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 13.717949999999973
+   "median": 13.761175000000037
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (4 sort-phase kernels)\"], null]",
@@ -445,9 +445,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0401229348858096,
-   "ratio_low": 1.0397983081188904,
-   "ratio_high": 1.0404476630017472,
+   "ratio": 1.0402533292075062,
+   "ratio_low": 1.0399641107450872,
+   "ratio_high": 1.0405426281028156,
    "median": null
   },
   {
@@ -469,7 +469,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.96531250000001
+   "median": 5.983793750000018
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=4096 n_experts=257 topk=9 model_dim=6144 inter_dim=256 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -490,7 +490,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.393999999999949
+   "median": 4.36912499999994
   },
   {
    "key": "[\"comparison\", \"op=fused_moe n_tokens=64 n_experts=513 topk=11 model_dim=4096 inter_dim=512 quant=a4w4 per_1x32\", [\"delivered fused MoE\", \"same + aiter moe_sorting again (2 sort-phase kernels)\"], null]",
@@ -511,9 +511,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.04207836446103,
-   "ratio_low": 1.0418080272436296,
-   "ratio_high": 1.0423487718278333,
+   "ratio": 1.041745891637249,
+   "ratio_low": 1.0415070708931604,
+   "ratio_high": 1.041984767143662,
    "median": null
   },
   {
@@ -535,7 +535,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.374100000000013
+   "median": 4.343512500000003
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=513 topk=11 model_dim=4096 inter_dim=512 quant=a4w4 per_1x32\", null, \"price of one more near-empty kernel node\"]",
@@ -556,7 +556,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.188199999999995
+   "median": 4.182900000000004
   },
   {
    "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=513 topk=11 model_dim=4096 inter_dim=512 quant=a4w4 per_1x32\", null, \"price of two more small nodes (2 sort phases)\"]",
@@ -577,7 +577,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.748200000000026
+   "median": 8.687025000000006
   }
  ]
 }

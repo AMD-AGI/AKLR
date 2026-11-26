@@ -1,0 +1,576 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=1:1 hot=none\", [\"group-major, identity XCD\", \"band interleave (tile row), identity XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "1:1",
+    "hot": "none"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave (tile row), identity XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0327626729900363,
+   "ratio_low": 1.0323786910461688,
+   "ratio_high": 1.0331467977517812,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=1:1 hot=none\", [\"group-major, identity XCD\", \"band interleave + 8 contiguous XCD slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "1:1",
+    "hot": "none"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave + 8 contiguous XCD slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.990592837576647,
+   "ratio_low": 0.9902871184340386,
+   "ratio_high": 0.9908986511001601,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=1:1 hot=none\", [\"group-major, identity XCD\", \"per-tile interleave (group = tile % G)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "1:1",
+    "hot": "none"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "per-tile interleave (group = tile % G)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0027616252733607,
+   "ratio_low": 1.0023517631935632,
+   "ratio_high": 1.0031716549459437,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=first q=skew penalty\", [\"group-major, identity XCD @ balanced\", \"group-major, identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "first",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "group-major, identity XCD @ balanced",
+    "group-major, identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0542000599026993,
+   "ratio_low": 1.0535105164691023,
+   "ratio_high": 1.0548900546560875,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=first q=skew penalty\", [\"band interleave (tile row), identity XCD @ balanced\", \"band interleave (tile row), identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "first",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "band interleave (tile row), identity XCD @ balanced",
+    "band interleave (tile row), identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8536521237273962,
+   "ratio_low": 1.8521789603146392,
+   "ratio_high": 1.8551264588468221,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=first\", [\"group-major, identity XCD\", \"band interleave (tile row), identity XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave (tile row), identity XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8164154265299035,
+   "ratio_low": 1.8158925815922597,
+   "ratio_high": 1.816938422008847,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=first\", [\"group-major, identity XCD\", \"band interleave + 8 contiguous XCD slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave + 8 contiguous XCD slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9911057121465467,
+   "ratio_low": 0.990662715737081,
+   "ratio_high": 0.9915489066515054,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=first\", [\"group-major, identity XCD\", \"per-tile interleave (group = tile % G)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "per-tile interleave (group = tile % G)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.826512661934185,
+   "ratio_low": 5.8238407247695685,
+   "ratio_high": 5.829185824964781,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=first q=skew penalty\", [\"group-major, identity XCD @ balanced\", \"group-major, identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "first",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "group-major, identity XCD @ balanced",
+    "group-major, identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9116832564748547,
+   "ratio_low": 1.9105913963339352,
+   "ratio_high": 1.9127757405893615,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=first q=skew penalty\", [\"band interleave (tile row), identity XCD @ balanced\", \"band interleave (tile row), identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "first",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "band interleave (tile row), identity XCD @ balanced",
+    "band interleave (tile row), identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.040330493101878,
+   "ratio_low": 3.037992384130091,
+   "ratio_high": 3.042670401536229,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=first\", [\"group-major, identity XCD\", \"band interleave (tile row), identity XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave (tile row), identity XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6421284204390296,
+   "ratio_low": 1.6418014876373765,
+   "ratio_high": 1.6424554183429851,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=first\", [\"group-major, identity XCD\", \"band interleave + 8 contiguous XCD slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave + 8 contiguous XCD slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9948101835115037,
+   "ratio_low": 0.9944940879595923,
+   "ratio_high": 0.9951263795329899,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=first\", [\"group-major, identity XCD\", \"per-tile interleave (group = tile % G)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "first"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "per-tile interleave (group = tile % G)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 7.873870739175271,
+   "ratio_low": 7.871570934079988,
+   "ratio_high": 7.876171216195322,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=last q=skew penalty\", [\"group-major, identity XCD @ balanced\", \"group-major, identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "last",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "group-major, identity XCD @ balanced",
+    "group-major, identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5160446200349458,
+   "ratio_low": 1.5150268165065348,
+   "ratio_high": 1.5170631073294862,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=last q=skew penalty\", [\"band interleave (tile row), identity XCD @ balanced\", \"band interleave (tile row), identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "last",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "band interleave (tile row), identity XCD @ balanced",
+    "band interleave (tile row), identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9442422959173296,
+   "ratio_low": 1.942634622348442,
+   "ratio_high": 1.9458512999547855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=last\", [\"group-major, identity XCD\", \"band interleave (tile row), identity XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave (tile row), identity XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.324912471922211,
+   "ratio_low": 1.3246131274814696,
+   "ratio_high": 1.3252118840107,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=last\", [\"group-major, identity XCD\", \"band interleave + 8 contiguous XCD slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave + 8 contiguous XCD slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9918571935994194,
+   "ratio_low": 0.9915464342622473,
+   "ratio_high": 0.9921680503312895,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=8:1 hot=last\", [\"group-major, identity XCD\", \"per-tile interleave (group = tile % G)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "8:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "per-tile interleave (group = tile % G)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.042948763173795,
+   "ratio_low": 4.041317891750062,
+   "ratio_high": 4.044580292734718,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=last q=skew penalty\", [\"group-major, identity XCD @ balanced\", \"group-major, identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "last",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "group-major, identity XCD @ balanced",
+    "group-major, identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.3681491500255794,
+   "ratio_low": 2.366681505871548,
+   "ratio_high": 2.369617704306029,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=last q=skew penalty\", [\"band interleave (tile row), identity XCD @ balanced\", \"band interleave (tile row), identity XCD @ skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "last",
+    "q": "skew penalty"
+   },
+   "labels": [
+    "band interleave (tile row), identity XCD @ balanced",
+    "band interleave (tile row), identity XCD @ skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.0986787572554566,
+   "ratio_low": 3.096601119935927,
+   "ratio_high": 3.100757788547494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=last\", [\"group-major, identity XCD\", \"band interleave (tile row), identity XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave (tile row), identity XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3514081767517598,
+   "ratio_low": 1.3511075113434554,
+   "ratio_high": 1.3517089090679062,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=last\", [\"group-major, identity XCD\", \"band interleave + 8 contiguous XCD slices\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "band interleave + 8 contiguous XCD slices"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.994531273691561,
+   "ratio_low": 0.9943247984280025,
+   "ratio_high": 0.9947377918304802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_bf16 groups=32 m=1024 n=1024 tokens=65536 skew=32:1 hot=last\", [\"group-major, identity XCD\", \"per-tile interleave (group = tile % G)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_bf16",
+    "groups": 32,
+    "m": 1024,
+    "n": 1024,
+    "tokens": 65536,
+    "skew": "32:1",
+    "hot": "last"
+   },
+   "labels": [
+    "group-major, identity XCD",
+    "per-tile interleave (group = tile % G)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.307949349579327,
+   "ratio_low": 6.305797077133865,
+   "ratio_high": 6.310102356630839,
+   "median": null
+  }
+ ]
+}

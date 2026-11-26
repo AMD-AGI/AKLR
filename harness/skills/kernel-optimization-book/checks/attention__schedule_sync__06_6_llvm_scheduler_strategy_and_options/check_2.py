@@ -17,6 +17,7 @@ carries E46's rewrite exp2(fma(s, scale2, -m)) and sets no LLVM option (242 VGPR
   dec_norw_slp  no rewrite + slp-threshold=100000         (the threshold alone, E51's relation)
   dec_mmc_post  delivered + max-memory-clause + post-RA scheduling
   dec_ilp       delivered + max-ilp
+Places are read from each case string (task.cases is sorted: (8, 4096) comes before (8, 112431)).
 Each arm is held to the delivered arm's SNR against AKLR's baseline (within 1 dB) before timing. E51's HIP decode loop is
 not on this machine."""
 import os, sys, tempfile
@@ -67,7 +68,10 @@ def run():
 
     kernels = {v: kb.load_dir(os.path.join(HERE, f"dec_{v}")) for v in ARMS}
     task = C.dec_task(PLACES)
-    for (b, w), case in zip(PLACES, task.cases):
+    for case in task.cases:
+        # task.cases is sorted by the schema, not in PLACES' order: read the place from the case string
+        axes = dict(kv.split("=") for kv in case.split(","))
+        b, w = int(axes["batch"]), int(axes["table_width"])
         ref = None
         for v in ARMS:
             acc = kb.accuracy(task, kernels[v].run, case)

@@ -1,0 +1,322 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=scalar_rebind\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "scalar_rebind"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=scalar_rebind\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "scalar_rebind"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=list_subscript\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "list_subscript"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=list_subscript\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "list_subscript"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=namespace_rebind\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "namespace_rebind"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=namespace_rebind\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "namespace_rebind"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=helper_method\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "helper_method"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=helper_method\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "helper_method"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=helper_passed\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "helper_passed"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=helper_passed\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "helper_passed"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=rmem_passed\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "rmem_passed"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=rmem_passed\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "rmem_passed"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=rmem_subscript\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "rmem_subscript"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=rmem_subscript\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "rmem_subscript"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=body_local\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "body_local"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=body_local\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "body_local"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=python_int\", null, \"matches page (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "python_int"
+   },
+   "labels": null,
+   "what": "matches page (1=yes)",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_ast_rewriter flydsl=0.5.0 body_form=python_int\", null, \"carried names\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_ast_rewriter",
+    "flydsl": "0.5.0",
+    "body_form": "python_int"
+   },
+   "labels": null,
+   "what": "carried names",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

@@ -1,0 +1,984 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0431817794788658,
+   "ratio_low": 1.0421453926059834,
+   "ratio_high": 1.0442191970119208,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0118070481186525,
+   "ratio_low": 1.010489390845682,
+   "ratio_high": 1.0131264235894633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0074070659968166,
+   "ratio_low": 1.0063106253642005,
+   "ratio_high": 1.0085047012725485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.04756294853171,
+   "ratio_low": 1.0461704968618641,
+   "ratio_high": 1.0489572535530494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=balanced mblocks_per_group=16 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 16,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.969924003680464,
+   "ratio_low": 0.9690254629680627,
+   "ratio_high": 0.9708233775757308,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=moderate mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "moderate",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.011644355149173,
+   "ratio_low": 1.0107383804213268,
+   "ratio_high": 1.0125511419469113,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=moderate mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "moderate",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9964954837312818,
+   "ratio_low": 0.995269815715156,
+   "ratio_high": 0.9977226611492422,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=moderate mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "moderate",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0009509887589845,
+   "ratio_low": 0.9999180291078776,
+   "ratio_high": 1.0019850155032028,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=moderate mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "moderate",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.984872675432754,
+   "ratio_low": 0.9840169018050292,
+   "ratio_high": 0.985729193304303,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=moderate mblocks_per_group=16 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "moderate",
+    "mblocks_per_group": 16,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.985025497013071,
+   "ratio_low": 0.9837549205837393,
+   "ratio_high": 0.9862977144654146,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.012180419635537,
+   "ratio_low": 1.0113134517672466,
+   "ratio_high": 1.0130481307286736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017331232529108,
+   "ratio_low": 1.0006549611465139,
+   "ratio_high": 1.0028124470319848,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997141174638914,
+   "ratio_low": 0.998619203327975,
+   "ratio_high": 1.0008102320944117,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0067515738386645,
+   "ratio_low": 1.0059012206530675,
+   "ratio_high": 1.00760264588266,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=2048 k=2048 routing=heavy mblocks_per_group=16 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 16,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9896784247353964,
+   "ratio_low": 0.9887627781748861,
+   "ratio_high": 0.9905949192329876,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.030779773887331,
+   "ratio_low": 1.0298836193758194,
+   "ratio_high": 1.0316767081888047,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001727659030337,
+   "ratio_low": 0.9990309405986121,
+   "ratio_high": 1.0013158962371325,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996919056360147,
+   "ratio_low": 0.9987770411386026,
+   "ratio_high": 1.0006076081353175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=balanced mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "balanced",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0551587612311661,
+   "ratio_low": 1.0541453901199223,
+   "ratio_high": 1.056173106516389,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=balanced mblocks_per_group=16 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "balanced",
+    "mblocks_per_group": 16,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9703069377575477,
+   "ratio_low": 0.9689922164053806,
+   "ratio_high": 0.9716234429137586,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.018785523580614,
+   "ratio_low": 1.0182715155911632,
+   "ratio_high": 1.019299791033488,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0023381921934098,
+   "ratio_low": 1.0018031787303965,
+   "ratio_high": 1.002873491380617,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.010509104337738,
+   "ratio_low": 1.0099607190448767,
+   "ratio_high": 1.0110577873911197,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=heavy mblocks_per_group=16\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "heavy",
+    "mblocks_per_group": 16
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.061961109152184,
+   "ratio_low": 1.060884578544178,
+   "ratio_high": 1.0630387321675763,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=2048 n=1024 k=1024 routing=heavy mblocks_per_group=16 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 2048,
+    "n": 1024,
+    "k": 1024,
+    "routing": "heavy",
+    "mblocks_per_group": 16,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9838559431730061,
+   "ratio_low": 0.9833232740253596,
+   "ratio_high": 0.9843889008691171,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=balanced mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9977492668746325,
+   "ratio_low": 0.996824813046702,
+   "ratio_high": 0.9986745780396485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=balanced mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9971167333655625,
+   "ratio_low": 0.9958559695587876,
+   "ratio_high": 0.9983790933121659,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=balanced mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9957551227540636,
+   "ratio_low": 0.9946898294937859,
+   "ratio_high": 0.9968215569224886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=balanced mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.998123576973239,
+   "ratio_low": 0.997283684041588,
+   "ratio_high": 0.9989641772463896,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=balanced mblocks_per_group=64 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 64,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993660396152919,
+   "ratio_low": 0.9984399929995479,
+   "ratio_high": 1.0002929451332638,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=heavy mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.018904396897501,
+   "ratio_low": 1.0172855096052726,
+   "ratio_high": 1.0205258604537575,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=heavy mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0085818320881617,
+   "ratio_low": 1.0073709963419102,
+   "ratio_high": 1.0097941232299028,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=heavy mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.005610841023919,
+   "ratio_low": 1.0046641106078573,
+   "ratio_high": 1.0065584635774338,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=heavy mblocks_per_group=64\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 64
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.019529212829085,
+   "ratio_low": 1.0177599029429985,
+   "ratio_high": 1.0213015985461842,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=8 tokens_per_group=8192 n=2048 k=2048 routing=heavy mblocks_per_group=64 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 8,
+    "tokens_per_group": 8192,
+    "n": 2048,
+    "k": 2048,
+    "routing": "heavy",
+    "mblocks_per_group": 64,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9898689564587505,
+   "ratio_low": 0.9886705401401467,
+   "ratio_high": 0.9910688254368748,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=512 n=2048 k=2048 routing=balanced mblocks_per_group=4\", [\"8 contiguous XCD slices\", \"band deal, run 2 M blocks (one GROUP_M band)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 512,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 4
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 2 M blocks (one GROUP_M band)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.033667079750476,
+   "ratio_low": 1.0329300277920124,
+   "ratio_high": 1.0344046576357446,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=512 n=2048 k=2048 routing=balanced mblocks_per_group=4\", [\"8 contiguous XCD slices\", \"band deal, run 16 M blocks (one balanced group at 2048 tokens)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 512,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 4
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 16 M blocks (one balanced group at 2048 tokens)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002173924200652,
+   "ratio_low": 0.9998010204285063,
+   "ratio_high": 1.0006339378117626,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=512 n=2048 k=2048 routing=balanced mblocks_per_group=4\", [\"8 contiguous XCD slices\", \"band deal, run 32 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 512,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 4
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "band deal, run 32 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0212330007713364,
+   "ratio_low": 1.0206132822465739,
+   "ratio_high": 1.0218530955904865,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=512 n=2048 k=2048 routing=balanced mblocks_per_group=4\", [\"8 contiguous XCD slices\", \"identity order (bid % 8 round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 512,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 4
+   },
+   "labels": [
+    "8 contiguous XCD slices",
+    "identity order (bid % 8 round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0733993415174847,
+   "ratio_low": 1.0717119317806845,
+   "ratio_high": 1.075089408079814,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_msplit_bf16 groups=32 tokens_per_group=512 n=2048 k=2048 routing=balanced mblocks_per_group=4 q=run16_vs_run2\", [\"band deal, run 2 M blocks\", \"band deal, run 16 M blocks\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_msplit_bf16",
+    "groups": 32,
+    "tokens_per_group": 512,
+    "n": 2048,
+    "k": 2048,
+    "routing": "balanced",
+    "mblocks_per_group": 4,
+    "q": "run16_vs_run2"
+   },
+   "labels": [
+    "band deal, run 2 M blocks",
+    "band deal, run 16 M blocks"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9676397865563394,
+   "ratio_low": 0.9670178330507526,
+   "ratio_high": 0.9682621400816052,
+   "median": null
+  }
+ ]
+}

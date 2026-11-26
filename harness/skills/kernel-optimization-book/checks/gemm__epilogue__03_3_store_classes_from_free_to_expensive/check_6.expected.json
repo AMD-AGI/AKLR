@@ -1,7 +1,7 @@
 {
  "check": "check_6.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -28,7 +28,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1920166015625
+   "median": 0.192626953125
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=SRC0 wait_states=0 wg_per_cu=8\", null, \"fraction of words wrong\"]",
@@ -46,7 +46,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1902008056640625
+   "median": 0.190399169921875
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=SRC0 wait_states=2 wg_per_cu=1\", null, \"fraction of words wrong\"]",
@@ -100,7 +100,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.191162109375
+   "median": 0.19189453125
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=VDST wait_states=0 wg_per_cu=8\", null, \"fraction of words wrong\"]",
@@ -118,7 +118,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1902923583984375
+   "median": 0.190399169921875
   },
   {
    "key": "[\"value\", \"op=v_cvt_pk_bf16_f32 -> v_permlane16_swap_b32 (one asm block) written=VDST wait_states=2 wg_per_cu=1\", null, \"fraction of words wrong\"]",

@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 7,
+ "runs": 8,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -30,9 +30,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2999444071604682,
-   "ratio_low": 1.2975785445321233,
-   "ratio_high": 1.3023145834436585,
+   "ratio": 1.3002650130367217,
+   "ratio_low": 1.2978807803877082,
+   "ratio_high": 1.3026536255682406,
    "median": null
   },
   {
@@ -53,7 +53,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.3599999999999999
+   "median": 1.362025
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -73,7 +73,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.23074211319724014
+   "median": 0.23111828687967373
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", [\"split-K 8, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -93,9 +93,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 3.2959261144150234,
-   "ratio_low": 3.2896288154539213,
-   "ratio_high": 3.302235468223779,
+   "ratio": 3.294632555668585,
+   "ratio_low": 3.28828943414598,
+   "ratio_high": 3.30098791309422,
    "median": null
   },
   {
@@ -116,9 +116,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1425168639916201,
-   "ratio_low": 1.140771776588647,
-   "ratio_high": 1.1442646209294702,
+   "ratio": 1.1415034915928297,
+   "ratio_low": 1.1396820405195778,
+   "ratio_high": 1.1433278537271443,
    "median": null
   },
   {
@@ -139,7 +139,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.9258999999999991
+   "median": 0.9210250000000006
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -159,7 +159,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.12365025011593705
+   "median": 0.1231585352682284
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -179,9 +179,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.6036178245156263,
-   "ratio_low": 2.600078464868577,
-   "ratio_high": 2.6071620021198565,
+   "ratio": 2.604826444488203,
+   "ratio_low": 2.6012686693850755,
+   "ratio_high": 2.6083890855876173,
    "median": null
   },
   {
@@ -202,9 +202,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3053746277005915,
-   "ratio_low": 1.3025479809041418,
-   "ratio_high": 1.308207408575961,
+   "ratio": 1.3070597169571692,
+   "ratio_low": 1.3041605019358222,
+   "ratio_high": 1.3099653770807314,
    "median": null
   },
   {
@@ -225,7 +225,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.4478999999999997
+   "median": 1.4479750000000005
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -245,7 +245,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.23402629700137664
+   "median": 0.2351639903465763
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", [\"split-K 8, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -265,9 +265,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 3.1795421732664417,
-   "ratio_low": 3.1744379456198155,
-   "ratio_high": 3.184654608079286,
+   "ratio": 3.1781511964566524,
+   "ratio_low": 3.1732265102103456,
+   "ratio_high": 3.183083525565688,
    "median": null
   },
   {
@@ -288,9 +288,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1045584502532568,
-   "ratio_low": 1.1003207481336361,
-   "ratio_high": 1.1088124731768658,
+   "ratio": 1.106063870899425,
+   "ratio_low": 1.1019800367473382,
+   "ratio_high": 1.1101628393559686,
    "median": null
   },
   {
@@ -311,7 +311,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.8340999999999994
+   "median": 0.8460749999999999
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -331,7 +331,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1014459714100964
+   "median": 0.10311179287220314
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -351,9 +351,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.57616138071691,
-   "ratio_low": 2.5686696149976407,
-   "ratio_high": 2.5836749968731776,
+   "ratio": 2.5752500279437465,
+   "ratio_low": 2.568220844575972,
+   "ratio_high": 2.5822984500849007,
    "median": null
   },
   {
@@ -374,9 +374,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.090969702748743,
-   "ratio_low": 1.0896714008880162,
-   "ratio_high": 1.0922695514865561,
+   "ratio": 1.090700955734357,
+   "ratio_low": 1.0894511956811443,
+   "ratio_high": 1.0919521494453572,
    "median": null
   },
   {
@@ -397,7 +397,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.5610750000000002
+   "median": 0.560175000000001
   },
   {
    "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -417,7 +417,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.08240042226184888
+   "median": 0.08238496899047565
   },
   {
    "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", [\"split-K 12, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -437,9 +437,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 7.909932771864191,
-   "ratio_low": 7.899535732645633,
-   "ratio_high": 7.920343495231814,
+   "ratio": 7.907459133758999,
+   "ratio_low": 7.897538640693701,
+   "ratio_high": 7.917392088451536,
    "median": null
   },
   {
@@ -460,9 +460,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0920011209028673,
-   "ratio_low": 1.0895720042240429,
-   "ratio_high": 1.094435653109822,
+   "ratio": 1.0922548912293393,
+   "ratio_low": 1.089919724864003,
+   "ratio_high": 1.0945950607172263,
    "median": null
   },
   {
@@ -483,7 +483,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.2539999999999987
+   "median": 1.2608249999999996
   },
   {
    "key": "[\"value\", \"op=gemm n=16384 k=2048 m=1 split_k=2 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -523,9 +523,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.5090842202113317,
-   "ratio_low": 1.5059725379820392,
-   "ratio_high": 1.5122023318847555,
+   "ratio": 1.5081078226577374,
+   "ratio_low": 1.5051058326437092,
+   "ratio_high": 1.5111158002534018,
    "median": null
   },
   {
@@ -546,9 +546,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0429056511172703,
-   "ratio_low": 1.0423970611718705,
-   "ratio_high": 1.0434144892058603,
+   "ratio": 1.0430796542959324,
+   "ratio_low": 1.0425628552630941,
+   "ratio_high": 1.0435967095063614,
    "median": null
   },
   {
@@ -569,7 +569,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.7838749999999983
+   "median": 0.7851250000000007
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
@@ -589,7 +589,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.040970612960198584
+   "median": 0.041014180077342255
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
@@ -609,9 +609,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 3.336316782558077,
-   "ratio_low": 3.33480523492459,
-   "ratio_high": 3.3378290153219052,
+   "ratio": 3.335512598644402,
+   "ratio_low": 3.3339181070117645,
+   "ratio_high": 3.337107852864327,
    "median": null
   }
  ]

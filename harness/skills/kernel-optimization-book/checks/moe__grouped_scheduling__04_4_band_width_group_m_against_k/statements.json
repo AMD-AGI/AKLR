@@ -1,0 +1,83 @@
+[
+ {
+  "line": 170,
+  "text": "- Two terms pull against each other: B traffic falls as 1/GROUP_M (each band re-streams B), and the band's A footprint `GROUP_M \u00d7 BLOCK_M \u00d7 K \u00d7 bytes` must fit an XCD's 4 MiB L2. Only K moves the second term.",
+  "evidence": [],
+  "verdict": "refuted",
+  "decision": "GROUP_M band width against K; L2 footprint rule",
+  "original_place": "Unmarked; a cost model. Settled by check_1 (the line-172 measurements): the band's whole-K A footprint does not have to fit the 4 MiB L2. At K 5760 / N 2944 GROUP_M 8 (A band 11.25 MiB) took 6.0% less time than GROUP_M 1 (1.41 MiB, fits) and 7.2% less than GROUP_M 2 (2.81 MiB, fits); at K 11520 GROUP_M 8 (22.5 MiB) beats GROUP_M 1 (2.81 MiB) by 6.3% (N 2944) / 21% (N 5760). The first term holds: GROUP_M 1 -> 8 gains at every K >= 2944.",
+  "scope": "The 1/GROUP_M B-traffic term shows (GROUP_M 1 or 2 lose 6-21% to 8 at every K >= 2944 except K 2944 / N 2944, where they tie). The 'A band must fit 4 MiB' term is contradicted at K 2944-11520: best bands are 5.75-22.5 MiB. N also moves the optimum (K 2944: GROUP_M 4 best at N 2944, GROUP_M 8 at N 5760), so 'only K moves' the trade-off is wrong too. At K 1024 too wide a band does lose (GROUP_M 16, exactly 4 MiB, 3% slower than 8; 2/4 best by 2-4%).",
+  "proposed_text": "Two terms pull against each other: B traffic falls as 1/GROUP_M, and a wider band keeps more A rows live per XCD. The whole-K A band (GROUP_M x BLOCK_M x K x bytes) does NOT have to fit the 4 MiB L2: tiles of a band walk K in step, so only a K window of the band is live. On a bf16 Triton grouped NT GEMM (128x128 tiles, 16 groups x 2048 tokens, measured K 1024-11520, N 2944/5760) the best GROUP_M rose with K (2-4 at K 1024, 4-8 at K 2944, 8-16 at K >= 5760) with best bands of 0.5-22.5 MiB, and N moved it too. Sweep GROUP_M per (K, N); do not derive it from the L2 size.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_1.py",
+  "notes": "Turbo's grouped kernels (MXFP8/fp8/bf16) are not on this machine; measured on a bf16 Triton grouped M-split GEMM (bandgemm.py: 128x128x64 tiles, one tile per workgroup, 16 groups x 2048 tokens, balanced) whose arms differ only in tile order (bit-identical outputs, SNR 55.6 dB vs fp32). bf16 at BLOCK_M 128 has the same A-band bytes as fp8 at BLOCK_M 256, so E19's footprints (2.88 / 5.62 MiB at GROUP_M 4) are reproduced exactly."
+ },
+ {
+  "line": 172,
+  "text": "- *(field, E19)* MXFP8 NT: at K = 2944 (A band 2.88 MiB at GROUP_M = 4) the peak was GROUP_M = 4; at K = 5760 (5.62 MiB) it was 8 \u2014 GROUP_M 2/4/8/16 scored 1.010/1.036/1.045/1.031. \"A band \u2264 4 MiB\" alone would pick 2, the worst point. One global GROUP_M = 8 cost 0.21% on the geomean: 1.1% faster on one config and 3.0% slower on another K.",
+  "evidence": [
+   "E19"
+  ],
+  "verdict": "holds_in_scope",
+  "decision": "GROUP_M per K; one global GROUP_M",
+  "original_place": "E19 is Turbo MXFP8 grouped NT (gpt-oss), not here. At the same A-band bytes on the bf16 stand-in: K 5760 / N 2944 (dgrad gate_up): GROUP_M 8 took 7.2% less time than 2 and 3.6% less than 4, 16 tied (+0.6%) -> peak 8 reproduced (16 a tie, not lower). K 2944 / N 5760 (fwd gate_up): GROUP_M 8 took 2.4% less time than 4 and 8.1% less than 2, 16 tied (0.4%) -> the 'peak at 4' is NOT reproduced there; at K 2944 / N 2944 GROUP_M 4 beat 8 by 2.0% (2 of 3 runs, third tie) and 16 by 4.7%.",
+  "scope": "Peak at 8 for K 5760 holds (with 16 tied); GROUP_M 2 is the worst or near-worst of 2/4/8/16 at K >= 2944 (holds). Peak at 4 for K 2944 holds only at N 2944; at N 5760 the peak is 8. At K 1024 the peak is 2-4 and 16 loses 3%. A global GROUP_M 8 cost 2-4% at K 1024 and ~2% at K 2944/N 2944, nothing elsewhere.",
+  "proposed_text": "MXFP8 NT (E19): peak GROUP_M 4 at K 2944 and 8 at K 5760; GROUP_M 2 the worst. Re-measured on a bf16 Triton grouped NT GEMM with the same A-band bytes: peak 8 (16 tied) at K 5760 and 11520; at K 2944 the peak was 4 at N 2944 but 8 at N 5760; at K 1024 it was 2-4 (16 lost 3%). GROUP_M 2 lost 7-16% at K >= 2944 (tied at K 2944 / N 2944) and won by 3-4% at K 1024. A single GROUP_M 8 lost at most 4% (K 1024) on this kernel. Sweep {2, 4, 8, 16} per (K, N) bucket.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_1.py",
+  "notes": "Turbo's grouped kernels (MXFP8/fp8/bf16) are not on this machine; measured on a bf16 Triton grouped M-split GEMM (bandgemm.py: 128x128x64 tiles, one tile per workgroup, 16 groups x 2048 tokens, balanced) whose arms differ only in tile order (bit-identical outputs, SNR 55.6 dB vs fp32). bf16 at BLOCK_M 128 has the same A-band bytes as fp8 at BLOCK_M 256, so E19's footprints (2.88 / 5.62 MiB at GROUP_M 4) are reproduced exactly. E19's 14-config tuning score and its global-GROUP_M geomean cannot be read here."
+ },
+ {
+  "line": 176,
+  "text": "- Key the choice on K: switch to the wider band when `GROUP_M \u00d7 BLOCK_M \u00d7 K` crosses 4 MiB, with K in the autotune key (`grouped_host_autotune.md`). Sweep GROUP_M past 8 and again after any tile change; the best value moved with the shape. *(field, E20)* On one bf16 dense GEMM, 9 beat the values \u2264 8 that were tried by 1.2\u20135.8% at two m and 4 won at a third, where 9 was not tried (`../gemm/schedule_and_locality.md` \u00a72); *(field, E45)* a Triton GEMM kept 9 ahead on only one shape and lost to 4 or 8 by 1.3\u20132.7% on two others.",
+  "evidence": [
+   "E20",
+   "E45"
+  ],
+  "verdict": "holds_in_scope",
+  "decision": "GROUP_M autotune key; sweep past 8",
+  "original_place": "E20 (FlyDSL dense bf16, N 7168 K 35840) is not here. E45's family is: aiter Triton gemm_a16w16, 256x256x64, contiguous-slice remap. At m 2732 and 9397 GROUP_M 9 tied with 4, 8 and 16 (all within 1.6%); only GROUP_M 1 lost (7.3% at m 2732, 4.8% at m 9397). E20's 1.2-5.8% win of 9 is not reproduced on this kernel. At 8192^3 GROUP_M 4 beat 9 by 2.2% (a/a/a) (E45 direction holds); at 16384x7168x2048 4 vs 9 was +1.6% (tie under the 2% rule; E45 said 2.66%).",
+  "scope": "K in the key holds in direction on the grouped GEMM (best GROUP_M 2-4 at K 1024 -> 8-16 at K >= 5760), but the '4 MiB crossing' trigger is wrong (see 170). 'Sweep past 8' found no case where >8 mattered on the Triton dense GEMM: 9 and 16 tied 4/8 everywhere except 8192^3 (4 wins 2.3%) and the 256x128 tile at m 9397 (16 lost 2.2%). The large effect is GROUP_M 1 vs any band (5-9% at K 35840; none at K 2048).",
+  "proposed_text": "Put K (and N) in the GROUP_M autotune key: on a bf16 Triton grouped NT GEMM the best band rose from 2-4 (K 1024) to 8-16 (K >= 5760), but not at a 4 MiB footprint crossing. On aiter's Triton dense bf16 GEMM (256x256 tiles, N 7168 K 35840, m 2732-9397; 8192^3; 16384x7168x2048) any GROUP_M from 4 to 16 was within 2% of the others except 4 beating 9 by 2.3% at 8192^3; GROUP_M 1 lost 5-9% at K >= 8192. Sweep 4/8/16 (9 when the M block count is a multiple of 9) and expect <= 2-3% from it; E20's 1.2-5.8% for 9 was a FlyDSL measurement without cache flush that did not repeat on Triton.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_1.py, /shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_2.py",
+  "notes": "check_2 uses aiter's Triton gemm_a16w16 with the config passed in (GROUP_SIZE_M the only change; outputs bit-identical). Our ruler flushes the cache before each call; E45 ran without a flush. FlyDSL E20 kernel not here."
+ },
+ {
+  "line": 181,
+  "text": "- It does not carry across layouts. *(field, E21)* The same K rule on fp8 NN dgrad cost 1.2 points, likely because NN reuses an N stripe of `B[K,N]`, not an A slab.",
+  "evidence": [
+   "E21"
+  ],
+  "verdict": "refuted",
+  "decision": "GROUP_M on NN layout (dgrad)",
+  "original_place": "E21 is Turbo fp8 NN dgrad (gpt-oss), not here. On the bf16 stand-in in NN layout (B[K,N]) at K 2944 / N 5760, the K rule's narrow band (GROUP_M 4) against 8: 0.94% slower (tie, all 3 runs). At K 5760 / N 2944, 8 took 2.0% less time than 4, against 3.6% in NT; at K 2944 / N 5760 NT the gap was 2.4%, NN 0.9%.",
+  "scope": "NN behaved like NT at the same shape on this kernel (GROUP_M 8 or 16 best, 1/2 lose 3-9%); no layout reversal was found. E21's 1.2-point cost is itself under the 2% resolution of this ruler.",
+  "proposed_text": "E21 (Turbo fp8 NN dgrad): narrowing GROUP_M 8 -> 4 at K 2944 cost 1.2 points of a tuning score. On a bf16 Triton grouped GEMM the NN and NT layouts ranked GROUP_M the same way at K 2944 and 5760 (8 best, 4 within 1-2%, 1-2 losing 3-8%), so no layout-specific rule is supported; sweep GROUP_M per layout as per shape.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_1.py",
+  "notes": "Turbo's grouped kernels (MXFP8/fp8/bf16) are not on this machine; measured on a bf16 Triton grouped M-split GEMM (bandgemm.py: 128x128x64 tiles, one tile per workgroup, 16 groups x 2048 tokens, balanced) whose arms differ only in tile order (bit-identical outputs, SNR 55.6 dB vs fp32). bf16 at BLOCK_M 128 has the same A-band bytes as fp8 at BLOCK_M 256, so E19's footprints (2.88 / 5.62 MiB at GROUP_M 4) are reproduced exactly."
+ },
+ {
+  "line": 183,
+  "text": "- On MXFP4, keeping B resident with a 2D band lost to a 1D band that sweeps all of N for each row pair. Turbo records a 6-wide `group_n` band losing on all four NT cells; on wgrad the 1D band was 3.7% faster, with an L2 hit rate of 62.7% instead of 57.9% and 2.49 GB of HBM reads instead of 2.86, at identical request and MFMA counts (MX4:1102-1110, 1125-1138).",
+  "evidence": [],
+  "verdict": "refuted",
+  "decision": "2D B-resident band vs 1D band sweeping N",
+  "original_place": "Turbo MXFP4 (MX4:1102-1138) is not on this machine, and L2 hit rate / HBM bytes need PMC counters, which hang here (rocprofv3 --pmc), so the 62.7/57.9% and 2.49/2.86 GB figures cannot be read. The relation (1D band: a row pair, GROUP_M 2, sweeping all N, against a 2D band: a 6-wide group_n column band sweeping the group's 16 M blocks with B resident) was timed on the bf16 stand-in: the 2D band took 7.7% less time than the 1D row pair at K 2944 / N 5760 NT, 6.0% less at K 11520 / N 2944 NT, 2.8% less at K 2944 / N 5760 NN (b/b/b in all 3 runs).",
+  "scope": "The row-pair 1D band lost to the 6-wide 2D band at every tested place (3-8%). A wider 1D band (GROUP_M 8 sweeping N) tied the 2D band at K 2944 (NT and NN) and beat it by 2.2% at K 11520. So the 2D band loses only to a 1D band wide enough to reuse A, and only at large K.",
+  "proposed_text": "On Turbo's MXFP4 kernels a 6-wide group_n 2D band lost to a 1D row-pair band (MX4:1102-1138; wgrad 1D 3.7% faster, L2 hit 62.7 vs 57.9%). That did not carry to a bf16 Triton grouped NT/NN GEMM (128x128 tiles, K 2944-11520): there the 6-wide 2D band beat the row-pair 1D band by 3-8%, and tied or lost by 2.2% (K 11520) to a 1D band of GROUP_M 8. Race the 2D band against 1D bands of several widths, not only the row pair.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_3.py",
+  "notes": "Turbo's grouped kernels (MXFP8/fp8/bf16) are not on this machine; measured on a bf16 Triton grouped M-split GEMM (bandgemm.py: 128x128x64 tiles, one tile per workgroup, 16 groups x 2048 tokens, balanced) whose arms differ only in tile order (bit-identical outputs, SNR 55.6 dB vs fp32). bf16 at BLOCK_M 128 has the same A-band bytes as fp8 at BLOCK_M 256, so E19's footprints (2.88 / 5.62 MiB at GROUP_M 4) are reproduced exactly. Arms in band2d.py (same tile code as bandgemm.py). The statement has no evidence id; it cites Turbo sources."
+ },
+ {
+  "line": 187,
+  "text": "- *(field, E22)* bf16 forward/dgrad: GROUP_M 1/2/4/8 within 1% once the XCD band deal was in.",
+  "evidence": [
+   "E22"
+  ],
+  "verdict": "refuted",
+  "decision": "GROUP_M with band-cyclic XCD deal",
+  "original_place": "E22 is Turbo bf16 grouped fwd/dgrad (gpt-oss), not here. On the bf16 stand-in with a band-cyclic deal (runs of one group's 16 M blocks dealt to the XCDs) at gpt-oss shapes: K 2944 / N 5760: GROUP_M 8 took 13.4/8.6/2.6% less time than 1/2/4; K 5760 / N 2944: 8.0/8.6/4.5% less. All 3 runs agree.",
+  "scope": "Not within 1% at any tested place; the XCD deal did not flatten GROUP_M (the slices placement and the deal gave the same ranking and nearly the same times).",
+  "proposed_text": "E22 (Turbo bf16 grouped, band-cyclic XCD remap): GROUP_M 1/2/4/8 within 1%. Not reproduced on a bf16 Triton grouped GEMM with the same kind of deal at gpt-oss shapes (K 2944/5760, N 5760/2944): GROUP_M 1/2/4 lost 2.6-13% to 8. An XCD remap does not make the band width free; sweep GROUP_M after adding one.",
+  "check": "/shared/checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_1.py",
+  "notes": "Turbo's grouped kernels (MXFP8/fp8/bf16) are not on this machine; measured on a bf16 Triton grouped M-split GEMM (bandgemm.py: 128x128x64 tiles, one tile per workgroup, 16 groups x 2048 tokens, balanced) whose arms differ only in tile order (bit-identical outputs, SNR 55.6 dB vs fp32). bf16 at BLOCK_M 128 has the same A-band bytes as fp8 at BLOCK_M 256, so E19's footprints (2.88 / 5.62 MiB at GROUP_M 4) are reproduced exactly. E22's within-1% may come from Turbo's kernel (e.g. a persistent or larger-tile schedule); it was not reproducible as a general relation."
+ }
+]

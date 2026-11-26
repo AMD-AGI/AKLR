@@ -1,0 +1,664 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9294241518323194,
+   "ratio_low": 0.9285347693281306,
+   "ratio_high": 0.9303143862176277,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0438931892285608,
+   "ratio_low": 1.0428470130096026,
+   "ratio_high": 1.0449404149635722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.926464719991144,
+   "ratio_low": 0.9255667522502486,
+   "ratio_high": 0.9273635589237298,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0749206407509013,
+   "ratio_low": 1.0739769834964572,
+   "ratio_high": 1.0758651271562747,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0875928142067535,
+   "ratio_low": 1.0868659548445938,
+   "ratio_high": 1.0883201596679855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0460155707744034,
+   "ratio_low": 1.0452091527893856,
+   "ratio_high": 1.0468226109410823,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9308091284733184,
+   "ratio_low": 0.9301990684830138,
+   "ratio_high": 0.9314195885642084,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1789466785001432,
+   "ratio_low": 1.1781187661694215,
+   "ratio_high": 1.179775172638784,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1571621132123986,
+   "ratio_low": 1.1553588886665531,
+   "ratio_high": 1.1589681521380828,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0359586331146275,
+   "ratio_low": 1.0347093618448446,
+   "ratio_high": 1.0372094127100941,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9906742002640384,
+   "ratio_low": 0.9894842655401683,
+   "ratio_high": 0.9918655659804936,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=16.0 B_down_MiB=8.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 16.0,
+    "B_down_MiB": 8.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2252003012600754,
+   "ratio_low": 1.223428109185616,
+   "ratio_high": 1.226975060436537,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=2048 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=8.0 B_down_MiB=4.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 2048,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 8.0,
+    "B_down_MiB": 4.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1162844397973115,
+   "ratio_low": 1.11460149491062,
+   "ratio_high": 1.117969925774702,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=2048 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=8.0 B_down_MiB=4.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 2048,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 8.0,
+    "B_down_MiB": 4.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0373241603305199,
+   "ratio_low": 1.0359405445711662,
+   "ratio_high": 1.0387096240652036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=2048 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=8.0 B_down_MiB=4.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 2048,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 8.0,
+    "B_down_MiB": 4.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9982074077602476,
+   "ratio_low": 0.9965900784355073,
+   "ratio_high": 0.9998273617891682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=2048 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=8.0 B_down_MiB=4.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 2048,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 8.0,
+    "B_down_MiB": 4.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0829485239292866,
+   "ratio_low": 1.0813666021718493,
+   "ratio_high": 1.084532759866246,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9863477763258907,
+   "ratio_low": 0.9811315841605323,
+   "ratio_high": 0.9915917004093171,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0208244823684611,
+   "ratio_low": 1.0145353298338393,
+   "ratio_high": 1.027152621657354,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9875855512337297,
+   "ratio_low": 0.9822298159705797,
+   "ratio_high": 0.9929704893369304,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.008734188131686,
+   "ratio_low": 1.0032352679048333,
+   "ratio_high": 1.0142632489692498,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0285477995118055,
+   "ratio_low": 1.0243806940337927,
+   "ratio_high": 1.0327318564690546,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.018823698220978,
+   "ratio_low": 1.0143511274879882,
+   "ratio_high": 1.023315989826178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0127525902903105,
+   "ratio_low": 1.0084557664960199,
+   "ratio_high": 1.0170677219720987,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 B_gate_up_MiB=2.0 B_down_MiB=1.0\", [\"identity XCD order, GROUP_M 1\", \"8 contiguous XCD slices, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "B_gate_up_MiB": 2.0,
+    "B_down_MiB": 1.0
+   },
+   "labels": [
+    "identity XCD order, GROUP_M 1",
+    "8 contiguous XCD slices, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9741229257046032,
+   "ratio_low": 0.969915367872732,
+   "ratio_high": 0.9783487362041762,
+   "median": null
+  }
+ ]
+}

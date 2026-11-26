@@ -1,0 +1,850 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_maxocc\", null, \"opcode sequence identical to the deployed options, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_maxocc"
+   },
+   "labels": null,
+   "what": "opcode sequence identical to the deployed options, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_slp\", null, \"opcode sequence identical to the deployed options, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_slp"
+   },
+   "labels": null,
+   "what": "opcode sequence identical to the deployed options, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_mmc_post\", null, \"opcode sequence identical to the deployed options, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_mmc_post"
+   },
+   "labels": null,
+   "what": "opcode sequence identical to the deployed options, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_ilp\", null, \"opcode sequence identical to the deployed options, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_ilp"
+   },
+   "labels": null,
+   "what": "opcode sequence identical to the deployed options, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_iterilp\", null, \"opcode sequence identical to the deployed options, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_iterilp"
+   },
+   "labels": null,
+   "what": "opcode sequence identical to the deployed options, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=base\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "base"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 369.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=slp\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "slp"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=norw\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "norw"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 369.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=norw_slp\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "norw_slp"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=mmc_post\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "mmc_post"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 369.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=mla decode fp8 96 heads arm=ilp\", null, \"v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "mla decode fp8 96 heads",
+    "arm": "ilp"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA (both kernels of the launch)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 369.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_base\", null, \"v_pk_fma/mul/add_f32 in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_base"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 126.0
+  },
+  {
+   "key": "[\"value\", \"op=isa what=final ISA kernel=aiter flydsl fp8 dualwave fwd arm=fa8_slp\", null, \"v_pk_fma/mul/add_f32 in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "what": "final ISA",
+    "kernel": "aiter flydsl fp8 dualwave fwd",
+    "arm": "fa8_slp"
+   },
+   "labels": null,
+   "what": "v_pk_fma/mul/add_f32 in the final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 126.0
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9947330811720995,
+   "ratio_low": 0.9938990061305257,
+   "ratio_high": 0.9955678561652486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9927780748596121,
+   "ratio_low": 0.9921325994844046,
+   "ratio_high": 0.993423970177134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, mul-sub exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, mul-sub exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9947607932638635,
+   "ratio_low": 0.9942879012477948,
+   "ratio_high": 0.9952339101915082,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent, default SLP (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent, default SLP (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0019692279291763,
+   "ratio_low": 1.0007772554246193,
+   "ratio_high": 1.0031626201287192,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9958920854363577,
+   "ratio_low": 0.9951176017374695,
+   "ratio_high": 0.9966671719031989,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=4096 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 4096,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0099039526062898,
+   "ratio_low": 1.008733803489945,
+   "ratio_high": 1.011075459116379,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9962686324325979,
+   "ratio_low": 0.9952652619142414,
+   "ratio_high": 0.9972730144927369,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996612311089188,
+   "ratio_low": 0.9984087469670552,
+   "ratio_high": 1.0009152864675113,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, mul-sub exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, mul-sub exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997103281373992,
+   "ratio_low": 0.9988300967370694,
+   "ratio_high": 1.0005913352525586,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent, default SLP (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent, default SLP (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9966062516273063,
+   "ratio_low": 0.9953722018170512,
+   "ratio_high": 0.9978418313968385,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9975893730715927,
+   "ratio_low": 0.9967290587875423,
+   "ratio_high": 0.9984504299252119,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=8 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 8,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0122657643797222,
+   "ratio_low": 1.0111340728564329,
+   "ratio_high": 1.013398722526042,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9951192347093247,
+   "ratio_low": 0.9936127369516079,
+   "ratio_high": 0.9966280165918415,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996769631689346,
+   "ratio_low": 0.9982917216498877,
+   "ratio_high": 1.001064126865662,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, mul-sub exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, mul-sub exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0013301935504486,
+   "ratio_low": 0.9997740264824562,
+   "ratio_high": 1.0028887828217383,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent, default SLP (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent, default SLP (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9954407987504663,
+   "ratio_low": 0.9940203345803064,
+   "ratio_high": 0.9968632927769466,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9990111054433254,
+   "ratio_low": 0.9976109028725632,
+   "ratio_high": 1.0004132732765298,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=48 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 48,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0051510956117085,
+   "ratio_low": 1.0032543500871558,
+   "ratio_high": 1.0070514271098325,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9910029840381106,
+   "ratio_low": 0.9878700104707125,
+   "ratio_high": 0.9941458936530351,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode, fma exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode, fma exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9995395451688792,
+   "ratio_low": 0.9979951020237965,
+   "ratio_high": 1.00108637841049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, mul-sub exponent + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, mul-sub exponent + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9977521620550521,
+   "ratio_low": 0.9952712855963965,
+   "ratio_high": 1.0002392225040349,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, mul-sub exponent, default SLP\", \"MLA decode, fma exponent, default SLP (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, mul-sub exponent, default SLP",
+    "MLA decode, fma exponent, default SLP (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9914595063576737,
+   "ratio_low": 0.9886797959082786,
+   "ratio_high": 0.9942470320675952,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000084901229947,
+   "ratio_low": 0.9984735099315413,
+   "ratio_high": 1.0016988930799857,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_decode batch=112 table_width=112431 n_pages=760149 n_heads=96 query_length=1 page_size=1 kv=fp8\", [\"MLA decode, fma exponent, default SLP (delivered)\", \"MLA decode + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_decode",
+    "batch": 112,
+    "table_width": 112431,
+    "n_pages": 760149,
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "kv": "fp8"
+   },
+   "labels": [
+    "MLA decode, fma exponent, default SLP (delivered)",
+    "MLA decode + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.004878788208495,
+   "ratio_low": 1.0025776700743878,
+   "ratio_high": 1.007185187873226,
+   "median": null
+  }
+ ]
+}

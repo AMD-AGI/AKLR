@@ -1,0 +1,340 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=two processes, shared cache, same kernel+helper module names\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "two processes, shared cache, same kernel+helper module names"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=reload in one process, same module names\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "reload in one process, same module names"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=two processes, shared cache, distinct helper module name\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "two processes, shared cache, distinct helper module name"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=two processes, shared cache, distinct kernel module name\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "two processes, shared cache, distinct kernel module name"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=two processes, shared cache, closure dict d=1 then d=2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "two processes, shared cache, closure dict d=1 then d=2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=one process, two launchers, closure dict d=1 then d=2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "one process, two launchers, closure dict d=1 then d=2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=one process, two launchers, closure int 1 then 2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "one process, two launchers, closure int 1 then 2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=one launcher, kernel module global rebound to helper v2 after first call\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "one launcher, kernel module global rebound to helper v2 after first call"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=own form=one launcher, closure dict changed in place after first call\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "own",
+    "form": "one launcher, closure dict changed in place after first call"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=two processes, shared cache, same kernel+helper module names\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "two processes, shared cache, same kernel+helper module names"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=reload in one process, same module names\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "reload in one process, same module names"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=two processes, shared cache, distinct helper module name\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "two processes, shared cache, distinct helper module name"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=two processes, shared cache, distinct kernel module name\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "two processes, shared cache, distinct kernel module name"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=two processes, shared cache, closure dict d=1 then d=2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "two processes, shared cache, closure dict d=1 then d=2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=one process, two launchers, closure dict d=1 then d=2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "one process, two launchers, closure dict d=1 then d=2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=one process, two launchers, closure int 1 then 2\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "one process, two launchers, closure int 1 then 2"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=one launcher, kernel module global rebound to helper v2 after first call\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "one launcher, kernel module global rebound to helper v2 after first call"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2048.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_jit_cache flydsl=0.5.0 launch_path=aklr form=one launcher, closure dict changed in place after first call\", null, \"elements of version 2's call returning version 1's result (of 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_jit_cache",
+    "flydsl": "0.5.0",
+    "launch_path": "aklr",
+    "form": "one launcher, closure dict changed in place after first call"
+   },
+   "labels": null,
+   "what": "elements of version 2's call returning version 1's result (of 2048)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2048.0
+  }
+ ]
+}

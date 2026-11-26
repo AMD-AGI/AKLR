@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 9,
+ "runs": 10,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -35,7 +35,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -60,7 +60,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 tile=16x32 waves=1 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
@@ -83,9 +83,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0039000044463198,
-   "ratio_low": 1.0023453324207803,
-   "ratio_high": 1.0054570878215494,
+   "ratio": 1.0038570015683907,
+   "ratio_low": 1.0023714299906787,
+   "ratio_high": 1.0053447748478335,
    "median": null
   },
   {
@@ -109,9 +109,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0381998388568157,
-   "ratio_low": 1.0365146786574437,
-   "ratio_high": 1.0398877387809173,
+   "ratio": 1.038590835106223,
+   "ratio_low": 1.0369668874805964,
+   "ratio_high": 1.0402173259238476,
    "median": null
   },
   {
@@ -135,9 +135,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1822610747994695,
-   "ratio_low": 1.1793869683403706,
-   "ratio_high": 1.1851421853108093,
+   "ratio": 1.1820887492423318,
+   "ratio_low": 1.179358691066347,
+   "ratio_high": 1.1848251271391113,
    "median": null
   },
   {
@@ -161,9 +161,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.227423257343495,
-   "ratio_low": 1.224352963205777,
-   "ratio_high": 1.2305012508182307,
+   "ratio": 1.227706541245264,
+   "ratio_low": 1.2247824126861597,
+   "ratio_high": 1.2306376510671144,
    "median": null
   },
   {
@@ -210,7 +210,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.28800000000000026
+   "median": 0.29199999999999937
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=full fold (per-wave tag slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -235,7 +235,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -260,7 +260,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
@@ -283,9 +283,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0167149974920973,
-   "ratio_low": 1.0134508631726686,
-   "ratio_high": 1.019989644973281,
+   "ratio": 1.0171418317094936,
+   "ratio_low": 1.0140103998316938,
+   "ratio_high": 1.020282933967012,
    "median": null
   },
   {
@@ -309,9 +309,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0403625820282827,
-   "ratio_low": 1.036909550964257,
-   "ratio_high": 1.0438271120928897,
+   "ratio": 1.0402908277877976,
+   "ratio_low": 1.0369727466017822,
+   "ratio_high": 1.0436195260925303,
    "median": null
   },
   {
@@ -335,9 +335,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1584484994620101,
-   "ratio_low": 1.1549563782489871,
-   "ratio_high": 1.1619511794379407,
+   "ratio": 1.1580660440039057,
+   "ratio_low": 1.1546724643925133,
+   "ratio_high": 1.1614695973376603,
    "median": null
   },
   {
@@ -361,9 +361,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2052064720470865,
-   "ratio_low": 1.2013583071618694,
-   "ratio_high": 1.2090669632906397,
+   "ratio": 1.2047254835497632,
+   "ratio_low": 1.2009858033306724,
+   "ratio_high": 1.2084768085427575,
    "median": null
   },
   {
@@ -387,7 +387,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.8739500000000007
+   "median": 1.8738499999999974
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 tile=64x32 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
@@ -435,7 +435,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots arm=no vmcnt(0) between tag store and tag reads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -460,7 +460,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0
+   "median": 0.0
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", [\"full fold (per-wave tag slots)\", \"no vmcnt(0) between tag store and tag reads\"], null]",
@@ -483,9 +483,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0109943616089634,
-   "ratio_low": 1.0103246596070674,
-   "ratio_high": 1.011664507528334,
+   "ratio": 1.0112356676585743,
+   "ratio_low": 1.0103901368349113,
+   "ratio_high": 1.0120819060528554,
    "median": null
   },
   {
@@ -509,9 +509,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.053233807767537,
-   "ratio_low": 1.052602764279365,
-   "ratio_high": 1.0538652295711548,
+   "ratio": 1.052951428017565,
+   "ratio_low": 1.052089756525503,
+   "ratio_high": 1.053813805226754,
    "median": null
   },
   {
@@ -535,9 +535,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1450714741899368,
-   "ratio_low": 1.1439129464769509,
-   "ratio_high": 1.1462311752321224,
+   "ratio": 1.144905960537235,
+   "ratio_low": 1.143701067711022,
+   "ratio_high": 1.1461121227219926,
    "median": null
   },
   {
@@ -561,9 +561,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.206027988927054,
-   "ratio_low": 1.2047907620915694,
-   "ratio_high": 1.2072664862987104,
+   "ratio": 1.2055303660935035,
+   "ratio_low": 1.2041960349797187,
+   "ratio_high": 1.206866175736921,
    "median": null
   },
   {
@@ -587,7 +587,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.4120250000000008
+   "median": 2.41115
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=128 tile=64x64 waves=2 split=4 workgroups=256 form=per-wave tag slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
@@ -610,7 +610,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.7109500000000013
+   "median": 0.7059749999999987
   }
  ]
 }

@@ -1,0 +1,141 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode kernel=flydsl 3011c94c n_heads=16 topk=2048 kv_row_bytes=576 n_tokens=8 n_slots=65536 splits=16\", [\"partials 16 B per lane, contiguous across lanes\", \"partials 8 B per lane, two stores per 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "kernel": "flydsl 3011c94c",
+    "n_heads": 16,
+    "topk": 2048,
+    "kv_row_bytes": 576,
+    "n_tokens": 8,
+    "n_slots": 65536,
+    "splits": 16
+   },
+   "labels": [
+    "partials 16 B per lane, contiguous across lanes",
+    "partials 8 B per lane, two stores per 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9934992401333306,
+   "ratio_low": 0.9918435135130103,
+   "ratio_high": 0.9951577307286167,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode kernel=flydsl 3011c94c n_heads=16 topk=2048 kv_row_bytes=576 n_tokens=18 n_slots=65536 splits=8\", [\"partials 16 B per lane, contiguous across lanes\", \"partials 8 B per lane, two stores per 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "kernel": "flydsl 3011c94c",
+    "n_heads": 16,
+    "topk": 2048,
+    "kv_row_bytes": 576,
+    "n_tokens": 18,
+    "n_slots": 65536,
+    "splits": 8
+   },
+   "labels": [
+    "partials 16 B per lane, contiguous across lanes",
+    "partials 8 B per lane, two stores per 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9974526493165016,
+   "ratio_low": 0.9964336455788194,
+   "ratio_high": 0.9984726951392456,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode kernel=flydsl 3011c94c n_heads=16 topk=2048 kv_row_bytes=576 n_tokens=48 n_slots=98304 splits=4\", [\"partials 16 B per lane, contiguous across lanes\", \"partials 8 B per lane, two stores per 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "kernel": "flydsl 3011c94c",
+    "n_heads": 16,
+    "topk": 2048,
+    "kv_row_bytes": 576,
+    "n_tokens": 48,
+    "n_slots": 98304,
+    "splits": 4
+   },
+   "labels": [
+    "partials 16 B per lane, contiguous across lanes",
+    "partials 8 B per lane, two stores per 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9977767992711674,
+   "ratio_low": 0.9971515156235154,
+   "ratio_high": 0.9984024750153401,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode kernel=flydsl 3011c94c n_heads=16 topk=2048 kv_row_bytes=576 n_tokens=78 n_slots=159744 splits=2\", [\"partials 16 B per lane, contiguous across lanes\", \"partials 8 B per lane, two stores per 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "kernel": "flydsl 3011c94c",
+    "n_heads": 16,
+    "topk": 2048,
+    "kv_row_bytes": 576,
+    "n_tokens": 78,
+    "n_slots": 159744,
+    "splits": 2
+   },
+   "labels": [
+    "partials 16 B per lane, contiguous across lanes",
+    "partials 8 B per lane, two stores per 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9969710619914337,
+   "ratio_low": 0.9952771380333533,
+   "ratio_high": 0.9986678689438744,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=sparse_mla_decode kernel=flydsl 3011c94c n_heads=16 topk=2048 kv_row_bytes=576 n_tokens=128 n_slots=262144 splits=2\", [\"partials 16 B per lane, contiguous across lanes\", \"partials 8 B per lane, two stores per 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "sparse_mla_decode",
+    "kernel": "flydsl 3011c94c",
+    "n_heads": 16,
+    "topk": 2048,
+    "kv_row_bytes": 576,
+    "n_tokens": 128,
+    "n_slots": 262144,
+    "splits": 2
+   },
+   "labels": [
+    "partials 16 B per lane, contiguous across lanes",
+    "partials 8 B per lane, two stores per 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993178990082723,
+   "ratio_low": 0.9988576813853833,
+   "ratio_high": 0.9997783286736417,
+   "median": null
+  }
+ ]
+}

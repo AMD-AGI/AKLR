@@ -1,0 +1,366 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=6621 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 6621,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9100645245497035,
+   "ratio_low": 0.9095883550668975,
+   "ratio_high": 0.9105409433072229,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=6621 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 6621,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9399691658247263,
+   "ratio_low": 0.9384732171571782,
+   "ratio_high": 0.941467499070092,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9735001886160054,
+   "ratio_low": 0.9723369697608409,
+   "ratio_high": 0.9746647990444074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=1 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9701700461920394,
+   "ratio_low": 0.9695822629253069,
+   "ratio_high": 0.9707581857866274,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=16 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 16,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.421503670930714,
+   "ratio_low": 1.4184282966525583,
+   "ratio_high": 1.4245857131010524,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=16 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 16,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4099719647703874,
+   "ratio_low": 1.4068189280393122,
+   "ratio_high": 1.4131320682535722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=6621 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 6621,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5509391366696212,
+   "ratio_low": 1.549988389070299,
+   "ratio_high": 1.5518904674481493,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=6621 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 6621,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5538138702704642,
+   "ratio_low": 1.5527738054211297,
+   "ratio_high": 1.5548546317665914,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=111670 max_blocks=512 max_seq_len=32768 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "max_seq_len": 32768,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8053268572600825,
+   "ratio_low": 0.8042074554506873,
+   "ratio_high": 0.8064478172002839,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=111670 max_blocks=512 max_seq_len=32768 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 111670,
+    "max_blocks": 512,
+    "max_seq_len": 32768,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8132850618207386,
+   "ratio_low": 0.8116712295950052,
+   "ratio_high": 0.8149021028018866,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2268174612840383,
+   "ratio_low": 1.224306896808397,
+   "ratio_high": 1.2293331739247373,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=64 n_pages=262144 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 64,
+    "n_pages": 262144,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2342429940859931,
+   "ratio_low": 1.2336516477495059,
+   "ratio_high": 1.234834623882151,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=512 n_pages=111670 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 0 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 512,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 0 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0737272068846921,
+   "ratio_low": 1.0733353733251016,
+   "ratio_high": 1.07411918348768,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=64 page_size=64 batch=512 n_pages=111670 max_blocks=4097 max_seq_len=262208 inputs=both arms on one copy, allocated after a 4 GiB filler\", [\"flydsl whole-page kernel (db2a9417)\", \"aiter deepgemm_fp8_paged_mqa_logits\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 64,
+    "page_size": 64,
+    "batch": 512,
+    "n_pages": 111670,
+    "max_blocks": 4097,
+    "max_seq_len": 262208,
+    "inputs": "both arms on one copy, allocated after a 4 GiB filler"
+   },
+   "labels": [
+    "flydsl whole-page kernel (db2a9417)",
+    "aiter deepgemm_fp8_paged_mqa_logits"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.074358878284645,
+   "ratio_low": 1.0739719307023639,
+   "ratio_high": 1.0747459652825173,
+   "median": null
+  }
+ ]
+}

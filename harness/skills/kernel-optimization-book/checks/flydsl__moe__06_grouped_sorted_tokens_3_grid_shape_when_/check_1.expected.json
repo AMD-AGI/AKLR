@@ -1,0 +1,212 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=8 stage2_BM=32 stage2_BN=256 stage2_BK=256 bf16_C_A_slots=2\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (2 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 8,
+    "stage2_BM": 32,
+    "stage2_BN": 256,
+    "stage2_BK": 256,
+    "bf16_C_A_slots": 2
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (2 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0039771767832661,
+   "ratio_low": 1.0035817874696826,
+   "ratio_high": 1.004372721871607,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=12 stage2_BM=32 stage2_BN=128 stage2_BK=256 bf16_C_A_slots=2\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (2 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 12,
+    "stage2_BM": 32,
+    "stage2_BN": 128,
+    "stage2_BK": 256,
+    "bf16_C_A_slots": 2
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (2 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.00142929530508,
+   "ratio_low": 1.0009180220534581,
+   "ratio_high": 1.001940829717289,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=16 stage2_BM=32 stage2_BN=256 stage2_BK=128 bf16_C_A_slots=3\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (3 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 16,
+    "stage2_BM": 32,
+    "stage2_BN": 256,
+    "stage2_BK": 128,
+    "bf16_C_A_slots": 3
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (3 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0040965321081763,
+   "ratio_low": 1.0033156316976628,
+   "ratio_high": 1.0048780403089324,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=24 stage2_BM=32 stage2_BN=128 stage2_BK=256 bf16_C_A_slots=2\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (2 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 24,
+    "stage2_BM": 32,
+    "stage2_BN": 128,
+    "stage2_BK": 256,
+    "bf16_C_A_slots": 2
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (2 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0013509184313552,
+   "ratio_low": 1.0010444971131434,
+   "ratio_high": 1.0016574335456212,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=32 stage2_BM=32 stage2_BN=128 stage2_BK=256 bf16_C_A_slots=2\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (2 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 32,
+    "stage2_BM": 32,
+    "stage2_BN": 128,
+    "stage2_BK": 256,
+    "bf16_C_A_slots": 2
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (2 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017338975542593,
+   "ratio_low": 1.0013885761611652,
+   "ratio_high": 1.0020793380288646,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=893 stage2_BM=32 stage2_BN=256 stage2_BK=256 bf16_C_A_slots=2\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (2 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 893,
+    "stage2_BM": 32,
+    "stage2_BN": 256,
+    "stage2_BK": 256,
+    "bf16_C_A_slots": 2
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (2 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998394367991352,
+   "ratio_low": 0.999176678142651,
+   "ratio_high": 1.0005026350665975,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=3584 n_experts=112 global_experts=896 topk=16 inter_dim=3072 n_tokens=2732 stage2_BM=128 stage2_BN=256 stage2_BK=128 bf16_C_A_slots=3\", [\"stage-2 C tile fp32 (3 A slots)\", \"stage-2 C tile bf16 (3 A slots)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 3584,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "inter_dim": 3072,
+    "n_tokens": 2732,
+    "stage2_BM": 128,
+    "stage2_BN": 256,
+    "stage2_BK": 128,
+    "bf16_C_A_slots": 3
+   },
+   "labels": [
+    "stage-2 C tile fp32 (3 A slots)",
+    "stage-2 C tile bf16 (3 A slots)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030999169430186,
+   "ratio_low": 1.0025680394947725,
+   "ratio_high": 1.0036320765602633,
+   "median": null
+  }
+ ]
+}
