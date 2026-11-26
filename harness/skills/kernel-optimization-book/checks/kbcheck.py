@@ -50,6 +50,7 @@ Q = Path(os.environ.get("KBCHECK_Q", "/exp/q"))
 RESULTS = Path(os.environ.get("KBCHECK_RESULTS", "/exp/results"))
 AKLR_ROOT = Path(os.environ.get("KBCHECK_AKLR", "/exp/aklr"))
 MIN_EFFECT = float(os.environ.get("KBCHECK_MIN_EFFECT", "0.01"))
+FLIP_TOLERANCE = float(os.environ.get("KBCHECK_FLIP_TOLERANCE", "0.02"))  # see _drifted
 _REGISTRY = None
 _LOCK_HELD = False
 _QUIET_DEPTH = 0
@@ -673,14 +674,28 @@ def freeze(check: Path, folders: list[Path], unstable: frozenset = frozenset()) 
     return expected
 
 
+def _drifted(want: dict, got: dict) -> bool:
+    """A comparison whose outcome changed only because its ratio moved a little across the tie line: the ratio is
+    within FLIP_TOLERANCE of the frozen one and the two arms did not swap places. Two GPUs, or two processes on
+    one, read the same pair up to 1-2% apart; a tie frozen at 1.002 that reads 0.987 is the same result."""
+    if got["kind"] != "comparison" or not want.get("ratio") or not got.get("ratio"):
+        return False
+    swapped = {want["outcome"], _outcome(got)} == {"a", "b"}
+    return not swapped and abs(math.log(got["ratio"] / want["ratio"])) <= FLIP_TOLERANCE
+
+
 def compare_with_expected(expected: dict, records: list[dict]) -> list[str]:
-    """The places whose outcome in ``records`` is not the expected one, one line each."""
+    """The places whose outcome in ``records`` is not the expected one, one line each: FLIP, or DRIFT for a
+    comparison that only moved across the tie line (see ``_drifted``); a DRIFT does not fail a re-run."""
     now = {_point_key(item): item for item in merged_points(records) if not item.get("control")}
     flips = []
     for want in expected["points"]:
         got = now.get(want["key"])
         if got is None:
             flips.append(f"MISSING {place_text(want['place'])} {want.get('labels') or want.get('what')}")
+        elif want["outcome"] != "unstable" and _outcome(got) != want["outcome"] and _drifted(want, got):
+            flips.append(f"DRIFT {place_text(want['place'])} {want.get('labels')}: expected {want['outcome']}, got "
+                         f"{_outcome(got)} (ratio {got['ratio']:.4f}, was {want['ratio']:.4f})")
         elif want["outcome"] != "unstable" and _outcome(got) != want["outcome"]:
             detail = (f"ratio {got['ratio']:.4f} ({got['ratio_low']:.4f}-{got['ratio_high']:.4f}), was "
                       f"{want['ratio']:.4f}" if got["kind"] == "comparison" else f"median {got['median']:.4g}")
@@ -705,14 +720,19 @@ def regress(check: Path, out: Path) -> int:
         if not records:
             print(f"ERROR {check}: no run succeeded ({label})")
             return 1
-        flips = compare_with_expected(expected, records)
+        found = compare_with_expected(expected, records)
+        flips = [line for line in found if not line.startswith("DRIFT ")]
         (folder / "regress.json").write_text(json.dumps({"check": str(check), "stage": label, "flips": flips,
+                                                         "drifts": [line for line in found if line not in flips],
                                                          "stack": stack()}, indent=1) + "\n")
         if not flips:
-            print(f"PASS {check}: {len(expected['points'])} places as expected ({label})")
+            drifts = len(found) - len(flips)
+            print(f"PASS {check}: {len(expected['points'])} places as expected ({label})"
+                  + (f"; {drifts} moved across the tie line by less than {100 * FLIP_TOLERANCE:g}%" if drifts else ""))
+            print("\n".join(found))
             return 0
     print(f"FLIP {check}: {len(flips)} of {len(expected['points'])} places")
-    print("\n".join(flips))
+    print("\n".join(found))
     return 2
 
 

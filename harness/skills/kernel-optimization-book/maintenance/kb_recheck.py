@@ -11,7 +11,9 @@ A statement of the book that gives a number names, in its evidence line, the tes
 (a shape, two arms) who was faster, or that the two tied, as two GPUs agreed when the statement was written. This
 script runs each test case again and compares: one process at 8 rounds first, three processes at the test case's
 own rounds for a test case whose first run differed. A place whose outcome changed is a FLIP: the statement
-resting on it is no longer shown by its test case, on this stack, and the page has to be read again.
+resting on it is no longer shown by its test case, on this stack, and the page has to be read again. A comparison
+that only moved across the 1% tie line, its ratio within 2% of the frozen one, is listed as a DRIFT and does not
+fail the run: two GPUs read the same pair that far apart.
 
 It needs a GPU, the kernel library this book is kept in installed from this checkout, and the layout the test
 cases were written against, which it makes with symbolic links when the paths are free:
@@ -116,8 +118,8 @@ def main() -> int:
         status = {0: "PASS", 2: "FLIP"}.get(code, "ERROR")
         count, unstable = places(check)
         rows.append({"check": name, "status": status, "places": count, "unstable": unstable,
-                     "seconds": round(time.time() - started), "detail": text.splitlines()[1:] if code == 2 else
-                     (text.splitlines()[-3:] if code else [])})
+                     "seconds": round(time.time() - started),
+                     "detail": text.splitlines()[-3:] if status == "ERROR" else text.splitlines()[1:]})
         print(f"[{number}/{len(checks)}] {status} {name} ({count} places, {rows[-1]['seconds']} s)", flush=True)
         for line in rows[-1]["detail"]:
             print(f"    {line}")
@@ -125,9 +127,10 @@ def main() -> int:
             {"shard": args.shard, "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "rows": rows},
             indent=1) + "\n")
     tally = {status: sum(row["status"] == status for row in rows) for status in ("PASS", "FLIP", "ERROR")}
+    drifts = sum(line.startswith("DRIFT ") for row in rows for line in row["detail"])
     print(f"{len(rows)} test cases: {tally['PASS']} as expected, {tally['FLIP']} with a flipped place, "
-          f"{tally['ERROR']} did not run; {sum(row['places'] for row in rows)} places; summary in "
-          f"{args.out / 'recheck.json'}")
+          f"{tally['ERROR']} did not run; {sum(row['places'] for row in rows)} places, {drifts} drifted across the "
+          f"tie line; summary in {args.out / 'recheck.json'}")
     return 2 if tally["FLIP"] else (1 if tally["ERROR"] else 0)
 
 
