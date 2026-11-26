@@ -43,12 +43,13 @@ sources:
   one row (8 B): read the operand order before choosing the store.
 - **Runs longer than 64 B gain nothing; wider store instructions still pay with 16 MiB of C or more.** On a store-only
   kernel (bf16, 4096 B rows) at equal instruction count, 32 B runs took 8.4–8.7% longer than 64 B runs with 64–512 MiB
-  of C and showed no difference at 2–16 MiB; 128 B runs against 64 B runs showed no difference at 2–16 MiB, took
-  2.7–4.7% longer at 64 MiB and 1.7–1.8% less at 512 MiB *(field, E58)*. There is no consistent gain past 64 B, so
-  pairing two bf16 columns into a dword reaches the run-length floor. The instruction count is another matter: with
-  the same bytes in runs of 64 B or more, paired dword stores took 2.9–6.1% longer than `dwordx2` and 3.5–11.2% longer
-  than `dwordx4` with 16–512 MiB of C, and the three showed no difference at 2 MiB *(field, E58)*. With 16 MiB of C or
-  more, store with the widest instruction the layout allows, and time it.
+  of C and showed no difference at 2–16 MiB; 128 B runs against 64 B runs showed no difference at 2, 16 and 512 MiB
+  and took 2.7–4.7% longer at 64 MiB *(field, E58)*. Nothing is gained past 64 B, so pairing two bf16 columns into a
+  dword reaches the run-length floor. The instruction count is another matter: with the same bytes in runs of 64 B or
+  more, paired dword stores took 4.2–6.1% longer than `dwordx2` and 6.6–11.2% longer than `dwordx4` with 16–64 MiB of
+  C, 2.9% and 3.5% longer at 512 MiB, and the three showed no difference at 2 MiB *(field, E58)*. With 16 MiB of C or
+  more, store with the widest instruction the layout allows; the 3–5% gaps here can differ by GPU, so time it at your
+  own shape.
 - **Give each workgroup C column blocks that start and end on 128 B lines, and keep C's base line-aligned.** Off-line
   blocks were slower at every size tested, and the cost grows with the bytes of C. On the store-only kernel, 128 B
   blocks at a 144 B pitch took 4.9–6.3% longer than at a 128 B pitch with 2 MiB of C, 12–13% at 16 MiB, 79–84% at
@@ -58,12 +59,14 @@ sources:
   m=4096 (192-column tiles, 16 B register-direct stores, 24 MiB) and 14% at m=16384 (256-column tiles, LDS-staged,
   96 MiB) *(field, E60)*. Tile widths whose bytes are not a multiple of 128 (72 or 96 bf16 columns) put block edges
   mid-line: prefer 64, 128 or 256 columns, or a line-aligned block plus a separate leftover strip. A sliced or offset
-  C view is not line-aligned.
+  C view is not line-aligned. The 3–5% costs at 2–16 MiB and at m=512 can differ by GPU; the costs from 12% up are
+  the ones to build on.
 - **Pairing cuts requests only on 16-wide fragments, and saves instructions on both.** A 16-wide fragment's scalar
   store makes 32 B runs and pairing makes them 64 B; a 32-wide fragment's scalar store already makes 64 B runs, so
   there pairing only halves the store instructions. On the store-only kernel, scalar stores took 11–35% longer than
-  paired ones on 16-lane runs and 4.0–34% longer on 32-lane runs with 16–512 MiB of C; at 2 MiB neither pairing
-  showed a difference *(field, E58)*. Pair 32-wide fragments too when C is 16 MiB or more.
+  paired ones on 16-lane runs with 16–512 MiB of C, and on 32-lane runs 34% longer at 16 MiB, 18% at 64 MiB and 4.0%
+  at 512 MiB; at 2 MiB neither pairing showed a difference *(field, E58)*. Pair 32-wide fragments too when C is
+  16–64 MiB; at 512 MiB the 4.0% is small enough to differ by GPU, so time it there.
 
 ## 2. Decide whether the store matters before changing it
 
@@ -75,8 +78,8 @@ Run three ablations of the epilogue:
 To delete the store without deleting the work, feed its data to an empty inline asm with side effects, so the MFMAs
 and conversions stay; fill C with NaN before the call and check it stays NaN. On a bf16 GEMM (N=2048, K=2048, 4 B
 paired stores), (1) took 5.1%, 7.0% and 8.3% off the kernel time at m=512, 2048 and 4096, while (3), the same stores
-of constant zero with no conversion or packing, showed no difference at m=512 and 2048 and took 1.3% off at
-m=4096 *(field, E62)*: there the store costs its bytes, not its VALU. Every ablation arm must write the same `M×N×2`
+of constant zero with no conversion or packing, showed no difference at any of them *(field, E62)*: there the store
+costs its bytes, not its VALU. Every ablation arm must write the same `M×N×2`
 bytes to the same rows.
 
 On four bf16 GEMMs, deleting only the final global C store (LDS staging kept) took this share off the kernel
@@ -85,15 +88,17 @@ time *(field, E61)*:
 | N, K | m=256 | m=512 | m=1024 | m=2048 | m=4096 |
 |---|---|---|---|---|---|
 | 2048, 2048 | 4.7% | 5.1% | | 7.0% | 8.3% |
-| 3584, 512 | 1.4% | | 15.9% | 11.0% | 10.1% |
+| 3584, 512 | no difference | | 15.9% | 11.0% | 10.1% |
 | 6144, 1536 | 4.1% | | | | 7.4% |
 | 7168, 512 | 8.9% | 10.6% | 14.4% | | 11.4% |
 
 Read it as the most store work can return there, not as a gain to expect. The share grows as the K steps per tile
 fall: with 8 K steps (K=512) it was 10–16% from m=512 to 4096, with 24–32 (K 1536–2048) 7.0–8.3% at m ≥ 2048. At
-m=256 it differs by kernel (1.4–8.9%). On a bf16 GEMM with N=3072 and one workgroup per CU, dropping every C store
-took 8.7%, 12.8% and 7.5% off at K=1024 and 2.8%, 4.2% and 3.2% at K=4096 (m=512, 4096, 16384) *(field, E63)*. At
-m ≤ 512, or at a shape not listed, measure the deletion on your own kernel before working on the epilogue.
+m=256 it differs by kernel, from no difference at N=3584, K=512 to 8.9% at N=7168, K=512; at m=256 the 2–5% shares
+can differ by GPU. On a bf16 GEMM with N=3072 and one workgroup per CU, dropping every C store took 8.7%, 12.8% and
+7.5% off at K=1024 (m=512, 4096, 16384), and only 2.8%, 4.2% and 3.2% at K=4096, shares small enough to differ by
+GPU *(field, E63)*. At m ≤ 512, or at a shape not listed, measure the deletion on your own kernel before working
+on the epilogue.
 
 ## 3. Store classes, from free to expensive
 
@@ -121,34 +126,43 @@ How to choose:
   different layout). The fill already takes arbitrary per-lane global offsets,
   and the LDS swizzle key still follows the LDS row, so the reader does not change. A lane's two n-fragments then
   hold adjacent columns and C goes out as dwords instead of shorts, with no added instruction. On a bf16 GEMM
-  (N=2048, K=2048), against the same kernel storing 2 B per value from an in-order fill, it took 2.0% off at m=2048
-  (128×128 tiles, 8 MiB of C) and 2.9% at m=4096 (256×128, 16 MiB), and showed no difference at m=512 and 1024
-  (2–4 MiB) *(field, E64)*. The gain grows with the bytes of C. It is a gain over narrower register stores; against
-  an LDS-staged store, race the two.
-- **When the output column is the operand's fast axis (NN/TN), use the row merge.** The transpose read's
-  addresses move columns only in whole 4-element (`tr_b16`) or 8-byte (`tr_b8`) pieces (`../attention/lds.md` §3),
-  and a 16 B fill chunk holds 16 whole columns, so neither can interleave single columns. One `permlane16_swap`
-  per fragment pair and one 16 B store took 3.6% off an 8 B per-fragment register store at m=256, 6.4% at m=893,
-  11% at m=2732 and 22% at m=16384 on a bf16 NT GEMM (N=7168, K=1536, 128×128 to 256×256 tiles) whose epilogue was
-  rebuilt as a row merge *(field, E65)*. Swapping packed bf16 dwords (16 swaps per wave at m=893) or f32 values (32)
-  showed no difference at any m *(field, E65)*: the store width decides, not the swap count. The packed form got 12
-  `s_nop` against 4, because the compiler waits after the `v_cvt_pk_bf16_f32` that writes the swap's operand.
+  (N=2048, K=2048, 32 K steps per tile), against the same kernel storing 2 B per value from an in-order fill, it took
+  2.0% off at m=2048 (128×128 tiles, 8 MiB of C) and 2.9% at m=4096 (256×128, 16 MiB), gains small enough to differ
+  by GPU, and showed no difference at m=512 and 1024 (2–4 MiB) *(field, E64)*. On a bf16 GEMM with N=7168, K=512
+  (8 K steps per tile), where the permuted fill turns two 8 B fragment stores into one 16 B store, the in-order fill
+  took 5.6% longer at m=64 (32×64 tiles, 0.9 MiB of C) and 17% at m=128 (64×64, 1.8 MiB), and showed no difference
+  at m=16 (16×64) *(field, E89)*. The bytes of C do not set the gain alone: the fewer K steps per tile, the larger
+  the store's share and the gain. It is a gain over narrower register stores; against an LDS-staged store, race the
+  two.
+- **When the output column is the operand's fast axis (NN/TN), use the row merge.** The transpose read's addresses
+  move columns only in whole 4-element (`tr_b16`) or 8-byte (`tr_b8`) pieces (`../attention/lds.md` §3), and a 16 B
+  fill chunk holds 16 whole columns, so neither can interleave single columns. One `permlane16_swap` per fragment pair
+  and one 16 B store took 3.6% off an 8 B per-fragment register store at m=256 (a gain small enough to differ by GPU),
+  6.4% at m=893, 11% at m=2732 and 22% at m=16384 on a bf16 NT GEMM (N=7168, K=1536, 128×128 to 256×256 tiles) whose
+  epilogue was rebuilt as a row merge *(field, E65)*. Swapping packed bf16 dwords (16 swaps per wave at m=893) or f32
+  values (32) showed no difference at any m *(field, E65)*: the store width decides, not the swap count. The packed
+  form got 12 `s_nop` against 4, because the compiler waits after the `v_cvt_pk_bf16_f32` that writes the swap's
+  operand.
 - *(field, E65)* An LDS round trip for a wider store is not a loss by itself; what it races decides. On that GEMM
-  CShuffle took 3.9% off the 8 B per-fragment register store at m=256, 8.4% at m=893, 16% at m=2732 and 27% at
-  m=16384, and took 2.1% (m=893), 5.2% (m=2732) and 6.1% (m=16384) off the packed row merge, with no difference at
-  m=256. A register store that a free address permutation already makes contiguous is a different contest: race it
-  against CShuffle on your kernel.
-- CShuffle is not only for `tile_n ≥ 128`: race it against the direct store at every tile width, and say which
-  direct store you raced. On the bf16 GEMM N=7168, K=1536, storing each 4-column fragment as 8 B from registers took
-  longer than CShuffle on every tile at least 64 wide: 2.1% at m=128 (64×64), 2.9% at m=256 (128×128), 9.1% at
-  m=893 (128×128), 20% at m=2732 (160×256) and 37% at m=16384 (256×256); on 32-column tiles (16×32 at m=8, 64×32 at
-  m=64) the two showed no difference *(field, E66)*. At K=768 on 256×256 persistent tiles, the 8 B direct store took
-  19% longer than per-wave LDS staging at m=6144, 20% at m=9397 and 67% at m=16384 *(field, E67)*. The gap grows
-  with the bytes of C; measure at the largest m you serve.
+  CShuffle took 3.9% off the 8 B per-fragment register store at m=256 (small enough to differ by GPU), 8.4% at m=893,
+  16% at m=2732 and 27% at m=16384, and took 5.2% (m=2732) and 6.1% (m=16384) off the packed row merge, 2.1% at m=893
+  (small enough to differ by GPU), with no difference at m=256. A register store that a free address permutation
+  already makes contiguous is a different contest: on bf16 GEMMs with K=512, a direct store fed by row-permuted B rows
+  showed no difference from LDS staging at N=7168 (m=1024 and 4096) and N=3584 (m=256, and m=1024 with the §4 overlap)
+  *(field, E90)*. Race the two on your kernel, and check first that the tile's C fits in LDS: at N=7168, K=512 the m ≤
+  2048 tile of that kernel would need 180224 B against the 163840 B of a CU, so it can only store direct.
+- CShuffle is not only for `tile_n ≥ 128`: race it against the direct store at every tile width, and say which direct
+  store you raced. On the bf16 GEMM N=7168, K=1536, storing each 4-column fragment as 8 B from registers took longer
+  than CShuffle on every tile at least 64 wide: 2.1% at m=128 (64×64) and 2.9% at m=256 (128×128), gaps small enough
+  to differ by GPU, 9.1% at m=893 (128×128), 20% at m=2732 (160×256) and 37% at m=16384 (256×256); on 32-column tiles
+  (16×32 at m=8, 64×32 at m=64) the two showed no difference *(field, E66)*. At K=768 on 256×256 persistent tiles, the
+  8 B direct store took 19% longer than per-wave LDS staging at m=6144, 20% at m=9397 and 67% at m=16384
+  *(field, E67)*. The gap grows with the bytes of C; measure at the largest m you serve.
 - **Feeding CShuffle, swap the MFMA operands:** with B first in the 16×16 MFMA of an NT GEMM a lane holds 4 adjacent
   columns, so each fragment is one 8 B LDS write (64 `ds_write_b16` → 8 `ds_write2_b64` per wave), no cross-lane op.
-  On the bf16 GEMM N=7168, K=1536 the natural order took 1.4% longer at m=893, 2.2% at m=2732 and 1.9% at m=16384,
-  and showed no difference at m 8–256 *(field, E68)*. It costs nothing; take it.
+  On the bf16 GEMM N=7168, K=1536 the natural order showed no difference at m 8–2732 and took 2.0% longer at
+  m=16384, a gap small enough to differ by GPU *(field, E68)*. The swap costs no instruction, so take it for the
+  LDS writes it saves, not for a time gain.
 
 **Instruction-level rules for cross-lane stores**
 - A `permlane16_swap` / `permlane32_swap` needs its wait states before it, not after. A VALU write to its VDST
@@ -165,8 +179,8 @@ How to choose:
 - With intrinsic swaps the compiler places the wait states itself, and the issue order does not reduce them: issuing
   all swaps before all stores raised the `s_nop` count from 12 to 19 (m=893), 51 to 57 (m=2732) and 16 to 21
   (m=16384) on the bf16 GEMM N=7168, K=1536, and left it unchanged in HIP *(field, E70)*. What removes them is
-  dropping a hard-coded `s_nop 1` for the intrinsic (8 → 1 in HIP). The two-phase order took 1.5% off at m=16384 and
-  showed no difference at m=893 and 2732 *(field, E70)*: judge it by time, not by the `s_nop` count.
+  dropping a hard-coded `s_nop 1` for the intrinsic (8 → 1 in HIP). The two-phase order showed no difference in time
+  at m=893, 2732 or 16384 *(field, E70)*: judge it by time, not by the `s_nop` count.
 - **Never store the high half of an f32 accumulator as bf16.** That is truncation, not round-to-nearest-even.
   - It cost 5.96–6.03 dB of SNR against round-to-nearest-even on bf16 GEMM outputs from f32 accumulators, K 128–7168,
     normal and positive uniform inputs (6.02 dB in theory) *(field, E71)*.
@@ -192,11 +206,11 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   (N 3584–7168, m 2048–4096) and 8.8% at K=2048 (N=3584, m=4096); the overlap recovered 22–32% of it, 58–98% of one
   K block's time *(field, E73)*.
 - On those tiles the overlap, with double-buffered staging, took 5.5% off at N=3584, K=512, m=2048, 7.9% at m=4096,
-  8.5% at N=7168, K=512, m=4096 and 2.8% at N=3584, K=2048, m=4096, against the same loop storing after the last
-  MFMA, where the tiles make 256–512 workgroups for 256 CUs *(field, E73)*. With 128 workgroups (N=3584, m=1024,
-  128×224) it showed no difference, and on a 128×128 4-wave tile at m=1024 it took 1.2% longer. Double
-  buffering the staging took 1.4% off the single-buffered overlap at m=2048 *(field, E73)*. The gain in percent
-  falls as K grows, because one K block is a smaller share of the kernel; race it per m bucket.
+  8.5% at N=7168, K=512, m=4096 and 2.8% at N=3584, K=2048, m=4096 (a gain small enough to differ by GPU), against
+  the same loop storing after the last MFMA, where the tiles make 256–512 workgroups for 256 CUs *(field, E73)*.
+  With fewer workgroups than CUs at m=1024 (128 of 128×224, or 224 of a 128×128 4-wave tile) it showed no
+  difference, and single- against double-buffered staging showed no difference at m=2048 *(field, E73)*. The gain in
+  percent falls as K grows, because one K block is a smaller share of the kernel; race it per m bucket.
 - **Keeping the store out of a phase with G2S is the default; race the other placement.** gfx950 has one in-order
   `vmcnt` for loads and stores (CDNA4 ISA), so a store in flight delays every later `vmcnt` wait for operand loads
   unless the counts account for it. FP4 (Primus-Turbo) therefore puts its fused C store in a peeled tail phase
@@ -205,72 +219,77 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   - Where in the next loop the store goes decides more than whether it moves. On a persistent bf16 GEMM (N=28672,
     K=512, 256×256 head tiles, 8 waves: 896–7168 tiles for 256 CUs at m 2048–16384), the last of four LDS-staged C
     passes was left in the wave's LDS slice and stored inside the next tile's K loop, with the `vmcnt` counts
-    corrected. Issued after the fourth K block it took 5.6% off at m=6144, 3.5% at m=8192, 1.1% at m=3072 and
-    m=16384, showed no difference at m=2048, and took 2.0% longer at m=4096; issued after the first K block it took
-    3.0% off at m=6144, 1.3% and 1.2% longer at m=4096 and 8192, and showed no difference at m 2048, 3072 and 16384
-    *(field, E79)*. The gain follows no simple count of tiles per workgroup here: keep the store after the tile's
-    own loop, and race a deferred last pass, issued mid-loop with exact `vmcnt` counts, at each m bucket where the
-    store is a large share of the tile. Carry the deferred pass staged in LDS (14 more VGPRs, no spills on this
-    tile); carried in registers it spilled.
+    corrected. Issued after the fourth K block it took 5.6% off at m=6144 and 3.4% at m=8192, took 2.0% longer at
+    m=4096, and showed no difference at m 2048, 3072 and 16384; the 2–4% gaps can differ by GPU. Issued after the
+    first K block it showed no difference at m 2048–4096, 8192 and 16384, and at m=6144 the two arms were within the
+    run-to-run spread *(field, E79)*. The gain follows no simple count of tiles per workgroup here: keep the store
+    after the tile's own loop, and race a deferred last pass, issued mid-loop with exact `vmcnt` counts, at each m
+    bucket where the store is a large share of the tile. Carry the deferred pass staged in LDS (14 more VGPRs, no
+    spills on this tile); carried in registers it spilled.
+- The trailing `s_nop` pad after asm MFMAs costs no measurable time: removing it from a bf16 GEMM with 16 asm-MFMA
+  fragments a wave (N=3648, K=7168, m=16384, 256×320 tiles) changed no output bit in 15 calls and showed no
+  difference in time *(field, E91)*. Keep it; removing it buys nothing.
 
 ## 5. Cache policy on the store
 
-- **C is write-once: race `sc1` (aux=16) and `nt` (aux=2) against the default per M bucket.** Turbo stores it `nt`
-  so it does not evict the A/B band the L2 tile order keeps (FP8:72-73). On a bf16 GEMM with N=1536, K=128, `sc1`
-  beat the default by 2.4% at m=16, 7.9% at m=893 and 15.8% at m=16384, and beat `nt` by 2.4%, 6.2% and 42.7%
-  *(field, E21)*. On a bf16 GEMM with N=3072, K=512, `sc1` beat the default by 3.6% at m=35107 and 3.0% at
-  m=342073, `nt` beat it by 2.5% and 3.2%, and `sc1` against `nt` was 1.1% faster at m=35107 and no difference at
-  m=342073 *(field, E22)*. The winner changes with M inside one kernel (the sign of `nt` below), so race the policy per
-  M bucket on your own build, and again after the loop changes. Leave `sc0` (aux=1) out of the race: it showed no
-  difference from the default wherever it was timed (bf16 GEMMs N=2048, K=2048, m 256–4096, and N=6144, K=1536,
-  m 256–1024, where it lost to `sc1` by as much as the default did) *(field, E82, E86, E87)*.
+- **C is write-once: race `sc1` (aux=16) and `nt` (aux=2) against the default per M bucket.** Turbo stores it `nt` so
+  it does not evict the A/B band the L2 tile order keeps (FP8:72-73). On a bf16 GEMM with N=1536, K=128, `sc1` beat
+  the default by 2.4% at m=16, 7.9% at m=893 and 15.8% at m=16384, and beat `nt` by 2.4%, 6.2% and 42.7%; the m=16
+  gains are small enough to differ by GPU *(field, E21)*. On a bf16 GEMM with N=3072, K=512, `sc1` beat the default by
+  3.6% at m=35107 and 3.0% at m=342073 and `nt` beat it by 2.5% and 3.2%, gains small enough to differ by GPU, and
+  `sc1` against `nt` showed no difference at either m *(field, E22)*. The winner changes with M inside one kernel (the
+  sign of `nt` below), so race the policy per M bucket on your own build, and again after the loop changes. Leave
+  `sc0` (aux=1) out of the race: it showed no difference from the default wherever it was timed (bf16 GEMMs N=2048,
+  K=2048, m 256–4096, and N=6144, K=1536, m 256–1024, where it lost to `sc1` by as much as the default did)
+  *(field, E82, E86, E87)*.
   - M 2–64, N=7168, K=512 (a decode kernel with 16 B C stores, about 4.4 µs): `sc1` took 2.4% off the default at
-    m=2, 3.7% at m=16 and 5.0% at m=64, and as much off `nt` *(field, E80)*.
+    m=2, 3.7% at m=16 and 5.0% at m=64, and as much off `nt` *(field, E80)*; below m=64 the gain is small enough to
+    differ by GPU.
   - M 1–128, N=28672, K=512 (a decode kernel, 16×64 to 64×128 tiles below m=128, 128×128 at m=128): the sign
     follows the tile of the m bucket. `sc1` took 3.4% longer than the default at m=32, the two showed no difference
-    at m=1 and 64 and were within the run-to-run spread at m=8, and `sc1` took 5.9% off at m=128; `nt` took 2.4% and
-    1.3% longer than the default at m=32 and 64, showed no difference at m 1–8, and took 5.3% off at m=128
-    *(field, E81)*.
+    at m=1 and 64 and were within the run-to-run spread at m=8, and `sc1` took 5.9% off at m=128; `nt` took 2.4%
+    longer than the default at m=32, showed no difference at m 1–8 and 64, and took 5.3% off at m=128
+    *(field, E81)*. The 2–4% losses at m=32 can differ by GPU; the m=128 gains are the ones to act on.
   - M 256–1024, N=6144, K=1536: `sc1` took 2.4% off both `sc0` and the default at m=256, and 3.7% off both at
-    m=1024; against `nt` it took 1.3% off at m=256 and showed no difference at m=1024 *(field, E82)*.
-  - M 256–4096, N=7168, K=512: `sc1` took 5.2% off the default at m=256, 9.2% at m=1024, 5.1% at m=2048 and 1.9%
-    at m=4096, and 2.8%, 2.4% and 4.4% off `nt` at m=256, 2048 and 4096; at m=1024 `sc1` and `nt` showed no
-    difference *(field, E83)*. Drop the default; race `nt` against `sc1` per bucket.
+    m=1024, gains small enough to differ by GPU; against `nt` it showed no difference at either m *(field, E82)*.
+  - M 256–4096, N=7168, K=512: `sc1` took 5.2% off the default at m=256, 9.2% at m=1024 and 5.1% at m=2048, and
+    showed no difference from it at m=4096; against `nt` it took 2.8%, 2.4% and 4.4% off at m=256, 2048 and 4096,
+    gaps small enough to differ by GPU, and showed no difference at m=1024 *(field, E83)*. Drop the default up to
+    m=2048; race `nt` against `sc1` per bucket.
   - M 512–4096, N=28672, K=512 (persistent, 256×256 head tiles, a head and a tail store, the tail kept `nt`): head
-    `sc1` took 1.9% off head `nt` at m=1024 and 1.4% at m=4096 and showed no difference at m=512 and 2048; the
-    default head store took 6.7%, 4.2% and 8.9% longer than `sc1` at m=512, 2048 and 4096 and showed no difference
-    at m=1024 *(field, E84)*. A kernel that stores its head `nt` whenever a workgroup runs more than one round
-    leaves that gain unused: the round count does not pick the policy.
-  - M 1024–4096, N=2048, K=2048 (4 B per lane column-pair stores, C 4–16 MiB): both non-default policies change
-    sign between m=1024 and 2048. `nt` took 1.3% off the default at m=1024 and took 1.5% and 1.1% longer at m=2048
-    and 4096; `sc1` took 1.8% off at m=1024 and took 3.0% and 1.9% longer at m=2048 and 4096; `sc0` showed no
-    difference at any m *(field, E86)*.
+    `nt` took 2.0% longer than head `sc1` at m=1024, a gap small enough to differ by GPU, and showed no difference
+    at m=512, 2048 and 4096; the default head store took 6.7%, 4.3% and 8.9% longer than `sc1` at m=512, 2048 and
+    4096 and showed no difference at m=1024 *(field, E84)*. Keep the head store off the default; between `nt` and
+    `sc1` the round count a workgroup runs does not pick, so race them.
+  - M 1024–4096, N=2048, K=2048 (4 B per lane column-pair stores, C 4–16 MiB): no policy beat the default. `nt`
+    and `sc0` showed no difference from it at any m; `sc1` took 2.9% longer at m=2048, a gap small enough to differ
+    by GPU, and showed no difference at m=1024 and 4096 *(field, E86)*.
   - N=3584, K=512: `sc1` took 6.4% off the default at m=256 (64×64 tiles), 9.9% at m=1024 (128×128,
-    register-direct store) and 11.0% at m=2048 (128×224, LDS-staged), and 6.0%, 3.2% and 2.5% off `nt`
-    *(field, E85)*. A change of store structure is a new race.
-  - Narrow N (N=256, K=6144, 96 K steps of 64; m 256–1024): no policy beat the default by 1% or more. On the
-    direct C store at m=256 `sc1` took 3.0% and `nt` 3.7% longer than the default; on the split-K last-arrival store
-    at m=512 and 1024 neither differed from it *(field, E77)*. A few KiB of C per tile behind a long K loop leaves
-    the policy nothing to win. N 64–128 were not raced.
-- **Do not give `nt` or `sc1` to sub-line stores of 2 B per lane; race `nt` on wider ones.** Their 32 B pieces need
-  L2 to merge them into 64 B writes. On a bf16 GEMM (N=2048, K=2048, m=256, K split over 4 waves, 1 MiB of C stored
-  2 B per lane) `nt` took 1.7% and `sc1` 4.0% longer than the default, and `sc0` showed no difference
-  *(field, E87)*. At 4 B per lane `nt` ranged from 1.3% faster
-  to 1.5% slower across m on the same GEMM *(field, E86)*.
+    register-direct store) and 11.0% at m=2048 (128×224, LDS-staged), and 6.0%, 3.2% and 2.5% off `nt`, the last
+    two small enough to differ by GPU *(field, E85)*. A change of store structure is a new race.
+  - Narrow N (N=256, K=6144, 96 K steps of 64; m 256–1024): no policy beat the default. On the direct C store at m=256
+    `sc1` took 3.0% and `nt` 3.7% longer than the default, gaps small enough to differ by GPU; on the split-K
+    last-arrival store at m=512 and 1024 neither differed from it *(field, E77)*. A few KiB of C per tile behind a
+    long K loop leaves the policy nothing to win. N 64–128 were not raced.
+- **Leave sub-line stores of 2–4 B per lane at the default.** On a bf16 GEMM (N=2048, K=2048, m=256, K split over
+  4 waves, 1 MiB of C stored 2 B per lane) `sc1` took 4.0% longer than the default, a gap small enough to differ by
+  GPU, and `nt` and `sc0` showed no difference *(field, E87)*. At 4 B per lane on the same GEMM no policy beat the
+  default at m 1024–4096 *(field, E86)*.
 - **`sc1` on whole-line C stores is a candidate to race, not one to avoid.** It beat the default at every m of both
-  GEMMs above: by 2.4–15.8% at N=1536, K=128 (m 16–16384) and by 3.0–3.6% at N=3072, K=512 (m 35107–342073)
-  *(field, E21, E22)*. Turbo uses system scope `sc0|sc1|nt` (aux=19; agent scope is `sc1` alone) only for a beta=1
-  burst from one tile per workgroup that is too large for L2, switching at 26 MiB of C (`_cstore_aux`, FP8:74-77,
-  1885); its comment places that about where the burst stops fitting in L2 beside the operand band.
-- **The sign of `nt` is shape-dependent, so race it.** On the N=1536, K=128 GEMM, `nt` against the default was no
-  difference at m=16, 1.6% faster at m=893 and 23% slower at m=16384 *(field, E21)*; on the N=3072, K=512 GEMM it was
-  2.5% and 3.2% faster at m=35107 and 342073 *(field, E22)*. Turbo's MXFP8 GEMM races it at a 1% margin instead of
-  pinning it (MX8:968-974).
-- **Race `nt` on a quantization kernel's stores before using it; the data store pays more than the scale store.**
-  On a HIP MXFP8 per-group quantization (hidden 7168, 256–65536 tokens, 56 KiB to 14 MiB of scales), `nt` on the
-  1 B E8M0 scale store took 1.3% longer at 1792 tokens and showed no difference at 256, 16384 and 65536; `nt` on
-  the 16 B FP8 data store took 2.0% longer at 1792 tokens, 13.6% at 16384 and 3.6% at 65536 and showed no
-  difference at 256 *(field, E88)*. `nt` was never faster on either store.
+  GEMMs above: by 2.4–15.8% at N=1536, K=128 (m 16–16384) and by 3.0–3.6% at N=3072, K=512 (m 35107–342073); the gains
+  under 5% can differ by GPU *(field, E21, E22)*. Turbo uses system scope `sc0|sc1|nt` (aux=19; agent scope is `sc1`
+  alone) only for a beta=1 burst from one tile per workgroup that is too large for L2, switching at 26 MiB of C
+  (`_cstore_aux`, FP8:74-77, 1885); its comment places that about where the burst stops fitting in L2 beside the
+  operand band.
+- **The sign of `nt` is shape-dependent, so race it.** On the N=1536, K=128 GEMM, `nt` against the default showed no
+  difference at m=16 and 893 and was 23% slower at m=16384 *(field, E21)*; on the N=3072, K=512 GEMM it was 2.5% and
+  3.2% faster at m=35107 and 342073, gains small enough to differ by GPU *(field, E22)*. Turbo's MXFP8 GEMM races it
+  at a 1% margin instead of pinning it (MX8:968-974).
+- **Do not mark a quantization kernel's data store `nt` without racing it.** On a HIP MXFP8 per-group quantization
+  (hidden 7168, 256–65536 tokens, 56 KiB to 14 MiB of scales), `nt` on the 1 B E8M0 scale store showed no
+  difference at any token count; `nt` on the 16 B FP8 data store took 13.6% longer at 16384 tokens, 2.0% at 1792 and
+  3.6% at 65536 (gaps small enough to differ by GPU), and showed no difference at 256 *(field, E88)*. `nt` was never
+  faster on either store.
 - **Do not cache split-K partials (aux 0) when one tile's splits can run on different XCDs and fold in the same
   kernel:** the folding workgroup reads stale partials. On a bf16 GEMM (N=144, K=7168, 2–3 splits folded by the
   last-arriving workgroup) aux-0 partials gave wrong output at every m from 40 to 112, SNR 3.7–10.8 dB in every run on
@@ -318,22 +337,24 @@ In FlyDSL: `../flydsl/gemm.md` § epilogue §7.
   - Then compare the tax with the unfused chain.
   - The tax is not a fixed fraction of the pass it replaces. On a bf16 GEMM (N=3072, K=1024, one workgroup per CU)
     with a SiLU epilogue, tax over a standalone SiLU pass was 0.26 at m=512 (64×96 tiles), 0.49 at m=2048
-    (128×192), 0.58 at m=8192 (256×192) and 1.07 at m=16384 (256×256, 768 tiles: 3 per CU); the unfused chain took
-    42%, 23% and 16% longer up to m=8192, and at m=16384 the fused kernel took 5.4% longer *(field, E75)*. The
+    (128×192) and 1.07 at m=16384 (256×256, 768 tiles: 3 per CU), and varied from run to run at m=8192 (256×192);
+    the unfused chain took 42%, 23% and 15% longer at m=512, 2048 and 8192, and at m=16384 the fused kernel took
+    3.6% longer, a gap small enough to differ by GPU *(field, E75)*. The
     epilogue runs at the GEMM's occupancy with no other workgroup to hide it, so time fused, bare and bare + pass
     at each new shape before committing.
 - **A static VALU instruction count is not a bottleneck diagnosis.** Use it to confirm a mechanism landed, and test
   causality by changing the instructions and timing the kernel. In the K loop of a bf16 GEMM at one workgroup per CU
   (N=3072, K=1024, m 512–16384), 2 dependent FMAs per K step (about 0.9% more static instructions) showed no
-  difference at any m, while 8 (about 3.4%) took 5.1% longer at m=512, 2.1% at m=2048 and 1.4% at m=8192; at
-  m=16384 the two arms were within the run-to-run spread *(field, E29)*.
+  difference at any m, while 8 (about 3.4%) took 4.9% longer at m=512 and 2.2% at m=2048 (a gap small enough to
+  differ by GPU), and showed no difference at m=8192 and 16384 *(field, E29)*.
 - **Measure how much VALU the main loop hides before moving work into it.** Insert N dependent FMAs per K step with
   a side-effect sink and time N = 0, 8, 16 and 32 at your tile and m. On that GEMM (16 K steps per tile; 64×96 tiles
   at m=512, 128×192 at m=2048, 256×192 at m=8192, 256×256 at m=16384: 256, 256, 512 and 768 workgroups for 256 CUs)
-  none was hidden: 8 / 16 / 32 FMAs per K step took 5.1 / 9.0 / 18.9% longer at m=512, 2.1 / 3.8 / 5.2% at m=2048
-  and 1.4 / 2.5 / 3.0% at m=8192, and 16 / 32 took 2.0 / 3.8% longer at m=16384 *(field, E30)*. FMAs 3–8 cost
+  little was hidden: 8 / 16 / 32 FMAs per K step took 4.9 / 8.9 / 18.8% longer at m=512 and 2.2 / 3.9 / 5.6% at
+  m=2048; at m=8192 8 showed no difference and 16 / 32 took 2.4 / 2.9% longer, and at m=16384 8 and 16 showed no
+  difference and 32 took 3.6% longer *(field, E30)*; costs under 5% can differ by GPU. FMAs 3–8 cost
   5.1–7.5 cycles each at m 512–8192 (at the 2.4 GHz peak clock), and the cost per FMA did not grow with N (FMAs
-  17–32: 0.9–6.4 cycles). Compiler-placed FMAs cost the same or less (32 per K step: 14.5 / 3.4 / 2.7 / 2.8% at
+  17–32: 0.9–6.4 cycles). Compiler-placed FMAs cost the same or less (32 per K step: 14.4 / 4.0 / 2.5 / 2.7% at
   m 512 / 2048 / 8192 / 16384), so an inline-asm fence is not what makes them cost *(field, E30)*. The share is
   largest on the shortest kernel, so measure at the smallest tile you ship.
 - **Two co-resident workgroups (occupancy 2) need `LDS ≤ 80 KiB` per workgroup and
@@ -402,8 +423,8 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E21 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1`, `nt` over `sc1`, `nt` over default: m=16 1.0241 / 1.0242 / 1.0001, m=893 1.0785 / 1.0615 / 0.9842, m=16384 1.1583 / 1.4274 / 1.2323 (bf16 GEMM N=1536, K=128) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_1.py
 - E22 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `nt`, default over `sc1`, `sc1` over `nt`: m=35107 1.0249 / 1.0358 / 0.9894, m=342073 1.0316 / 1.0300 / 1.0016 (bf16 GEMM N=3072, K=512) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_1.py
 - E24 [2026-09, gfx950, FlyDSL ?, N=?, ruler not stated; the month is the commit's] a non-temporal hint on the byte-granular E8M0 scale stores cost −15 … −40% across the thirteen production casts (Turbo MXFP8 dual-cast quantization kernels, `mxfp8_quant_flydsl.py`; Primus-Turbo d522ee0a (Primus-Turbo#505))
-- E29 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 2 / 8 dependent FMAs per K step in the K loop (side-effect asm) over none: m=512 1.0068 / 1.0506, m=2048 1.0041 / 1.0207, m=8192 1.0035 / 1.0139, m=16384 1.0034 / 1.0104, the last not agreed by the second GPU; 2 per K step about 0.9% and 8 about 3.4% more static instructions (bf16 GEMM N=3072, K=1024, one workgroup per CU, 256 / 256 / 512 / 768 tiles) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_1.py
-- E30 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 / 16 / 32 dependent FMAs per K step over none: m=512 1.0506 / 1.0898 / 1.1892, m=2048 1.0207 / 1.0375 / 1.0523, m=8192 1.0139 / 1.0253 / 1.0299, m=16384 1.0104 / 1.0202 / 1.0380 (8 not agreed by the second GPU); compiler-placed 8 / 32: 1.0386 / 1.1453, 1.0126 / 1.0343, 1.0130 / 1.0266, 1.0081 / 1.0275; cycles per added FMA at 2.4 GHz, FMAs 3–8: 7.474 / 5.628 / 5.124 (m=512 / 2048 / 8192), FMAs 17–32: 6.372 / 1.894 / 0.914 / 4.112 (bf16 GEMM N=3072, K=1024, one workgroup per CU, tiles 64×96 / 128×192 / 256×192 / 256×256, 16 K steps) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_1.py
+- E29 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 2 / 8 dependent FMAs per K step in the K loop (side-effect asm) over none: m=512 1.0061 / 1.0489, m=2048 1.0050 / 1.0221, m=8192 1.0037 / 1.0127, m=16384 1.0036 / 1.0098; 2 per K step about 0.9% and 8 about 3.4% more static instructions (bf16 GEMM N=3072, K=1024, one workgroup per CU, 256 / 256 / 512 / 768 tiles) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_1.py
+- E30 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 / 16 / 32 dependent FMAs per K step over none: m=512 1.0489 / 1.0886 / 1.1877, m=2048 1.0221 / 1.0393 / 1.0557, m=8192 1.0127 / 1.0240 / 1.0290, m=16384 1.0098 / 1.0193 / 1.0356; compiler-placed 8 / 32: 1.0369 / 1.1440, 1.0149 / 1.0402, 1.0122 / 1.0254, 1.0085 / 1.0268; cycles per added FMA at 2.4 GHz, FMAs 3–8: 7.474 / 5.628 / 5.124 (m=512 / 2048 / 8192), FMAs 17–32: 6.372 / 1.894 / 0.914 / 4.112 (bf16 GEMM N=3072, K=1024, one workgroup per CU, tiles 64×96 / 128×192 / 256×192 / 256×256, 16 K steps) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_1.py
 - E32 [2026-09, gfx950, FlyDSL ?, N=1, the 18-shape tuning run score, one run per arm; the 8 deep-K shapes, whose code did not change, as in-run control (+0.31% / +0.19%, max drift 1.59% / 0.49%)] C store policy on the 10 shallow-K shapes (K ≤ 6144) set to aux 1 (`sc0`, without `nt`) or aux 0 (default write-back) instead of `nt`: all 10 slower in both arms, worst QKV_dgrad −6.42% / −5.17%, out_proj_fwd −3.56% / −3.24%; A (67 MB) + B (8 MB) fit the 256 MB LLC, C (268 MB) does not (Turbo MXFP4 dense NT GEMM, a GEMM tuning run over 18 shapes; reported 2026-09-26)
 - E34 [2026-09, gfx950, FlyDSL ?, N=2, `us_min` per arm, ABBA twice, FlyDSL disk cache cleared before each value, each arm's stores checked in the ISA dump] all eight `sc0`/`nt`/`sc1` combinations (aux 0–3, 16–19) of the folded C stores: linear1_fwd 0.4440–0.4465 ms, a 0.56% spread, against 2.0% between the aux=2 default's own two reads; linear2_dgrad 0.64% spread (Flux MXFP4 dense GEMM, 16384×21504×3072 and 16384×15360×3072)
 - E49 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=40 probe rounds per shape plus 6 s sustained segments per arm, in-process event timing, A/A 0.57%, sclk read from sysfs, power cap 1400 W] bf16 GEMM, M=N=8192, 256×128×64 tiles, the C store kept in a branch never taken: deleting it, K=1024 −22.74%, sustained clock 0.909–0.911× the store arm's; K=4096 −6.63%
@@ -420,24 +441,28 @@ does not, the line says which date it is. "Turbo" is Primus-Turbo.
 - E65 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58; instruction counts from the final ISA; run again on a second GPU] m=256 / 893 / 2732 / 16384 (128×128, 128×128, 160×256 and 256×256 persistent 8-wave tiles): f32 over packed row merge 1.0008 / 1.0006 / 0.9999 / 1.0002; 8 B per-fragment register store over packed row merge 1.0377 / 1.0681 / 1.1282 / 1.2822; CShuffle over packed row merge 0.9973 / 0.9789 / 0.9478 / 0.9390; CShuffle over the 8 B register store 0.9610 / 0.9164 / 0.8401 / 0.7323; at m=893 16 against 32 `v_permlane16_swap` and 12 against 4 `s_nop` (packed, f32) (bf16 NT GEMM N=7168, K=1536, its epilogue rebuilt as each arm, all ending in 16 B stores but the 8 B arm) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_7.py
 - E66 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 B per-fragment register store over CShuffle (16 B stores): m=8 (16×32) 0.9924, m=64 (64×32) 1.0080, m=128 (64×64) 1.0210, m=256 (128×128) 1.0285, m=893 (128×128) 1.0908, m=2732 (160×256) 1.1970, m=16384 (256×256) 1.3682 (bf16 GEMM N=7168, K=1536) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_1.py
 - E67 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 B per-fragment register store over per-wave LDS staging with 16 B stores: m=6144 86.349 against 72.617 µs (1.1892), m=9397 115.257 against 96.005 (1.2004), m=16384 251.115 against 150.034 (1.6735) (bf16 GEMM N=7168, K=768, 256×256 persistent tiles) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_10.py
-- E68 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58; LDS write counts from the final ISA; run again on a second GPU] CShuffle fed in the natural operand order (64 `ds_write_b16` per wave) over the swapped order (8 `ds_write2_b64`): m=8 / 64 / 128 / 256 0.9995 / 1.0015 / 1.0049 / 1.0049, m=893 1.0144, m=2732 1.0224, m=16384 1.0190 (bf16 GEMM N=7168, K=1536) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_1.py
+- E68 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58; LDS write counts from the final ISA; run again on a second GPU] CShuffle fed in the natural operand order (64 `ds_write_b16` per wave) over the swapped order (8 `ds_write2_b64`): m=8 / 64 / 128 / 256 0.9996 / 1.0016 / 1.0045 / 1.0055, m=893 1.0142, m=2732 1.0194, m=16384 1.0200 (bf16 GEMM N=7168, K=1536) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_1.py
 - E69 [2026-11, gfx950 (MI355X), HIP, N=3, 5 launches per process at 1 and 8 workgroups of 256 threads per CU, every output word compared with a build with 5 wait states, `s_nop` counted in the device ISA, run again on a second GPU] asm `v_cvt_pk_bf16_f32` → `v_permlane16_swap_b32` with no wait state: 0.191 / 0.190 of the words wrong with the cvt writing SRC0, 0.192 / 0.189 writing VDST (1 / 8 workgroups per CU); 0 with 2 wait states; a `v_mov_b32` reading the swap's results with none: 0; compiled HIP, the compiler's cvt then a swap: 1 `s_nop` before the intrinsic, 0 before the asm swap, 0 words wrong in both (HIP microbenchmark) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_6.py
 - E70 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0 and HIP, N=3, `s_nop` counted in the final ISA; time with the ruler of E58; run again on a second GPU] all swaps first against interleaved, packed row merge with intrinsic swaps: `s_nop` 19 / 12 (m=893), 57 / 51 (m=2732), 21 / 16 (m=16384) with 16 / 20 / 32 `v_permlane16_swap`; interleaved over all swaps first 0.9927 / 1.0034 / 1.0154 (bf16 GEMM N=7168, K=1536); HIP, 8 cvt-swap-store groups: 1 `s_nop` in either order with intrinsics, 8 with a hard-coded `s_nop 1`, 0 with asm swaps check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_8.py
 - E71 [2026-11, gfx950 (MI355X) host, FlyDSL ?, N=3, CPU: fp32 accumulation in the MFMA's order against an fp64 reference, 3 seeds per place, run again on a second host] SNR lost by truncating the f32 accumulator to bf16 instead of round-to-nearest-even: 5.983 / 5.993 / 5.987 dB at K=128 / 1536 / 7168 with normal inputs, 5.955 / 6.033 / 6.016 dB with positive uniform inputs (bf16 GEMM outputs, m=256, N=512) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_3.py
 - E72 [2026-11, gfx950, FlyDSL ?, N=3, LLVM assembler acceptance, run again on a second host] odd-based VGPR tuples rejected for MUBUF x2 / x3 / x4 stores, MUBUF x2 loads, global x2 stores and `ds_write_b64`, even-based accepted check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_4.py
 - E73 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58; no-store control with the store behind a branch on a workgroup id never launched; run again on a second GPU] C staged through LDS, 8-wave tiles: store cost (after-loop store minus no-store, share of the after-loop kernel) 24.75% (N=3584 K=512 m=2048, 128×224), 27.71% (m=4096, 256×224), 28.54% (N=7168 K=512 m=4096, 256×224), 8.794% (N=3584 K=2048 m=4096), 17.55% (N=3584 K=512 m=1024, 128×224); share of it the overlap recovers 22.24 / 28.45 / 29.65 / 31.97 / 5.523%; overlap gain over one K block's time 58.35 / 87.26 / 94.54 / 98.46 / 9.489%; after-loop store over the double-buffered overlap 1.0584 / 1.0855 / 1.0923 / 1.0289 / 1.0099 (the last tie in one of 3 runs); 128×128 4-wave tile at m=1024 0.9880; single over double buffer 1.0147 (m=2048) (bf16 GEMMs) check: checks/gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas/check_1.py
 - E74 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, `v_cndmask_b32` and instructions counted in the final ISA; time with the ruler of E58; run again on a second GPU] N passed at run time; per sub-tile / hoisted: `v_cndmask_b32` 2 / 2 (m=21, 1 sub-tile), 4 / 3 (m=35, 2), 6 / 4 (m=70, 3), 4 / 1 (m=64, 4), 8 / 1 (m=128, 8); instructions 321 / 321, 664 / 663, 769 / 755, 851 / 841, 1374 / 1336; time per sub-tile over hoisted 1.0004 / 0.9998 / 0.9985 / 1.0014 / 1.0003; outputs bit-exact (bf16 GEMM N=7168, K=512) check: checks/gemm__epilogue__06_6_bounds_without_per_column_masks/check_1.py
-- E75 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] SiLU fused minus bare GEMM against a standalone SiLU pass: m=512 1.212 against 4.715 µs (0.259), m=2048 4.163 against 8.568 (0.486), m=8192 13.65 against 23.58 (0.579), m=16384 44.3 against 41.32 (1.071); GEMM then SiLU over fused 1.4216 / 1.2311 / 1.1594 / 0.9487 (bf16 GEMM N=3072, K=1024, one workgroup per CU, tiles 64×96 / 128×192 / 256×192 / 256×256) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_3.py
+- E75 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] SiLU fused minus bare GEMM against a standalone SiLU pass: m=512 1.212 against 4.715 µs (0.259), m=2048 4.163 against 8.568 (0.486), m=16384 44.3 against 41.32 (1.071); at m=8192 the fused-minus-bare time was unstable across runs; GEMM then SiLU over fused 1.4178 / 1.2299 / 1.1474 / 0.9652 (m=512 / 2048 / 8192 / 16384) (bf16 GEMM N=3072, K=1024, one workgroup per CU, tiles 64×96 / 128×192 / 256×192 / 256×256) check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_3.py
 - E76 [2026-11, gfx950 (MI355X), HIP, N=3, the ruler of E58, run again on a second GPU] 4-wave sleep kernels with set static LDS and arch + AGPR registers, 512 workgroups: 16 KiB with 128 + 128 over the same at 256 workgroups 1.0026; against it, 80 KiB 0.9999, 256 + 0 0.9999, 64 + 192 1.0001; 81 KiB 1.9433, 96 KiB 1.9528, 136 + 128 1.9479, 64 + 200 1.9481 check: checks/gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz/check_2.py
 - E77 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc1` over default and `nt` over default: m=256 (direct C store) 1.0300 / 1.0370, m=512 (split-K last-arrival store) 0.9974 / 0.9985, m=1024 0.9943 / 0.9973 (bf16 GEMM N=256, K=6144) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_8.py
 - E78 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the split-K partial store's aux changed; aux 18 over aux 17 and aux 16 over aux 17: m=40 1.0619 / 1.0046, m=64 1.0539 / 1.0051, m=96 1.0785 / 1.0005, m=112 1.0562 / 1.0045; aux 0 output SNR 3.7–10.8 dB in every run on both GPUs, so its arms were not timed (bf16 GEMM N=144, K=7168, split 2 / 2 / 3 / 2, the last-arriving workgroup folds the partials in the same kernel) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_6.py
-- E79 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] deferred over after-loop store, the last of 4 LDS-staged C passes stored in the next tile's K loop after K-block 3 / after K-block 0: m=2048 1.0092 / 1.0004, m=3072 0.9887 / 0.9979, m=4096 1.0201 / 1.0128, m=6144 0.9437 / 0.9696, m=8192 0.9648 / 1.0119, m=16384 0.9890 / 1.0030; same-arm control 0.9997; 254 VGPRs against 240, no spills (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles, 8 waves) check: checks/gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas/check_2.py
+- E79 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] deferred over after-loop store, the last of 4 LDS-staged C passes stored in the next tile's K loop after K-block 3 / after K-block 0: m=2048 1.0102 / 1.0005, m=3072 0.9886 / 0.9976, m=4096 1.0202 / 1.0131, m=6144 0.9441 / 0.9690 (the GPUs disagreed on the second), m=8192 0.9664 / 1.0123, m=16384 0.9892 / 1.0035; same-arm control 0.9998; 254 VGPRs against 240, no spills (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles, 8 waves) check: checks/gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas/check_2.py
 - E80 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=2 1.0245 / 1.0242, m=16 1.0386 / 1.0390, m=64 1.0528 / 1.0529; `sc1` 4.38–4.41 µs; same-arm control 1.0002 (bf16 decode GEMM N=7168, K=512, 16 B C stores) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_2.py
 - E81 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc1` over default and `nt` over default: m=1 0.9976 / 1.0004, m=8 1.0175 (the second GPU disagreed) / 1.0059, m=32 1.0336 / 1.0235, m=64 0.9955 / 1.0126, m=128 0.9409 / 0.9474 (bf16 decode GEMM N=28672, K=512, 128×128 tiles at m=128) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_2.py
 - E82 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; `sc0` over `sc1`, default over `sc1`, `sc1` over `nt`: m=256 1.0242 / 1.0242 / 0.9875, m=1024 1.0388 / 1.0384 / 1.0042; same-arm control 1.0001 (bf16 GEMM N=6144, K=1536) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_3.py
 - E83 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=256 1.0552 / 1.0284, m=1024 1.1018 / 0.9994, m=2048 1.0541 / 1.0241, m=4096 1.0198 / 1.0455 (bf16 GEMM N=7168, K=512) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_3.py
-- E84 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the head C store's aux changed, the tail at `nt`; `nt` over `sc1` and default over `sc1`: m=512 1.0054 / 1.0672, m=1024 1.0195 / 1.0005, m=2048 1.0079 / 1.0419, m=4096 1.0137 / 1.0889; same-arm control 1.0002 (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_4.py
+- E84 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the head C store's aux changed, the tail at `nt`; `nt` over `sc1` and default over `sc1`: m=512 1.0052 / 1.0670, m=1024 1.0203 / 1.0008, m=2048 1.0084 / 1.0426, m=4096 1.0141 / 1.0892; same-arm control 1.0000 (bf16 persistent GEMM N=28672, K=512, 256×256 head tiles) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_4.py
 - E85 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed; default over `sc1` and `nt` over `sc1`: m=256 (64×64) 1.0681 / 1.0639, m=1024 (128×128, register-direct store) 1.1103 / 1.0326, m=2048 (128×224, LDS-staged) 1.1233 / 1.0252 (bf16 GEMM N=3584, K=512) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_4.py
-- E86 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed, 4 B per lane column-pair stores; default over `nt`, `sc0` over default, `sc1` over default: m=1024 1.0128 / 0.9997 / 0.9819, m=2048 0.9852 / 1.0000 / 1.0295, m=4096 0.9895 / 0.9998 / 1.0188 (bf16 GEMM N=2048, K=2048, C 4 / 8 / 16 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_5.py
+- E86 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed, 4 B per lane column-pair stores; default over `nt`, `sc0` over default, `sc1` over default: m=1024 1.0128 / 1.0003 / 0.9816, m=2048 0.9854 / 1.0000 / 1.0292, m=4096 0.9894 / 1.0001 / 1.0187 (bf16 GEMM N=2048, K=2048, C 4 / 8 / 16 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_5.py
 - E87 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] only the C-store aux changed, 2 B per lane stores (K split over 4 waves); `nt` over default, `sc1` over default, `sc0` over default: 1.0171 / 1.0398 / 1.0000; same-arm control 1.0003 (bf16 GEMM N=2048, K=2048, m=256, C 1 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_5.py
 - E88 [2026-11, gfx950 (MI355X), HIP, N=3, the ruler of E58, run again on a second GPU] `nt` over default on the 1 B E8M0 scale store and on the 16 B FP8 data store: 256 tokens 1.0022 / 0.9901, 1792 1.0130 / 1.0202, 16384 1.0056 / 1.1363, 65536 1.0019 / 1.0363; same-arm control 1.0003 (HIP MXFP8 per-group quantization, hidden 7168, scales 56 KiB to 14 MiB) check: checks/gemm__epilogue__05_5_cache_policy_on_the_store/check_7.py
+
+- E89 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] 8 B C stores from an in-order B fill over 16 B stores from a row-permuted fill: m=16 (16×64) 0.9921, m=64 (32×64) 1.0557, m=128 (64×64) 1.1706; same-arm control 1.0003 (bf16 GEMM N=7168, K=512, C 0.2 / 0.9 / 1.8 MiB) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_9.py
+- E90 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] C staged through LDS over a register-direct C store fed by a row-permuted B fill: N=7168 m=1024 1.0037, m=4096 1.0078; N=3584 m=256 (64×64) 0.9973, m=1024 (128×128, the direct arm with the last-K overlap) 1.0184; same-arm control 1.0000 (bf16 GEMMs, K=512, C 1.8–56 MiB) check: checks/gemm__epilogue__03_3_store_classes_from_free_to_expensive/check_5.py
+- E91 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the ruler of E58, run again on a second GPU] no pad over the `s_nop` pad after the asm MFMAs 1.0026, same-arm control 1.0008; output elements differing bitwise, no pad against padded: 0 in 15 calls (bf16 GEMM N=3648, K=7168, m=16384, 256×320 tiles, 16 asm-MFMA fragments a wave) check: checks/gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas/check_3.py

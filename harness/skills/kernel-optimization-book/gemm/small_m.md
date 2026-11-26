@@ -7,7 +7,7 @@ gens: [gfx950]
 dtypes: [bf16]
 regimes: ["M 1-256", read-once B, small-M, skinny, split-k]
 flydsl: 0.3.2
-basis: "measured N=3 (§1–§8 and the floors; kernel time in a CUDA graph with the cache flushed, every check run again on a second GPU); the lines of §1 and §5 whose evidence names no check, and the Unverified records, are field records, each with its N under Evidence"
+basis: "measured N=3 (§1–§8 and the floors; kernel time in a CUDA graph with the cache flushed; every check an evidence line names was run again on a second GPU); E196–E199 of §6 are one GPU's record of a check not yet run again, and the lines of §1 and §5 whose evidence names no check, and the Unverified records, are field records, each with its N under Evidence"
 sources:
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/splitk_hgemm.py
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/small_m_hgemm.py
@@ -63,13 +63,13 @@ from your own m=1 kernel on the same timer, not from the byte count.
 ## 1. Measure it the way the model step runs it
 
 - **Time B cold, as a step that touches each weight once reads it** (as decode does); a benchmark that replays one
-  weight keeps part of it in the 256 MB MALL/L2. *(field, E148)* The same kernel read 2–22% faster with one weight
-  replayed than with the cache flushed at m ≤ 8 (B 4–360 MiB: N 512–6144, K 4096–30720), and 23–39% faster at m=64
-  on a 12.25 MiB B (N=896, K=7168); at m=64 on a 192 MiB B (N=6144, K=16384) the two read the same. A replayed
-  weight can invert a ranking: at N=512, K=4096, m=1 a FlyDSL kernel was 17.8% faster than aiter's `gemm_a16w16`
-  cold and 1.2% slower replayed; at N=896, K=7168, m=64 a 4.0% margin cold read 17.9% replayed. At (8, 6144, 16384)
-  four configurations kept their order under both. aiter's entry has no tuned row there and runs torch: 45.5 µs
-  cold, against 31.3 µs for a FlyDSL kernel.
+  weight keeps part of it in the 256 MB MALL/L2. *(field, E148)* The same kernel read 2.7–22% faster with one weight
+  replayed than with the cache flushed at m ≤ 8 (B 4–360 MiB: N 512–6144, K 4096–30720), and 22–39% faster at m=64 on
+  a 12.25 MiB B (N=896, K=7168); at m=64 on a 192 MiB B (N=6144, K=16384) the two read the same. A replayed weight can
+  hide a ranking: at N=512, K=4096, m=1 a FlyDSL kernel was 17% faster than aiter's `gemm_a16w16` cold and no
+  different replayed; at N=896, K=7168, m=64 a 4.0% margin cold, a small one, read 17.9% replayed. At (8, 6144, 16384)
+  four configurations kept their order under both. aiter's entry has no tuned row there and runs torch: 45.5 µs cold,
+  against 31.3 µs for a FlyDSL kernel.
 - **Rotate enough copies of B that the rotated bytes exceed the 256 MB MALL.** *(field, E149)* aiter's
   `run_perftest` with its automatic count (min(32 GiB / input bytes, iterations): 201 copies here) read the same
   as explicit counts of 8–128: 16.16 against 16.08–16.20 µs at (8, 3072, 8192), a 48 MiB B, and 6.51 against
@@ -108,7 +108,7 @@ from your own m=1 kernel on the same timer, not from the byte count.
 - **Measure the streaming ceiling with the best streaming kernel you have, at your B size**, not the datasheet
   bandwidth and not a row sum. *(field, E152)* A torch row sum read 5.73 TB/s over 476 MB but 5.23 TB/s over 360 MiB
   and 4.18 TB/s over 192 MiB, while FlyDSL small-m GEMMs read those B at 5.90 TB/s ((8, 6144, 30720)) and 6.11 TB/s
-  ((8, 6144, 16384)), 11–31% faster than the row sum; aiter's `gemm_a16w16` 5.91 and 4.74 TB/s.
+  ((8, 6144, 16384)), in 12% and 32% less time than the row sum; aiter's `gemm_a16w16` 5.91 and 4.74 TB/s.
 
 ## 2. Classify each call site first: streaming or latency-bound
 
@@ -119,8 +119,8 @@ The lessons below flip sign between two regimes. Decide which one a call site is
 |---|---|---|
 | Example | o_proj / q_b / qkv projections, B tens of MB, ~100+ N-blocks | a narrow-N projection, B ≈ 1.5–3 MB |
 | Bound by | HBM read of B | launch, reduction and memory latency |
-| Split-K, more blocks | lose once tiles × splits pass one 256-CU round: at m=8 on N=6144 (64 tiles of 32×96), split-K 8 on 512 workgroups was 5.2% slower than split-K 4 on 256 at K=16384 (B 192 MiB) and 19.7% at K=4096 (B 48 MiB); below a round more blocks won even here, split-K 2 on 128 workgroups 1.18× slower than split-K 4 *(field, E153)* | win: split-K 8 was 1.6–1.7× faster than split-K 1–2 at m=8 on N 128, 256 and 1024 (B 2–16 MiB; 8–64 workgroups → 32–256), B's cache policy the same in both arms *(field, E153)* |
-| `nt` on B | won by 5–6% against cached (`sc0`) at m=8 on N=6144 (B 48 and 192 MiB, split-K 4 on 32×96 tiles) *(field, E153)*; lost on another stream (§6) | no difference on 2 MiB rows (N 128 and 256, split-K 8: within 0.3%) *(field, E153)* |
+| Split-K, more blocks | lose once tiles × splits pass one 256-CU round: at m=8 on N=6144 (64 tiles of 32×96), split-K 8 on 512 workgroups was 5.1% slower than split-K 4 on 256 at K=16384 (B 192 MiB) and 19.7% at K=4096 (B 48 MiB); below a round more blocks won even here, split-K 2 on 128 workgroups 1.18× slower than split-K 4 *(field, E153)* | win: split-K 8 was 1.6–1.7× faster than split-K 1–2 at m=8 on N 128, 256 and 1024 (B 2–16 MiB; 8–64 workgroups → 32–256), B's cache policy the same in both arms *(field, E153)* |
+| `nt` on B | won by 5–7% against cached (`sc0`) at m=8 on N=6144 (B 48 and 192 MiB, split-K 4 on 32×96 tiles) *(field, E153)*; lost on another stream (§6) | no difference on 2 MiB rows (N 128 and 256, split-K 8: within 0.3%) *(field, E153)* |
 
 What decides the column is tiles × splits against 256 CUs, not B's size against L2. *(field, E153)* At m=8 a 16 MiB
 B (N=1024, K=8192) behaved like the 2 MiB rows: split-K 8 on 256 workgroups 9.70 µs against split-K 2 on 64,
@@ -130,53 +130,53 @@ workgroups, no split) 6.43 TB/s.
 
 ## 3. Grid size at small M
 
-- **Count real workgroups against the 256-CU dispatch round before anything else.** *(field, E154)* On a 4-wave
-  skinny kernel at m=8, K=7168, 264 workgroups of 4-column tiles (N=1056) took 8.43 µs against 6.01 µs for 256
-  (N=1024): 40% more time for 3% more work, whether one or two workgroups fit a CU; halving the grid to 132
-  (8-column tiles) took 6.57 µs. At 256 workgroups, 72 against 96 KiB of LDS a workgroup (two or one per CU) made no
-  difference. Empty workgroups that exit at once are not a round: 8 or 16 appended at the tail of a 1D grid made no
-  difference (256 → 264, 512 → 528); interleaved in the rows of a 2D grid they cost 1.9% with one workgroup per CU and
-  32% with two fitting a CU (K=7168), 1.2% on 128 → 136, and no difference at K=2048. Pad at the tail of a 1D grid,
-  and time the grids around a full round on the binary you serve (`../pitfalls/measured_a_different_build.md`).
-  `grid_pricing.md` §1 has the arithmetic.
-- **"Fewer tiles than CUs" is necessary for starvation, not sufficient.** *(field, E154)* On the same kernel at
-  m=16, K=7168, a 47.7 MB cold B (N=3328) on 208 workgroups of 16-column tiles beat 416 workgroups of 8-column tiles
-  by 22% and 832 of 4-column tiles by 57%, though it read B at only ~3.6 TB/s; at N=1024 (14.7 MB) 64 workgroups lost
-  by 27% to 256. More workgroups made by narrowing the tile paid only far below a round (64 of 256 here); between
+- **Count real workgroups against the 256-CU dispatch round before anything else.** *(field, E154)* On a 4-wave skinny
+  kernel at m=8, K=7168, 264 workgroups of 4-column tiles (N=1056) took 8.43 µs against 6.01 µs for 256 (N=1024): 40%
+  more time for 3% more work, whether one or two workgroups fit a CU; halving the grid to 132 (8-column tiles) took
+  6.57 µs. At 256 workgroups, 72 against 96 KiB of LDS a workgroup (two or one per CU) made no difference. Empty
+  workgroups that exit at once are not a round: 8 or 16 appended at the tail of a 1D grid made no difference (256 →
+  264, 512 → 528); interleaved in the rows of a 2D grid they cost 34% where two workgroups fit a CU (K=7168) and made
+  no difference with one workgroup a CU, on 128 → 136 or at K=2048. Pad at the tail of a 1D grid, and time the grids
+  around a full round on the binary you serve (`../pitfalls/measured_a_different_build.md`). `grid_pricing.md` §1 has
+  the arithmetic.
+- **"Fewer tiles than CUs" is necessary for starvation, not sufficient.** *(field, E154)* On the same kernel at m=16,
+  K=7168, a 47.7 MB cold B (N=3328) on 208 workgroups of 16-column tiles beat 416 workgroups of 8-column tiles by 22%
+  and 832 of 4-column tiles by 61%, though it read B at only ~3.6 TB/s; at N=1024 (14.7 MB) 64 workgroups took 38%
+  longer than 256. More workgroups made by narrowing the tile paid only far below a round (64 of 256 here); between
   ~200 and 256 race them.
-- **On a wide N, cover M with one M-block: `tile_m = align_up(M, 16)`.** Each M-block re-streams all of B.
-  *(field, E155)* On a 4-wave skinny kernel at N=38720, K=6144 (476 MB, cold), one M-block beat two or three by
-  1.48× at m=24 (115.4 against 170.9 µs), 1.76× at m=48, 1.42× at m=64 and 1.27× at m=96; at N=7168, K=4096, m=32
-  by 4.8%. At N=1024, K=7168, m=24, where the N-tiles alone fill one round, two 16-row M-blocks with 8-column tiles
-  beat one 32-row M-block with 4-column tiles by 20%, 256 workgroups both. The rule holds while N / tile_n fills
-  several rounds of 256; at or below one round, race M-splits that keep the grid at one round. Make sure the tuner's
-  `tile_m` filter can produce `align_up(M, 16)` for every M it covers.
+- **On a wide N, cover M with one M-block: `tile_m = align_up(M, 16)`.** Each M-block re-streams all of B. *(field,
+  E155)* On a 4-wave skinny kernel at N=38720, K=6144 (476 MB, cold), one M-block beat two or three by 1.48× at m=24
+  (115.4 against 170.9 µs), 1.76× at m=48, 1.42× at m=64 and 1.27× at m=96; at N=7168, K=4096, m=32 by 5.0%. At
+  N=1024, K=7168, m=24, where the N-tiles alone fill one round, two 16-row M-blocks with 8-column tiles beat one
+  32-row M-block with 4-column tiles by 26%, 256 workgroups both. The rule holds while N / tile_n fills several rounds
+  of 256; at or below one round, race M-splits that keep the grid at one round. Make sure the tuner's `tile_m` filter
+  can produce `align_up(M, 16)` for every M it covers.
 - **On a narrow N, at a one-round grid, more small M-blocks with wider N tiles beat fewer tall M-blocks with
   4–8-column tiles.** *(field, E182)* On a 4-wave FlyDSL skinny kernel (waves split K inside the workgroup, B cold),
   256 workgroups in both arms: at N=1024, K=7168, m=16 two 8-row M-blocks of 8-column tiles took 5.92 µs against 7.20
-  for one 16-row M-block of 4-column tiles (22%); at m=32 four 8-row M-blocks of 16-column tiles 7.16 against 7.62 for
-  two 16-row M-blocks of 8-column tiles (6.7%); at m=64 four 16-row M-blocks of 16-column tiles 8.73 against 10.15 for
-  two 32-row M-blocks of 8-column tiles (16%). The same split won 19% at N=2048, K=7168, m=16 and 1.6% at N=1024,
-  K=2048, m=16. At N=512, K=4096 four M-blocks on 256 workgroups beat two on 128 by 34% at m=64 (4.99 against 6.72 µs)
-  and 23% at m=32 (4.05 against 4.97). Each arm changes the tile width with the M split, and a 4-column tile leaves
-  three quarters of a 16-wide MFMA idle, so the gain is the wider tile's as much as the split's. It reverses once the
-  split pushes the grid past one round: at N=4096, K=7168, m=16 two 8-row M-blocks on 512 workgroups took 19.82 µs
-  against 13.39 for one 16-row M-block on 256. At m=8, 4-column tiles on 256 workgroups beat 8-column tiles with a
-  K-start rotation on 128 by 10% (6.03 against 6.64 µs). Count workgroups against 256 CUs first, then race the M
-  splits that keep the grid at one round.
+  for one 16-row M-block of 4-column tiles (24%); at m=32 four 8-row M-blocks of 16-column tiles 7.16 against 7.62 for
+  two 16-row M-blocks of 8-column tiles (5.0%); at m=64 four 16-row M-blocks of 16-column tiles 8.73 against 10.15 for
+  two 32-row M-blocks of 8-column tiles (18%). The same split won 13% at N=2048, K=7168, m=16 and made no difference
+  at N=1024, K=2048, m=16. At N=512, K=4096 four M-blocks on 256 workgroups beat two on 128 by 34% at m=64 (4.99
+  against 6.72 µs) and 19% at m=32 (4.05 against 4.97). Each arm changes the tile width with the M split, and a
+  4-column tile leaves three quarters of a 16-wide MFMA idle, so the gain is the wider tile's as much as the split's.
+  It reverses once the split pushes the grid past one round: at N=4096, K=7168, m=16 two 8-row M-blocks on 512
+  workgroups took 19.82 µs against 13.39 for one 16-row M-block on 256. At m=8, 4-column tiles on 256 workgroups beat
+  8-column tiles with a K-start rotation on 128 by 12% (6.03 against 6.64 µs). Count workgroups against 256 CUs first,
+  then race the M splits that keep the grid at one round.
 - **On short K, race two XCD-paired M-blocks against one: the sign flips with m and K.** *(field, E183)* On a FlyDSL
   band kernel at N=7168 (224 workgroups, B cold), the two M-halves of an N band on one XCD at doubled `tile_n` (64
-  against 32 columns, same grid) won 3.6% at m=112 (6.25 against 6.49 µs) and 2.5% at m=128 at K=768, and 2.3% at m=96
-  at K=1536; at K=768 they made no difference at m=80 and lost 2.2% at m=96, 6.9% at m=64 and 5.6% at m=48. At K=768
-  keep one M-block below m=112; above it the gain is a few percent: time it on your kernel.
+  against 32 columns, same grid) won 4.7% at m=112 (6.25 against 6.49 µs) and 3.4% at m=128 at K=768, made no
+  difference at m 80–96 at K=768 or at m=96 at K=1536, and lost 6.2% at m=64 and 5.0% at m=48. At K=768 keep one
+  M-block below m=80; above m=96 the gain is 3–5%, small enough to differ by GPU: time it on your kernel at your m.
 - **Odd tile widths can be the only way to reach a full round** (for N=6144 at small M, 256 workgroups need
   `tile_n` 48 with split-K 2, 96 with 4 or 192 with 8; aiter's catalog offers none of these widths), but they
   lost on other rows in deployment. Race them; do not adopt them by arithmetic.
 - **Do not prune tile candidates with a traffic model at small M: count the grid first.** *(field, E156)* On a 4-wave
-  skinny kernel (cold B) at N=256, K=6144, m=64, a 32×16 tile moving 18.9 MB on 32 workgroups was 1.96× slower than a
+  skinny kernel (cold B) at N=256, K=6144, m=64, a 32×16 tile moving 18.9 MB on 32 workgroups was 1.95× slower than a
   16×4 tile moving 62.9 MB on 256 (64×16 on 16 workgroups: 3.34× slower than 16×8 on 128; at m=16, 16×16 on 16
   workgroups 1.44× slower than 16×4 on 64). Where the narrow tile's grid ran to several rounds the wider tile won:
-  N=1024, K=7168, m=64, 128 against 1024 workgroups, 27% faster; N=3328, m=32, 208 against 832, 21% faster. Rank
+  N=1024, K=7168, m=64, 128 against 1024 workgroups, 37% faster; N=3328, m=32, 208 against 832, 27% faster. Rank
   candidates by workgroups against 256 CUs, then time them; bytes moved separate only candidates whose grids are both
   near or above a round.
 
@@ -185,22 +185,22 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §3.
 ## 4. Split-K
 
 **When it pays:** whenever the unsplit grid cannot keep HBM busy, not only at one N-block. *(field, E157)* On aiter's
-FlyDSL `gemm_a16w16` kernel at a 16×32 tile, split-K 12 at 1×32×6144 read 6.86 against 53.70 µs unsplit; split-K 2
-won 1.51–1.83× at m=1 with 128–512 N-blocks (N 4096–16384) and 10–21% at K=512 on a 0.44-wave grid (N=3584, m 8
-and 64). It lost, by 16%, only at 2048 tiles (m=64, N=16384, K=2048: 8 rounds of 256 CUs), where a hand-written
-FlyDSL split-K 4 on launch-tagged slots still won 3.5%. That 16×32 tile unsplit cannot stream a long K (64.7 µs at
-4096×7168, m=1, against 13.7 µs for the reference kernel), so part of these wins is split-K rescuing a narrow tile:
-compare both arms with your best kernel. What decides is how many rounds of 256 CUs the unsplit tiles fill, and
-whether the unsplit kernel already streams B near a measured streaming rate (§1). *(field, E173)* At N=896, K=7168 a
-FlyDSL kernel that keeps the whole K in each of 224 workgroups (4 waves splitting K, 16×4 to 32×32 tiles) was 16–18%
-slower than two split-K kernels at m 1–4 and 20–37% at m 8–256. **When it does not:** anything chosen on an
-idle-device tuner (§1).
+FlyDSL `gemm_a16w16` kernel at a 16×32 tile, split-K 12 at 1×32×6144 read 6.86 against 53.70 µs unsplit; split-K 2 won
+1.51–1.83× at m=1 with 128–512 N-blocks (N 4096–16384) and 10–21% at K=512 on a 0.44-wave grid (N=3584, m 8 and 64).
+It lost, by 19%, only at 2048 tiles (m=64, N=16384, K=2048: 8 rounds of 256 CUs), where a hand-written FlyDSL split-K
+4 on launch-tagged slots still won by 3.6%, a small gain that can differ by GPU. That 16×32 tile unsplit cannot stream
+a long K (64.7 µs at 4096×7168, m=1, against 13.7 µs for the reference kernel), so part of these wins is split-K
+rescuing a narrow tile: compare both arms with your best kernel. What decides is how many rounds of 256 CUs the
+unsplit tiles fill, and whether the unsplit kernel already streams B near a measured streaming rate (§1). *(field,
+E173)* At N=896, K=7168 a FlyDSL kernel that keeps the whole K in each of 224 workgroups (4 waves splitting K, 16×4 to
+32×32 tiles) took 17–21% longer than two split-K kernels at m 1–4 and 19–60% longer at m 8–256. **When it does not:**
+anything chosen on an idle-device tuner (§1).
 
-**The reduction is a fixed cost of 0.6–1.4 µs a call, 4–23% of it** *(field, E158)*, timed against a copy of
-aiter's FlyDSL `gemm_a16w16` with its split-K protocol stubbed out: 1.34 µs (23% of a 5.88 µs call) at 2048×2048,
-M=1, split-K 8; 0.93 µs (12%) at split-K 4; 1.39 µs (23%) at m=16; 0.56–1.22 µs, 4–8% of the call, at long K or
-many tiles (1×32×6144 split 12, N=16384 K=2048 split 2, N=2048 K=7168 split 4, m=64 split 4). Its share grows as the
-call gets shorter: price it at your shape the same way.
+**The reduction is a fixed cost of 0.6–1.4 µs a call, 4–23% of it** *(field, E158)*, timed against a copy of aiter's
+FlyDSL `gemm_a16w16` with its split-K protocol stubbed out: 1.34 µs (23% of a 5.88 µs call) at 2048×2048, M=1, split-K
+8; 0.93 µs (12%) at split-K 4; 1.39 µs (23%) at m=16; 0.56–1.22 µs, 4–10% of the call, at long K or many tiles
+(1×32×6144 split 12, N=16384 K=2048 split 2, N=2048 K=7168 split 4, m=64 split 4). Its share grows as the call gets
+shorter: price it at your shape the same way.
 - In aiter's FlyDSL `gemm_a16w16` (the protocol is in `gemm_a16w16_gfx950_utils.py`), split 0 writes zero or the
   bias into C and publishes a launch-tagged signal, the other splits spin on it, and every split adds its bf16
   partial with packed atomics. *(field, E158)* The spin is safe because split 0 is `block_idx.y` 0, dispatched before
@@ -213,8 +213,8 @@ call gets shorter: price it at your shape the same way.
   without a kernel tracer: a rocprofiler queue intercept drops the CU mask.
 - **Space the tiles' arrival counters at least 64 B apart.** *(field, E159)* On a hand-written FlyDSL split-K kernel
   with one launch-tagged reset-then-add counter per tile and wave (N=896, K=7168), counters 8 B apart cost 1.70 µs
-  (33%) at m=16, 1.57 µs (19%) at m=128 and 0.32 µs (2.7%) at m=256; 64, 128 and 256 B read the same, so two
-  counters may share a 128 B line. A plain-add counter was not measured.
+  (33%) at m=16, 1.57 µs (19%) at m=128 and 0.32 µs (2.7%, a small cost that can differ by GPU) at m=256; 64, 128 and
+  256 B read the same, so two counters may share a 128 B line. A plain-add counter was not measured.
 - **Zero counters in per-call scratch before launching the GEMM.** A kernel that is handed only its operands and
   its output keeps no state between calls. Allocate counters with `torch.zeros` on the input device on every
   call; the partial planes may use `torch.empty` because each is written before it is read. The zeroing adds
@@ -227,18 +227,18 @@ call gets shorter: price it at your shape the same way.
 - **One-launch split-K against whole K per workgroup: count the whole-K kernel's workgroups against 256 CUs.** On
   hand-written FlyDSL kernels (split-K 4 on launch-tagged slots against 4 waves splitting K inside the workgroup):
   *(field, E160)* at N=2048, K=7168 whole K won at m=1 (6.90 against 7.79 µs) and m=8 (7.33 against 7.92), where it
-  alone has 256 workgroups, and split-K won at m=16 (8.06 against 8.97). Where the whole-K kernel has 16–32
-  workgroups (N=128, K=6144) split-K won 1.77× at m=32 and 2.09× at m=64; at N=16384, K=2048 it won 1.31× at m=16 and
-  3.5% at m=64. Race the two at each N and m.
+  alone has 256 workgroups, and split-K won at m=16 (8.06 against 8.97). Where the whole-K kernel has 16–32 workgroups
+  (N=128, K=6144) split-K won 1.77× at m=32 and 2.09× at m=64; at N=16384, K=2048 it won 1.31× at m=16 and by 3.6% at
+  m=64, a small gain to time at your shape. Race the two at each N and m.
 - **Where the fold runs: on hand-written FlyDSL split-K kernels at N=896, K=7168, a tile's splits on one XCD paid up
   to m=64 and cost at m=256.** *(field, E172)* Splits that publish launch-tagged bf16 partials to their XCD's L2,
   folded by the split that sees every partner's tag, beat the same tiles at device scope with the splits spread over
   the XCDs by 25% at m=16 (4.79 against 5.99 µs) and 20% at m=64 (7.01 against 8.43); against a second kernel whose
   every split reads its partners at device scope they won 4–11% at m 8–128. At m=256 an arrival counter with one
   folding split was 6.6% faster with its splits spread over the XCDs than on one (11.57 against 12.34 µs). The tuned
-  tables do not carry over in N or K: at N=1792 (448 tiles of 64×32 at m=64) the device-scope kernel's 32×32
-  split-4 tile beat the one-XCD kernel's 64×32 split 8 by 7.7% (11.86 against 12.84 µs), and at K=14336, m=256 by
-  1.4% *(field, E175)*. At your N and K retune the tile and the split depth before comparing folds.
+  tables do not carry over in N or K: at N=1792 (448 tiles of 64×32 at m=64) the device-scope kernel's 32×32 split-4
+  tile beat the one-XCD kernel's 64×32 split 8 by 8.1% (11.86 against 12.84 µs); at K=14336, m=256 the two made no
+  difference *(field, E175)*. At your N and K retune the tile and the split depth before comparing folds.
 - A per-split marginal cost does not show the reduction: price the whole kernel.
 
 **Constraints and correctness**
@@ -254,14 +254,13 @@ call gets shorter: price it at your shape the same way.
   and split-K 1 read 0. The share grows with the outputs' magnitude against the gate's atol, so a row that passed at
   one shape or input scale can fail at another.
 - **Race the partial format: fp32, fp32 rounded to its top 24 bits (four packed in three dwords, 25% fewer plane
-  bytes), or bf16 folded in fp32.** *(field, E176)* On a hand-written FlyDSL arrival-counter split-K kernel at
-  N=896, K=7168 (the splits of a tile on different XCDs), 24-bit partials beat fp32 ones by 3.5% at m=128 (8.76
-  against 9.08 µs, split-K 8) and 1.2% at m=256 (11.97 against 12.12, split-K 4), made no difference at m=64 (7.35
-  against 7.36) and lost 2.1% at m=16 (5.22 against 5.14): the packing paid from m=128 on. bf16
-  partials, folded in fp32 in split order, were faster than 24-bit ones by 2.0% at m=16 (5.11 µs), 6.3% at m=128
-  (8.20) and 2.4% at m=256 (11.69), and within the run-to-run spread of them at m=64, with the same output SNR as
-  fp32 partials (47–50 dB). bf16 partials added into a bf16 C with atomics are not this: they fail the accuracy gate
-  (previous bullet).
+  bytes), or bf16 folded in fp32.** *(field, E176)* On a hand-written FlyDSL arrival-counter split-K kernel at N=896,
+  K=7168 (the splits of a tile on different XCDs), 24-bit partials beat fp32 ones by 3.6% at m=128 (8.76 against 9.08
+  µs, split-K 8), made no difference at m=64 and at m=256 (split-K 4) and lost 2.1% at m=16 (5.22 against 5.14): gaps
+  this small can differ by GPU. bf16 partials, folded in fp32 in split order, were faster than 24-bit ones by 6.6% at
+  m=128 (8.20 µs) and by 2.1–2.3% at m=16 and 256 (5.11 and 11.69 µs), and no different at m=64, with the same output
+  SNR as fp32 partials (47–50 dB). bf16 partials added into a bf16 C with atomics are not this: they fail the accuracy
+  gate (previous bullet).
 - **Store and load the partials at agent scope (`sc1`); `sc0 sc1` cost nothing against it.** On gfx950 `sc0 sc1` is
   system scope, but it does not bypass the MALL: the ISA lists the last-level cache as Hit LRU for system and device
   scope alike (`../hardware/gfx950/cdna4/ch09_vector_memory_operations.md` Table 49). *(field, E177)* On the kernel
@@ -294,22 +293,23 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   tiles and cross-block split-K**; it needs a predicated C-store tail. Which side won depended on the comparator and
   on m:
   - Against `torch.matmul`: *(field, E184)* six hand-written FlyDSL kernels of this kind, each tuned for one shape (N
-    512–28672, K 512–7168, B cold), beat it at every place timed: 1.53–1.93× at m=8 (4.41 against 7.87 µs at (8, 512,
-    4096); 9.50 against 18.10 at (8, 6144, 4096)) and 1.20–1.56× at m 64–128 (18.33 against 21.94 µs at (128, 6144,
+    512–28672, K 512–7168, B cold), beat it at every place timed: 1.56–1.95× at m=8 (4.41 against 7.87 µs at (8, 512,
+    4096); 9.50 against 18.10 at (8, 6144, 4096)) and 1.17–1.56× at m 64–128 (18.33 against 21.94 µs at (128, 6144,
     4096); 7.57 against 9.57 at (64, 28672, 512)). Where it stops winning is in the next two items. The same loop at m
     256–4096: `mainloop.md` §11.
   - Against cross-workgroup split-K at long K it lost: *(field, E185)* at N=7168, K=35840, split-K 8 on 32×256×64
     tiles, each split folding in the same launch after polling its peers' flags (a wait §4 rules out), took 79.65 µs
     at m=8 and 81.31 at m=24, against 90.39 and 189.90 for a 16×16 tile whose 4 waves split the whole K (448
     workgroups) and 93.60 and 101.48 for aiter's 32×32×256 tile with the whole K in each of 224 workgroups. On aiter's
-    HGEMM at N=6144, m=8 (192 workgroups at `tile_n` 64), `tile_n` 32 and 16 at split-K 1 took 6–8% longer than
+    HGEMM at N=6144, m=8 (192 workgroups at `tile_n` 64), `tile_n` 32 and 16 at split-K 1 took 4.5–8.1% longer than
     `tile_n` 64 at split-K 2: 13.92 and 14.21 against 13.10 µs at K=4096, 56.20 and 55.54 against 52.24 at K=16384. At
     K 4096–35840 and m ≤ 24, time a split-K arm before settling on a whole-K tile.
-  - *(field, E186)* At N=6144, K=6144 (B cold) a one-launch strip (8 waves splitting K) won at m=32: 16.54 µs against
-    17.04 for aiter's split-K 4 and 17.35 for `torch.matmul`. From m=64 split-K 4 across workgroups with a fold launch
-    won: 19.56 against 21.64 µs for the strip at m=64 and 24.87 against 37.92 at m=128, and the strip lost to
-    `torch.matmul` too (20.98 and 30.30 µs). At this shape the crossover from the whole-K strip to split-K lies
-    between m=32 and m=64.
+  - *(field, E186)* At N=6144, K=6144 (B cold) a one-launch strip (8 waves splitting K) won at m=32 by 3.7% over
+    aiter's split-K 4 (16.54 against 17.04 µs) and 4.7% over `torch.matmul` (17.35), small gains that can differ by
+    GPU. From m=64 split-K 4 across workgroups with a fold launch won: 19.56 against 21.64 µs for the strip at m=64
+    and 24.87 against 37.92 at m=128, and the strip lost to `torch.matmul` too, by 2.8% at m=64 (20.98 µs, a small
+    gap) and 29% at m=128 (30.30). At this shape the crossover from the whole-K strip to split-K lies between m=32 and
+    m=64.
 - **Split N across a workgroup's waves rather than K: the time is the same and K-waves cost accuracy.** Splitting K
   needs an LDS reduction, splitting N does not; aiter's HGEMM sums its K-wave partials through LDS in the output
   dtype (bf16), and its builder allows at most `block_k / 32` K-waves (32 is the K of the bf16 MFMA atom).
@@ -319,33 +319,32 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   16×64×128 tile) and from 84.2 to 50.9 dB (m=64, N=4096, K=7168, 64×64×128); with split-K 4, which rounds partials
   anyway, the two layouts read 49.0 against 48.0 dB (m=8) and 45.9 against 45.7 dB (m=1).
 - **Race the number of N-waves, odd counts included.** *(field, E179)* On aiter's HGEMM with 48×96×64 tiles and 4
-  stages, 3 N-waves (192 threads) beat 2 by 3.1% (m=16), 1.5% (m=80) and 3.6% (m=112) at N=6144, K=7168, by 2.5% at
-  N=2304, K=1536, m=96 and by 1.5% at N=1536, K=7168, m=96; at N=6144, K=7168, m=96 the two were within the
-  run-to-run spread. 2 waves never won. On 96×96×64 tiles, 6 waves (2 × 3) against 4 (2 × 2) made no difference at
-  K=7168 (m=96, N 1536 and 6144: 112 K steps of 64) and won by 2.8% at N=2304, K=1536 (24 K steps; 13.91 against
-  14.30 µs).
+  stages, 3 N-waves (192 threads) beat 2 by 3.1% (m=16) and 3.5% (m=112) at N=6144, K=7168 and by 2.5% at N=2304,
+  K=1536, m=96, and made no difference at m 80–96 on N=6144 or at N=1536, K=7168, m=96. 2 waves never won. On 96×96×64
+  tiles, 6 waves (2 × 3) against 4 (2 × 2) made no difference at K=7168 (m=96, N 1536 and 6144: 112 K steps of 64) and
+  won by 2.7% at N=2304, K=1536 (24 K steps; 13.91 against 14.30 µs). Every gain here is 2.5–3.5%, small enough to
+  differ by GPU: time the wave count at your own shape before relying on it.
 - **At small m, race the number of waves that split K inside a workgroup, down to 2, holding the bytes in flight per
   CU.** *(field, E187)* On hand-written FlyDSL kernels with only the wave count changed, 4 waves beat 8 or tied it at
-  every place where both were timed: by 3.2% at N=4096, K=2048, m=8 (4.58 against 4.73 µs) and 2.8% at m=16, by 11% at
-  N=2048, K=2048, m=8 (4.55 against 5.05) and 12% at N=6144, K=1536, m=8, and tied it at N=1024, K=7168, m=8 (5.61 µs
-  both); 2 waves beat 8 by 13% at N=512, K=4096, m=32 (4.58 against 5.18) and 26% at m=64 (5.74 against 7.24), and 8
-  waves splitting K 2 ways tied 4 not splitting at N=4096, K=2048, m=64. Below 4 it depends on how many loads each
-  wave keeps in flight: with the ring slots per wave fixed, 2 waves beat 4 by 3.2% at N=6144, K=1536, m=8 and 5.8% at
-  N=512, K=4096, m=64, made no difference at N 2048–4096, K=2048, m=8 and at N=512, m=32, and lost 1.9% at N=4096,
-  K=2048, m=16, 33% at N=1024, K=7168, m=8 (7.49 against 5.61 µs) and 8.6% at m=128; 1 wave lost 17% at N=512, m=32
+  every place where both were timed: by 3.5% at N=4096, K=2048, m=8 (4.58 against 4.73 µs) and at m=16 (small gains),
+  by 11% at N=2048, K=2048, m=8 (4.55 against 5.05) and 13% at N=6144, K=1536, m=8, and tied it at N=1024, K=7168, m=8
+  (5.61 µs both); 2 waves beat 8 by 14% at N=512, K=4096, m=32 (4.58 against 5.18) and 26% at m=64 (5.74 against
+  7.24), and 8 waves splitting K 2 ways tied 4 not splitting at N=4096, K=2048, m=64. Below 4 it depends on how many
+  loads each wave keeps in flight: with the ring slots per wave fixed, 2 waves beat 4 by 5.8% at N=512, K=4096, m=64
+  and 3.9% at N=6144, K=1536, m=8 (a small gain), made no difference at N 2048–4096, K=2048, m 8–16 and at N=512,
+  m=32, and lost 31% at N=1024, K=7168, m=8 (7.49 against 5.61 µs) and 8.6% at m=128; 1 wave lost 18% at N=512, m=32
   (5.37 against 4.58). *(field, E188)* At N=6144, K=1536, m 1–16 (32×128 tile), 2 waves with no K split against 4
-  splitting K 2 ways made no difference with A issued first in both; with B issued first in the 4-wave arm, 2 waves
-  were 1.2% faster at m=8 and 1.5% at m=16. When you cut waves, raise the slots per wave so the bytes in flight per CU
-  stay the same, and time both.
+  splitting K 2 ways made no difference, with A or B issued first in the 4-wave arm. When you cut waves, raise the
+  slots per wave so the bytes in flight per CU stay the same, and time both.
 - **For a row-major (N, K) B at small m, race `block_k` together with the stage count; a longer K segment is not
   better by itself.** *(field, E180)* On aiter's split-K HGEMM (B through LDS, B cold) at m=8 with 2 stages, `block_k`
-  128 took 8.1% longer than 256 at N=4096, K=7168 (16×64 tiles, split-K 4, 256 workgroups), 28.6% at N=2048,
-  K=16384 (128 workgroups), 25.7% at N=6144, K=16384 (16×32 tiles, 768 workgroups) and 4.8% at N=16384, K=2048
-  (split-K 1, 256 workgroups); 64 took 28–112% longer. 512 lost to 256 at every place: by 13.2–15.8% where its grid
-  of 128 or 256 workgroups stayed resident at one a CU, by 16.1% at 768 workgroups and by 71.9% at m=64, N=4096,
-  K=7168 (1024 workgroups). At that m=64 place 128 was 11.5% faster than 256 (22.65 against 25.58 µs). With the
-  stages raced the gap closes: 128 × 4 stages against 256 × 3 made no difference at N=2048, K=16384 and won by 3.1%
-  at N=4096, K=7168 (12.55 against 12.94 µs); 256 × 4 beat 128 × 6 by 1.2% at N=16384, K=2048. The winner moves
+  128 took 8.2% longer than 256 at N=4096, K=7168 (16×64 tiles, split-K 4, 256 workgroups), 28.4% at N=2048, K=16384
+  (128 workgroups), 26.2% at N=6144, K=16384 (16×32 tiles, 768 workgroups) and 5.0% at N=16384, K=2048 (split-K 1, 256
+  workgroups); 64 took 28–112% longer. 512 lost to 256 at every place: by 13.7–16.2% where its grid of 128 or 256
+  workgroups stayed resident at one a CU, by 16.1% at 768 workgroups and by 71.7% at m=64, N=4096, K=7168 (1024
+  workgroups). At that m=64 place 256 took 12.8% longer than 128 (25.58 against 22.65 µs). With the stages raced the
+  gap closes: 128 × 4 stages against 256 × 3 made no difference at N=2048, K=16384 and won by 3.2% at N=4096, K=7168
+  (12.55 against 12.94 µs), a small gain; 256 × 4 and 128 × 6 made no difference at N=16384, K=2048. The winner moves
   with m (workgroups against 256 CUs) and with the stage depth the LDS budget leaves: measure at your m.
 - **Count LDS per workgroup against the grid before adding a stage.** *(field, E181)* On aiter's split-K HGEMM at
   m=8, N=6144, K=16384 (16×32×256 tiles, split-K 4, 768 workgroups, B cold), 2 stages (48 KiB of LDS, three
@@ -357,14 +356,14 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   than the grid cost 10–23% (previous bullet, and: *(field, E190)* 4 → 5 stages on aiter's split-K HGEMM, 2 → 1
   workgroup a CU, cost 17% at N=6144, K=16384, m=8 with 16×64×128 tiles on 384 workgroups (48.50 → 56.96 µs) and 23%
   at N=4096, K=7168, m=64 on 1024 (24.89 → 30.68)). Where every depth kept the grid resident, 2 → 3 stages paid 25% at
-  N=2048, K=16384, m=8 (16×64×256, 128 workgroups, 16 K steps of 256 a split: 21.57 → 17.21 µs) and 9.5% at N=16384,
-  K=2048, m=8 (256 workgroups, 16 K steps of 128: 16.44 → 15.01), and lost 3.4% at N=6144, K=16384, m=8 with 16×64×128
-  tiles (384 workgroups, 4 → 2 a CU: 47.21 → 49.18). Further stages moved the time by at most 1.0% where the grid
-  stayed resident, and by 1.9–2.8% where it already was not. *(field, E191)* Private rings per wave (4 K-splitting
-  waves with a ring each, N=1024, K=7168, B cold): at m=8 (16×4 tiles, 256 workgroups) 2 → 4 → 6 slots took 9.47 →
-  6.34 → 5.53 µs and 10 slots no less (5.53); at m=64 and m=128 (16×16 tiles) 2 to 6 slots moved the time by at most
-  1.1% and 10 slots cost 3.0% at m=64. Sweep stages together with the tile, and judge a tile at its best depth, not at
-  2 stages.
+  N=2048, K=16384, m=8 (16×64×256, 128 workgroups, 16 K steps of 256 a split: 21.57 → 17.21 µs) and 9.4% at N=16384,
+  K=2048, m=8 (256 workgroups, 16 K steps of 128: 16.44 → 15.01), and lost 2.5% at N=6144, K=16384, m=8 with 16×64×128
+  tiles (384 workgroups, 4 → 2 a CU: 47.21 → 49.18), a small loss. Further stages made no difference where the grid
+  stayed resident; where it already was not (768 workgroups of 16×32×256), a fourth stage gained 3.6% over the third,
+  also small. *(field, E191)* Private rings per wave (4 K-splitting waves with a ring each, N=1024, K=7168, B cold):
+  at m=8 (16×4 tiles, 256 workgroups) 2 → 4 → 6 slots took 9.47 → 6.34 → 5.53 µs and 10 slots no less (5.53); at m=64
+  and m=128 (16×16 tiles) 2 to 6 slots made no difference and 10 slots cost 3.0% at m=64, a small loss. Sweep stages
+  together with the tile, and judge a tile at its best depth, not at 2 stages.
 - **For a B in its (N, K) layout, race the LDS path against loading straight to VGPRs.** At m ≤ 128 every bypass
   tried lost at N 2048–6144 with K ≥ 1536. Register paths won only in narrower cases: a GEMV at N=1024, K=7168 at
   m ≤ 2 (it lost from m=4), and B in VGPRs at N=28672, K=512, m=32 (at m=64 B through LDS with A in VGPRs won); the
@@ -385,41 +384,43 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
     recorded). No small-M measurement exists: race it.
 - **A compute-deletion probe is a diagnostic, not a bound on compute's share:** it changes the schedule, and unless
   the loads stay live it deletes memory work too (§8). *(field, E189)* On a hand-written FlyDSL kernel at N=6144,
-  K=1536 (B cold), deleting the loop's LDS reads and MFMAs while keeping every DMA removed 1.3% of the time at m=1,
-  2.1% at m=8, 2.3% at m=32, 3.6% at m=64 and 7.1% at m=128 (8.15 → 7.58 µs): at small m that kernel is bound by the B
-  stream, and compute's visible share grows with m. Record what the probe kept live.
+  K=1536 (B cold), deleting the loop's LDS reads and MFMAs while keeping every DMA made no difference at m=1 and
+  removed 2.4% of the time at m=8, 2.1% at m=32, 3.5% at m=64 and 7.1% at m=128 (8.15 → 7.58 µs): at small m that
+  kernel is bound by the B stream, and compute's visible share grows with m. Record what the probe kept live.
 
 ## 6. Memory-side knobs
 
-- **Race a memory-side knob on the same tensors in both arms.** *(field, E207)* One strip kernel read 6.6% apart on
-  two allocations of the same inputs in one process (N=6144, K=6144, m=1: 13.74 against 12.88 µs, the same sign in
-  every run), and another 7.4% (N=6144, K=16384, m=16: 31.36 against 33.69 µs, E203), while the same tensors read
-  within 0.2%. Arms timed on different allocations (separate processes or scripts) cannot resolve a 3–7% effect, the
-  size of most knobs below.
+- **Race a memory-side knob on the same tensors in both arms.** *(field, E207)* Two allocations of the same inputs in
+  one process read up to 6.6% apart (a strip kernel at N=6144, K=6144, m 1 and 4: 13.74 against 12.88 µs at m=1, the
+  same sign in every run) and 3.4–4.0% apart at three other places (N=6144, K 6144–16384; E203), while the same
+  tensors read within 0.2%. Arms timed on different allocations (separate processes or scripts) cannot resolve a 3–7%
+  effect, the size of most knobs below.
 - **Race B's cache bits per kernel and per m, with B exactly as cold or as reused as deployment serves it: the ruler
   flips the answer.** *(field, E192)* On two LDS-DMA kernels `nt` on B was best or tied with B flushed before every
-  call (N=3584, K=7168, m=56: 13.25 against 13.79 µs for `sc0`, 2.9%; N=6144, K=1536, m=64: no difference) and cost
-  6.6% and 17% with the same B re-read 20 times back to back (12.36 against 11.60 µs; 5.65 against 4.84).
+  call (N=3584, K=7168, m=56: 13.25 against 13.79 µs for `sc0`, 2.8%, a small gain; N=6144, K=1536, m=64: no
+  difference) and cost 6.4% and 17% with the same B re-read 20 times back to back (12.36 against 11.60 µs; 5.65
+  against 4.84).
   - Long K per workgroup, B cold: *(field, E193)* on hand-written FlyDSL strip kernels with an LDS-DMA ring (one strip
-    a CU), dropping `nt` from `sc0 nt` cost 9.4% at N=6144, K=6144, m=1 (14.14 against 12.88 µs), 4.6% at m=32 and
-    1.6% at m=128, and 6.6% at N=6144, K=4096, m=1 (no difference at m=128). On band kernels at K 1536–2048 dropping
-    every bit cost 2.6% at N=6144, K=1536, m=1 and 1.2% at N=4096, K=2048, m=1, and made no difference at m 64–128. On
-    a column-strip kernel at N=28672, K=512 (B streamed once into an LDS ring by `buffer_load_dwordx4 … offen nt lds`)
-    it cost 5.0% at m=1 (6.51 against 6.21 µs) and 3.5% at m=16.
+    a CU), dropping `nt` from `sc0 nt` cost 9.3% at N=6144, K=6144, m=1 (14.14 against 12.88 µs) and 4.7% at m=32 and
+    made no difference at m=128; it cost 6.4% at N=6144, K=4096, m=1 (no difference at m=128). On band kernels at K
+    1536–2048 dropping every bit cost 2.3% at N=6144, K=1536, m=1 and made no difference at N=4096, K=2048, m=1 or at
+    m 64–128. On a column-strip kernel at N=28672, K=512 (B streamed once into an LDS ring by `buffer_load_dwordx4 …
+    offen nt lds`) it cost 4.9% at m=1 (6.51 against 6.21 µs) and 3.6% at m=16. Gaps of 2–5% here can differ by GPU:
+    time the bit at your shape.
   - Short K: *(field, E195)* on a read-once 80 MB B at N=163840, K=256 (waves split K inside the workgroup), `nt` cost
-    17% at m=1 (16.04 against 13.75 µs) and m=8 (17.32 against 14.86), and `sc0` made no difference against no bits.
-    "Read once" does not decide the bit.
-  - The K block moved the size, not the sign: *(field, E196)* on the N=6144, K=6144 strip kernel (B 72 MiB, cold) at
+    16% at m=1 (16.04 against 13.75 µs) and 17% at m=8 (17.32 against 14.86), and `sc0` made no difference against no
+    bits. "Read once" does not decide the bit.
+  - The K block moved the size, not the sign: *(field, E196)* on one GPU, on the N=6144, K=6144 strip kernel (B 72 MiB, cold) at
     m=4 and 8, `nt` was 9.2–9.6% faster at a K block of 256, 9.4–11.0% at 512 and 5.5–6.3% at 1024 (2 stages).
   - `nt` on A and B together: *(field, E194)* on every A and B fill of an 8 MB B (N=2048, K=2048, B cold) it cost 15%
-    at m=16 (5.07 against 4.40 µs), 55% at m=64 (7.46 against 4.80) and 65% at m=128 (9.35 against 5.68), and made no
+    at m=16 (5.07 against 4.40 µs), 58% at m=64 (7.46 against 4.80) and 70% at m=128 (9.35 against 5.68), and made no
     difference at m=1: the cost grows with the rows that re-read the fills.
-  - A wants to stay cached: *(field, E197)* on the strip kernel at N=6144, K=4096 (B cold), `nt` on A cost 4.2% at
-    m=32 (11.79 against 11.40 µs) and 1.6% at m=128; at m=1, where A is 8 KB, the two arms were within the run-to-run
-    spread.
-  - C store: *(field, E198)* on a band kernel at N=7168, K=1792 with the cache flushed before every call (C not
-    resident), `nt` on the C store made no difference at m=8 and 32 and cost 3.8% at m=98 (9.89 against 9.66 µs).
-    Default to no bits on C, and race them with C as resident as in deployment.
+  - A wants to stay cached: *(field, E197)* on one GPU, on the strip kernel at N=6144, K=4096 (B cold), `nt` on A cost 4.2% at
+    m=32 (11.79 against 11.40 µs), a small cost; at m=128 it made no difference, and at m=1, where A is 8 KB, the two
+    arms were within the run-to-run spread.
+  - C store: *(field, E198)* on one GPU, on a band kernel at N=7168, K=1792 with the cache flushed before every call (C not
+    resident), `nt` on the C store made no difference at m=8 and 32 and cost 3.8% at m=98 (9.89 against 9.66 µs), a
+    small cost. Default to no bits on C, and race them with C as resident as in deployment.
 
   **Not in the current kernels.**
 - **The order of A's and B's DMA within a stage made no difference.** *(field, E200)* On an `nt`-B LDS-DMA kernel at
@@ -430,46 +431,48 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   `k_start = (block · R) mod k_iters`. Grouped: one start per group of G blocks, `k_start = ((index >> log2 G) · R)
   mod k_iters`. Each form won somewhere on hand-written FlyDSL kernels: grouped on one-strip-a-CU kernels at N=6144, K
   4096–6144, m 1–32; per block on a per-wave K-line ring at N=1024, K=7168, m 16–64 and on a split-K 8 kernel at
-  N=6144, K=16384; none at m=4 on that ring. Which wins is a property of the kernel and of m: race all three.
+  N=6144, K=16384; at m 4–8 on that ring no start did as well. Which wins is a property of the kernel and of m: race
+  all three.
   - Grouped: *(field, E201)* at N=6144, K=6144 one start per run of 8 blocks (`(bid >> 3) mod k_loops`) beat none by
     15% at m=1 and 4 (12.89 against 14.86 µs at m=1) and 9.5% at m=32, made no difference at m=128, and beat per block
-    by 5.6% at m=1, 4.1% at m=4 and 2.9% at m=32. At N=6144, K=4096 (strips numbered XCD-major, groups of 32–64
-    strips) it beat none by 4.7% at m=1 and 1.6% at m=128 and per block by 7.8% at m=1 and 5.9% at m=16; at m=8
-    against none the two arms were within the run-to-run spread.
+    by 5.6% at m=1, 4.3% at m=4 and 2.9% at m=32 (small gains). At N=6144, K=4096 (strips numbered XCD-major, groups
+    of 32–64 strips) it beat none by 5.1% at m=1 and made no difference at m=128, and beat per block by 8.2% at m=1
+    and 6.4% at m=16; at m=8 against none the two arms were within the run-to-run spread.
   - Spacing: *(field, E204)* at N=6144, K=4096 with groups of 32, R=4 (8 starts evenly spaced over 32 K blocks) beat
-    R=1 (adjacent starts) by 5.6% at m=1 (8.75 against 9.30 µs) and 4.2% at m=4; at m=8, groups of 64 with R=7 against
-    R=1 made no difference.
-  - Per block: *(field, E202)* on the N=1024, K=7168 ring (28 K-lines per wave, R=1) it beat none by 7.5% at m=16
-    (5.94 against 6.36 µs), 9.7% at m=32 and 14% at m=64 (8.50 against 9.72), made no difference at m=8 and lost 1.8%
-    at m=4 (5.11 against 5.01). *(field, E203)* At N=6144, K=16384 (split-K 8) it beat none by 17% at m=1 (30.98
-    against 36.35 µs), 20% at m=16, 35% at m=64 and 49% at m=128 (R=3: 48.11 against 71.74).
+    R=1 (adjacent starts) by 5.0% at m=1 (8.75 against 9.30 µs) and 4.1% at m=4 (a small gain); at m=8, groups of 64
+    with R=7 against R=1 made no difference.
+  - Per block: *(field, E202)* on the N=1024, K=7168 ring (28 K-lines per wave, R=1) it beat none by 7.7% at m=16
+    (5.94 against 6.36 µs), 9.8% at m=32 and 14% at m=64 (8.50 against 9.72), and made no difference at m 4–8.
+    *(field, E203)* At N=6144, K=16384 (split-K 8) it beat none by 18% at m=1 (30.98 against 36.35 µs), 20% at m=16,
+    31% at m=64 and 42% at m=128 (R=3: 48.11 against 71.74).
   - Count the distinct starts a form produces: *(field, E202)* on the N=1024 ring a grouped form with 4 starts (`((pid
-    >> 3) · 7) mod 28`) was 9.3% slower than per block at m=16 (6.50 against 5.92 µs), as slow as no start. Keep R
+    >> 3) · 7) mod 28`) was 9.7% slower than per block at m=16 (6.50 against 5.92 µs), as slow as no start. Keep R
     coprime with the loop count, and do not let the groups collapse the starts.
   - Other keys: *(field, E165)* where several M-blocks share an N tile (N=512, K=4096, B cold), starting the odd
-    M-blocks half-way through their K windows took 4.92 against 5.04 µs at m=64 (four M-blocks, 2.4%) and made no
-    difference at m=16 (two M-blocks).
-  - **Where every block of an XCD re-reads A, race a per-block K start against one start per XCD.**
-    *(field, E166)* On a FlyDSL kernel at N=6144, K=16384 (B cold), at m=128 (A 4 MiB; 128×192 tiles, split-K 8)
-    per-block starts `(bid · 3) mod loops` took 47.96 µs against 55.13 for `(bid · 16) mod loops`, one start per XCD:
-    per block 15% faster. At m=64 per-block R=1 beat R=16 by 3.7% (37.16 against 38.69 µs). Which wins depends on how
-    the splits of a tile map to the XCDs.
+    M-blocks half-way through their K windows took 4.92 against 5.04 µs at m=64 (four M-blocks, 2.5%, a small gain)
+    and made no difference at m=16 (two M-blocks).
+  - **Where every block of an XCD re-reads A, race a per-block K start against one start per XCD.** *(field, E166)* On
+    a FlyDSL kernel at N=6144, K=16384 (B cold), at m=128 (A 4 MiB; 128×192 tiles, split-K 8) per-block starts `(bid ·
+    3) mod loops` took 47.96 µs against 55.13 for `(bid · 16) mod loops`, one start per XCD: per block 13% faster. At
+    m=64 per-block R=1 beat R=16 by 3.8% (37.16 against 38.69 µs), a small gain. Which wins depends on how the splits
+    of a tile map to the XCDs.
   - It interacts with the XCD placement below; re-sweep both after any tile change.
   - **Not in the current kernels.**
 - **When the grid leaves CUs idle, workgroups that load later K-tiles of B into L2 (cached, not `nt`) paid at larger m
-  and cost heavily at small m.** *(field, E199)* On a band kernel at N=7168, K=1792 (B cold, the grid leaving 32 CUs
+  and cost heavily at small m.** *(field, E199)* On one GPU, on a band kernel at N=7168, K=1792 (B cold, the grid leaving 32 CUs
   idle), they paid 8.8% at m=64 (7.91 against 8.47 µs) and 6.3% at m=98, and 32 of them starting at K-tile 7 of 14
   cost 69% at m=14 (9.88 against 5.85 µs). Race the first prefetched tile per m with B as cold as deployment; at small
   m leave them off unless a race shows otherwise.
 - **XCD placement at small grids.**
   - Workgroups whose indices differ by a multiple of 8 run on the same XCD, so with plain N-fastest order each XCD gets N-tiles 8 apart; which XCD gets workgroup 0 depends on the hardware queue the launch lands on (`schedule_and_locality.md` §2): never key work to an absolute XCD number.
-  - A remap that gives each XCD runs of adjacent N tiles is a 1–3% knob: race it per kernel and m, together with the K
-    start. *(field, E205)* On a read-once B with no reuse between tiles (N=163840, K=256, 80 MB, cold), runs of 8
-    adjacent column tiles per XCD beat plain order (tiles 8 apart per XCD) by 2.6% at m=1 (13.73 against 14.08 µs) and
-    1.3% at m=8 and 14, and beat runs of 80 by 2.5% at m=8 (no difference at m=1).
+  - A remap that gives each XCD runs of adjacent N tiles gained under 3% where it gained at all: race it per kernel
+    and m, together with the K start. *(field, E205)* On a read-once B with no reuse between tiles (N=163840, K=256,
+    80 MB, cold), runs of 8 adjacent column tiles per XCD beat plain order (tiles 8 apart per XCD) by 2.7% at m=1
+    (13.73 against 14.08 µs) and made no difference at m=8 and 14, and beat runs of 80 by 2.6% at m=8 (no difference
+    at m=1); gains this small can differ by GPU.
   - *(field, E167)* On a strip kernel at N=6144, K=4096 (B cold), numbering the strips XCD-major with the K-start
-    groups on that index beat dispatch order by 1.7% at m=1 (8.77 against 8.91 µs) and lost by 1.6% at m=8 (9.56
-    against 9.41): race the order together with the K start, per m.
+    groups on that index beat dispatch order by 2.3% at m=1 (8.77 against 8.91 µs), a small gain, and made no
+    difference at m=8: race the order together with the K start, per m.
   - **Not in the generic kernel.**
 - **Preload the leading kernel arguments into SGPRs** (`amdgpu-kernarg-preload-count`); the dumped ISA then shows
   `.amdhsa_user_sgpr_kernarg_preload_length` > 0.
@@ -478,11 +481,11 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
   - Preloading removes the `s_load` → `lgkmcnt(0)` round trip in front of the first B load.
   - `s_load`s + `s_branch` still open the ISA: a compatibility block; the body after its `.p2align 8` label reads
     the preloaded SGPRs. It does not mean the preload failed.
-  - *(field, E206)* On four hand-written FlyDSL small-m kernels (B cold, 4.5–18 µs a call) it paid 1.4–6.0% at 9 of 11
-    places: N=7168, K=1792 4.5% at m=7 (5.70 against 6.01 µs), 4.1% at m=35 and 2.6% at m=98; N=1024, K=7168 (A's
-    pointer only) 3.1% at m=16 and 2.2% at m=64; N=6144, K=4096 (3 pointers) 3.0% at m=1 and 1.4% at m=128; N=2048,
-    K=2048 6.0% at m=64 and 5.2% at m=128. At N=2048, K=2048 it made no difference at m=4 and lost 1.0% at m=16 (4.55
-    against 4.50 µs). Time it per kernel and per m bucket.
+  - *(field, E206)* On four hand-written FlyDSL small-m kernels (B cold, 4.5–18 µs a call) it paid 2.2–6.1% at 8 of 11
+    places: N=7168, K=1792 4.5% at m=7 (5.70 against 6.01 µs), 4.2% at m=35 and 2.6% at m=98; N=1024, K=7168 (A's
+    pointer only) 3.1% at m=16 and 2.2% at m=64; N=6144, K=4096 (3 pointers) 3.0% at m=1; N=2048, K=2048 6.1% at m=64
+    and 5.2% at m=128. It made no difference at N=6144, K=4096, m=128 and at N=2048, K=2048, m 4–16. Most of these
+    gains are 2–5%, small enough to differ by GPU: time it per kernel and per m bucket.
   - **Not in aiter's bf16 GEMM kernels.**
 
 In FlyDSL: `../flydsl/gemm.md` § small_m §6.
@@ -507,10 +510,10 @@ What it means at small M:
   4, and M=72 tries 72, 80, 128. Read `getPaddedM` in `csrc/py_itfs_cu/gemm_common.cu` of your aiter: the rule below
   16 changed between versions.
 - **Judge a row against what its M gets without it.** *(field, E168)* aiter's shipped FlyDSL M=96 row, run at M=84,
-  beat the no-row torch fallback by 17% at N × K 6144 × 4096, 33% at 1024 × 7168, 43% at 4096 × 1024 and 46% at
-  256 × 6144 (at M=96 itself by 21–81%). Against the shipped exact M=84 row it lost 5.3% at 6144 × 4096, won 4.0% at
-  256 × 6144 (that exact row is slower than the pad it shadows) and made no difference at 4096 × 1024. Time a row at
-  every M that reaches it against the next padded row or the default backend before adding it.
+  beat the no-row torch fallback by 16% at N × K 6144 × 4096, 33% at 1024 × 7168, 42% at 4096 × 1024 and 47% at 256 ×
+  6144 (at M=96 itself by 22–80%). Against the shipped exact M=84 row it lost 5.5% at 6144 × 4096, won 4.2% at 256 ×
+  6144 (that exact row is slower than the pad it shadows; a small gap) and made no difference at 4096 × 1024. Time a
+  row at every M that reaches it against the next padded row or the default backend before adding it.
 - **Merging model tables keeps the row with the lowest `us`** across files written by different rulers, rewrites
   the source CSVs and raises. Edit the owning file in place.
 - **Tuning is compile-bound.** Compile candidates in parallel on the CPU, then time them.
@@ -543,9 +546,9 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §7.
   with a dead accumulator the compiler removes the MFMAs and every load that feeds them, and the probe reads the
   empty-kernel floor. *(field, E171)* On a Triton small-M GEMM with its A loads dropped, the dead-accumulator probe
   read 4.41–4.55 µs at every shape, crediting A with 69% of a 14.72 µs call at (1, 6144, 7168) where the live probe
-  showed 2.0%; at (1, 1024, 1024) the full call (4.30 µs) already sits at that floor and a probe prices nothing. In
-  hand-scheduled code (explicit `s_waitcnt`) also re-derive the pipeline waits after removing loads
-  (`attribution.md` §2); that half was not measured.
+  showed 2.1%; at (1, 1024, 1024) the full call (4.30 µs) already sits at that floor and a probe prices nothing. In
+  hand-scheduled code (explicit `s_waitcnt`) also re-derive the pipeline waits after removing loads (`attribution.md`
+  §2); that half was not measured.
 - **A variant knob that the kernel body reads must still be set at the launcher's first call**: FlyDSL 0.5.0 traces
   a `flyc.compile`d launcher at its first call, not at `compile()`, so a module global restored right after
   `compile()` silently builds the default kernel. Confirm a variant by dumping its ISA (`FLYDSL_DEBUG_DUMP_ASM=1`,
@@ -620,7 +623,9 @@ act on them without measuring.
 `aiter fork base <rev>` names the base commit of the tuning branch whose kernel was measured; the measured tree is
 that branch at the time. A FlyDSL version is given only where the cited run, or another run in the same container and
 venv, printed it (`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own
-setup); otherwise `FlyDSL ?`.
+setup); otherwise `FlyDSL ?`. In a line that ends with a check, the times and ratios are the first GPU's medians; a
+percentage in the text is the ratio over every GPU's runs of that check, so it can differ from the line's times by a
+point or two.
 
 - E4 [2026-08, gfx950, FlyDSL ?, aiter fork base f464f2bd1, N=?, eager host-side call vs graph-timed kernel] aiter's eager call cost 16.7 µs median while its kernels ran 4.6–8 µs (the tuning run's 63 small-M shapes, not individually named)
 - E5 [2026-08, gfx950, FlyDSL ?, aiter fork base f464f2bd1, N=?, graph, one node] one graph node cost 1.753 µs for a 1-element add_, against 2.983 µs for a 1×2048×2048 GEMM (59% of it the node); an earlier reading in the same tuning run 1.766 µs (1-element add_; GEMM 1×2048×2048)
@@ -679,10 +684,10 @@ setup); otherwise `FlyDSL ?`.
 - E173 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] a FlyDSL fp32-output kernel at N=896 K=7168 given a bf16 store (whole K in each of 224 workgroups, 4 waves splitting K, 16×4 to 32×32 tiles) against the two kernels of E172: m=1 5.190 against 4.365 / 4.281 µs, m=4 5.330 against 4.536 / 4.368, m=8 5.835 against 4.640 / 4.908, m=16 6.485 against 4.806 / 5.202, m=64 9.825 against 7.050 / 7.324, m=128 13.030 against 8.156 / 9.080, m=256 16.384 against 11.542 / 11.844 (bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_3.py
 - E174 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] N=896 K=7168, B 12.25 MiB: a 4-wave LDS-ring kernel without K split at m=1 4.299 µs (byte bound at 6.5 TB/s, estimated, 1.98 µs); the one-XCD kernel of E172 on its table 7.032 µs at m=64 and 11.532 at m=256; one-knob changes: m=64 split 4 9.070, 64×64 tile 8.916; m=256 split 8 14.367, 64×32 tile 17.330, 128×64 tile 16.653 µs (bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_5.py
 - E175 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] the two kernels of E172 with their N=896 tables, at other N and K: N=1792 K=7168 m=16 7.196 against 7.360 µs, m=64 12.844 against 11.856, m=256 21.751 against 21.866; N=896 K=14336 m=16 6.904 against 7.398, m=64 10.335 against 11.465, m=256 19.559 against 19.284 (bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_6.py
-- E176 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] hand-written FlyDSL arrival-counter split-K kernel, a tile's splits on different XCDs, partial format the only knob, 24-bit packed / fp32 / bf16 folded in fp32: m=16 split-K 8 5.217 / 5.136 / 5.112 µs; m=64 split-K 8 7.345 / 7.363 / 7.260 (24-bit against bf16: the two GPUs named different winners); m=128 split-K 8 8.760 / 9.075 / 8.204; m=256 split-K 4 11.968 / 12.116 / 11.688; A/A control 0.9992; output SNR 47–50 dB in every arm (bf16 GEMM, N=896, K=7168) check: checks/gemm__small_m__04_4_split_k/check_4.py
+- E176 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] hand-written FlyDSL arrival-counter split-K kernel, a tile's splits on different XCDs, partial format the only knob, 24-bit packed / fp32 / bf16 folded in fp32: m=16 split-K 8 5.217 / 5.136 / 5.112 µs; m=64 split-K 8 7.345 / 7.363 / 7.260 (no difference); m=128 split-K 8 8.760 / 9.075 / 8.204; m=256 split-K 4 11.968 / 12.116 / 11.688; A/A control 0.9992; output SNR 47–50 dB in every arm (bf16 GEMM, N=896, K=7168) check: checks/gemm__small_m__04_4_split_k/check_4.py
 - E177 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] the kernel of E176, 24-bit partials, plane stores and loads at `sc1` against `sc0 sc1` (20 → 2 `sc0 sc1` accesses in the ISA): m=16 5.216 against 5.217 µs, m=64 7.344 against 7.345, m=128 8.758 against 8.760, m=256 11.968 against 11.968 (ratios 0.9999–1.0003); outputs at `sc1` correct, 47–50 dB SNR (bf16 GEMM, N=896, K=7168, splits of a tile on different XCDs) check: checks/gemm__small_m__04_4_split_k/check_4.py
 - E178 [2026-11, gfx950 (MI355X), aiter 0.1.30, FlyDSL 0.5.0, N=3, graph timer, B cold (the cache flushed before every call), run again on a second GPU] aiter's HGEMM, two waves along N (w1x2x1) against along K with an LDS reduction (w1x1x2), all else fixed: (8, 16384, 2048) 16×64×128 4 stages split-K 1 15.104 against 15.242 µs, SNR 95.31 against 50.86 dB; (8, 6144, 16384) 16×64×256 split-K 4 46.187 against 46.322, 49.03 against 47.97 dB; (1, 2048, 7168) 16×32×256 split-K 4 7.944 against 7.935, 45.93 against 45.72 dB; (64, 4096, 7168) 64×64×128 split-K 1 36.676 against 36.367, 84.22 against 50.86 dB; every time ratio within 0.9% (bf16 GEMM) check: checks/gemm__small_m__05_5_tile_warps_and_pipeline/check_4.py
-- E179 [2026-11, gfx950 (MI355X), aiter 0.1.30, FlyDSL 0.5.0, N=3, graph timer, B cold (the cache flushed before every call), run again on a second GPU] aiter's HGEMM, 4 stages, wave count the only knob. 48×96×64, 3 against 2 N-waves: (16, 6144, 7168) 35.751 against 36.870 µs; (80, 6144, 7168) 38.780 against 39.354; (96, 6144, 7168) 40.949 against 41.334 (the two GPUs named different winners); (112, 6144, 7168) 37.041 against 38.382; (96, 2304, 1536) 10.645 against 10.908; (96, 1536, 7168) 38.219 against 38.774. 96×96×64, 6 (2 × 3) against 4 (2 × 2) waves: (96, 6144, 7168) 53.037 against 52.841; (96, 2304, 1536) 13.913 against 14.300; (96, 1536, 7168) 50.765 against 50.736 (bf16 GEMM) check: checks/gemm__small_m__05_5_tile_warps_and_pipeline/check_4.py
+- E179 [2026-11, gfx950 (MI355X), aiter 0.1.30, FlyDSL 0.5.0, N=3, graph timer, B cold (the cache flushed before every call), run again on a second GPU] aiter's HGEMM, 4 stages, wave count the only knob. 48×96×64, 3 against 2 N-waves: (16, 6144, 7168) 35.751 against 36.870 µs; (80, 6144, 7168) 38.780 against 39.354; (96, 6144, 7168) 40.949 against 41.334 (no difference); (112, 6144, 7168) 37.041 against 38.382; (96, 2304, 1536) 10.645 against 10.908; (96, 1536, 7168) 38.219 against 38.774. 96×96×64, 6 (2 × 3) against 4 (2 × 2) waves: (96, 6144, 7168) 53.037 against 52.841; (96, 2304, 1536) 13.913 against 14.300; (96, 1536, 7168) 50.765 against 50.736 (bf16 GEMM) check: checks/gemm__small_m__05_5_tile_warps_and_pipeline/check_4.py
 - E180 [2026-11, gfx950 (MI355X), aiter 0.1.30, FlyDSL 0.5.0, N=3, graph timer, B cold (the cache flushed before every call), run again on a second GPU] aiter's split-K HGEMM, B row-major (N, K) through LDS, `block_k` × stages the only knob, block_k 256 / 128 / 64 / 512 at 2 stages: (8, 2048, 16384) 16×64 split-K 4, 128 workgroups 21.670 / 27.880 / 45.935 / 24.920 µs; (8, 4096, 7168) 16×64 split-K 4, 256 workgroups 14.295 / 15.480 / 22.049 / 16.620; (8, 6144, 16384) 16×32 split-K 4, 768 workgroups 39.593 / 49.685 / 50.679 / 45.922; (8, 16384, 2048) 16×64 split-K 1, 256 workgroups 15.682 / 16.436 / – / 17.748; (64, 4096, 7168) 16×64 split-K 4, 1024 workgroups 25.577 / 22.648 / – / 43.969. 128 × 4 against 256 × 3: 17.363 against 17.320 at (8, 2048, 16384), 12.548 against 12.944 at (8, 4096, 7168); 128 × 6 against 256 × 4 at (8, 16384, 2048) 15.054 against 14.876; SNR 48.9–49.1 dB in every arm (95.3 at K=2048) (bf16 GEMM) check: checks/gemm__small_m__05_5_tile_warps_and_pipeline/check_1.py
 - E181 [2026-11, gfx950 (MI355X), aiter 0.1.30, FlyDSL 0.5.0, N=3, graph timer, B cold (the cache flushed before every call), run again on a second GPU] aiter's split-K HGEMM, stages the only knob: (8, 6144, 16384) 16×32×256 split-K 4, 768 workgroups, 2 / 3 / 4 stages (LDS 49152 / 73728 / 98304 B, 3 / 2 / 1 workgroups a CU) 39.595 / 43.635 / 42.493 µs; (64, 4096, 7168) 16×64×128 split-K 4, 1024 workgroups, 2 / 3 stages (40960 / 61440 B, 4 / 2 a CU) 22.660 / 25.360 µs (bf16 GEMM) check: checks/gemm__small_m__05_5_tile_warps_and_pipeline/check_1.py
 - E182 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] a 4-wave FlyDSL skinny kernel (waves split K inside the workgroup, B cold), M-blocks × N-tile width at an equal grid: (16, 1024, 7168) two 8-row M-blocks of 8-column tiles 5.918 against one 16-row M-block of 4-column tiles 7.204 µs, 256 workgroups both (ratio 1.218); (32, 1024, 7168) four 8-row of 16-column 7.158 against two 16-row of 8-column 7.620 (1.067); (64, 1024, 7168) four 16-row of 16-column 8.730 against two 32-row of 8-column 10.146 (1.163); (16, 2048, 7168) 8.532 against 10.210 (1.194); (16, 1024, 2048) 3.588 against 3.636 (1.016); (64, 512, 4096) four M-blocks on 256 workgroups 4.990 against two on 128 6.722 (1.345); (32, 512, 4096) 4.048 against 4.966 (1.226); (16, 4096, 7168) two 8-row M-blocks on 512 workgroups 19.820 against one 16-row on 256 13.386 (0.676); (8, 1024, 7168) 4-column tiles on 256 workgroups 6.028 against 8-column tiles with a K-start rotation on 128 6.642 (1.100); A/A control 1.001 (bf16 GEMM) check: checks/gemm__small_m__03_3_grid_size_at_small_m/check_2.py
