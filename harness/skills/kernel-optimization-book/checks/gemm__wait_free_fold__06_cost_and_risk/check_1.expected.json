@@ -1,0 +1,159 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=32 split_k=4\", [\"counters kept across calls (zeroed once, reset by folder)\", \"counters torch.zeros per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 32,
+    "split_k": 4
+   },
+   "labels": [
+    "counters kept across calls (zeroed once, reset by folder)",
+    "counters torch.zeros per call"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1211836777718027,
+   "ratio_low": 1.1182697677445064,
+   "ratio_high": 1.1241051806643376,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 split_k=4\", [\"counters kept across calls (zeroed once, reset by folder)\", \"counters torch.zeros per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "split_k": 4
+   },
+   "labels": [
+    "counters kept across calls (zeroed once, reset by folder)",
+    "counters torch.zeros per call"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.104756168926578,
+   "ratio_low": 1.1039305346388715,
+   "ratio_high": 1.1055824207096387,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=128 split_k=4\", [\"counters kept across calls (zeroed once, reset by folder)\", \"counters torch.zeros per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 128,
+    "split_k": 4
+   },
+   "labels": [
+    "counters kept across calls (zeroed once, reset by folder)",
+    "counters torch.zeros per call"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.078303423757341,
+   "ratio_low": 1.076195749063328,
+   "ratio_high": 1.080415226225153,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128\", [\"GEMM alone\", \"torch.zeros(64,int32) then GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128
+   },
+   "labels": [
+    "GEMM alone",
+    "torch.zeros(64,int32) then GEMM"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4733533372828773,
+   "ratio_low": 1.4715318222662062,
+   "ratio_high": 1.475177107036351,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=8\", [\"GEMM alone\", \"torch.zeros(64,int32) then GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 8
+   },
+   "labels": [
+    "GEMM alone",
+    "torch.zeros(64,int32) then GEMM"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8748492492900795,
+   "ratio_low": 1.8719417475206026,
+   "ratio_high": 1.8777612669941741,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256\", [\"GEMM alone\", \"torch.zeros(64,int32) then GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "GEMM alone",
+    "torch.zeros(64,int32) then GEMM"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6954060107555369,
+   "ratio_low": 1.6882558110660626,
+   "ratio_high": 1.7025864933886645,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=512\", [\"GEMM alone\", \"torch.zeros(64,int32) then GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512
+   },
+   "labels": [
+    "GEMM alone",
+    "torch.zeros(64,int32) then GEMM"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0332285855496115,
+   "ratio_low": 1.03249162174144,
+   "ratio_high": 1.0339660753820556,
+   "median": null
+  }
+ ]
+}

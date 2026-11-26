@@ -1,0 +1,272 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=2048 arm=persistent loop at its own tier (waves_per_eu 2)\", null, \"vgpr_count (persistent loop at its own tier (waves_per_eu 2); spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "arm": "persistent loop at its own tier (waves_per_eu 2)"
+   },
+   "labels": null,
+   "what": "vgpr_count (persistent loop at its own tier (waves_per_eu 2); spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 230.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=2048 arm=same loop, waves_per_eu hint 3\", null, \"vgpr_count (same loop, waves_per_eu hint 3; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "arm": "same loop, waves_per_eu hint 3"
+   },
+   "labels": null,
+   "what": "vgpr_count (same loop, waves_per_eu hint 3; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 230.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=2048 regs_base=[230, 0] regs_hint=[230, 0]\", [\"persistent loop at its own tier (waves_per_eu 2)\", \"same loop, waves_per_eu hint 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "regs_base": [
+     230,
+     0
+    ],
+    "regs_hint": [
+     230,
+     0
+    ]
+   },
+   "labels": [
+    "persistent loop at its own tier (waves_per_eu 2)",
+    "same loop, waves_per_eu hint 3"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0004269832442056,
+   "ratio_low": 0.999738520451665,
+   "ratio_high": 1.001115920141732,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=4096 arm=persistent loop at its own tier (waves_per_eu 2)\", null, \"vgpr_count (persistent loop at its own tier (waves_per_eu 2); spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "arm": "persistent loop at its own tier (waves_per_eu 2)"
+   },
+   "labels": null,
+   "what": "vgpr_count (persistent loop at its own tier (waves_per_eu 2); spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 226.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=4096 arm=same loop, waves_per_eu hint 3\", null, \"vgpr_count (same loop, waves_per_eu hint 3; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "arm": "same loop, waves_per_eu hint 3"
+   },
+   "labels": null,
+   "what": "vgpr_count (same loop, waves_per_eu hint 3; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 226.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=4096 regs_base=[226, 0] regs_hint=[226, 0]\", [\"persistent loop at its own tier (waves_per_eu 2)\", \"same loop, waves_per_eu hint 3\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "regs_base": [
+     226,
+     0
+    ],
+    "regs_hint": [
+     226,
+     0
+    ]
+   },
+   "labels": [
+    "persistent loop at its own tier (waves_per_eu 2)",
+    "same loop, waves_per_eu hint 3"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000116441990129,
+   "ratio_low": 0.9993013211523174,
+   "ratio_high": 1.0009322277144628,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=893 arm=tile at its own tier (no hint)\", null, \"vgpr_count (tile at its own tier (no hint); spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "arm": "tile at its own tier (no hint)"
+   },
+   "labels": null,
+   "what": "vgpr_count (tile at its own tier (no hint); spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=893 arm=same tile, waves_per_eu hint 5\", null, \"vgpr_count (same tile, waves_per_eu hint 5; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "arm": "same tile, waves_per_eu hint 5"
+   },
+   "labels": null,
+   "what": "vgpr_count (same tile, waves_per_eu hint 5; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=893 regs_base=[102, 0] regs_hint=[102, 0]\", [\"tile at its own tier (no hint)\", \"same tile, waves_per_eu hint 5\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "regs_base": [
+     102,
+     0
+    ],
+    "regs_hint": [
+     102,
+     0
+    ]
+   },
+   "labels": [
+    "tile at its own tier (no hint)",
+    "same tile, waves_per_eu hint 5"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001654719288633,
+   "ratio_low": 0.9999117571267204,
+   "ratio_high": 1.0004192511078875,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=2732 arm=tile at its own tier (no hint)\", null, \"vgpr_count (tile at its own tier (no hint); spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "arm": "tile at its own tier (no hint)"
+   },
+   "labels": null,
+   "what": "vgpr_count (tile at its own tier (no hint); spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=2732 arm=same tile, waves_per_eu hint 5\", null, \"vgpr_count (same tile, waves_per_eu hint 5; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "arm": "same tile, waves_per_eu hint 5"
+   },
+   "labels": null,
+   "what": "vgpr_count (same tile, waves_per_eu hint 5; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=2732 regs_base=[104, 0] regs_hint=[104, 0]\", [\"tile at its own tier (no hint)\", \"same tile, waves_per_eu hint 5\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "regs_base": [
+     104,
+     0
+    ],
+    "regs_hint": [
+     104,
+     0
+    ]
+   },
+   "labels": [
+    "tile at its own tier (no hint)",
+    "same tile, waves_per_eu hint 5"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0000913288457214,
+   "ratio_low": 0.9997341289186371,
+   "ratio_high": 1.0004486563985255,
+   "median": null
+  }
+ ]
+}

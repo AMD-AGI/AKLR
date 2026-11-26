@@ -1,0 +1,589 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=96\", null, \"lowest M a lone M=96 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 96
+   },
+   "labels": null,
+   "what": "lowest M a lone M=96 row serves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 81.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=96\", null, \"number of M a lone M=96 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 96
+   },
+   "labels": null,
+   "what": "number of M a lone M=96 row serves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=16\", null, \"lowest M a lone M=16 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 16
+   },
+   "labels": null,
+   "what": "lowest M a lone M=16 row serves",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=16\", null, \"number of M a lone M=16 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 16
+   },
+   "labels": null,
+   "what": "number of M a lone M=16 row serves",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=128\", null, \"lowest M a lone M=128 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 128
+   },
+   "labels": null,
+   "what": "lowest M a lone M=128 row serves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 lone_row_m=128\", null, \"number of M a lone M=128 row serves\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "lone_row_m": 128
+   },
+   "labels": null,
+   "what": "number of M a lone M=128 row serves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=72 walk_step=0\", null, \"M tried at step 0 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 72,
+    "walk_step": 0
+   },
+   "labels": null,
+   "what": "M tried at step 0 of the walk",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=72 walk_step=1\", null, \"M tried at step 1 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 72,
+    "walk_step": 1
+   },
+   "labels": null,
+   "what": "M tried at step 1 of the walk",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=72 walk_step=2\", null, \"M tried at step 2 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 72,
+    "walk_step": 2
+   },
+   "labels": null,
+   "what": "M tried at step 2 of the walk",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=3 walk_step=0\", null, \"M tried at step 0 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 3,
+    "walk_step": 0
+   },
+   "labels": null,
+   "what": "M tried at step 0 of the walk",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=3 walk_step=1\", null, \"M tried at step 1 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 3,
+    "walk_step": 1
+   },
+   "labels": null,
+   "what": "M tried at step 1 of the walk",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=3 walk_step=2\", null, \"M tried at step 2 of the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 3,
+    "walk_step": 2
+   },
+   "labels": null,
+   "what": "M tried at step 2 of the walk",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=72 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 72,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=80 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 80,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=81 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 81,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=84 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 84,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=97 table=only an M=96 row\", null, \"lookup returns the M=96 row (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 97,
+    "table": "only an M=96 row"
+   },
+   "labels": null,
+   "what": "lookup returns the M=96 row (1/0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=81 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 81,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1631092992036558,
+   "ratio_low": 1.1618806214697817,
+   "ratio_high": 1.1643392762525766,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.163496477419979,
+   "ratio_low": 1.1612618847056475,
+   "ratio_high": 1.1657353701157915,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k exact=flydsl_hgemm_abf16_wbf16_bf16_t64x96x64x7_ks2_w2x2x1_bias0_k\", [\"padded M=96 row\", \"shipped exact row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k",
+    "exact": "flydsl_hgemm_abf16_wbf16_bf16_t64x96x64x7_ks2_w2x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "shipped exact row"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9440564279094523,
+   "ratio_low": 0.9416220917310228,
+   "ratio_high": 0.9464970574753053,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=96 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x64x64x6_ks1_w1x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2170981738572024,
+   "ratio_low": 1.211945002994827,
+   "ratio_high": 1.2222732559200622,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks4_w4x1x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks4_w4x1x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3278102684744033,
+   "ratio_low": 1.326021415595298,
+   "ratio_high": 1.3296015345834802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=96 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks4_w4x1x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 96,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks4_w4x1x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3264731690365692,
+   "ratio_low": 1.3250626566683688,
+   "ratio_high": 1.3278851828772704,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=1024 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 1024,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.428669295478379,
+   "ratio_low": 1.4278618731096577,
+   "ratio_high": 1.4294771744254948,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=1024 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k exact=flydsl_hgemm_abf16_wbf16_bf16_t48x32x64x6_ks1_w1x2x1_bias0_k\", [\"padded M=96 row\", \"shipped exact row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 1024,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k",
+    "exact": "flydsl_hgemm_abf16_wbf16_bf16_t48x32x64x6_ks1_w1x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "shipped exact row"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9938461253599923,
+   "ratio_low": 0.9930971529111488,
+   "ratio_high": 0.9945956626676994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=1024 m=96 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 1024,
+    "m": 96,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t64x32x64x6_ks1_w2x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.451286109144266,
+   "ratio_low": 1.4504050718429164,
+   "ratio_high": 1.4521676816248845,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.466501008044989,
+   "ratio_low": 1.4622554578006173,
+   "ratio_high": 1.4707588849295392,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=84 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k exact=flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x1x1_bias0_k\", [\"padded M=96 row\", \"shipped exact row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 84,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k",
+    "exact": "flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x1x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "shipped exact row"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0407229585721325,
+   "ratio_low": 1.037088389712876,
+   "ratio_high": 1.0443702651024724,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=96 row=M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k\", [\"padded M=96 row\", \"no row: torch fallback\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 96,
+    "row": "M=96 row flydsl flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_k"
+   },
+   "labels": [
+    "padded M=96 row",
+    "no row: torch fallback"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8053930608622244,
+   "ratio_low": 1.8013287834174998,
+   "ratio_high": 1.8094665083992163,
+   "median": null
+  }
+ ]
+}

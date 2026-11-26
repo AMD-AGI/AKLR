@@ -1,0 +1,154 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 9,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=6144 k=2816 tile=256x256x64 8 waves 2 stages tiles=384 k_steps=44\", [\"16x16x32 bf16 atom, 256x256x64 8 waves 2 stages\", \"32x32x16 bf16 atom, 256x256x64 8 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 6144,
+    "k": 2816,
+    "tile": "256x256x64 8 waves 2 stages",
+    "tiles": 384,
+    "k_steps": 44
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 256x256x64 8 waves 2 stages",
+    "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.033392455717423,
+   "ratio_low": 1.031050060646325,
+   "ratio_high": 1.0357401723678297,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=3072 k=2816 tile=256x256x64 8 waves 2 stages tiles=192 k_steps=44\", [\"16x16x32 bf16 atom, 256x256x64 8 waves 2 stages\", \"32x32x16 bf16 atom, 256x256x64 8 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 3072,
+    "k": 2816,
+    "tile": "256x256x64 8 waves 2 stages",
+    "tiles": 192,
+    "k_steps": 44
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 256x256x64 8 waves 2 stages",
+    "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0023370114469683,
+   "ratio_low": 1.0004660914197983,
+   "ratio_high": 1.0042114301851675,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=16384 n=6144 k=2816 tile=256x256x64 8 waves 2 stages tiles=1536 k_steps=44\", [\"16x16x32 bf16 atom, 256x256x64 8 waves 2 stages\", \"32x32x16 bf16 atom, 256x256x64 8 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 16384,
+    "n": 6144,
+    "k": 2816,
+    "tile": "256x256x64 8 waves 2 stages",
+    "tiles": 1536,
+    "k_steps": 44
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 256x256x64 8 waves 2 stages",
+    "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.053190078600595,
+   "ratio_low": 1.0503408745599272,
+   "ratio_high": 1.0560470115261056,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=6144 k=512 tile=256x256x64 8 waves 2 stages tiles=384 k_steps=8\", [\"16x16x32 bf16 atom, 256x256x64 8 waves 2 stages\", \"32x32x16 bf16 atom, 256x256x64 8 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 6144,
+    "k": 512,
+    "tile": "256x256x64 8 waves 2 stages",
+    "tiles": 384,
+    "k_steps": 8
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 256x256x64 8 waves 2 stages",
+    "32x32x16 bf16 atom, 256x256x64 8 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.035294225135291,
+   "ratio_low": 1.0333917580715835,
+   "ratio_high": 1.037200194627676,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=1024 n=6144 k=1536 tile=128x128x64 4 waves 2 stages tiles=384 k_steps=24\", [\"16x16x32 bf16 atom, 128x128x64 4 waves 2 stages\", \"32x32x16 bf16 atom, 128x128x64 4 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 1024,
+    "n": 6144,
+    "k": 1536,
+    "tile": "128x128x64 4 waves 2 stages",
+    "tiles": 384,
+    "k_steps": 24
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 128x128x64 4 waves 2 stages",
+    "32x32x16 bf16 atom, 128x128x64 4 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0008761369418357,
+   "ratio_low": 0.9991933559170527,
+   "ratio_high": 1.0025617520046561,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=512 n=6144 k=1536 tile=128x128x64 4 waves 2 stages tiles=192 k_steps=24\", [\"16x16x32 bf16 atom, 128x128x64 4 waves 2 stages\", \"32x32x16 bf16 atom, 128x128x64 4 waves 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 512,
+    "n": 6144,
+    "k": 1536,
+    "tile": "128x128x64 4 waves 2 stages",
+    "tiles": 192,
+    "k_steps": 24
+   },
+   "labels": [
+    "16x16x32 bf16 atom, 128x128x64 4 waves 2 stages",
+    "32x32x16 bf16 atom, 128x128x64 4 waves 2 stages"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9846232812074505,
+   "ratio_low": 0.9832827996647193,
+   "ratio_high": 0.9859655901906362,
+   "median": null
+  }
+ ]
+}

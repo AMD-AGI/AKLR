@@ -1,0 +1,372 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8\", [\"p1A: 16x16 tile, split 4, splits on one XCD, slots in L2, tag-seeing fold\", \"p1B: 32x32 tile, split 8, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": [
+    "p1A: 16x16 tile, split 4, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1B: 32x32 tile, split 8, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.060930857001665,
+   "ratio_low": 1.0593393141954743,
+   "ratio_high": 1.0625247909288775,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=8\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.6160000000000005
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16\", [\"p1A: 16x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold\", \"p1B: 32x32 tile, split 8, device scope, every split reads partners, 1 helper wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "p1A: 16x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1B: 32x32 tile, split 8, device scope, every split reads partners, 1 helper wave"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.078040283039967,
+   "ratio_low": 1.0763069366004625,
+   "ratio_high": 1.0797764209600214,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16\", [\"p1A: 16x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold\", \"p1A splits over XCDs, device scope, tag-polling fold (MAP 1, FOLD 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "p1A: 16x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1A splits over XCDs, device scope, tag-polling fold (MAP 1, FOLD 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2512154133011455,
+   "ratio_low": 1.249818476960098,
+   "ratio_high": 1.2526139110138457,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.792
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=32\", [\"p1A: 32x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold\", \"p1B: 32x32 tile, split 8, device scope, every split reads partners, 2 helper waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "p1A: 32x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1B: 32x32 tile, split 8, device scope, every split reads partners, 2 helper waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.106823376679274,
+   "ratio_low": 1.1043191260049823,
+   "ratio_high": 1.1093333062115083,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=32\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.421125
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"p1A: 64x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold\", \"p1B: 32x32 tile, split 4, device scope, every split reads partners, 2 helper waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A: 64x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1B: 32x32 tile, split 4, device scope, every split reads partners, 2 helper waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0416707735667312,
+   "ratio_low": 1.0399195331851523,
+   "ratio_high": 1.0434249630638677,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"p1A: 64x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold\", \"p1A splits over XCDs, device scope, tag-polling fold (MAP 1, FOLD 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A: 64x32 tile, split 8, splits on one XCD, slots in L2, tag-seeing fold",
+    "p1A splits over XCDs, device scope, tag-polling fold (MAP 1, FOLD 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2001902834144247,
+   "ratio_low": 1.1994732361818146,
+   "ratio_high": 1.200907759299145,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=64\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.01905
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=64\", null, \"read of B alone (torch.sum, fp32 accumulate)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "read of B alone (torch.sum, fp32 accumulate)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.1232
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128\", [\"p1A: 64x64 tile, split 8, splits over XCDs, arrival counter, one folder\", \"p1B: 32x56 tile, split 4, device scope, every split reads partners, 3 helper waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "p1A: 64x64 tile, split 8, splits over XCDs, arrival counter, one folder",
+    "p1B: 32x56 tile, split 4, device scope, every split reads partners, 3 helper waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1067228932290503,
+   "ratio_low": 1.1052251140577192,
+   "ratio_high": 1.1082227021610316,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128\", [\"p1B: 32x56 tile, split 4, device scope, every split reads partners, 3 helper waves\", \"p1B with a 64x64 tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "p1B: 32x56 tile, split 4, device scope, every split reads partners, 3 helper waves",
+    "p1B with a 64x64 tile"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3107786672347403,
+   "ratio_low": 1.310212420757324,
+   "ratio_high": 1.3113451584320723,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.236025000000001
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A: 64x64 tile, split 4, splits over XCDs, arrival counter, one folder\", \"p1B: 64x56 tile, split 4, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A: 64x64 tile, split 4, splits over XCDs, arrival counter, one folder",
+    "p1B: 64x56 tile, split 4, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0222487594418896,
+   "ratio_low": 1.0214701087074876,
+   "ratio_high": 1.0230280037296036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A: 64x64 tile, split 4, splits over XCDs, arrival counter, one folder\", \"p1A arrival counter with its splits on one XCD, slots in L2 (MAP 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A: 64x64 tile, split 4, splits over XCDs, arrival counter, one folder",
+    "p1A arrival counter with its splits on one XCD, slots in L2 (MAP 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0665450260501643,
+   "ratio_low": 1.0656452785644728,
+   "ratio_high": 1.0674455332122268,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1B: 64x56 tile, split 4, device scope, every split reads partners\", \"p1B with a 64x64 tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1B: 64x56 tile, split 4, device scope, every split reads partners",
+    "p1B with a 64x64 tile"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.025755647765919,
+   "ratio_low": 1.0252412234810033,
+   "ratio_high": 1.026270330167987,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256\", null, \"faster of p1A/p1B (p1A) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "faster of p1A/p1B (p1A) time",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.583175
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256\", null, \"read of B alone (torch.sum, fp32 accumulate)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "read of B alone (torch.sum, fp32 accumulate)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.128425
+  }
+ ]
+}

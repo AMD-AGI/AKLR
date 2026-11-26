@@ -1,0 +1,472 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=streaming read B_bytes=475791360 B=476 MB (E19)\", null, \"torch row sum, GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming read",
+    "B_bytes": 475791360,
+    "B": "476 MB (E19)"
+   },
+   "labels": null,
+   "what": "torch row sum, GB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5730.287535682528
+  },
+  {
+   "key": "[\"value\", \"op=streaming read B_bytes=377487360 B=360 MiB\", null, \"torch row sum, GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming read",
+    "B_bytes": 377487360,
+    "B": "360 MiB"
+   },
+   "labels": null,
+   "what": "torch row sum, GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5229.751161223129
+  },
+  {
+   "key": "[\"value\", \"op=streaming read B_bytes=201326592 B=192 MiB\", null, \"torch row sum, GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming read",
+    "B_bytes": 201326592,
+    "B": "192 MiB"
+   },
+   "labels": null,
+   "what": "torch row sum, GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4183.357563468757
+  },
+  {
+   "key": "[\"value\", \"op=streaming read B_bytes=12845056 B=12.25 MiB\", null, \"torch row sum, GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming read",
+    "B_bytes": 12845056,
+    "B": "12.25 MiB"
+   },
+   "labels": null,
+   "what": "torch row sum, GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1140.857400337838
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0\", [\"torch row sum of B\", \"delivered FlyDSL GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0
+   },
+   "labels": [
+    "torch row sum of B",
+    "delivered FlyDSL GEMM"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8827590035379052,
+   "ratio_low": 0.8806126480374726,
+   "ratio_high": 0.8849105904439328,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0\", null, \"delivered FlyDSL GEMM, B GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0
+   },
+   "labels": null,
+   "what": "delivered FlyDSL GEMM, B GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5905.386445804932
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0\", [\"torch row sum of B\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0
+   },
+   "labels": [
+    "torch row sum of B",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8848643091985988,
+   "ratio_low": 0.8842879414974452,
+   "ratio_high": 0.8854410525689338,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0\", null, \"aiter gemm_a16w16, B GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0
+   },
+   "labels": null,
+   "what": "aiter gemm_a16w16, B GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5910.460339744346
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0\", [\"torch row sum of B\", \"delivered FlyDSL GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "torch row sum of B",
+    "delivered FlyDSL GEMM"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.681867943978985,
+   "ratio_low": 0.6787850098721713,
+   "ratio_high": 0.6849648802846814,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0\", null, \"delivered FlyDSL GEMM, B GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0
+   },
+   "labels": null,
+   "what": "delivered FlyDSL GEMM, B GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6113.333520758373
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0\", [\"torch row sum of B\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "torch row sum of B",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8874750553171411,
+   "ratio_low": 0.885758477755011,
+   "ratio_high": 0.8891949595632385,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0\", null, \"aiter gemm_a16w16, B GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0
+   },
+   "labels": null,
+   "what": "aiter gemm_a16w16, B GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4737.1548034669
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=96 row=flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_ktail0_gm0_pft_gfx950\", [\"deployed entry gemm_a16w16\", \"direct flydsl_gemm call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 96,
+    "row": "flydsl_hgemm_abf16_wbf16_bf16_t32x32x64x7_ks8_w2x2x1_bias0_ktail0_gm0_pft_gfx950"
+   },
+   "labels": [
+    "deployed entry gemm_a16w16",
+    "direct flydsl_gemm call"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0000115996948566,
+   "ratio_low": 0.9960419960998983,
+   "ratio_high": 1.0039970236596014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=8 row=flydsl_hgemm_abf16_wbf16_bf16_t16x32x128x6_ks8_w1x2x1_bias0_ktail0_gm0_pft_gfx950\", [\"deployed entry gemm_a16w16\", \"direct flydsl_gemm call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 8,
+    "row": "flydsl_hgemm_abf16_wbf16_bf16_t16x32x128x6_ks8_w1x2x1_bias0_ktail0_gm0_pft_gfx950"
+   },
+   "labels": [
+    "deployed entry gemm_a16w16",
+    "direct flydsl_gemm call"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9982412289922281,
+   "ratio_low": 0.9929218943157505,
+   "ratio_high": 1.0035890606950704,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=4 row=flydsl_hgemm_abf16_wbf16_bf16_t16x16x128x7_ks8_w1x1x1_bias0_ktail0_gm0_pft_gfx950\", [\"deployed entry gemm_a16w16\", \"direct flydsl_gemm call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 4,
+    "row": "flydsl_hgemm_abf16_wbf16_bf16_t16x16x128x7_ks8_w1x1x1_bias0_ktail0_gm0_pft_gfx950"
+   },
+   "labels": [
+    "deployed entry gemm_a16w16",
+    "direct flydsl_gemm call"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000025060212407,
+   "ratio_low": 0.9983817879175678,
+   "ratio_high": 1.0016710372278925,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=160 k=6144 m=2048 row=flydsl_hgemm_abf16_wbf16_bf16_t32x32x128x4_ks1_w1x2x2_bias0_ktail0_gm4_pft_gfx950\", [\"deployed entry gemm_a16w16\", \"direct flydsl_gemm call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 160,
+    "k": 6144,
+    "m": 2048,
+    "row": "flydsl_hgemm_abf16_wbf16_bf16_t32x32x128x4_ks1_w1x2x2_bias0_ktail0_gm4_pft_gfx950"
+   },
+   "labels": [
+    "deployed entry gemm_a16w16",
+    "direct flydsl_gemm call"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9997756432123593,
+   "ratio_low": 0.9994446518018141,
+   "ratio_high": 1.0001067442390936,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=8 B_MiB=48.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, automatic rotation count (201 copies)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 8,
+    "B_MiB": 48.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, automatic rotation count (201 copies)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.1344182361488
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=8 B_MiB=48.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 8\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 8,
+    "B_MiB": 48.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 8",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.161578034682073
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=8 B_MiB=48.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 8,
+    "B_MiB": 48.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 32",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.169134817671825
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=8 B_MiB=48.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 128\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 8,
+    "B_MiB": 48.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 128",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.092197883364562
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=2048 m=8 B_MiB=4.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, automatic rotation count (201 copies)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 8,
+    "B_MiB": 4.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, automatic rotation count (201 copies)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.516173366834167
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=2048 m=8 B_MiB=4.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 8\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 8,
+    "B_MiB": 4.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 8",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.537705592062881
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=2048 m=8 B_MiB=4.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 8,
+    "B_MiB": 4.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.642311534485314
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=2048 m=8 B_MiB=4.0 ruler=aiter run_perftest (torch profiler, eager, 201 iterations)\", null, \"run_perftest, explicit rotation count 128\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 8,
+    "B_MiB": 4.0,
+    "ruler": "aiter run_perftest (torch profiler, eager, 201 iterations)"
+   },
+   "labels": null,
+   "what": "run_perftest, explicit rotation count 128",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.502171510152283
+  }
+ ]
+}

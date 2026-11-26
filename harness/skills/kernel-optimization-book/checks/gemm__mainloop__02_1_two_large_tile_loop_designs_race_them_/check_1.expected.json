@@ -1,0 +1,177 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=512 tiles_256x256=256 k_iters_128=4 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 512,
+    "tiles_256x256": 256,
+    "k_iters_128": 4,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7635132830876342,
+   "ratio_low": 0.7622349506005575,
+   "ratio_high": 0.7647937594464218,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=1024 tiles_256x256=256 k_iters_128=8 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 1024,
+    "tiles_256x256": 256,
+    "k_iters_128": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7177507122731791,
+   "ratio_low": 0.7150377077043764,
+   "ratio_high": 0.7204740105561609,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=2048 tiles_256x256=256 k_iters_128=16 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 2048,
+    "tiles_256x256": 256,
+    "k_iters_128": 16,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.69184743837985,
+   "ratio_low": 0.6866453957292576,
+   "ratio_high": 0.6970888918353598,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=4096 tiles_256x256=256 k_iters_128=32 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "tiles_256x256": 256,
+    "k_iters_128": 32,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6896297315446409,
+   "ratio_low": 0.6867345909211636,
+   "ratio_high": 0.6925370775227639,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=16384 tiles_256x256=256 k_iters_128=128 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 16384,
+    "tiles_256x256": 256,
+    "k_iters_128": 128,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6803963567917845,
+   "ratio_low": 0.6801089543181308,
+   "ratio_high": 0.680683880716834,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8192 n=8192 k=8192 tiles_256x256=1024 k_iters_128=64 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8192,
+    "n": 8192,
+    "k": 8192,
+    "tiles_256x256": 1024,
+    "k_iters_128": 64,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7141376095943534,
+   "ratio_low": 0.7136913331888235,
+   "ratio_high": 0.7145841650597805,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=2048 n=2048 k=8192 tiles_256x256=64 k_iters_128=64 dtype=bf16\", [\"4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256\", \"8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 2048,
+    "n": 2048,
+    "k": 8192,
+    "tiles_256x256": 64,
+    "k_iters_128": 64,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256",
+    "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.5202377992490956,
+   "ratio_low": 0.5201709091710836,
+   "ratio_high": 0.5203046979286701,
+   "median": null
+  }
+ ]
+}

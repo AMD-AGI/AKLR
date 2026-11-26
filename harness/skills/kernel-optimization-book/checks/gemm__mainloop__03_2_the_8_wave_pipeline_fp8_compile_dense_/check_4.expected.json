@@ -1,0 +1,166 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=9397 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=245 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 245,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0300741125609623,
+   "ratio_low": 1.0221067299995674,
+   "ratio_high": 1.038103601341812,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=9397 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=245 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"s_setprio around every MFMA cluster (both k-substeps)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 245,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "s_setprio around every MFMA cluster (both k-substeps)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0358849883632302,
+   "ratio_low": 1.0250432231473474,
+   "ratio_high": 1.046841425692778,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2732 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=75 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 75,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.01295815506067,
+   "ratio_low": 1.0110693007008622,
+   "ratio_high": 1.0148505381309136,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2732 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=75 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"s_setprio around every MFMA cluster (both k-substeps)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2732,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 75,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "s_setprio around every MFMA cluster (both k-substeps)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.020838429587798,
+   "ratio_low": 1.0184545332423849,
+   "ratio_high": 1.023227905918964,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=16384 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=430 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"no s_setprio\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 430,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "no s_setprio"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0198600638599926,
+   "ratio_low": 1.0128381157840851,
+   "ratio_high": 1.026930694695773,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=16384 dtype=bf16 tile=192x256x64 waves_per_simd=2 tiles=430 k_steps=112\", [\"s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)\", \"s_setprio around every MFMA cluster (both k-substeps)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "waves_per_simd": 2,
+    "tiles": 430,
+    "k_steps": 112
+   },
+   "labels": [
+    "s_setprio around the MFMA clusters of k-substep 0 of 2 (delivered)",
+    "s_setprio around every MFMA cluster (both k-substeps)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0263918523982656,
+   "ratio_low": 1.0195052430660252,
+   "ratio_high": 1.0333249797728772,
+   "median": null
+  }
+ ]
+}

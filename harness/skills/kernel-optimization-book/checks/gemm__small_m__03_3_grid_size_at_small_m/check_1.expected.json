@@ -1,0 +1,320 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256 vs 264 pad=pad interleaved, 2 WG/CU fit\", [\"256 WGs, 4-col tiles, R=6\", \"256 real + 8 empty interleaved (rows of 32+1), R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256 vs 264",
+    "pad": "pad interleaved, 2 WG/CU fit"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=6",
+    "256 real + 8 empty interleaved (rows of 32+1), R=6"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.33059181695132,
+   "ratio_low": 1.318511850591717,
+   "ratio_high": 1.3427824577710605,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256 vs 264 pad=pad tail, 2 WG/CU fit\", [\"256 WGs, 4-col tiles, R=6\", \"256 real + 8 empty at the tail, R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256 vs 264",
+    "pad": "pad tail, 2 WG/CU fit"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=6",
+    "256 real + 8 empty at the tail, R=6"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9929820594514344,
+   "ratio_low": 0.9858926933364838,
+   "ratio_high": 1.0001224038444991,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256 vs 264 pad=pad interleaved, 1 WG/CU fit\", [\"256 WGs, 4-col tiles, R=8\", \"256 real + 8 empty interleaved (rows of 32+1), R=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256 vs 264",
+    "pad": "pad interleaved, 1 WG/CU fit"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=8",
+    "256 real + 8 empty interleaved (rows of 32+1), R=8"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0193673057358381,
+   "ratio_low": 1.0146001512407583,
+   "ratio_high": 1.0241568589679497,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256, R=6 vs R=8\", [\"256 WGs, 4-col tiles, R=6\", \"256 WGs, 4-col tiles, R=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256, R=6 vs R=8"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=6",
+    "256 WGs, 4-col tiles, R=8"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9941124472156166,
+   "ratio_low": 0.9878776559315523,
+   "ratio_high": 1.0003865881318166,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=128 vs 136 pad=pad interleaved, 2 WG/CU fit\", [\"128 WGs, 8-col tiles, R=6\", \"128 real + 8 empty interleaved (rows of 16+1), R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "128 vs 136",
+    "pad": "pad interleaved, 2 WG/CU fit"
+   },
+   "labels": [
+    "128 WGs, 8-col tiles, R=6",
+    "128 real + 8 empty interleaved (rows of 16+1), R=6"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.012099522993537,
+   "ratio_low": 1.007277253221626,
+   "ratio_high": 1.0169448790464877,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=2048 m=8 grid=256 vs 264 pad=pad interleaved, 2 WG/CU fit\", [\"256 WGs, 4-col tiles, R=6\", \"256 real + 8 empty interleaved (rows of 32+1), R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 8,
+    "grid": "256 vs 264",
+    "pad": "pad interleaved, 2 WG/CU fit"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=6",
+    "256 real + 8 empty interleaved (rows of 32+1), R=6"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.007716826450841,
+   "ratio_low": 1.0030618621178566,
+   "ratio_high": 1.0123933933327405,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=8 grid=512 vs 528 pad=pad interleaved, 2 WG/CU fit\", [\"512 WGs, 4-col tiles, R=6\", \"512 real + 16 empty interleaved (rows of 32+1), R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 8,
+    "grid": "512 vs 528",
+    "pad": "pad interleaved, 2 WG/CU fit"
+   },
+   "labels": [
+    "512 WGs, 4-col tiles, R=6",
+    "512 real + 16 empty interleaved (rows of 32+1), R=6"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0010808846635175,
+   "ratio_low": 0.9964449141536207,
+   "ratio_high": 1.005738424075281,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256 vs 128 occupancy=1 WG/CU\", [\"256 WGs, 4-col tiles, R=8\", \"128 WGs, 8-col tiles, R=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256 vs 128",
+    "occupancy": "1 WG/CU"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=8",
+    "128 WGs, 8-col tiles, R=8"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0784133866157675,
+   "ratio_low": 1.0711145435076797,
+   "ratio_high": 1.0857619658711604,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 grid=256 vs 128 occupancy=2 WG/CU fit\", [\"256 WGs, 4-col tiles, R=6\", \"128 WGs, 8-col tiles, R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "grid": "256 vs 128",
+    "occupancy": "2 WG/CU fit"
+   },
+   "labels": [
+    "256 WGs, 4-col tiles, R=6",
+    "128 WGs, 8-col tiles, R=6"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0775283938525224,
+   "ratio_low": 1.070287180375541,
+   "ratio_high": 1.0848185990147081,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1056 k=7168 m=8 grid=264 vs 132 occupancy=1 WG/CU\", [\"264 WGs, 4-col tiles, R=8\", \"132 WGs, 8-col tiles, R=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1056,
+    "k": 7168,
+    "m": 8,
+    "grid": "264 vs 132",
+    "occupancy": "1 WG/CU"
+   },
+   "labels": [
+    "264 WGs, 4-col tiles, R=8",
+    "132 WGs, 8-col tiles, R=8"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7754383224933336,
+   "ratio_low": 0.769072557505871,
+   "ratio_high": 0.7818567781710049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1056 k=7168 m=8 grid=264 vs 132 occupancy=2 WG/CU fit\", [\"264 WGs, 4-col tiles, R=6\", \"132 WGs, 8-col tiles, R=6\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1056,
+    "k": 7168,
+    "m": 8,
+    "grid": "264 vs 132",
+    "occupancy": "2 WG/CU fit"
+   },
+   "labels": [
+    "264 WGs, 4-col tiles, R=6",
+    "132 WGs, 8-col tiles, R=6"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8152111881758944,
+   "ratio_low": 0.8108435763415914,
+   "ratio_high": 0.8196023261670196,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3328 k=7168 m=16 B_MB=47.7\", [\"208 WGs, 16-col tiles\", \"416 WGs, 8-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3328,
+    "k": 7168,
+    "m": 16,
+    "B_MB": 47.7
+   },
+   "labels": [
+    "208 WGs, 16-col tiles",
+    "416 WGs, 8-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2194364579236958,
+   "ratio_low": 1.2137877079359598,
+   "ratio_high": 1.2251114961793186,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3328 k=7168 m=16 B_MB=47.7\", [\"208 WGs, 16-col tiles\", \"832 WGs, 4-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3328,
+    "k": 7168,
+    "m": 16,
+    "B_MB": 47.7
+   },
+   "labels": [
+    "208 WGs, 16-col tiles",
+    "832 WGs, 4-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5920004987271934,
+   "ratio_low": 1.5770882400239954,
+   "ratio_high": 1.6070537612461502,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 B_MB=14.7\", [\"64 WGs, 16-col tiles\", \"256 WGs, 4-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "B_MB": 14.7
+   },
+   "labels": [
+    "64 WGs, 16-col tiles",
+    "256 WGs, 4-col tiles"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7246755756707908,
+   "ratio_low": 0.7220319148863492,
+   "ratio_high": 0.7273289160029076,
+   "median": null
+  }
+ ]
+}

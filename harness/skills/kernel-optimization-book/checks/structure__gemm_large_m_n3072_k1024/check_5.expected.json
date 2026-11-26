@@ -1,0 +1,196 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g6"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"p3A table 64x96 (ring, KROT, store under last step)\", \"p3A store not overlapped (EARLY 0, EPF 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "p3A table 64x96 (ring, KROT, store under last step)",
+    "p3A store not overlapped (EARLY 0, EPF 0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0019730390198782,
+   "ratio_low": 1.0013264205956003,
+   "ratio_high": 1.0026200750056806,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"p3A table 64x96 (ring, KROT, store under last step)\", \"p3A no K-start rotation (KROT 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "p3A table 64x96 (ring, KROT, store under last step)",
+    "p3A no K-start rotation (KROT 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1748875802995224,
+   "ratio_low": 1.1726473269086168,
+   "ratio_high": 1.1771321135238788,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"p3A table 64x96 (ring, KROT, store under last step)\", \"p3A ring 3 deep instead of 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "p3A table 64x96 (ring, KROT, store under last step)",
+    "p3A ring 3 deep instead of 4"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0637566777245155,
+   "ratio_low": 1.0623758465225983,
+   "ratio_high": 1.0651393036724393,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"p3A table 64x96 (ring, KROT, store under last step)\", \"p3A split-K 2 on 128x96 tiles, fp32 workspace\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "p3A table 64x96 (ring, KROT, store under last step)",
+    "p3A split-K 2 on 128x96 tiles, fp32 workspace"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.773563789132054,
+   "ratio_low": 1.7724917443926267,
+   "ratio_high": 1.7746364822693803,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024\", [\"p3A table 128x96 (ring, KROT, store under last step)\", \"p3A store not overlapped (EARLY 0, EPF 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024
+   },
+   "labels": [
+    "p3A table 128x96 (ring, KROT, store under last step)",
+    "p3A store not overlapped (EARLY 0, EPF 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0149838233678696,
+   "ratio_low": 1.014093411309977,
+   "ratio_high": 1.015875017240952,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024\", [\"p3A table 128x96 (ring, KROT, store under last step)\", \"p3A no K-start rotation (KROT 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024
+   },
+   "labels": [
+    "p3A table 128x96 (ring, KROT, store under last step)",
+    "p3A no K-start rotation (KROT 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1338138832791476,
+   "ratio_low": 1.1326387649093477,
+   "ratio_high": 1.134990220840119,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024\", [\"p3A table 128x96 (ring, KROT, store under last step)\", \"p3A split-K 2 on 128x192 tiles, fp32 workspace\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024
+   },
+   "labels": [
+    "p3A table 128x96 (ring, KROT, store under last step)",
+    "p3A split-K 2 on 128x192 tiles, fp32 workspace"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8672630079955144,
+   "ratio_low": 1.8654692269522148,
+   "ratio_high": 1.8690585138865816,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"p3A table 128x192 (ring, KROT, store under last step)\", \"p3A store not overlapped (EARLY 0, EPF 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "p3A table 128x192 (ring, KROT, store under last step)",
+    "p3A store not overlapped (EARLY 0, EPF 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.038136524470546,
+   "ratio_low": 1.037566223114765,
+   "ratio_high": 1.0387071392941605,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"p3A table 128x192 (ring, KROT, store under last step)\", \"p3A no K-start rotation (KROT 0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "p3A table 128x192 (ring, KROT, store under last step)",
+    "p3A no K-start rotation (KROT 0)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0554259147892175,
+   "ratio_low": 1.05465659608911,
+   "ratio_high": 1.0561957946684468,
+   "median": null
+  }
+ ]
+}

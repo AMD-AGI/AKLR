@@ -1,0 +1,216 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=1\", [\"probe drop-A, accumulator stored\", \"probe drop-A, accumulator dead\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1
+   },
+   "labels": [
+    "probe drop-A, accumulator stored",
+    "probe drop-A, accumulator dead"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7708406565545916,
+   "ratio_low": 0.7682297852230644,
+   "ratio_high": 0.7734604010764594,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=1\", [\"full kernel\", \"probe drop-A, accumulator stored\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1
+   },
+   "labels": [
+    "full kernel",
+    "probe drop-A, accumulator stored"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9573393221958449,
+   "ratio_low": 0.9559384690039812,
+   "ratio_high": 0.9587422282286904,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=16\", [\"probe drop-A, accumulator stored\", \"probe drop-A, accumulator dead\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16
+   },
+   "labels": [
+    "probe drop-A, accumulator stored",
+    "probe drop-A, accumulator dead"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7538155226184741,
+   "ratio_low": 0.7484124172589777,
+   "ratio_high": 0.7592576352777594,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=16\", [\"full kernel\", \"probe drop-A, accumulator stored\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16
+   },
+   "labels": [
+    "full kernel",
+    "probe drop-A, accumulator stored"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9188785065409376,
+   "ratio_low": 0.9178820278857102,
+   "ratio_high": 0.9198760670015389,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=1\", [\"probe drop-A, accumulator stored\", \"probe drop-A, accumulator dead\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "probe drop-A, accumulator stored",
+    "probe drop-A, accumulator dead"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.2986051572055238,
+   "ratio_low": 0.29505302581981796,
+   "ratio_high": 0.3022000525566092,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=1\", [\"full kernel\", \"probe drop-A, accumulator stored\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "full kernel",
+    "probe drop-A, accumulator stored"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9794623752318294,
+   "ratio_low": 0.978763683775976,
+   "ratio_high": 0.9801615654492926,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=4\", [\"probe drop-A, accumulator stored\", \"probe drop-A, accumulator dead\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 4
+   },
+   "labels": [
+    "probe drop-A, accumulator stored",
+    "probe drop-A, accumulator dead"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9504025075742026,
+   "ratio_low": 0.9450918007112201,
+   "ratio_high": 0.9557430566253866,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=4\", [\"full kernel\", \"probe drop-A, accumulator stored\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 4
+   },
+   "labels": [
+    "full kernel",
+    "probe drop-A, accumulator stored"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9349881011890228,
+   "ratio_low": 0.9343458047273824,
+   "ratio_high": 0.9356308391839182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"probe drop-A, accumulator stored\", \"probe drop-A, accumulator dead\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "probe drop-A, accumulator stored",
+    "probe drop-A, accumulator dead"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0269884067582014,
+   "ratio_low": 1.0256640431465616,
+   "ratio_high": 1.0283144804219655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"full kernel\", \"probe drop-A, accumulator stored\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "full kernel",
+    "probe drop-A, accumulator stored"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9998767923170317,
+   "ratio_low": 0.9988734811811734,
+   "ratio_high": 1.0008811112213956,
+   "median": null
+  }
+ ]
+}

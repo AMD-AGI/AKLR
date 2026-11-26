@@ -1,0 +1,1107 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=32 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=32 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=32 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 234.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=32 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=32 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 247.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=64 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 64,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=64 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 64,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=64 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 284.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=64 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=64 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 64,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 330.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=128 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=128 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=128 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 451.25
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=128 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=64 n=1024 k=1024 k_tail=128 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 420.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=32 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=32 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=32 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 187.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=32 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=32 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 168.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=64 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 64,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=64 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 64,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=64 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 246.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=64 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=64 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 64,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 214.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=128 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=128 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=128 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 326.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=128 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=1 n=4096 k=4096 k_tail=128 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 407.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=32 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 32,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=32 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 32,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=32 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 245.078125
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=32 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 32,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=32 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 32,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 215.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=64 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 64,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=64 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 64,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=64 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 348.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=64 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 64,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=64 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 64,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 304.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=128 tail=zero bytes, E8M0 0 both sides (summation-order control)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 128,
+    "tail": "zero bytes, E8M0 0 both sides (summation-order control)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=128 tail=E8M0 0 both sides\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 128,
+    "tail": "E8M0 0 both sides"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=128 tail=E8M0 0 on A only, B tail scale 2^127\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 2^127"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 439.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=128 tail=E8M0 0 on A only, B tail scale 1\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 128,
+    "tail": "E8M0 0 on A only, B tail scale 1"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp4wfp4 m=256 n=512 k=7168 k_tail=128 tail=tail scale 1 both sides (no zero)\", null, \"max |y(K+tail)-y(K)| bf16, FP4 garbage tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 256,
+    "n": 512,
+    "k": 7168,
+    "k_tail": 128,
+    "tail": "tail scale 1 both sides (no zero)"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP4 garbage tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 434.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=64 n=1024 k=1024 k_tail=32 tail=FP8 finite tail, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "FP8 finite tail, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=64 n=1024 k=1024 k_tail=32 tail=FP8 NaN (0x7F) tail on A, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 32,
+    "tail": "FP8 NaN (0x7F) tail on A, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=64 n=1024 k=1024 k_tail=128 tail=FP8 finite tail, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "FP8 finite tail, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=64 n=1024 k=1024 k_tail=128 tail=FP8 NaN (0x7F) tail on A, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 64,
+    "n": 1024,
+    "k": 1024,
+    "k_tail": 128,
+    "tail": "FP8 NaN (0x7F) tail on A, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=1 n=4096 k=4096 k_tail=32 tail=FP8 finite tail, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "FP8 finite tail, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=1 n=4096 k=4096 k_tail=32 tail=FP8 NaN (0x7F) tail on A, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 32,
+    "tail": "FP8 NaN (0x7F) tail on A, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=1 n=4096 k=4096 k_tail=128 tail=FP8 finite tail, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "FP8 finite tail, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_afp8wfp8_mx m=1 n=4096 k=4096 k_tail=128 tail=FP8 NaN (0x7F) tail on A, E8M0 0 both\", null, \"max |y(K+tail)-y(K)| bf16, FP8 tail\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_afp8wfp8_mx",
+    "m": 1,
+    "n": 4096,
+    "k": 4096,
+    "k_tail": 128,
+    "tail": "FP8 NaN (0x7F) tail on A, E8M0 0 both"
+   },
+   "labels": null,
+   "what": "max |y(K+tail)-y(K)| bf16, FP8 tail",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_afp4wfp4 m=64 n=4096 k=512 k_pad=128\", [\"padding sub-step dropped\", \"padding sub-step computed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 4096,
+    "k": 512,
+    "k_pad": 128
+   },
+   "labels": [
+    "padding sub-step dropped",
+    "padding sub-step computed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0142324208352365,
+   "ratio_low": 1.012675165804708,
+   "ratio_high": 1.0157920705559007,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_afp4wfp4 m=64 n=4096 k=512 k_pad=128\", [\"padding sub-step dropped\", \"padding sub-step computed, K0's config pinned\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 64,
+    "n": 4096,
+    "k": 512,
+    "k_pad": 128
+   },
+   "labels": [
+    "padding sub-step dropped",
+    "padding sub-step computed, K0's config pinned"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0139390972073978,
+   "ratio_low": 1.0126328156199433,
+   "ratio_high": 1.0152470638790796,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_afp4wfp4 m=16 n=7168 k=4096 k_pad=128\", [\"padding sub-step dropped\", \"padding sub-step computed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 16,
+    "n": 7168,
+    "k": 4096,
+    "k_pad": 128
+   },
+   "labels": [
+    "padding sub-step dropped",
+    "padding sub-step computed"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.452149992084321,
+   "ratio_low": 1.4485555161420063,
+   "ratio_high": 1.455753387434388,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_afp4wfp4 m=16 n=7168 k=4096 k_pad=128\", [\"padding sub-step dropped\", \"padding sub-step computed, K0's config pinned\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_afp4wfp4",
+    "m": 16,
+    "n": 7168,
+    "k": 4096,
+    "k_pad": 128
+   },
+   "labels": [
+    "padding sub-step dropped",
+    "padding sub-step computed, K0's config pinned"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4519643981449113,
+   "ratio_low": 1.4482683225437938,
+   "ratio_high": 1.4556699063730059,
+   "median": null
+  }
+ ]
+}

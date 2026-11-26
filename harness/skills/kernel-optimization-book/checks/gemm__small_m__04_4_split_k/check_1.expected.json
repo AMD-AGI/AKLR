@@ -1,0 +1,338 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=1 n_blocks=1 split_k=12\", [\"aiter ft 16x32, split-K 12\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "n_blocks": 1,
+    "split_k": 12
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 12",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 7.848255062247453,
+   "ratio_low": 7.834143304360886,
+   "ratio_high": 7.862392239851649,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=1 n_blocks=1 split_k=8\", [\"aiter ft 16x32, split-K 8\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "n_blocks": 1,
+    "split_k": 8
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 8",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 5.901982425715821,
+   "ratio_low": 5.8891630642522355,
+   "ratio_high": 5.91482969199823,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=8 n_blocks=112 split_k=2\", [\"aiter ft 16x32, split-K 2\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 8,
+    "n_blocks": 112,
+    "split_k": 2
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 2",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2048154265489368,
+   "ratio_low": 1.201000448301183,
+   "ratio_high": 1.208642523076123,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=1 n_blocks=128 split_k=2\", [\"aiter ft 16x32, split-K 2\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 1,
+    "n_blocks": 128,
+    "split_k": 2
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 2",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8342084873948132,
+   "ratio_low": 1.8332832659497125,
+   "ratio_high": 1.8351341757806963,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=1 n_blocks=512 split_k=2\", [\"aiter ft 16x32, split-K 2\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 1,
+    "n_blocks": 512,
+    "split_k": 2
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 2",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.506879585305329,
+   "ratio_low": 1.5035198276517636,
+   "ratio_high": 1.5102468506560216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 split_k=4\", [\"tagged split-K 4 (1,16,32,4,6)\", \"whole K, 4 waves split K (4,16,10)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (1,16,32,4,6)",
+    "whole K, 4 waves split K (4,16,10)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.886863577417336,
+   "ratio_low": 0.884253801889942,
+   "ratio_high": 0.8894810554033328,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=8 split_k=4\", [\"tagged split-K 4 (1,16,32,4,6)\", \"whole K, 4 waves split K (4,16,10)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 8,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (1,16,32,4,6)",
+    "whole K, 4 waves split K (4,16,10)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9305929706530733,
+   "ratio_low": 0.9276764531045675,
+   "ratio_high": 0.933518657427102,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=16 split_k=4\", [\"tagged split-K 4 (1,16,32,4,6)\", \"whole K, 4 waves split K (4,16,10)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (1,16,32,4,6)",
+    "whole K, 4 waves split K (4,16,10)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1200406514753531,
+   "ratio_low": 1.1158686629785874,
+   "ratio_high": 1.124228238123223,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=32 split_k=4\", [\"tagged split-K 4 (1,32,16,4,6)\", \"whole K, 4 waves split K (4,32,8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 32,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (1,32,16,4,6)",
+    "whole K, 4 waves split K (4,32,8)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7645708679067296,
+   "ratio_low": 1.761350542838956,
+   "ratio_high": 1.7677970807823469,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=64 split_k=4\", [\"tagged split-K 4 (2,64,16,4,3)\", \"whole K, 4 waves split K (4,64,4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 64,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (2,64,16,4,3)",
+    "whole K, 4 waves split K (4,64,4)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.092363788005508,
+   "ratio_low": 2.0871765121864714,
+   "ratio_high": 2.0975639558009855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=16 split_k=4\", [\"tagged split-K 4 (1,16,32,4,6)\", \"whole K, 4 waves split K (4,16,8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 16,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (1,16,32,4,6)",
+    "whole K, 4 waves split K (4,16,8)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3126926293671906,
+   "ratio_low": 1.3103270549854564,
+   "ratio_high": 1.3150624743942834,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=64 n_blocks=112 split_k=2\", [\"aiter ft 16x32, split-K 2\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 64,
+    "n_blocks": 112,
+    "split_k": 2
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 2",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1010034790367231,
+   "ratio_low": 1.0975773782351392,
+   "ratio_high": 1.104440274452587,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=8 split_k=2\", [\"tagged split-K 2 (1,16,32,2,6)\", \"whole K, 4 waves split K (4,16,2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 8,
+    "split_k": 2
+   },
+   "labels": [
+    "tagged split-K 2 (1,16,32,2,6)",
+    "whole K, 4 waves split K (4,16,2)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.005557049170758,
+   "ratio_low": 1.0041383613599322,
+   "ratio_high": 1.0069777413618384,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=64 n_blocks=512 split_k=2\", [\"aiter ft 16x32, split-K 2\", \"aiter ft 16x32, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 64,
+    "n_blocks": 512,
+    "split_k": 2
+   },
+   "labels": [
+    "aiter ft 16x32, split-K 2",
+    "aiter ft 16x32, no K split"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8429149924362704,
+   "ratio_low": 0.8410999931248851,
+   "ratio_high": 0.8447339083123058,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=64 split_k=4\", [\"tagged split-K 4 (2,64,16,4,3)\", \"whole K, 4 waves split K (4,64,4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 64,
+    "split_k": 4
+   },
+   "labels": [
+    "tagged split-K 4 (2,64,16,4,3)",
+    "whole K, 4 waves split K (4,64,4)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0347585593728972,
+   "ratio_low": 1.0342884874107736,
+   "ratio_high": 1.035228844977203,
+   "median": null
+  }
+ ]
+}

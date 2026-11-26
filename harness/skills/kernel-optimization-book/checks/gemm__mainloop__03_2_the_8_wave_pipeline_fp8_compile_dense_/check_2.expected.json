@@ -1,0 +1,552 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=no end-of-iteration drain (aiter 8-wave) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "no end-of-iteration drain (aiter 8-wave)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=end-of-iteration drain vmcnt(0) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(0)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=end-of-iteration drain vmcnt(3) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(3)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=end-of-iteration drain vmcnt(4) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(4)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=end-of-iteration drain vmcnt(5) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(5)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=end-of-iteration drain vmcnt(6) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(6)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=main-loop barrier 's2r0' removed loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "main-loop barrier 's2r0' removed",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=main-loop barrier 's2r1' removed loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "main-loop barrier 's2r1' removed",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=main-loop barrier 's2r2' removed loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "main-loop barrier 's2r2' removed",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=main-loop barrier 'mfma' removed loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "main-loop barrier 'mfma' removed",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 995.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=256x256 variant=main-loop barrier 'loop_end' removed loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x256",
+    "variant": "main-loop barrier 'loop_end' removed",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=no end-of-iteration drain (aiter 8-wave) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "no end-of-iteration drain (aiter 8-wave)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=end-of-iteration drain vmcnt(0) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "end-of-iteration drain vmcnt(0)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=end-of-iteration drain vmcnt(3) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "end-of-iteration drain vmcnt(3)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=end-of-iteration drain vmcnt(4) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "end-of-iteration drain vmcnt(4)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=end-of-iteration drain vmcnt(5) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "end-of-iteration drain vmcnt(5)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=2048 m=4096 tile=128x256 variant=end-of-iteration drain vmcnt(6) loop_wait_vmcnt=4\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 2048,
+    "m": 4096,
+    "tile": "128x256",
+    "variant": "end-of-iteration drain vmcnt(6)",
+    "loop_wait_vmcnt": 4
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=no end-of-iteration drain (aiter 8-wave) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "no end-of-iteration drain (aiter 8-wave)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=end-of-iteration drain vmcnt(0) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(0)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=end-of-iteration drain vmcnt(3) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(3)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=end-of-iteration drain vmcnt(4) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(4)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=end-of-iteration drain vmcnt(5) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(5)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=3072 k=1536 m=8192 tile=256x256 variant=end-of-iteration drain vmcnt(6) loop_wait_vmcnt=6\", null, \"outputs of 1000 differing bitwise from the shipped kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "tile": "256x256",
+    "variant": "end-of-iteration drain vmcnt(6)",
+    "loop_wait_vmcnt": 6
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the shipped kernel's",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=256 m=2048 tile=256x256 k_iters=2\", null, \"SNR against an fp32 torch reference (dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 256,
+    "m": 2048,
+    "tile": "256x256",
+    "k_iters": 2
+   },
+   "labels": null,
+   "what": "SNR against an fp32 torch reference (dB)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.60348237610819
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=256 m=2048 tile=256x256 k_iters=2\", null, \"outputs of 1000 differing bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 256,
+    "m": 2048,
+    "tile": "256x256",
+    "k_iters": 2
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the first",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=384 m=2048 tile=256x256 k_iters=3\", null, \"SNR against an fp32 torch reference (dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 384,
+    "m": 2048,
+    "tile": "256x256",
+    "k_iters": 3
+   },
+   "labels": null,
+   "what": "SNR against an fp32 torch reference (dB)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.59295796511944
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=4096 k=384 m=2048 tile=256x256 k_iters=3\", null, \"outputs of 1000 differing bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 384,
+    "m": 2048,
+    "tile": "256x256",
+    "k_iters": 3
+   },
+   "labels": null,
+   "what": "outputs of 1000 differing bitwise from the first",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

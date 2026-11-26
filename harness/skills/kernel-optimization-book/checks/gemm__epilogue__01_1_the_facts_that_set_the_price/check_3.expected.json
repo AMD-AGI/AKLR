@@ -1,0 +1,82 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 bn=96 c_mib=3\", [\"C base on a 128 B line\", \"C base 16 B off the lines (every block straddles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "bn": 96,
+    "c_mib": 3
+   },
+   "labels": [
+    "C base on a 128 B line",
+    "C base 16 B off the lines (every block straddles)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0462398510813642,
+   "ratio_low": 1.0457353948470325,
+   "ratio_high": 1.0467445506622381,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 bn=192 c_mib=24\", [\"C base on a 128 B line\", \"C base 16 B off the lines (every block straddles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "bn": 192,
+    "c_mib": 24
+   },
+   "labels": [
+    "C base on a 128 B line",
+    "C base 16 B off the lines (every block straddles)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5224502508749114,
+   "ratio_low": 1.5180555008857493,
+   "ratio_high": 1.5268577236054068,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 bn=256 c_mib=96\", [\"C base on a 128 B line\", \"C base 16 B off the lines (every block straddles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "bn": 256,
+    "c_mib": 96
+   },
+   "labels": [
+    "C base on a 128 B line",
+    "C base 16 B off the lines (every block straddles)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1418874575112279,
+   "ratio_low": 1.1403419100364764,
+   "ratio_high": 1.14343509972351,
+   "median": null
+  }
+ ]
+}

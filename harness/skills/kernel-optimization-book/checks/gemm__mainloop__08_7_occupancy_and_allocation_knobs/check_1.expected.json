@@ -1,0 +1,429 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g5"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=893 k_steps=12 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "k_steps": 12,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=893 k_steps=12 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "k_steps": 12,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=893 k_steps=12\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "k_steps": 12
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0318993535115795,
+   "ratio_low": 1.030995793594584,
+   "ratio_high": 1.0328037053042827,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=2732 k_steps=24 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "k_steps": 24,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=2732 k_steps=24 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "k_steps": 24,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=2732 k_steps=24\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "k_steps": 24
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.089674558992193,
+   "ratio_low": 1.0890471885848232,
+   "ratio_high": 1.0903022908105577,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=4096 k_steps=24 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 4096,
+    "k_steps": 24,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=4096 k_steps=24 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 4096,
+    "k_steps": 24,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=4096 k_steps=24\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 4096,
+    "k_steps": 24
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.070028013362682,
+   "ratio_low": 1.0684648589208987,
+   "ratio_high": 1.0715934546853005,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=9397 k_steps=24 arm=unrolled\", null, \"vgpr_count (unrolled; spills 2483)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "k_steps": 24,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 2483)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2304 k=1536 m=9397 k_steps=24 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "k_steps": 24,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 k_steps=24\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "k_steps": 24
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.11088626441125667,
+   "ratio_low": 0.11073437022019701,
+   "ratio_high": 0.11103836695537987,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=512 k_steps=24 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 512,
+    "k_steps": 24,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 108.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=512 k_steps=24 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 512,
+    "k_steps": 24,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 108.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=512 k_steps=24\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 512,
+    "k_steps": 24
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9998219208095326,
+   "ratio_low": 0.9977226633437463,
+   "ratio_high": 1.001925595216088,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=1024 k_steps=12 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 1024,
+    "k_steps": 12,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=1024 k_steps=12 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 1024,
+    "k_steps": 12,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 58.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=1024 k_steps=12\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 1024,
+    "k_steps": 12
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000996595369749,
+   "ratio_low": 0.998889512892409,
+   "ratio_high": 1.0031081225794733,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=2048 k_steps=16 arm=unrolled\", null, \"vgpr_count (unrolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "k_steps": 16,
+    "arm": "unrolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (unrolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 216.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=2048 k_steps=16 arm=rolled\", null, \"vgpr_count (rolled; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "k_steps": 16,
+    "arm": "rolled"
+   },
+   "labels": null,
+   "what": "vgpr_count (rolled; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 76.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048 k_steps=16\", [\"K loop fully unrolled\", \"K loop rolled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "k_steps": 16
+   },
+   "labels": [
+    "K loop fully unrolled",
+    "K loop rolled"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9990282260764735,
+   "ratio_low": 0.9971960706492389,
+   "ratio_high": 1.0008637477358948,
+   "median": null
+  }
+ ]
+}

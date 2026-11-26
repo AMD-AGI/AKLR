@@ -1,0 +1,562 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4 reset-then-add kernel=reset-then-add (delivered) scratch=random bytes before each call stream=full GPU\", null, \"output elements not bitwise equal to clean, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add (delivered)",
+    "scratch": "random bytes before each call",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to clean, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4 add only kernel=reset disabled (control build; clean = delivered) scratch=random bytes before each call stream=full GPU\", null, \"output elements not bitwise equal to clean, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4 add only",
+    "kernel": "reset disabled (control build; clean = delivered)",
+    "scratch": "random bytes before each call",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to clean, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=56 arrival=split 4 reset-then-add kernel=reset-then-add per (tile, wave) scratch=random bytes before each call stream=full GPU\", null, \"output elements not bitwise equal to clean, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 56,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add per (tile, wave)",
+    "scratch": "random bytes before each call",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to clean, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel scratch=random bytes before each call stream=full GPU\", null, \"output elements not bitwise equal to clean, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 exchange",
+    "kernel": "exchange per wave + sentinel",
+    "scratch": "random bytes before each call",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to clean, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4 CAS chain kernel=tagged CAS chain scratch=random bytes before each call stream=full GPU\", null, \"output elements not bitwise equal to clean, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4 CAS chain",
+    "kernel": "tagged CAS chain",
+    "scratch": "random bytes before each call",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to clean, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold, split-major order (partner half the grid away; give up after 4096 polls) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold, split-major order (partner half the grid away; give up after 4096 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65473.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65472.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel (wait-free) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 exchange",
+    "kernel": "exchange per wave + sentinel (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4 CAS chain kernel=tagged CAS chain (wait-free) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4 CAS chain",
+    "kernel": "tagged CAS chain (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4 reset-then-add kernel=reset-then-add (wait-free) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=56 arrival=split 4 reset-then-add kernel=reset-then-add per (tile, wave) (wait-free) scratch=random bytes before each call stream=CU mask 4 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 56,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add per (tile, wave) (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 4 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold, split-major order (partner half the grid away; give up after 4096 polls) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold, split-major order (partner half the grid away; give up after 4096 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 120466.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 130956.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel (wait-free) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 exchange",
+    "kernel": "exchange per wave + sentinel (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4 CAS chain kernel=tagged CAS chain (wait-free) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4 CAS chain",
+    "kernel": "tagged CAS chain (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4 reset-then-add kernel=reset-then-add (wait-free) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=56 arrival=split 4 reset-then-add kernel=reset-then-add per (tile, wave) (wait-free) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 56,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add per (tile, wave) (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 64 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold (check arm: the owner split polls the partner's tag word, give up after 16384 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLLING fold, split-major order (partner half the grid away; give up after 4096 polls) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLLING fold, split-major order (partner half the grid away; give up after 4096 polls)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104871.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 tag + poll",
+    "kernel": "POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 116630.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel (wait-free) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2 exchange",
+    "kernel": "exchange per wave + sentinel (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4 CAS chain kernel=tagged CAS chain (wait-free) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4 CAS chain",
+    "kernel": "tagged CAS chain (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4 reset-then-add kernel=reset-then-add (wait-free) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=56 arrival=split 4 reset-then-add kernel=reset-then-add per (tile, wave) (wait-free) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 56,
+    "arrival": "split 4 reset-then-add",
+    "kernel": "reset-then-add per (tile, wave) (wait-free)",
+    "scratch": "random bytes before each call",
+    "stream": "CU mask 128 of 256 CUs"
+   },
+   "labels": null,
+   "what": "output elements not bitwise equal to the full-GPU clean call, per call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

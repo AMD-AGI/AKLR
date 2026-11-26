@@ -1,0 +1,304 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=8\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0642822916265384,
+   "ratio_low": 1.0618693011949722,
+   "ratio_high": 1.0667007653344516,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=8\", [\"A 2 / B 3 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 2 / B 3 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.062563934450326,
+   "ratio_low": 1.0599289888124306,
+   "ratio_high": 1.0652054304690373,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=8\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 3 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 3 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.001617180030773,
+   "ratio_low": 0.9989171895158491,
+   "ratio_high": 1.004324468396667,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=1024 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=16\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 1024,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 16
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.107196895715747,
+   "ratio_low": 1.1039868605143632,
+   "ratio_high": 1.1104162646568356,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=1024 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=16\", [\"A 2 / B 3 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 1024,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 16
+   },
+   "labels": [
+    "A 2 / B 3 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.102610305337404,
+   "ratio_low": 1.098939951853593,
+   "ratio_high": 1.10629291744797,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=1024 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=16\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 3 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 1024,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 16
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 3 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0041597564943305,
+   "ratio_low": 1.0007493879734004,
+   "ratio_high": 1.0075817469193937,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=2048 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=32\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 2048,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 32
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1314566797357213,
+   "ratio_low": 1.1274509235052623,
+   "ratio_high": 1.135476668144844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=2048 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=32\", [\"A 2 / B 3 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 2048,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 32
+   },
+   "labels": [
+    "A 2 / B 3 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1280871595000384,
+   "ratio_low": 1.1238451716256892,
+   "ratio_high": 1.1323451588869875,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=2048 m=9397 dtype=bf16 tile=192x256x64 tiles=245 k_steps=32\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 3 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 2048,
+    "m": 9397,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 245,
+    "k_steps": 32
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 3 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0029869325320362,
+   "ratio_low": 0.998971063580169,
+   "ratio_high": 1.0070189452983007,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=2732 dtype=bf16 tile=192x256x64 tiles=75 k_steps=8\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 2732,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 75,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1185842671356,
+   "ratio_low": 1.1158266627519375,
+   "ratio_high": 1.1213486865400812,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=2732 dtype=bf16 tile=192x256x64 tiles=75 k_steps=8\", [\"A 2 / B 3 LDS stages (192x256x64)\", \"A 2 / B 2 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 2732,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 75,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 2 / B 3 LDS stages (192x256x64)",
+    "A 2 / B 2 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1201523105290072,
+   "ratio_low": 1.1171483910837334,
+   "ratio_high": 1.1231643072647337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=512 m=2732 dtype=bf16 tile=192x256x64 tiles=75 k_steps=8\", [\"A 3 / B 2 LDS stages (192x256x64)\", \"A 2 / B 3 LDS stages (192x256x64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 512,
+    "m": 2732,
+    "dtype": "bf16",
+    "tile": "192x256x64",
+    "tiles": 75,
+    "k_steps": 8
+   },
+   "labels": [
+    "A 3 / B 2 LDS stages (192x256x64)",
+    "A 2 / B 3 LDS stages (192x256x64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9986001516234282,
+   "ratio_low": 0.9960606958127887,
+   "ratio_high": 1.0011460817742774,
+   "median": null
+  }
+ ]
+}

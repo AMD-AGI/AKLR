@@ -1,0 +1,896 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g4"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 n_mod_32=0 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 161.06516940124183
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 n_mod_32=0 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 161.06516940124183
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 n_mod_32=0 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 161.06516940124183
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 n_mod_32=0 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 161.06516940124183
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=16 n_mod_32=0 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.44926466848358
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=16 n_mod_32=0 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.44926466848358
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=16 n_mod_32=0 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.44926466848358
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=16 n_mod_32=0 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 0,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.44926466848358
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=1 n_mod_32=24 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.88130790098301
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=1 n_mod_32=24 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 999.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=1 n_mod_32=24 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 999.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=1 n_mod_32=24 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 999.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=16 n_mod_32=24 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -666.3451894169
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=16 n_mod_32=24 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.14289796737012
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=16 n_mod_32=24 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.14289796737012
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6136 k=2048 m=16 n_mod_32=24 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6136,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 24,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.14289796737012
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=1 n_mod_32=8 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.549568017413968
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=1 n_mod_32=8 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 90.28662119182678
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=1 n_mod_32=8 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 90.28662119182678
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=1 n_mod_32=8 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 90.28662119182678
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=16 n_mod_32=8 n_mod_8=0 arm=floor grid, no N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "floor grid, no N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -674.7267013993725
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=16 n_mod_32=8 n_mod_8=0 arm=ceil grid, element N predicate\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 144.47408432457888
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=16 n_mod_32=8 n_mod_8=0 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 144.47408432457888
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2056 k=2048 m=16 n_mod_32=8 n_mod_8=0 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2056,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 8,
+    "n_mod_8": 0,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 144.47408432457888
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=1 n_mod_32=28 n_mod_8=4 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.63498948822536
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=1 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.63498948822536
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=1 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.669802246434077
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=4 n_mod_32=28 n_mod_8=4 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.66371714204534
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=4 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.70530511363992
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=4 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.720922680955652
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=16 n_mod_32=28 n_mod_8=4 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.61864686071186
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=16 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 31.84407727074658
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6140 k=2048 m=16 n_mod_32=28 n_mod_8=4 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6140,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 28,
+    "n_mod_8": 4,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.729204736386893
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=1 n_mod_32=30 n_mod_8=6 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.634967217387455
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=1 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.634967217387455
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=1 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 1,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.9569543972973147
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=4 n_mod_32=30 n_mod_8=6 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.66432246197664
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=4 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 36.90402110937859
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=4 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 4,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.9872562355092818
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=16 n_mod_32=30 n_mod_8=6 arm=ceil grid, element N predicate\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, element N predicate"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.618698407154824
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=16 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if it starts < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if it starts < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 35.09536490640504
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6142 k=2048 m=16 n_mod_32=30 n_mod_8=6 arm=ceil grid, 16 B vector stored if wholly < N\", null, \"SNR vs fp32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6142,
+    "k": 2048,
+    "m": 16,
+    "n_mod_32": 30,
+    "n_mod_8": 6,
+    "arm": "ceil grid, 16 B vector stored if wholly < N"
+   },
+   "labels": null,
+   "what": "SNR vs fp32",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.9797816925592175
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=1\", [\"floor grid, no N predicate\", \"ceil grid, element N predicate\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1
+   },
+   "labels": [
+    "floor grid, no N predicate",
+    "ceil grid, element N predicate"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9942356274981166,
+   "ratio_low": 0.9936440937326501,
+   "ratio_high": 0.994827513414014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=2048 m=16\", [\"floor grid, no N predicate\", \"ceil grid, element N predicate\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 16
+   },
+   "labels": [
+    "floor grid, no N predicate",
+    "ceil grid, element N predicate"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0019275793638251,
+   "ratio_low": 1.0013091590294725,
+   "ratio_high": 1.002546381641863,
+   "median": null
+  }
+ ]
+}

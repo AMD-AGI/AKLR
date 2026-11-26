@@ -7,6 +7,7 @@ gens: [gfx950]
 dtypes: [bf16, fp8, mxfp4, mxfp6]
 regimes: [small-M, "M 256-4096 (bf16)", ragged-last-round, large-K, padded-K]
 flydsl: 0.3.2
+basis: measured N=3 (§3 and §4; §7 N=1; the other sections rest on field records, each with its N under Evidence)
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/gemm/gemm_a16w16_gfx950.py:71
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_mxfp4_kernel.py
@@ -235,41 +236,68 @@ tile_m : tile_n = B_col_bytes : A_row_bytes
 ```
 
 With equal operand widths (bf16×bf16, fp8×fp8) that is square, which is where the square-tile habit comes
-from. With MXFP6 A (96 B per 128-K row) and MXFP4 B (64 B per 128-K column) the optimum is
-`tile_m : tile_n = 2 : 3`, e.g. 256×384. *(field, E15, E16)* 256×384 beat 256×256 on each of the four shapes it
-was tried on: by 3.7%, 6.4% and 6.9% where both tiles ran whole rounds, and by 11.2% where it also turned 4.5
-rounds into 3; 128×512 lost 13.9%.
+from. With MXFP6 A (96 B per 128-K row) and MXFP4 B (64 B per 128-K column) the ratio is
+`tile_m : tile_n = 2 : 3`, e.g. 256×384; with fp8 A (128 B) and MXFP4 B (64 B) it is 1 : 2, e.g. 128×256.
+
+**The ratio picks the orientation; the tile count against 256 CUs decides whether the ratio tile or a smaller one
+wins.** *(field, E56)* In Triton, on aiter's fp8 × MXFP4 GEMM (`gemm_a8wfp4`, BLOCK_K 128), the ratio tile 128×256
+beat the same-area 256×128 at every shape tried (M 512–16384, N 1024–21504, K 2048–12288): 256×128 took 2.1% longer
+at 8192×1024×2048 and up to 53% longer at 16384×21504×3072. It beat the larger square 256×256 (8 warps) everywhere,
+which took 11–43% longer. Against the smaller square 128×128 it won only where it still made several rounds of
+tiles: 128×128 took 5.5% longer at 8192×3072×12288 (768 tiles of 128×256, 96 K steps per tile) and 8.6% longer at
+16384×21504×3072 (10752 tiles); no difference at 8192×3072×3072 (768 tiles, 24 K steps). Where the ratio tile left
+at most 256 tiles for the 256 CUs, the smaller tile won: 128×128 took 16% less time at 8192×1024×2048 (512 against
+256 tiles) and 35% less at 512×3072×3072 (96 against 48 tiles). At 512×3072×3072 the smallest tile tried, 64×128
+(192 tiles), was the fastest of six: 36.2 µs against 43.1 µs for 128×128 and 66.7 µs for 128×256, which is aiter's
+default config for that op at every shape tried. Count the ratio tile's tiles at your M and N first; where they are
+not several times 256, race it against the next smaller tile.
 
 Then check two things before building it:
-- **Divisibility.** `N % tile_n == 0` on your shapes. Non-power-of-two widths (192, 384) often divide model
-  dimensions of the form `3·2^k` better than 512 does.
+- **Divisibility.** `N % tile_n == 0` on your shapes. For `N = 3·2^k`, 192 divides from k = 6, 384 from k = 7 and
+  512 only from k = 9, so a non-power-of-two width adds divisibility only at N = 192, 384 and 768; from N = 1536 up
+  512 divides as well. Triton tiles are powers of two (`tl.arange`), so 192- and 384-wide tiles need FlyDSL, HIP or
+  assembly.
 - **Accumulator placement.** A wide tile can exceed the 256-dword AGPR file per lane; see
   `schedule_and_locality.md` §7.
 
-*(field, E17)* On two shapes run at `tile_m = 128`, widening only `tile_n` (128×256 → 128×384, which the traffic
-formula ranks better) made them 4–9% slower; *(field, E18)* the ratio's own tile, 256×384, cut the same two
-shapes' time by 16–19% (one other setting changed with it). Test the tile the ratio gives, not the old `tile_m`
-with a new `tile_n`. The ratio tells you where to look, not what will win.
+Widening only `tile_n`, which the formula ranks better, pays as long as the grid keeps its rounds. *(field, E57)* On
+the same Triton fp8 × MXFP4 GEMM, 64×128 took 7.6–22.8% longer than 64×256 at four of five shapes (8192×3072×12288
+915.5 against 761.5 µs, 8192×3072×3072 234.7 against 201.3 µs, 16384×21504×3072, 8192×1024×2048), and 64×256 took
+1.60× the time of 64×128 at 512×3072×3072, where it halved the grid from 192 to 96 tiles on 256 CUs. The ratio tile
+128×256 beat 64×128 at the same four shapes (64×128 took 1.18–1.65× its time) and lost at 512×3072×3072 (66.7
+against 36.2 µs, 48 tiles). Race the widened tile and the ratio tile; the tile count sets which of them can win.
 
 ## 4. Occupancy moves in workgroup-sized steps
 
-The register tier gives waves per SIMD (`waves_per_simd` in §1). A workgroup's waves
-must all be resident on one CU, so the reachable occupancy is quantized by workgroup size:
+A workgroup's waves must all be resident on one CU, so occupancy moves in whole-workgroup steps of every per-CU
+resource: the register tier (`waves_per_simd` in §1) and the 160 KiB of LDS alike:
 
 ```
-waves_per_cu = floor(4 * waves_per_simd / W) * W    # W = waves per workgroup, at most 4 or a multiple of 4 (§1)
+wg_lds       = floor(163840 / round_up(lds_bytes_per_wg, 1280))
+waves_per_cu = W * min(floor(4 * waves_per_simd / W), wg_lds)   # W = waves per workgroup, at most 4 or a multiple of 4 (§1)
 ```
 
-With an 8-wave workgroup only 2/4/6/8 waves per SIMD are reachable: cutting from 128 to 96 registers
-(per-SIMD tier 4 → 5) buys nothing. Align a register-reduction target to a reachable tier before chasing
-it.
+*(field, E58)* On an 8-wave 128×128 bf16 FlyDSL GEMM (N=28672, K=512, m=1024: 1792 tiles, 8 K steps per tile), 64
+and 80 KiB of LDS per workgroup ran two workgroups per CU at 45.05 and 45.06 µs, 81 and 160 KiB one per CU at 54.50
+and 54.51 µs: the one KiB that crossed the step cost 20.9%, the 16 and 79 KiB that did not cost nothing. With an
+8-wave workgroup only 2/4/6/8 waves per SIMD are reachable, so cutting from 128 to 96 registers (per-SIMD tier
+4 → 5) buys nothing (arithmetic; the register step was not timed). Compute the tier before and after a register or
+LDS cut; one that does not cross a step buys nothing. To time occupancy alone, launch one code object with extra
+dynamic LDS: FlyDSL's `launch(smem=X)` adds X bytes to the kernel's static LDS (on that 64 KiB kernel +16 KiB kept
+two workgroups per CU, +17 KiB left one).
 
-**At M 256–4096, the two-workgroups-per-CU builds tried on four bf16 GEMMs all lost to the incumbent kernels, but
-only N=28672 timed a one-per-CU control on the same tile, and there two per CU won.** *(field, E39)* At N=7168,
-K=512 18–25% slower (m=2048, 4096; tile not recorded); at N=6144, K=1536 21.45 against 15.10 µs (m=512) and 25.84
-against 21.08 (m=1024) on smaller tiles; at N=28672, K=512 128×128 tiles at two per CU read 14.87–162.57 against
-12.42–110.36 µs for the canonical 256-wide tiles over m 256–4096, and 18.10–234.98 at one per CU; at N=128, K=6144,
-m=2048 15.49–17.92 against 12.96.
+**At M 256–4096, two workgroups per CU on a 128×128 tile lost to every tuned kernel it was raced against; on the
+same tile it beat one per CU wherever the grid had more tiles than the 256 CUs.** *(field, E39)* A 128×128×64,
+8-wave bf16 FlyDSL GEMM at two per CU took 1.19–1.57× the time of the tuned FlyDSL kernel of each shape (256-wide
+or persistent tiles, one workgroup per CU) at N 6144–28672, K 512–16384 (N=28672, K=512: 14.32 against 12.03 µs at
+m=256, 45.05 against 32.26 at m=1024, 151.61 against 105.01 at m=4096), and 6.67× at N=128, K=6144, m=2048 (88.18
+against 13.22 µs), where it made 16 tiles. The same code object at one per CU (LDS padded to 160 KiB) took
+1.21–1.83× the time of two per CU at 384–7168 tiles: 1.21–1.32× at N=28672, K=512 (448–7168 tiles, 8 K steps per tile),
+1.44–1.52× at N=7168, K=512 (896 and 1792 tiles), 1.67× at N=6144, K=1536, m=1024 (384 tiles, 24 K steps) and
+1.83× at N=6144, K=16384, m=1024 (384 tiles, 256 K steps). At 192 tiles (N=6144, K=1536, m=512) and 16 tiles
+(N=128) there was no difference, since one workgroup per CU already holds the whole grid. Compare occupancy on one
+tile; expect nothing from it when the tile count is at most 256; at these shapes build the larger tile at one
+workgroup per CU first.
 
 The compiler's `; Occupancy:` comment in the ISA does **not** apply this quantization. Example:
 `llc -mcpu=gfx950` reports a kernel using 96 VGPRs with `amdgpu-flat-work-group-size=512,512` as
@@ -336,11 +364,19 @@ Two traps when reading such a table:
 ## 7. Bound the gain before building: the illegal arm
 
 For any proposal that shortens a wait, removes a transfer or skips work, first build an arm that removes
-it entirely — the results are wrong, the time is the ceiling. Prove the arm really compiled in with an
-output checksum (an absurd sum shows it did); a "change" that never reached the binary reads as noise.
-If the ceiling is below what you need, skip the idea.
-- *(field, E25)* Removing the whole first prologue wait bounded the gain at 0.72%, so a half-wait reorganization
-  was worth at most an estimated ~0.35% and was not built.
+it entirely — the results are wrong, the time is the ceiling. If the ceiling is within the run-to-run spread
+(about 1% across processes) or below what you need, skip the idea. Prove the arm reached the binary from the
+compiled ISA — find the changed instruction — not from the output: an absurd checksum proves an arm is live, a
+correct one does not prove it dead. *(field, E59)* On a bf16 FlyDSL GEMM (N=3072, one tile per workgroup, an LDS
+ring filled by DMA), the entry barrier changed from `s_waitcnt vmcnt(20)` to `vmcnt(63)`, no wait on the first K
+block's data, showed no difference in time at any of nine places (K 1024–8192, 16–128 K steps per tile, m
+512–16384; time ratio 0.997–1.000), and its output sum equalled the legal arm's at every place in one run and at
+eight of nine in the other (the ninth off by 17 in 1.1e8): the DMA had landed before the first reads. A half wait
+(`vmcnt(25)`) gave an absurd sum (1.63e17 against 1.14e8) in one of the two runs at K=8192, m=512 and a correct one
+in the other. On that kernel the first wait is not worth reorganizing at those shapes. FlyDSL variants that differ
+only in a module-level constant and share kernel and launch function names may be served one cached binary: give
+each variant its own names, or run each in a new process with `FLYDSL_RUNTIME_ENABLE_CACHE=0`
+(`../flydsl/debug-flydsl-kernel.md` § What the cache key sees).
 
 ## 8. Boundary variants are not free
 
@@ -437,6 +473,14 @@ In FlyDSL: `../flydsl/gemm.md` § grid_pricing §10.
 placement, XCD order, scheduling) · `autotune.md` (racing the candidates) ·
 `small_m.md` (split-K and tiles at M ≤ 256)
 
+## Unverified records
+
+These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
+act on them without measuring.
+
+- §7, on an MXFP4 dense GEMM: *(field, E25)* removing the whole first prologue wait bounded the gain at 0.72%, so a
+  half-wait reorganization was worth at most an estimated ~0.35% and was not built.
+
 ## Evidence
 
 A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
@@ -455,10 +499,6 @@ a Kimi-K3 bf16 GEMM of that N and K.
 - E9 [2026-10, gfx950, FlyDSL 0.3.2, N=?, medians of the run's bench harness, warmup 3, 20 iterations; the incumbent's time is from the previous iteration, not re-measured] m=2732: a 256×256 head of one round (252 tiles, the first 2304 rows) plus the last 428 rows as a one-round split-K tail (2 × 32 tiles × split 4 = 256 workgroups, computed) 1.0436 and 1.0454 ms (1.0465 in the full bench) against 1.129–1.133 ms for 160×256 tiles at GROUP_M 9 (504 tiles, 1.97 rounds, computed) (−7.3% to −7.9%) (bf16 GEMM N 7168 × K 35840, tuning run)
 - E10 [2026-10, gfx950, FlyDSL 0.3.2, N=3, ablation ladder, 3 pairs, the run's bench harness] the head + tail change against its parent: +8.27% at m=2732, +0.56% [+0.54, +0.58] over all cases (bf16 GEMM N 7168 × K 35840, tuning run)
 - E14 [2026-09, gfx950, Triton (sglang `triton_sparse_mla.py`), N=7, isolated paired race: real launcher, HIP graph of 32 calls, min of 7, palindromic order, inert control arm spread ≤ 0.7%] `_sparse_mla_reduce_kernel` `num_warps` 4 → 1: −3.8 / −3.7 / −6.7 / −4.5% at seq 1/2/6/12; ISA: one wave 47 VGPRs and 0 `s_barrier`, two and four waves 27–30 VGPRs and 5 `s_barrier`; e2e +0.318% (floor 0.134%) (GLM-5.2 TP8/EP1 sparse-MLA attention decode, its split-K combine kernel)
-- E15 [2026-10, gfx950, FlyDSL ?, N=?, that step's per-shape timing (timer not stated in its record); checksums unchanged] linear1 (16384×21504×3072): 256×256 568.9 µs, 256×384 547.8 µs (−3.7%), 128×512 647.9 µs (+13.9%) (Turbo A6W4 (MXFP6 A, MXFP4 B) dense forward GEMM)
-- E16 [2026-10, gfx950, FlyDSL ?, N=3, tuning run score: training-time-weighted harmonic mean TF/s of six shapes, three reads per arm] 256×384 on the four tile_m=256 shapes (linear1 in E15; linear2 334.0 → 312.5 µs (−6.4%), fc1 160.9 → 149.8 µs (−6.9%), qkv 125.4 → 111.3 µs (−11.2%; 1152 workgroups in 4.5 rounds → 768 in 3, that step's arithmetic); fc2 and out_proj unchanged); on the six-shape score: harness 3952.65 → 4159.02 (+5.22%); that step's own four reads give 4163.9 (+5.3%); its report writes +5.4% (Turbo A6W4 dense forward GEMM)
-- E17 [2026-10, gfx950, FlyDSL ?, N=?, that step's per-shape timing] on the two tile_m=128 shapes, 128×384 against 128×256 (traffic per MAC 0.75 against 0.875) with the accumulators in AGPR assembly: fc2 (8192×3072×12288) +4.3%, out_proj (8192×3072×3072) +9.2% (that step's table gives 154.6 → 160.7 and 46.8 → 51.0 µs, +3.9% and +9.0%) (Turbo A6W4 dense forward GEMM)
-- E18 [2026-10, gfx950, FlyDSL ?, N=?, tuning run score as in E16 and that step's per-shape timing; `fi` 0 → 2 changed in the same step] fc2 and out_proj moved from 128×256 to the ratio's 256×384 (256 tiles, one round): fc2 154.1 → 125.1 µs (−18.8%), out_proj 47.0 → 39.3 µs (−16.4%), score 4195.89 → 4324.73 (+3.07%), checksums unchanged (Turbo A6W4 dense forward GEMM)
 - E19 [2026-08, gfx950, FlyDSL ?, N=?, rocprofv3 PMC; tuning run bench per cell] main-loop MFMA swapped from `v_mfma_scale_f32_16x16x128_f8f6f4` to `v_mfma_scale_f32_32x32x64_f8f6f4` (MFMA count 1104 → 552, the rest of the ISA byte-identical, VGPR 246 → 244, no spill): SQ_VALU_MFMA_BUSY_CYCLES / SQ_INSTS_MFMA 32.0 and 64.0, aggregate busy cycles 1.10939e9 on both; all 12 NT cells 0.8–3.0% slower, the 6 wgrad cells unchanged (gpt-oss MXFP8 grouped GEMM, NT kernel)
 - E20 [2026-09, gfx950, FlyDSL 0.2.4, N=?, a GEMM tuning run's 18-cell scorer, per-cell TF/s] F solved from four pairs of cells that differ only in K, all at wave efficiency 1.0: 1.85 / 2.72 / 1.95 / 2.33 → F = 2.21 K-blocks of 256 per tile; the step's record converts it to 16.1% of tile time at K=2944, 12.1% at K=4096 and 1.7% at K=32768 (Turbo MXFP4 dense GEMM, 256×256×256 tiles, 6 gpt-oss and 12 Llama training shapes)
 - E21 [2026-09, gfx950, FlyDSL 0.2.4, N=?, a GEMM tuning run's 18-cell scorer, per-cell TF/s] the 18 cells' TF/s order (4440 → 5662) was essentially the inverse of F's share; 32768×4096×2944 4448.5 against 32768×4096×4096 5059.3 TF/s (−12.1%); this round writes F's share at K=2944 as 19.2% (F / 11.5 blocks) where the earlier step of E20 wrote 16.1% (F / (11.5 + F)) (same kernel)
@@ -479,7 +519,7 @@ a Kimi-K3 bf16 GEMM of that N and K.
 - E36 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladder (recorded), 3 pairs, the run's bench harness] sub-16 output tiles at m=256/512, with A-first loads at larger m in the same round: +10.78% [+10.66, +10.90], m=256 +35.43%, m=512 +15.40%; the MFMA's rows and columns past the tile alias rows already loaded, and a predicated store writes only the valid lanes (bf16 GEMM N=64, K=4096)
 - E37 [2026-11, gfx950, FlyDSL 0.3.2, N=1–3, interleaved in-process probes on the per-kernel CUDA-graph timer] N=7168 K=512, 256×224 persistent pipe (4×2 waves, uneven 4 / 3 column clusters, bitwise equal): m=2048 20.71–21.04 vs canonical 17.375, m=4096 37.54–38.53 vs 31.73; with C stores dropped m=2048 14.887 for both tiles, m=4096 27.839 vs 27.345; N=28672 K=512, TN=224: m=256 14.99 vs 14.71, m=512 22.22 vs 18.55, m=1024 38.22 vs 34.22, m=2048 65.67 vs 57.89
 - E38 [2026-11, gfx950, FlyDSL 0.3.2, N=1–10, single bench-harness runs (N=64), interleaved in-process A/B on the per-kernel CUDA-graph timer, medians of 3–10 rounds (N=128, N=256)] N=64 K=4096 m=4096: the run's head (32×32, whole K, 256 workgroups) about 10.99 µs, 64×64 split 4 folded in the launch (grid (m_tiles, 1, S)) 10.409 / 10.411, with 256 B counter spacing 9.986 / 10.025; whole-round ladder rows (3 pairs, the run's bench harness): fold-introducing round +0.22% [−0.77, +1.21] over five m, m=4096 +1.89%; fold-deletion arm reported as not separable, no cost given; a subsequent counter-spacing round against a different parent m=4096 +4.34%; m=1024 best split 6.975 vs 5.61, m=2048 7.399–7.407 early against the run's head 7.52 at the session's start, later 7.507–7.513 against a re-time of the head of 7.478 (the keep decision failed three times); N=256 K=6144 (whole steps also changed rotation/PRO and exchange with own-partial retention; not isolated split effects): m=512 incumbent 16×32 tiles 8.773–8.787, split 2 on 32×32 8.371, with an exchange arrival 7.945–7.968 (incumbent 8.363–8.385 in that run); m=1024 64×32 split 2 11.225–11.242 vs 11.536–11.550, then 64×64 split 4; m=256 best split 6.456 vs 6.29–6.31; N=128 K=6144 m=2048 best split 14.370 vs canonical 13.06–13.08
-- E39 [2026-11, gfx950, FlyDSL 0.3.2, N=1–5, interleaved probes on the per-kernel CUDA-graph timer (N=7168, N=6144, N=128) and the run's bench harness (N=28672)] two workgroups per CU: N=7168 K=512 −18.06% (m=2048) and −24.69% (m=4096), −20.05% for a second arm at m=2048; N=6144 K=1536 m=512 21.45 vs 15.10 (64×96 tiles), m=1024 25.84 vs 21.08 (128×96); the N=7168 arms' tile is not recorded and the plan's controls were not run; N=28672 K=512 128×128 tiles 14.87 / 27.07 / 44.40 / 81.89 / 162.57 vs canonical 12.42 / 18.13 / 34.09 / 55.47 / 110.36 at m=256…4096, against 18.10 / 34.14 / 60.23 / 110.91 / 234.98 for the same 128×128 tiles at one workgroup per CU; on 256×128 BK 32 tiles two per CU 16.63 / 23.57 / 43.58 / 72.64 / 140.82 against one per CU 16.63 / 29.03 / 50.05 / 86.06 / 180.27; N=128 K=6144 m=2048 15.489–17.923 vs 12.956
+- E39 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] 128×128×64 8-wave tile (2 LDS stages, 64 KiB) at two workgroups per CU, the same code object with 96 KiB of dynamic LDS added (one per CU), and the tuned FlyDSL kernel of each shape (one per CU): tuned / two per CU / one per CU N=28672 K=512 m=256 12.028 / 14.324 / 18.971 µs, m=1024 32.256 / 45.051 / 54.505, m=4096 105.005 / 151.614 / 194.591; N=7168 K=512 m=2048 16.324 / 24.200 / 36.769, m=4096 30.320 / 44.249 / 63.502; N=6144 K=1536 m=512 14.992 / 23.287 / 23.292 (192 tiles, no difference), m=1024 21.342 / 26.682 / 44.417; N=6144 K=16384 m=1024 154.078 / 224.601 / 410.046; N=128 K=6144 m=2048 13.220 / 88.175 / 88.186 (16 tiles, no difference); control 0.9996; every arm SNR ≥ 40 dB against the baseline (bf16 GEMMs, B transposed, M 256–4096) check: checks/gemm__grid_pricing__04_4_occupancy_moves_in_workgroup_sized_ste/check_1.py
 - E40 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladders, 3 pairs, the run's bench harness; the m=2048 pairs by the run's bench harness, 3 alternating pairs] kernarg preload rows: N=64 +2.69% [+1.75, +3.63]; N=128 +2.24% (A's pointer only), then +0.67% with all three pointers; N=256 +1.88% (with a shift-and-mask XCD remap); N=3584 +1.27% (with a constant tile map); N=7168 +2.77% [+2.68, +2.86], m=256 +4.79% … m=4096 +1.02%; N=28672 +0.70% (all m but 2048); N=6144 +1.11%; N=2048 +1.80% (with a routing change); N=28672 m=2048 preload 55.90 / 56.04 / 56.31 vs 55.26 / 55.61 / 55.74, ISA differing only by the preload block and its alignment
 - E41 [2026-11, gfx950, FlyDSL 0.3.2, N=1–5, the run's bench harness (N=28672) and an interleaved probe on the per-kernel CUDA-graph timer, 5 readings (N=7168); ablation: 3 pairs] N=28672 K=512 odd workgroups of each XCD sleep a per-m number of times first: table 0 / 0 / 1 / 2 at m=256 / 512 / 1024 / 2048, 3 above; m=2048 stagger 3 60.03 / 59.85, 4 58.94 / 58.92, 5 58.30–58.41, 6 59.56 / 59.65, 7 63.79, 8 65.39; after the strided XCD map, stagger 2 54.38–54.86 vs 55.38; N=7168 K=512 m=4096: workgroups 192–255 sleep before their first DMA, delay 115 29.57, 127 29.6–29.9 vs 31.39–31.54, ablation m=4096 +6.15%; at m=2048 17.32–21.19 vs 17.13 and at m=1024 11.11–13.28 vs 11.08
 - E42 [2026-11, gfx950, FlyDSL 0.3.2, N=2–3, the run's bench harness, back-to-back A/B; ablation: 3 pairs] N=28672 K=512 m=2048: plan H=768 head tiles, 256 tail items of 128 rows, 62.08 → 59.99, back to back 59.47 vs 61.91, ablation m=2048 +5.25% (the row also chose the stagger per m); m=1024 fixed plan (one 256-row head, one 192-row tail per workgroup): 34.14 / 34.09 vs 33.96 / 33.87 alone, ablation of the change with its stagger +6.51% at m=1024
@@ -493,3 +533,7 @@ a Kimi-K3 bf16 GEMM of that N and K.
 - E53 [2026-11, gfx950 (MI355X), HIP 7.15, rocprofv3, N=7 rounds, 1 GiB read before each call, kernel-trace time, median of per-round ratios; PMC `TCC_REQ_sum` and `TCC_HIT_sum`] a persistent bf16 GEMM without software pipelining (64×64 tiles, whole K in LDS, K=128 and 256) keeping each workgroup's B block in LDS against re-reading it every tile: resident / re-read time 0.824–0.976 on six shapes (B 384 KB–16 MB), with 0.953–1.000 of the extra B requests hitting L2 (HIP GEMM, M 8192–32768, N 1536–65536)
 - E54 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=9 rounds of back-to-back calls, arm order rotated, torch profiler kernel time, median of per-round narrow / wide ratios] K=8192, one workgroup per CU, 192×256 or 256×128 against 256×256 tiles on FlyDSL's `gemm_a16w16` and aiter's MXFP4 assembly GEMM: narrow faster in 3 of 3 pairs at the same round count, slower in 10 of 14 that added a round; FlyDSL 256×128 at M×N 8448×2048 (528 tiles in three rounds against 264 in two, 8 in the last) 347.3 against 365.0 µs (ROCm/FlyDSL@dd8373349:kernels/gemm/gemm_a16w16_gfx950.py)
 - E55 [2026-11, gfx950 (MI355X), HIP 7.15, N=31 rounds, each workgroup's `s_memtime` cycles to its C store, median of per-round ratios; A/A within 0.051%] a bf16 GEMM (256×192 tiles, one workgroup per CU, K 1024 and 4096, warm and cold) with a block of inline assembly behind a branch on an always-0 argument: 4624 B or 18448 B before, after or inside the K loop within ±0.04% of a 16 B block; the 16 B block and its branch against no block (MFMA accumulators renumbered, loop start 1332 against 1296) +1.23% to +1.65% (dead-code placement probe kernels)
+- E56 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] the ratio tile 128×256 (aiter's default) against 256×128, 128×128 and 256×256 (8 warps; every other arm 4), the rest of aiter's default config (BLOCK_K 128, GROUP_M 16, 2 stages, no split-K), every arm 55.6 dB SNR against an fp32 reference: time of 256×128 / 128×128 / 256×256 over 128×256 at 8192×3072×12288 (556.02 µs) 1.400 / 1.055 / 1.152; 8192×3072×3072 (157.08 µs) 1.298 / 1.004 / 1.228; 16384×21504×3072 (1730.23 µs) 1.534 / 1.086 / 1.112; 512×3072×3072 (66.67 µs) 1.058 / 0.646 / 1.428; 8192×1024×2048 (51.92 µs) 1.021 / 0.839 / 1.427; 64×128 at 512×3072×3072 36.20 µs, 128×128 43.07 µs; control 0.999 (Triton fp8 × MXFP4 GEMM, aiter `gemm_a8wfp4`, M×N×K as listed) check: checks/gemm__grid_pricing__03_3_asymmetric_operand_widths_the_best_til/check_1.py
+- E57 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] 64×256 and 128×256 against 64×128, conditions of E56: 64×128 over 64×256 at 8192×3072×12288 1.202 (915.53 against 761.52 µs), 8192×3072×3072 1.166 (234.72 against 201.32), 16384×21504×3072 1.076 (2821.44 against 2622.35), 512×3072×3072 0.625 (36.20 against 57.89), 8192×1024×2048 1.228 (61.11 against 49.77); 64×128 over 128×256 1.646 / 1.495 / 1.629 / 0.543 / 1.177 at the same shapes (Triton fp8 × MXFP4 GEMM, aiter `gemm_a8wfp4`) check: checks/gemm__grid_pricing__03_3_asymmetric_operand_widths_the_best_til/check_1.py
+- E58 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] one 128×128×64 8-wave code object (64 KiB static LDS) launched with 0 / 16 / 17 / 96 KiB of dynamic LDS: 45.051 / 45.056 / 54.497 / 54.505 µs; 80 over 64 KiB 1.0005, 81 over 80 KiB 1.2090, 160 over 81 KiB 1.0002, control 0.9996 (bf16 GEMM N=28672, K=512, m=1024) check: checks/gemm__grid_pricing__04_4_occupancy_moves_in_workgroup_sized_ste/check_1.py
+- E59 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1, graph timer with the cache flushed, run again on a second GPU] three copies of one kernel differing only in the entry barrier, `vmcnt` 20 (stage 0 complete) / 25 (half of it outstanding) / 63 (none), read from the compiled ISA: no-wait over full time 0.997–1.000 and half over full 0.999–1.000 at K=1024 m 512–16384, K=4096 m=2048, K=8192 m=512 and 2048, all no difference, control 1.000; output |sum| of the no-wait arm equal to the full arm's at all ten places of a first run and at eight of nine of the recorded run (K=8192, m=512: 113594283 against 113594266); the half arm 1.63e17 against 1.14e8 at K=8192, m=512 in the first run, 113595491 in the recorded one (bf16 GEMM N=3072, one tile per workgroup, LDS ring filled by DMA, 16 / 64 / 128 K steps per tile) check: checks/gemm__grid_pricing__07_7_bound_the_gain_before_building_the_ill/check_1.py

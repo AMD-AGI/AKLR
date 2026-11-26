@@ -1,0 +1,368 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)\", \"row merge, f32 values swapped (1 permlane16_swap / 1 value)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)",
+    "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0008275167954848,
+   "ratio_low": 1.0005987634079012,
+   "ratio_high": 1.0010563224798672,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"row merge, packed, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0391090909517238,
+   "ratio_low": 1.0381803327378698,
+   "ratio_high": 1.0400386800345438,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"direct register store, 8 B per lane (no cross-lane op)\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "direct register store, 8 B per lane (no cross-lane op)",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9596613730734042,
+   "ratio_low": 0.95875490583205,
+   "ratio_high": 0.9605686973459501,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"row merge, packed, 16 B stores\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.997192856995788,
+   "ratio_low": 0.9969808720891967,
+   "ratio_high": 0.9974048869760631,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)\", \"row merge, f32 values swapped (1 permlane16_swap / 1 value)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)",
+    "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0007866987050225,
+   "ratio_low": 1.0003405884261827,
+   "ratio_high": 1.0012330079304843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"row merge, packed, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0677300294263705,
+   "ratio_low": 1.0672321603670372,
+   "ratio_high": 1.0682281307440722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"direct register store, 8 B per lane (no cross-lane op)\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "direct register store, 8 B per lane (no cross-lane op)",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9165963149670052,
+   "ratio_low": 0.9162405710619522,
+   "ratio_high": 0.9169521969948724,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"row merge, packed, 16 B stores\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9786774103518233,
+   "ratio_low": 0.9782725864743399,
+   "ratio_high": 0.9790824017515025,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)\", \"row merge, f32 values swapped (1 permlane16_swap / 1 value)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)",
+    "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001508016884342,
+   "ratio_low": 0.9995165184243004,
+   "ratio_high": 1.000785487462433,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"row merge, packed, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1258613892622658,
+   "ratio_low": 1.1240147470447321,
+   "ratio_high": 1.127711065325653,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"direct register store, 8 B per lane (no cross-lane op)\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "direct register store, 8 B per lane (no cross-lane op)",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8406805986851699,
+   "ratio_low": 0.8398447476880125,
+   "ratio_high": 0.8415172815585656,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"row merge, packed, 16 B stores\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9464898267615187,
+   "ratio_low": 0.945393483146163,
+   "ratio_high": 0.9475874417726946,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave\", [\"row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)\", \"row merge, f32 values swapped (1 permlane16_swap / 1 value)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed bf16 dwords swapped (1 permlane16_swap / 2 values)",
+    "row merge, f32 values swapped (1 permlane16_swap / 1 value)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999924418399301,
+   "ratio_low": 0.9991623852036404,
+   "ratio_high": 1.0008231880478344,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave\", [\"row merge, packed, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2809596291371734,
+   "ratio_low": 1.2795267243160429,
+   "ratio_high": 1.2823941386268018,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave\", [\"direct register store, 8 B per lane (no cross-lane op)\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave"
+   },
+   "labels": [
+    "direct register store, 8 B per lane (no cross-lane op)",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7308806357394907,
+   "ratio_low": 0.7297674570427859,
+   "ratio_high": 0.7319955124658882,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave\", [\"row merge, packed, 16 B stores\", \"CShuffle via LDS, 16 B stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, packed, 16 B stores",
+    "CShuffle via LDS, 16 B stores"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9362285881003996,
+   "ratio_low": 0.9342323970129404,
+   "ratio_high": 0.9382290444850915,
+   "median": null
+  }
+ ]
+}

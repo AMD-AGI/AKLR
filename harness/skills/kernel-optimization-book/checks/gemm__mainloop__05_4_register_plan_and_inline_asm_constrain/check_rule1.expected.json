@@ -1,0 +1,196 @@
+{
+ "check": "check_rule1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=literal 0 as src2 outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "literal 0 as src2",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=constant zero vector tied in (\\\"0\\\"), placed by the compiler outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "constant zero vector tied in (\"0\"), placed by the compiler",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=VALU-computed zero written just before the asm, tied in outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "VALU-computed zero written just before the asm, tied in",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=VALU-computed zero tied in, asm starts with s_nop 1 outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "VALU-computed zero tied in, asm starts with s_nop 1",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=VALU-computed zero tied in, operands prefetched a step ahead outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "VALU-computed zero tied in, operands prefetched a step ahead",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=zeroing v_movs inside the asm, 0 wait states before the MFMA outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "zeroing v_movs inside the asm, 0 wait states before the MFMA",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.75
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=zeroing v_movs inside the asm, s_nop 0 (1 wait state) before the MFMA outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "zeroing v_movs inside the asm, s_nop 0 (1 wait state) before the MFMA",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=zeroing v_movs inside the asm, s_nop 1 (2 wait states) before the MFMA outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "zeroing v_movs inside the asm, s_nop 1 (2 wait states) before the MFMA",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=asm MFMA output (=&v, untied) read by a VALU copy right after, no s_nop in the asm outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "asm MFMA output (=&v, untied) read by a VALU copy right after, no s_nop in the asm",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=same, the asm ends with 3x s_nop 7 outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "same, the asm ends with 3x s_nop 7",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

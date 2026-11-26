@@ -1,0 +1,196 @@
+{
+ "check": "check_rule2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs in one asm, first reads inputs %3/%4, second %1/%2; output =v untied, no & outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs in one asm, first reads inputs %3/%4, second %1/%2; output =v untied, no &",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs in one asm, first reads inputs %3/%4, second %1/%2; output =&v outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs in one asm, first reads inputs %3/%4, second %1/%2; output =&v",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs in one asm, first reads %1/%2; output =v untied, no & outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs in one asm, first reads %1/%2; output =v untied, no &",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs in one asm, first reads %1/%2; output =&v outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs in one asm, first reads %1/%2; output =&v",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs, accumulator untied input; output =v, no & outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs, accumulator untied input; output =v, no &",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs, accumulator untied input; output =&v outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs, accumulator untied input; output =&v",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs, accumulator tied \\\"0\\\"; output =v, no & outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs, accumulator tied \"0\"; output =v, no &",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=two MFMAs, accumulator tied \\\"0\\\"; output =&v (Turbo's =&v,v,v,0 form) outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "two MFMAs, accumulator tied \"0\"; output =&v (Turbo's =&v,v,v,0 form)",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=one MFMA, accumulator tied \\\"0\\\"; output =&v outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "one MFMA, accumulator tied \"0\"; output =&v",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm mfma (HIP microkernel) k=2048 waves=1 arm=one MFMA, accumulator untied; output =v, no & outcome=ran\", null, \"fraction of outputs exact per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm mfma (HIP microkernel)",
+    "k": 2048,
+    "waves": 1,
+    "arm": "one MFMA, accumulator untied; output =v, no &",
+    "outcome": "ran"
+   },
+   "labels": null,
+   "what": "fraction of outputs exact per launch",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

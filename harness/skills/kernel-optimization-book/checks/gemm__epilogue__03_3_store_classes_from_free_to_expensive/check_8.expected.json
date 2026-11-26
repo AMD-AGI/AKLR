@@ -1,0 +1,494 @@
+{
+ "check": "check_8.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 51.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 57.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=interleaved\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "interleaved"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 21.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave epilogue=row merge, packed, intrinsic swaps source_order=all swaps first\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave",
+    "epilogue": "row merge, packed, intrinsic swaps",
+    "source_order": "all swaps first"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=CShuffle fed by swapped operands\", null, \"ds_write_b16 in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "CShuffle fed by swapped operands"
+   },
+   "labels": null,
+   "what": "ds_write_b16 in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=CShuffle fed by swapped operands\", null, \"ds_write2_b64 in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "CShuffle fed by swapped operands"
+   },
+   "labels": null,
+   "what": "ds_write2_b64 in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=CShuffle fed by natural operands\", null, \"ds_write_b16 in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "CShuffle fed by natural operands"
+   },
+   "labels": null,
+   "what": "ds_write_b16 in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=CShuffle fed by natural operands\", null, \"ds_write2_b64 in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "CShuffle fed by natural operands"
+   },
+   "labels": null,
+   "what": "ds_write2_b64 in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, packed\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, packed"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, f32\", null, \"v_permlane16_swap in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, f32"
+   },
+   "labels": null,
+   "what": "v_permlane16_swap in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent epilogue=row merge, f32\", null, \"s_nop in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent",
+    "epilogue": "row merge, f32"
+   },
+   "labels": null,
+   "what": "s_nop in final ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"row merge, all swaps then all stores\", \"row merge, swap and store per pair\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "row merge, all swaps then all stores",
+    "row merge, swap and store per pair"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.992703554976193,
+   "ratio_low": 0.9923599308717271,
+   "ratio_high": 0.9930472980672498,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"row merge, all swaps then all stores\", \"row merge, swap and store per pair\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, all swaps then all stores",
+    "row merge, swap and store per pair"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0032421726589007,
+   "ratio_low": 1.0025741396021288,
+   "ratio_high": 1.0039106508380307,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave\", [\"row merge, all swaps then all stores\", \"row merge, swap and store per pair\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave"
+   },
+   "labels": [
+    "row merge, all swaps then all stores",
+    "row merge, swap and store per pair"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0160407336148423,
+   "ratio_low": 1.0147708625530443,
+   "ratio_high": 1.0173121937767742,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,120 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=2 model_dim=6144 n_experts=65 topk=9 inter_dim=2048 n_tokens=4 routes_per_expert=0.55 tile_m=32 tile_n=64\", [\"padding A -> out of range (reads zero)\", \"padding A -> route row 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 2,
+    "model_dim": 6144,
+    "n_experts": 65,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 4,
+    "routes_per_expert": 0.55,
+    "tile_m": 32,
+    "tile_n": 64
+   },
+   "labels": [
+    "padding A -> out of range (reads zero)",
+    "padding A -> route row 0 (delivered)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9988167694230834,
+   "ratio_low": 0.9985610868408666,
+   "ratio_high": 0.9990725174730856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=2 model_dim=6144 n_experts=65 topk=9 inter_dim=2048 n_tokens=16 routes_per_expert=2.22 tile_m=32 tile_n=64\", [\"padding A -> out of range (reads zero)\", \"padding A -> route row 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 2,
+    "model_dim": 6144,
+    "n_experts": 65,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 16,
+    "routes_per_expert": 2.22,
+    "tile_m": 32,
+    "tile_n": 64
+   },
+   "labels": [
+    "padding A -> out of range (reads zero)",
+    "padding A -> route row 0 (delivered)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9979351601708093,
+   "ratio_low": 0.9976610643083432,
+   "ratio_high": 0.9982093313379499,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=2 model_dim=6144 n_experts=65 topk=9 inter_dim=2048 n_tokens=64 routes_per_expert=8.86 tile_m=32 tile_n=64\", [\"padding A -> out of range (reads zero)\", \"padding A -> route row 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 2,
+    "model_dim": 6144,
+    "n_experts": 65,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 64,
+    "routes_per_expert": 8.86,
+    "tile_m": 32,
+    "tile_n": 64
+   },
+   "labels": [
+    "padding A -> out of range (reads zero)",
+    "padding A -> route row 0 (delivered)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0008710904305427,
+   "ratio_low": 1.0005072975538005,
+   "ratio_high": 1.0012350155854373,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=2 model_dim=6144 n_experts=65 topk=9 inter_dim=2048 n_tokens=128 routes_per_expert=17.72 tile_m=32 tile_n=64\", [\"padding A -> out of range (reads zero)\", \"padding A -> route row 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 2,
+    "model_dim": 6144,
+    "n_experts": 65,
+    "topk": 9,
+    "inter_dim": 2048,
+    "n_tokens": 128,
+    "routes_per_expert": 17.72,
+    "tile_m": 32,
+    "tile_n": 64
+   },
+   "labels": [
+    "padding A -> out of range (reads zero)",
+    "padding A -> route row 0 (delivered)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0016790378607305,
+   "ratio_low": 1.0014217543667352,
+   "ratio_high": 1.001936387455543,
+   "median": null
+  }
+ ]
+}

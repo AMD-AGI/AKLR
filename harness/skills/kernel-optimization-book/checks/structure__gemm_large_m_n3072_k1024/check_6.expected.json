@@ -1,0 +1,154 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g4"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=2048 m=2048 tile_A=128x192 tile_B=128x192 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 2048,
+    "m": 2048,
+    "tile_A": "128x192",
+    "tile_B": "128x192",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0948768697865083,
+   "ratio_low": 1.0941283841820442,
+   "ratio_high": 1.0956258674247594,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 tile_A=128x192 tile_B=128x192 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "tile_A": "128x192",
+    "tile_B": "128x192",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0840241955507242,
+   "ratio_low": 1.0828480407726433,
+   "ratio_high": 1.0852016278303653,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=2048 m=4096 tile_A=256x192 tile_B=256x192 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 2048,
+    "m": 4096,
+    "tile_A": "256x192",
+    "tile_B": "256x192",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.029274183243801,
+   "ratio_low": 1.0286917631042014,
+   "ratio_high": 1.029856933135452,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=2048 m=8192 tile_A=256x192 tile_B=256x192 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 2048,
+    "m": 8192,
+    "tile_A": "256x192",
+    "tile_B": "256x192",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.031736662291177,
+   "ratio_low": 1.0311248938871858,
+   "ratio_high": 1.0323487936585516,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=8192 tile_A=256x192 tile_B=256x192 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 8192,
+    "tile_A": "256x192",
+    "tile_B": "256x192",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0045691699178896,
+   "ratio_low": 1.0031766007635927,
+   "ratio_high": 1.0059636721803231,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=16384 tile_A=256x256 tile_B=256x256 A_npf=0\", [\"p3A four-wave one-tile builder\", \"p3B aiter eight-wave half-tile ping-pong\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 16384,
+    "tile_A": "256x256",
+    "tile_B": "256x256",
+    "A_npf": 0
+   },
+   "labels": [
+    "p3A four-wave one-tile builder",
+    "p3B aiter eight-wave half-tile ping-pong"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9869024795297767,
+   "ratio_low": 0.9859383913254003,
+   "ratio_high": 0.9878675104564104,
+   "median": null
+  }
+ ]
+}

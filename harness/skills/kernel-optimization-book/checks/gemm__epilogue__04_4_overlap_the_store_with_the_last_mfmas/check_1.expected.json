@@ -1,0 +1,882 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0580653872545451,
+   "ratio_low": 1.0569590690348805,
+   "ratio_high": 1.0591728634566133,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.735147146662776
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 22.18950362301711
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3288451525470613,
+   "ratio_low": 1.3271817732945872,
+   "ratio_high": 1.3305106165407463,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 58.26049258431148
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C, last slice overlapped, single buffer (OVL)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C, last slice overlapped, single buffer (OVL)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.014536160345995,
+   "ratio_low": 1.013590189349376,
+   "ratio_high": 1.0154830142054672,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0852752607494045,
+   "ratio_low": 1.0846380050461764,
+   "ratio_high": 1.0859128908584983,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 27.71880639960459
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.273244716713958
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.384570283599498,
+   "ratio_low": 1.3836081916221128,
+   "ratio_high": 1.3855330445675542,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 86.90368160028123
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, row group stored after its own MFMAs (d0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C, row group stored after its own MFMAs (d0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.994921817396062,
+   "ratio_low": 0.9942677048883872,
+   "ratio_high": 0.9955763602336878,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, after 2 more row groups (d2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C, after 2 more row groups (d2)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0044810261386357,
+   "ratio_low": 1.0039277108246307,
+   "ratio_high": 1.0050346464126823,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9920817158512215,
+   "ratio_low": 0.9914889844737742,
+   "ratio_high": 0.9926748015750018,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"register C, row group stored after its own MFMAs (d0)\", \"register C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "register C, row group stored after its own MFMAs (d0)",
+    "register C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9971454022867106,
+   "ratio_low": 0.996609775012594,
+   "ratio_high": 0.9976813174333565,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.028911758779547,
+   "ratio_low": 1.0284848159833566,
+   "ratio_high": 1.0293388788074755,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.799648133647764
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 31.97483777847053
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0968348453708416,
+   "ratio_low": 1.0963110423158922,
+   "ratio_high": 1.0973588986920293,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=2048 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 98.46082717396735
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0919699900670075,
+   "ratio_low": 1.0913190355826943,
+   "ratio_high": 1.092621332835339,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.50713047782058
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.58630029869687
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3987424259643557,
+   "ratio_low": 1.3977989441489345,
+   "ratio_high": 1.3996865446080848,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=256x224, 8 waves (delivered m=4096 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "256x224, 8 waves (delivered m=4096 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 94.48417061447375
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped, double-buffered (OVL+ODB)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.009810151099715,
+   "ratio_low": 1.0094399864088788,
+   "ratio_high": 1.010180451531061,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 17.553366813275105
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.547104503513587
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.212844513165705,
+   "ratio_low": 1.21227818869216,
+   "ratio_high": 1.2134111022018004,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x224, 8 waves (delivered m=2048 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x224, 8 waves (delivered m=2048 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.48183432075365
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"LDS-staged C, last slice overlapped (OVL)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "LDS-staged C, last slice overlapped (OVL)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9881356701391666,
+   "ratio_low": 0.9876294915841426,
+   "ratio_high": 0.9886421081201511,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", null, \"C store cost, % of the no-overlap kernel (LDS-staged after - no store)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": null,
+   "what": "C store cost, % of the no-overlap kernel (LDS-staged after - no store)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 18.766190527432297
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", null, \"share of the store cost the overlap recovers\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": null,
+   "what": "share of the store cost the overlap recovers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -6.615959179009243
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"no C store (control)\", \"LDS-staged C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "no C store (control)",
+    "LDS-staged C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.23168295524799,
+   "ratio_low": 1.2307418450281131,
+   "ratio_high": 1.232624785105742,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", null, \"overlap gain, % of one K slice's time (no-store kernel time / (K/64))\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": null,
+   "what": "overlap gain, % of one K slice's time (no-store kernel time / (K/64))",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -12.184464986308914
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, row group stored after its own MFMAs (d0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C, row group stored after its own MFMAs (d0)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9927288942904207,
+   "ratio_low": 0.9921397639227721,
+   "ratio_high": 0.9933183744823607,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, after 2 more row groups (d2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C, after 2 more row groups (d2)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.007490093881012,
+   "ratio_low": 1.0069334136340948,
+   "ratio_high": 1.0080470818870055,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C, after 3 more row groups (d3)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C, after 3 more row groups (d3)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.01431235893786,
+   "ratio_low": 1.0137931552888402,
+   "ratio_high": 1.0148318284916433,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, after the next row group's MFMAs (d1)\", \"register C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "register C, after the next row group's MFMAs (d1)",
+    "register C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0022384441252459,
+   "ratio_low": 1.0016905291191733,
+   "ratio_high": 1.0027866588355134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16 kernel=gemm_n3584_k512 builder tile_config=128x128, 4 waves (delivered m=1024 row)\", [\"register C, row group stored after its own MFMAs (d0)\", \"register C after the last MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16",
+    "kernel": "gemm_n3584_k512 builder",
+    "tile_config": "128x128, 4 waves (delivered m=1024 row)"
+   },
+   "labels": [
+    "register C, row group stored after its own MFMAs (d0)",
+    "register C after the last MFMA"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0095792012195055,
+   "ratio_low": 1.0089887359798502,
+   "ratio_high": 1.0101700120023633,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,108 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=512 tile=64x64 C_bytes=2097152\", [\"row-permuted B fill, 4 B paired-dword C stores\", \"B fill in order, 2 B scalar C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 512,
+    "tile": "64x64",
+    "C_bytes": 2097152
+   },
+   "labels": [
+    "row-permuted B fill, 4 B paired-dword C stores",
+    "B fill in order, 2 B scalar C stores"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0084888013063449,
+   "ratio_low": 1.0081733590422657,
+   "ratio_high": 1.008804342267559,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=1024 tile=128x64 C_bytes=4194304\", [\"row-permuted B fill, 4 B paired-dword C stores\", \"B fill in order, 2 B scalar C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 1024,
+    "tile": "128x64",
+    "C_bytes": 4194304
+   },
+   "labels": [
+    "row-permuted B fill, 4 B paired-dword C stores",
+    "B fill in order, 2 B scalar C stores"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0081437932929926,
+   "ratio_low": 1.0076038931965305,
+   "ratio_high": 1.0086839826818206,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=2048 tile=128x128 C_bytes=8388608\", [\"row-permuted B fill, 4 B paired-dword C stores\", \"B fill in order, 2 B scalar C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 2048,
+    "tile": "128x128",
+    "C_bytes": 8388608
+   },
+   "labels": [
+    "row-permuted B fill, 4 B paired-dword C stores",
+    "B fill in order, 2 B scalar C stores"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0206540964074078,
+   "ratio_low": 1.020196281155096,
+   "ratio_high": 1.0211121171052884,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=2048 k=2048 m=4096 tile=256x128 C_bytes=16777216\", [\"row-permuted B fill, 4 B paired-dword C stores\", \"B fill in order, 2 B scalar C stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 2048,
+    "k": 2048,
+    "m": 4096,
+    "tile": "256x128",
+    "C_bytes": 16777216
+   },
+   "labels": [
+    "row-permuted B fill, 4 B paired-dword C stores",
+    "B fill in order, 2 B scalar C stores"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0284689019657758,
+   "ratio_low": 1.0275661973287544,
+   "ratio_high": 1.0293723996180442,
+   "median": null
+  }
+ ]
+}

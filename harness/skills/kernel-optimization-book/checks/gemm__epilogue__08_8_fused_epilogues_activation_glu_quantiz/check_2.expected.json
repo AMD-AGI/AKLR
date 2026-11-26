@@ -1,0 +1,192 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=16.0 arch_vgpr=128 agpr=128 grid=512\", [\"lds16k_v128_a128, grid 256\", \"lds16k_v128_a128, grid 512\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 16.0,
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128, grid 256",
+    "lds16k_v128_a128, grid 512"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0026143509834327,
+   "ratio_low": 1.0024710010736657,
+   "ratio_high": 1.002757721391744,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=80.0 arch_vgpr=128 agpr=128 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds80k_v128_a128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 80.0,
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds80k_v128_a128"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9999631387665288,
+   "ratio_low": 0.9997965202075965,
+   "ratio_high": 1.0001297850928554,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=81.0 arch_vgpr=128 agpr=128 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds81k_v128_a128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 81.0,
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds81k_v128_a128"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.942767358892853,
+   "ratio_low": 1.9424123914480727,
+   "ratio_high": 1.9431223912063949,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=96.0 arch_vgpr=64 agpr=0 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds96k_v64_a0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 96.0,
+    "arch_vgpr": 64,
+    "agpr": 0,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds96k_v64_a0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9523672118994722,
+   "ratio_low": 1.9520454820373023,
+   "ratio_high": 1.9526889947881236,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=16.0 arch_vgpr=136 agpr=128 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds16k_v136_a128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 16.0,
+    "arch_vgpr": 136,
+    "agpr": 128,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds16k_v136_a128"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9474795451918596,
+   "ratio_low": 1.9471292648819012,
+   "ratio_high": 1.947829888515763,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=16.0 arch_vgpr=256 agpr=0 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds16k_v256_a0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 16.0,
+    "arch_vgpr": 256,
+    "agpr": 0,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds16k_v256_a0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0000914998469759,
+   "ratio_low": 0.9999370725901165,
+   "ratio_high": 1.0002459509531134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=16.0 arch_vgpr=64 agpr=192 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds16k_v64_a192\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 16.0,
+    "arch_vgpr": 64,
+    "agpr": 192,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds16k_v64_a192"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001429352534987,
+   "ratio_low": 0.9999847983289112,
+   "ratio_high": 1.0003010971857536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=occupancy workgroup_waves=4 lds_kib=16.0 arch_vgpr=64 agpr=200 grid=512\", [\"lds16k_v128_a128 (fits twice)\", \"lds16k_v64_a200\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "occupancy",
+    "workgroup_waves": 4,
+    "lds_kib": 16.0,
+    "arch_vgpr": 64,
+    "agpr": 200,
+    "grid": 512
+   },
+   "labels": [
+    "lds16k_v128_a128 (fits twice)",
+    "lds16k_v64_a200"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9473691553979984,
+   "ratio_low": 1.9470299771869068,
+   "ratio_high": 1.947708392694908,
+   "median": null
+  }
+ ]
+}

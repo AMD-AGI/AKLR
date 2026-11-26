@@ -1,0 +1,376 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8440684326546753,
+   "ratio_low": 0.8409878624861503,
+   "ratio_high": 0.8471602870675832,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8305633979484058,
+   "ratio_low": 0.8265806851314838,
+   "ratio_high": 0.8345653006661656,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=2\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 2
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8235663923351549,
+   "ratio_low": 0.8199308446024604,
+   "ratio_high": 0.8272180599728436,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=2\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 2
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8189405300965306,
+   "ratio_low": 0.8146152997908592,
+   "ratio_high": 0.823288725373768,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=4\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 4
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8548587922716278,
+   "ratio_low": 0.851884922655148,
+   "ratio_high": 0.857843043455219,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=4\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 4
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8244996846112002,
+   "ratio_low": 0.8210974099541065,
+   "ratio_high": 0.8279160568317522,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7952445632162389,
+   "ratio_low": 0.793611720347063,
+   "ratio_high": 0.796880765632366,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8\", [\"delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x4 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8415894287233778,
+   "ratio_low": 0.8396907056621665,
+   "ratio_high": 0.8434924452098216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16\", [\"delivered fp32 kernel, bf16 store: 16x8 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x8 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7413517036988375,
+   "ratio_low": 0.7406111417464358,
+   "ratio_high": 0.7420930061640054,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16\", [\"delivered fp32 kernel, bf16 store: 16x8 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x8 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.799896968950402,
+   "ratio_low": 0.7983587806853322,
+   "ratio_high": 0.8014381208243104,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"delivered fp32 kernel, bf16 store: 16x16 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x16 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7180545899378079,
+   "ratio_low": 0.7176653126322893,
+   "ratio_high": 0.7184440783958206,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"delivered fp32 kernel, bf16 store: 16x16 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 16x16 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7447799563329134,
+   "ratio_low": 0.7434407486102165,
+   "ratio_high": 0.7461215764567706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"p1A, split 8 (its table)\", \"p1A, split 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A, split 8 (its table)",
+    "p1A, split 4"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2908578446549324,
+   "ratio_low": 1.2901201195905982,
+   "ratio_high": 1.2915959915701178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128\", [\"delivered fp32 kernel, bf16 store: 32x16 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 32x16 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6252227534901528,
+   "ratio_low": 0.6245252198202315,
+   "ratio_high": 0.6259210662370515,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128\", [\"delivered fp32 kernel, bf16 store: 32x16 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 32x16 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6962548180504915,
+   "ratio_low": 0.69573511708795,
+   "ratio_high": 0.6967749072198144,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"delivered fp32 kernel, bf16 store: 32x32 tile, 4 waves split K, no K split, 224 WGs\", \"p1A (lane A kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 32x32 tile, 4 waves split K, no K split, 224 WGs",
+    "p1A (lane A kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7048477825780545,
+   "ratio_low": 0.70417701993397,
+   "ratio_high": 0.7055191841559751,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"delivered fp32 kernel, bf16 store: 32x32 tile, 4 waves split K, no K split, 224 WGs\", \"p1B (lane B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered fp32 kernel, bf16 store: 32x32 tile, 4 waves split K, no K split, 224 WGs",
+    "p1B (lane B kernel)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7221135280506208,
+   "ratio_low": 0.7216552529680822,
+   "ratio_high": 0.7225720941530754,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A, split 4 (its table)\", \"p1A, split 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A, split 4 (its table)",
+    "p1A, split 8"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2405102381326447,
+   "ratio_low": 1.2388072139299386,
+   "ratio_high": 1.2422156035321101,
+   "median": null
+  }
+ ]
+}

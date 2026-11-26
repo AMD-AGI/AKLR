@@ -1,0 +1,226 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=21 arrival=split 4, counter per (tile, wave), reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 21,
+    "arrival": "split 4, counter per (tile, wave), reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7645863291398374,
+   "ratio_low": 1.7629069128549442,
+   "ratio_high": 1.7662673453044733,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=56 arrival=split 4, counter per (tile, wave), reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 56,
+    "arrival": "split 4, counter per (tile, wave), reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.3897196796005447,
+   "ratio_low": 2.3819130843661784,
+   "ratio_high": 2.39755186054144,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=70 arrival=split 4, counter per (tile, wave), reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 70,
+    "arrival": "split 4, counter per (tile, wave), reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.4593708821000755,
+   "ratio_low": 3.45162764912799,
+   "ratio_high": 3.4671314859078817,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=126 arrival=split 4, counter per (tile, wave), reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 126,
+    "arrival": "split 4, counter per (tile, wave), reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.060450873061494,
+   "ratio_low": 3.0575852723493977,
+   "ratio_high": 3.063319159444376,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=196 arrival=split 2, counter per (tile, wave), reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 196,
+    "arrival": "split 2, counter per (tile, wave), reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.8498319404515047,
+   "ratio_low": 2.8337404207037835,
+   "ratio_high": 2.8660148366026186,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=512 arrival=split 2, exchange per wave\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2, exchange per wave"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.8482909346101435,
+   "ratio_low": 3.836040094488439,
+   "ratio_high": 3.8605808992143853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=512 arrival=split 2, exchange per wave\", [\"sc1 partial stores/loads\", \"agent fences, plain partial stores/loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "arrival": "split 2, exchange per wave"
+   },
+   "labels": [
+    "sc1 partial stores/loads",
+    "agent fences, plain partial stores/loads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.1284442100567875,
+   "ratio_low": 3.117231701647646,
+   "ratio_high": 3.13969704923273,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4, compare-and-swap chain per tile\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4, compare-and-swap chain per tile"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.0460486237150746,
+   "ratio_low": 2.0386414156406416,
+   "ratio_high": 2.053482745169682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 arrival=split 4, compare-and-swap chain per tile\", [\"sc1 partial stores/loads\", \"agent fences, plain partial stores/loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "arrival": "split 4, compare-and-swap chain per tile"
+   },
+   "labels": [
+    "sc1 partial stores/loads",
+    "agent fences, plain partial stores/loads"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.045858221358995,
+   "ratio_low": 3.035467743349459,
+   "ratio_high": 3.0562842662209553,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 arrival=split 4, 64x64 tiles, reset-then-add\", [\"monotonic counter atomics\", \"acq_rel counter atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "arrival": "split 4, 64x64 tiles, reset-then-add"
+   },
+   "labels": [
+    "monotonic counter atomics",
+    "acq_rel counter atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7572422943178347,
+   "ratio_low": 1.7355712615330163,
+   "ratio_high": 1.7791839202337851,
+   "median": null
+  }
+ ]
+}

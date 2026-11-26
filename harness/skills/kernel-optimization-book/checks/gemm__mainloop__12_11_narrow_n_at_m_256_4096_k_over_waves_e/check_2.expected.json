@@ -1,0 +1,568 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256 builder=n128_k6144 _build_gemm private-ring\", [\"kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0\", \"8x16 tile, BK 128, 8 K waves, 3 stages, UNROLL, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0",
+    "8x16 tile, BK 128, 8 K waves, 3 stages, UNROLL, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0451481504546192,
+   "ratio_low": 1.0443162588147046,
+   "ratio_high": 1.045980704770897,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256 builder=n128_k6144 _build_gemm private-ring\", [\"kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0\", \"8x16 tile, BK 128, 8 K waves, 2 stages, UNROLL, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0",
+    "8x16 tile, BK 128, 8 K waves, 2 stages, UNROLL, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000227753599686,
+   "ratio_low": 0.9994298954291909,
+   "ratio_high": 1.0010262487109642,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256 builder=n128_k6144 _build_gemm private-ring\", [\"kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0\", \"8x16 tile, BK 128, 12 K waves, 2 stages, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0",
+    "8x16 tile, BK 128, 12 K waves, 2 stages, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0809436633005478,
+   "ratio_low": 1.0803185153489108,
+   "ratio_high": 1.0815691730065706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256 builder=n128_k6144 _build_gemm private-ring\", [\"kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0\", \"8x16 tile, BK 128, 4 K waves, 2 stages, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 8x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0",
+    "8x16 tile, BK 128, 4 K waves, 2 stages, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1306032847624432,
+   "ratio_low": 1.1297293664266466,
+   "ratio_high": 1.131477879130288,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=512 builder=n128_k6144 _build_gemm private-ring\", [\"kept 16x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0\", \"16x16 tile, BK 128, 4 K waves, 4 stages, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 512,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 16x16 tile, BK 128, 8 K waves, 2 stages, fold by wave 0",
+    "16x16 tile, BK 128, 4 K waves, 4 stages, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0126661034835318,
+   "ratio_low": 1.0121068807288214,
+   "ratio_high": 1.0132256352274365,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=1024 builder=n128_k6144 _build_gemm private-ring\", [\"kept 32x16 tile, BK 128, 4 K waves, 3 stages, UNROLL, fold spread over the waves\", \"32x16 tile, BK 128, 4 K waves, 3 stages, UNROLL, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 1024,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x16 tile, BK 128, 4 K waves, 3 stages, UNROLL, fold spread over the waves",
+    "32x16 tile, BK 128, 4 K waves, 3 stages, UNROLL, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.002349762260165,
+   "ratio_low": 1.000923168240414,
+   "ratio_high": 1.0037783895733412,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048 builder=n128_k6144 _build_gemm private-ring\", [\"kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves\", \"32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold by wave 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves",
+    "32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold by wave 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.004336339065235,
+   "ratio_low": 1.0040727464325998,
+   "ratio_high": 1.004600000897115,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048 builder=n128_k6144 _build_gemm private-ring\", [\"kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves\", \"32x32 tile, BK 64, 3 K waves, 3 stages, UNROLL, fold spread over the waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves",
+    "32x32 tile, BK 64, 3 K waves, 3 stages, UNROLL, fold spread over the waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0209552960055424,
+   "ratio_low": 1.0206819816449852,
+   "ratio_high": 1.0212286835531852,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048 builder=n128_k6144 _build_gemm private-ring\", [\"kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves\", \"32x32 tile, BK 64, 3 K waves, 5 stages, UNROLL, fold spread over the waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves",
+    "32x32 tile, BK 64, 3 K waves, 5 stages, UNROLL, fold spread over the waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0183230035660047,
+   "ratio_low": 1.0179869648852329,
+   "ratio_high": 1.0186591531735358,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048 builder=n128_k6144 _build_gemm private-ring\", [\"kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves\", \"32x32 tile, BK 256, 2 K waves, 2 stages, UNROLL, fold spread over the waves\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048,
+    "builder": "n128_k6144 _build_gemm private-ring"
+   },
+   "labels": [
+    "kept 32x32 tile, BK 128, 3 K waves, 3 stages, UNROLL, fold spread over the waves",
+    "32x32 tile, BK 256, 2 K waves, 2 stages, UNROLL, fold spread over the waves"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.107063591796204,
+   "ratio_low": 1.1066654069610886,
+   "ratio_high": 1.1074619199006053,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=256\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256\", [\"delivered N=64 kernel: per-wave K split, private rings\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=64 kernel: per-wave K split, private rings",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.764734436917588,
+   "ratio_low": 1.7577397943259534,
+   "ratio_high": 1.771756913563582,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=256\", [\"delivered N=64 kernel: per-wave K split, private rings\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=64 kernel: per-wave K split, private rings",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2202577170574036,
+   "ratio_low": 1.215241497528235,
+   "ratio_high": 1.2252946423133073,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096\", [\"delivered N=64 kernel: per-wave K split, private rings, here its split-K fold path\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096
+   },
+   "labels": [
+    "delivered N=64 kernel: per-wave K split, private rings, here its split-K fold path",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5290468098378442,
+   "ratio_low": 1.5235686759927913,
+   "ratio_high": 1.5345446408261223,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096\", [\"delivered N=64 kernel: per-wave K split, private rings, here its split-K fold path\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096
+   },
+   "labels": [
+    "delivered N=64 kernel: per-wave K split, private rings, here its split-K fold path",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2267526828657338,
+   "ratio_low": 1.224580651916193,
+   "ratio_high": 1.2289285663328189,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=256\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256\", [\"delivered N=128 kernel: per-wave K split, private rings\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=128 kernel: per-wave K split, private rings",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.796727648003936,
+   "ratio_low": 1.7954602407083222,
+   "ratio_high": 1.7979959499566502,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=256\", [\"delivered N=128 kernel: per-wave K split, private rings\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=128 kernel: per-wave K split, private rings",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4868968819559816,
+   "ratio_low": 1.4844473393983308,
+   "ratio_high": 1.4893504665962194,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=128 k=6144 m=2048\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048\", [\"delivered N=128 kernel: per-wave K split, private rings\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048
+   },
+   "labels": [
+    "delivered N=128 kernel: per-wave K split, private rings",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2285699743104763,
+   "ratio_low": 1.226936188759903,
+   "ratio_high": 1.2302059354063224,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=128 k=6144 m=2048\", [\"delivered N=128 kernel: per-wave K split, private rings\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 128,
+    "k": 6144,
+    "m": 2048
+   },
+   "labels": [
+    "delivered N=128 kernel: per-wave K split, private rings",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2256408744091445,
+   "ratio_low": 1.2241514420732644,
+   "ratio_high": 1.2271321189462008,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=256\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=256\", [\"delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6452472534908311,
+   "ratio_low": 1.6441270279251146,
+   "ratio_high": 1.6463682423219745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=256\", [\"delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0854149158493245,
+   "ratio_low": 1.0832797130262404,
+   "ratio_high": 1.087554327272497,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=256 k=6144 m=1024\", null, \"delivered output bitwise equal on a repeat (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "delivered output bitwise equal on a repeat (1 = yes)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024\", [\"delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups\", \"torch.matmul\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024
+   },
+   "labels": [
+    "delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups",
+    "torch.matmul"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.395394274086348,
+   "ratio_low": 1.39296395001168,
+   "ratio_high": 1.3978288383820987,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024\", [\"delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024
+   },
+   "labels": [
+    "delivered N=256 kernel: per-wave K (interleaved) + K split over workgroups",
+    "aiter baseline"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0482159870584884,
+   "ratio_low": 1.0468061401339113,
+   "ratio_high": 1.049627732776237,
+   "median": null
+  }
+ ]
+}

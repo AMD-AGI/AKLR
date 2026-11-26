@@ -1,0 +1,348 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "epilogue": "SiLU bf16",
+    "out_mib": 3.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A with SiLU fused in the epilogue",
+    "p3A, then a standalone SiLU pass"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4150466956569019,
+   "ratio_low": 1.4130227679581755,
+   "ratio_high": 1.4170735223063196,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", null, \"epilogue tax: fused minus bare GEMM\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "epilogue": "SiLU bf16",
+    "out_mib": 3.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "epilogue tax: fused minus bare GEMM",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2161499999999998
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "epilogue": "SiLU bf16",
+    "out_mib": 3.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "standalone SiLU pass",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.7200500000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "epilogue": "SiLU bf16",
+    "out_mib": 3.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "tax over standalone pass",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25835582696459153
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "epilogue": "SiLU bf16",
+    "out_mib": 12.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A with SiLU fused in the epilogue",
+    "p3A, then a standalone SiLU pass"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2294474211514486,
+   "ratio_low": 1.228712216033727,
+   "ratio_high": 1.230183066182242,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", null, \"epilogue tax: fused minus bare GEMM\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "epilogue": "SiLU bf16",
+    "out_mib": 12.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "epilogue tax: fused minus bare GEMM",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.2090000000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "epilogue": "SiLU bf16",
+    "out_mib": 12.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "standalone SiLU pass",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.6181
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "epilogue": "SiLU bf16",
+    "out_mib": 12.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "tax over standalone pass",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.49055710022078725
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "epilogue": "SiLU bf16",
+    "out_mib": 48.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A with SiLU fused in the epilogue",
+    "p3A, then a standalone SiLU pass"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.147986767918469,
+   "ratio_low": 1.145489392159411,
+   "ratio_high": 1.1504895884120876,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", null, \"epilogue tax: fused minus bare GEMM\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "epilogue": "SiLU bf16",
+    "out_mib": 48.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "epilogue tax: fused minus bare GEMM",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.576175000000003
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "epilogue": "SiLU bf16",
+    "out_mib": 48.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "standalone SiLU pass",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.67545
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "epilogue": "SiLU bf16",
+    "out_mib": 48.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "tax over standalone pass",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6157915996217382
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "epilogue": "SiLU bf16",
+    "out_mib": 96.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": [
+    "p3A with SiLU fused in the epilogue",
+    "p3A, then a standalone SiLU pass"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9648110156226469,
+   "ratio_low": 0.9608375319070973,
+   "ratio_high": 0.9688009314323992,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", null, \"epilogue tax: fused minus bare GEMM\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "epilogue": "SiLU bf16",
+    "out_mib": 96.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "epilogue tax: fused minus bare GEMM",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 44.598475
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "epilogue": "SiLU bf16",
+    "out_mib": 96.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "standalone SiLU pass",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.501400000000004
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "epilogue": "SiLU bf16",
+    "out_mib": 96.0,
+    "kernel": "p3A bf16 one tile per WG"
+   },
+   "labels": null,
+   "what": "tax over standalone pass",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0755997398006416
+  }
+ ]
+}

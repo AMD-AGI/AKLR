@@ -1,0 +1,816 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"scalar bf16, 32-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "scalar bf16, 32-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000270911675027,
+   "ratio_low": 0.999294132577855,
+   "ratio_high": 1.0012486455435454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=paired dword, 16-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword, 16-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword, 16-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword, 16-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0002431091551978,
+   "ratio_low": 0.9991891725064006,
+   "ratio_high": 1.0012981574878381,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=dwordx4, 4-lane runs (64 B)\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4, 4-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 4-lane runs (64 B)"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4, 4-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0000318828878647,
+   "ratio_low": 0.9989515387681378,
+   "ratio_high": 1.0011133953759974,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0460796192856185,
+   "ratio_low": 1.0449952727691885,
+   "ratio_high": 1.0471650909816532,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"paired dword, 16-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9989767373904227,
+   "ratio_low": 0.9981052342374368,
+   "ratio_high": 0.9998490015029945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=scalar bf16, 32-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"scalar bf16, 32-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 32-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "scalar bf16, 32-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9989489708421546,
+   "ratio_low": 0.9979569109732271,
+   "ratio_high": 0.9999420169087552,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=dwordx2, 16-lane runs (128 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx2, 16-lane runs (128 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx2, 16-lane runs (128 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx2, 16-lane runs (128 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9991980316383522,
+   "ratio_low": 0.9981540089454236,
+   "ratio_high": 1.000243146330485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=dwordx4, 16-lane runs (256 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx4, 16-lane runs (256 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 16-lane runs (256 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx4, 16-lane runs (256 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0046932050110902,
+   "ratio_low": 1.0037494653601757,
+   "ratio_high": 1.005637831979567,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=paired dword 128 B blocks at 144 B pitch\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.048983270189366,
+   "ratio_low": 1.047953607925435,
+   "ratio_high": 1.0500139441434804,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=2 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks at 144 B pitch\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 2,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0621184353080568,
+   "ratio_low": 1.0611012237677728,
+   "ratio_high": 1.06313662198558,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"scalar bf16, 32-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "scalar bf16, 32-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0053988968085104,
+   "ratio_low": 1.0048618126942626,
+   "ratio_high": 1.005936267986454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=paired dword, 16-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword, 16-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword, 16-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword, 16-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000001166158897,
+   "ratio_low": 0.9993256155151944,
+   "ratio_high": 1.0006771734792475,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=dwordx4, 4-lane runs (64 B)\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4, 4-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 4-lane runs (64 B)"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4, 4-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9982095363482305,
+   "ratio_low": 0.9975081450761837,
+   "ratio_high": 0.9989114207989234,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0304123055762409,
+   "ratio_low": 1.0297269531182869,
+   "ratio_high": 1.0310981141822932,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"paired dword, 16-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3488785727834853,
+   "ratio_low": 1.3477924563362884,
+   "ratio_high": 1.3499655644759259,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=scalar bf16, 32-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"scalar bf16, 32-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 32-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "scalar bf16, 32-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3416367872215236,
+   "ratio_low": 1.3404528856406266,
+   "ratio_high": 1.3428217344363016,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=dwordx2, 16-lane runs (128 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx2, 16-lane runs (128 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx2, 16-lane runs (128 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx2, 16-lane runs (128 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9597013977986746,
+   "ratio_low": 0.9590689354448863,
+   "ratio_high": 0.9603342772326271,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=dwordx4, 16-lane runs (256 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx4, 16-lane runs (256 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 16-lane runs (256 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx4, 16-lane runs (256 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8996911071498531,
+   "ratio_low": 0.89892833840656,
+   "ratio_high": 0.9004545231262246,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=paired dword 128 B blocks at 144 B pitch\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1204484509634653,
+   "ratio_low": 1.1196199727806042,
+   "ratio_high": 1.1212775421901418,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=16 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks at 144 B pitch\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 16,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1307179782456824,
+   "ratio_low": 1.12972200272763,
+   "ratio_high": 1.1317148318268602,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"scalar bf16, 32-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "scalar bf16, 32-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0837155266754699,
+   "ratio_low": 1.0831839076357732,
+   "ratio_high": 1.0842474066300503,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=paired dword, 16-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword, 16-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword, 16-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword, 16-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9743748861619088,
+   "ratio_low": 0.9740964943344831,
+   "ratio_high": 0.9746533575523039,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=dwordx4, 4-lane runs (64 B)\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4, 4-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 4-lane runs (64 B)"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4, 4-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9553517894941006,
+   "ratio_low": 0.9549769197767863,
+   "ratio_high": 0.9557268063639817,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2379595873360816,
+   "ratio_low": 1.2375382938422563,
+   "ratio_high": 1.2383810242502833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"paired dword, 16-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3148763646370403,
+   "ratio_low": 1.314323721470449,
+   "ratio_high": 1.315429240177486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=scalar bf16, 32-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"scalar bf16, 32-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 32-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "scalar bf16, 32-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1822129300301742,
+   "ratio_low": 1.181743436159459,
+   "ratio_high": 1.1826826104257202,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=dwordx2, 16-lane runs (128 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx2, 16-lane runs (128 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx2, 16-lane runs (128 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx2, 16-lane runs (128 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9424467407853966,
+   "ratio_low": 0.9421145176231053,
+   "ratio_high": 0.9427790811014175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=dwordx4, 16-lane runs (256 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx4, 16-lane runs (256 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 16-lane runs (256 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx4, 16-lane runs (256 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9387060275898697,
+   "ratio_low": 0.9383895437941419,
+   "ratio_high": 0.9390226181237784,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=paired dword 128 B blocks at 144 B pitch\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.7909615398921221,
+   "ratio_low": 1.7900150019872776,
+   "ratio_high": 1.7919085783145627,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=64 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks at 144 B pitch\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 64,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8364602456894554,
+   "ratio_low": 1.8354380196997948,
+   "ratio_high": 1.8374830409960654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"scalar bf16, 32-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "scalar bf16, 32-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0878600534457725,
+   "ratio_low": 1.0869300654290661,
+   "ratio_high": 1.0887908371693404,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=paired dword, 16-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword, 16-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword, 16-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword, 16-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0184064157616946,
+   "ratio_low": 1.0182403701477747,
+   "ratio_high": 1.0185724884528613,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=dwordx4, 4-lane runs (64 B)\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4, 4-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 4-lane runs (64 B)"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4, 4-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0172325856720805,
+   "ratio_low": 1.017048773226799,
+   "ratio_high": 1.017416431338006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks, contiguous, shifted 16 B off the lines"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5953451408058028,
+   "ratio_low": 1.5946211213482326,
+   "ratio_high": 1.5960694889961156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=scalar bf16, 16-lane runs (32 B)\", [\"paired dword, 16-lane runs (64 B)\", \"scalar bf16, 16-lane runs (32 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 16-lane runs (32 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "scalar bf16, 16-lane runs (32 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1109224477391886,
+   "ratio_low": 1.110045601573337,
+   "ratio_high": 1.1117999865425294,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=scalar bf16, 32-lane runs (64 B)\", [\"paired dword, 32-lane runs (128 B)\", \"scalar bf16, 32-lane runs (64 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "scalar bf16, 32-lane runs (64 B)"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "scalar bf16, 32-lane runs (64 B)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0399964081847517,
+   "ratio_low": 1.0397365448535658,
+   "ratio_high": 1.040256336464074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=dwordx2, 16-lane runs (128 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx2, 16-lane runs (128 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx2, 16-lane runs (128 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx2, 16-lane runs (128 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9720244827606555,
+   "ratio_low": 0.9717815367345635,
+   "ratio_high": 0.9722674895234145,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=dwordx4, 16-lane runs (256 B)\", [\"paired dword, 16-lane runs (64 B)\", \"dwordx4, 16-lane runs (256 B)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4, 16-lane runs (256 B)"
+   },
+   "labels": [
+    "paired dword, 16-lane runs (64 B)",
+    "dwordx4, 16-lane runs (256 B)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9660904243697985,
+   "ratio_low": 0.9658914336910832,
+   "ratio_high": 0.9662894560441049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=paired dword 128 B blocks at 144 B pitch\", [\"paired dword, 32-lane runs (128 B)\", \"paired dword 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "paired dword 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "paired dword, 32-lane runs (128 B)",
+    "paired dword 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.820225131624315,
+   "ratio_low": 2.8184900809475835,
+   "ratio_high": 2.8219612503909697,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=c_store c_bytes_mib=512 row_pitch_b=4096 arm_b=dwordx4 8-lane 128 B blocks at 144 B pitch\", [\"dwordx4 8-lane 128 B blocks at 128 B pitch\", \"dwordx4 8-lane 128 B blocks at 144 B pitch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "c_store",
+    "c_bytes_mib": 512,
+    "row_pitch_b": 4096,
+    "arm_b": "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   },
+   "labels": [
+    "dwordx4 8-lane 128 B blocks at 128 B pitch",
+    "dwordx4 8-lane 128 B blocks at 144 B pitch"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.810933108822342,
+   "ratio_low": 2.8091242530671825,
+   "ratio_high": 2.812743129338775,
+   "median": null
+  }
+ ]
+}

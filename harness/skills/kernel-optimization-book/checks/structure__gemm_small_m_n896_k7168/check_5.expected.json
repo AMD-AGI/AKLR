@@ -1,0 +1,167 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=1\", null, \"floor: p1B ring at m 1 (B read once)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": null,
+   "what": "floor: p1B ring at m 1 (B read once)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.302025
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=64\", null, \"p1A time (its table)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "p1A time (its table)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0360000000000005
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"p1A table: 64x32 tile, split 8, splits on one XCD (A re-read 28x, 224 WGs)\", \"p1A 64x64 tile, split 8 (A re-read 14x, 112 WGs + pad)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A table: 64x32 tile, split 8, splits on one XCD (A re-read 28x, 224 WGs)",
+    "p1A 64x64 tile, split 8 (A re-read 14x, 112 WGs + pad)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2663203007047021,
+   "ratio_low": 1.2651381510437967,
+   "ratio_high": 1.2675035549705231,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64\", [\"p1A table: 64x32 tile, split 8, splits on one XCD (A re-read 28x, 224 WGs)\", \"p1A 64x32 tile, split 4 (224 -> 112 WGs + pad)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A table: 64x32 tile, split 8, splits on one XCD (A re-read 28x, 224 WGs)",
+    "p1A 64x32 tile, split 4 (224 -> 112 WGs + pad)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2893168487230529,
+   "ratio_low": 1.2881229316413667,
+   "ratio_high": 1.290511872405641,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256\", null, \"p1A time (its table)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "p1A time (its table)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.538025000000001
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)\", \"p1A 64x32 tile, split 4 (A re-read 28x, 448 WGs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)",
+    "p1A 64x32 tile, split 4 (A re-read 28x, 448 WGs)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4947571762562437,
+   "ratio_low": 1.492417107885082,
+   "ratio_high": 1.4971009137892992,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)\", \"p1A 128x64 tile, split 4 (A re-read 14x, 112 WGs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)",
+    "p1A 128x64 tile, split 4 (A re-read 14x, 112 WGs)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4406320395592305,
+   "ratio_low": 1.439089943946184,
+   "ratio_high": 1.4421757876463908,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256\", [\"p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)\", \"p1A 64x64 tile, split 8 (448 WGs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A table: 64x64 tile, split 4, splits over XCDs, arrival counter (A re-read 14x, 224 WGs)",
+    "p1A 64x64 tile, split 8 (448 WGs)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2406964967324732,
+   "ratio_low": 1.2387592132885767,
+   "ratio_high": 1.2426368098750407,
+   "median": null
+  }
+ ]
+}

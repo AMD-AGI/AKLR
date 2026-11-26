@@ -1,0 +1,142 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g5"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 c_mib=3\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "c_mib": 3
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0951498172762393,
+   "ratio_low": 1.094637565772835,
+   "ratio_high": 1.095662308495154,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 c_mib=24\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "c_mib": 24
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1466754705860471,
+   "ratio_low": 1.1455867279141843,
+   "ratio_high": 1.14776524797713,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 c_mib=96\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "c_mib": 96
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0823557573548928,
+   "ratio_low": 1.0810375506973475,
+   "ratio_high": 1.083675571420794,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=512 c_mib=3\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 512,
+    "c_mib": 3
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0287334348167216,
+   "ratio_low": 1.0284168055077494,
+   "ratio_high": 1.029050161609631,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=4096 c_mib=24\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 4096,
+    "c_mib": 24
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0438920369222944,
+   "ratio_low": 1.0421212496213546,
+   "ratio_high": 1.0456658331702893,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=16384 c_mib=96\", [\"C store dropped (out-of-range offset)\", \"C stored (p3A as written)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 16384,
+    "c_mib": 96
+   },
+   "labels": [
+    "C store dropped (out-of-range offset)",
+    "C stored (p3A as written)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.032989844626363,
+   "ratio_low": 1.0315148720735583,
+   "ratio_high": 1.0344669262559156,
+   "median": null
+  }
+ ]
+}

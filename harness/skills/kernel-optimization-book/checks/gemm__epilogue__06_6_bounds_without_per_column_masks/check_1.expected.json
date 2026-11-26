@@ -1,0 +1,526 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=21 m_steps=1 tile=delivered config 32x32 tile, 2x2 waves, unpaired stores arm=column select per sub-tile\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 21,
+    "m_steps": 1,
+    "tile": "delivered config 32x32 tile, 2x2 waves, unpaired stores",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=21 m_steps=1 tile=delivered config 32x32 tile, 2x2 waves, unpaired stores arm=column select per sub-tile\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 21,
+    "m_steps": 1,
+    "tile": "delivered config 32x32 tile, 2x2 waves, unpaired stores",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 321.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=21 m_steps=1 tile=delivered config 32x32 tile, 2x2 waves, unpaired stores arm=column select once + row delta\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 21,
+    "m_steps": 1,
+    "tile": "delivered config 32x32 tile, 2x2 waves, unpaired stores",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=21 m_steps=1 tile=delivered config 32x32 tile, 2x2 waves, unpaired stores arm=column select once + row delta\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 21,
+    "m_steps": 1,
+    "tile": "delivered config 32x32 tile, 2x2 waves, unpaired stores",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 321.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=21 m_steps=1 tile=delivered config 32x32 tile, 2x2 waves, unpaired stores\", [\"column select once + row delta\", \"column select per sub-tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 21,
+    "m_steps": 1,
+    "tile": "delivered config 32x32 tile, 2x2 waves, unpaired stores"
+   },
+   "labels": [
+    "column select once + row delta",
+    "column select per sub-tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0004546887583385,
+   "ratio_low": 0.9996427349994929,
+   "ratio_high": 1.0012673020217087,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=35 m_steps=2 tile=delivered config 32x64 tile, paired 16 B stores arm=column select per sub-tile\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 35,
+    "m_steps": 2,
+    "tile": "delivered config 32x64 tile, paired 16 B stores",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=35 m_steps=2 tile=delivered config 32x64 tile, paired 16 B stores arm=column select per sub-tile\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 35,
+    "m_steps": 2,
+    "tile": "delivered config 32x64 tile, paired 16 B stores",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 664.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=35 m_steps=2 tile=delivered config 32x64 tile, paired 16 B stores arm=column select once + row delta\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 35,
+    "m_steps": 2,
+    "tile": "delivered config 32x64 tile, paired 16 B stores",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=35 m_steps=2 tile=delivered config 32x64 tile, paired 16 B stores arm=column select once + row delta\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 35,
+    "m_steps": 2,
+    "tile": "delivered config 32x64 tile, paired 16 B stores",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 663.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=35 m_steps=2 tile=delivered config 32x64 tile, paired 16 B stores\", [\"column select once + row delta\", \"column select per sub-tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 35,
+    "m_steps": 2,
+    "tile": "delivered config 32x64 tile, paired 16 B stores"
+   },
+   "labels": [
+    "column select once + row delta",
+    "column select per sub-tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9997316161636526,
+   "ratio_low": 0.9987632857367765,
+   "ratio_high": 1.0007008854154023,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=70 m_steps=3 tile=delivered config 48x64 tile, ring 5 arm=column select per sub-tile\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 70,
+    "m_steps": 3,
+    "tile": "delivered config 48x64 tile, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=70 m_steps=3 tile=delivered config 48x64 tile, ring 5 arm=column select per sub-tile\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 70,
+    "m_steps": 3,
+    "tile": "delivered config 48x64 tile, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 769.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=70 m_steps=3 tile=delivered config 48x64 tile, ring 5 arm=column select once + row delta\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 70,
+    "m_steps": 3,
+    "tile": "delivered config 48x64 tile, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=70 m_steps=3 tile=delivered config 48x64 tile, ring 5 arm=column select once + row delta\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 70,
+    "m_steps": 3,
+    "tile": "delivered config 48x64 tile, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 755.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=70 m_steps=3 tile=delivered config 48x64 tile, ring 5\", [\"column select once + row delta\", \"column select per sub-tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 70,
+    "m_steps": 3,
+    "tile": "delivered config 48x64 tile, ring 5"
+   },
+   "labels": [
+    "column select once + row delta",
+    "column select per sub-tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9986662107054648,
+   "ratio_low": 0.9976228539770837,
+   "ratio_high": 0.9997106586210199,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=64 m_steps=4 tile=builder knob: 64x64 tile, 1 wave along M, ring 5 arm=column select per sub-tile\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "m_steps": 4,
+    "tile": "builder knob: 64x64 tile, 1 wave along M, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=64 m_steps=4 tile=builder knob: 64x64 tile, 1 wave along M, ring 5 arm=column select per sub-tile\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "m_steps": 4,
+    "tile": "builder knob: 64x64 tile, 1 wave along M, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 851.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=64 m_steps=4 tile=builder knob: 64x64 tile, 1 wave along M, ring 5 arm=column select once + row delta\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "m_steps": 4,
+    "tile": "builder knob: 64x64 tile, 1 wave along M, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=64 m_steps=4 tile=builder knob: 64x64 tile, 1 wave along M, ring 5 arm=column select once + row delta\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "m_steps": 4,
+    "tile": "builder knob: 64x64 tile, 1 wave along M, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 841.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=64 m_steps=4 tile=builder knob: 64x64 tile, 1 wave along M, ring 5\", [\"column select once + row delta\", \"column select per sub-tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 64,
+    "m_steps": 4,
+    "tile": "builder knob: 64x64 tile, 1 wave along M, ring 5"
+   },
+   "labels": [
+    "column select once + row delta",
+    "column select per sub-tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.00152630970947,
+   "ratio_low": 1.0008930863096666,
+   "ratio_high": 1.0021599337233644,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=128 m_steps=8 tile=builder knob: 128x64 tile, 1 wave along M, ring 5 arm=column select per sub-tile\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "m_steps": 8,
+    "tile": "builder knob: 128x64 tile, 1 wave along M, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=128 m_steps=8 tile=builder knob: 128x64 tile, 1 wave along M, ring 5 arm=column select per sub-tile\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "m_steps": 8,
+    "tile": "builder knob: 128x64 tile, 1 wave along M, ring 5",
+    "arm": "column select per sub-tile"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1374.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=128 m_steps=8 tile=builder knob: 128x64 tile, 1 wave along M, ring 5 arm=column select once + row delta\", null, \"v_cndmask_b32 in ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "m_steps": 8,
+    "tile": "builder knob: 128x64 tile, 1 wave along M, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 in ISA",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=7168 k=512 m=128 m_steps=8 tile=builder knob: 128x64 tile, 1 wave along M, ring 5 arm=column select once + row delta\", null, \"ISA instruction lines\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "m_steps": 8,
+    "tile": "builder knob: 128x64 tile, 1 wave along M, ring 5",
+    "arm": "column select once + row delta"
+   },
+   "labels": null,
+   "what": "ISA instruction lines",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1336.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=128 m_steps=8 tile=builder knob: 128x64 tile, 1 wave along M, ring 5\", [\"column select once + row delta\", \"column select per sub-tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 128,
+    "m_steps": 8,
+    "tile": "builder knob: 128x64 tile, 1 wave along M, ring 5"
+   },
+   "labels": [
+    "column select once + row delta",
+    "column select per sub-tile"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0004038706160823,
+   "ratio_low": 0.9999438274056103,
+   "ratio_high": 1.000864125478199,
+   "median": null
+  }
+ ]
+}

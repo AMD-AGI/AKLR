@@ -1,0 +1,280 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=320 kernel=flydsl 4w hot_loop_instructions_added_pct=4.5\", [\"delivered\", \"delivered + 4.5% s_nop/SALU in K loop (pad4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 320,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 4.5
+   },
+   "labels": [
+    "delivered",
+    "delivered + 4.5% s_nop/SALU in K loop (pad4)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9979137813678909,
+   "ratio_low": 0.997638299908547,
+   "ratio_high": 0.9981893388969231,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=320 kernel=flydsl 4w hot_loop_instructions_added_pct=17.7\", [\"delivered\", \"delivered + 17.7% s_nop/SALU in K loop (pad16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 320,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 17.7
+   },
+   "labels": [
+    "delivered",
+    "delivered + 17.7% s_nop/SALU in K loop (pad16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9980715852099503,
+   "ratio_low": 0.9977985276582496,
+   "ratio_high": 0.9983447174865823,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=320 kernel=flydsl 4w hot_loop_instructions_added_pct=70.7\", [\"delivered\", \"delivered + 70.7% s_nop/SALU in K loop (pad64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 320,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 70.7
+   },
+   "labels": [
+    "delivered",
+    "delivered + 70.7% s_nop/SALU in K loop (pad64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0044397026186027,
+   "ratio_low": 1.0040928206239652,
+   "ratio_high": 1.0047867044498882,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024 kernel=flydsl 4w hot_loop_instructions_added_pct=4.5\", [\"delivered\", \"delivered + 4.5% s_nop/SALU in K loop (pad4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 4.5
+   },
+   "labels": [
+    "delivered",
+    "delivered + 4.5% s_nop/SALU in K loop (pad4)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0003110907915893,
+   "ratio_low": 0.9998178880664181,
+   "ratio_high": 1.000804536809995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024 kernel=flydsl 4w hot_loop_instructions_added_pct=17.7\", [\"delivered\", \"delivered + 17.7% s_nop/SALU in K loop (pad16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 17.7
+   },
+   "labels": [
+    "delivered",
+    "delivered + 17.7% s_nop/SALU in K loop (pad16)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9994256894997523,
+   "ratio_low": 0.9989738046726327,
+   "ratio_high": 0.999877778736533,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024 kernel=flydsl 4w hot_loop_instructions_added_pct=70.7\", [\"delivered\", \"delivered + 70.7% s_nop/SALU in K loop (pad64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024,
+    "kernel": "flydsl 4w",
+    "hot_loop_instructions_added_pct": 70.7
+   },
+   "labels": [
+    "delivered",
+    "delivered + 70.7% s_nop/SALU in K loop (pad64)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.009336750397885,
+   "ratio_low": 1.008877739949896,
+   "ratio_high": 1.0097959696824683,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 kernel=flydsl 8w hot_loop_instructions_added_pct=5.9\", [\"delivered\", \"delivered + 5.9% s_nop/SALU in K loop (pad4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 5.9
+   },
+   "labels": [
+    "delivered",
+    "delivered + 5.9% s_nop/SALU in K loop (pad4)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0073865260109218,
+   "ratio_low": 1.006491276929741,
+   "ratio_high": 1.0082825713940036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 kernel=flydsl 8w hot_loop_instructions_added_pct=23.6\", [\"delivered\", \"delivered + 23.6% s_nop/SALU in K loop (pad16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 23.6
+   },
+   "labels": [
+    "delivered",
+    "delivered + 23.6% s_nop/SALU in K loop (pad16)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0634874952262783,
+   "ratio_low": 1.0619376787267303,
+   "ratio_high": 1.0650395735640024,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048 kernel=flydsl 8w hot_loop_instructions_added_pct=94.3\", [\"delivered\", \"delivered + 94.3% s_nop/SALU in K loop (pad64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 94.3
+   },
+   "labels": [
+    "delivered",
+    "delivered + 94.3% s_nop/SALU in K loop (pad64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5443034035958385,
+   "ratio_low": 1.5416690693509327,
+   "ratio_high": 1.5469422392717267,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 kernel=flydsl 8w hot_loop_instructions_added_pct=5.9\", [\"delivered\", \"delivered + 5.9% s_nop/SALU in K loop (pad4)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 5.9
+   },
+   "labels": [
+    "delivered",
+    "delivered + 5.9% s_nop/SALU in K loop (pad4)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.000267717940932,
+   "ratio_low": 0.9996403648071573,
+   "ratio_high": 1.0008954647882544,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 kernel=flydsl 8w hot_loop_instructions_added_pct=23.6\", [\"delivered\", \"delivered + 23.6% s_nop/SALU in K loop (pad16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 23.6
+   },
+   "labels": [
+    "delivered",
+    "delivered + 23.6% s_nop/SALU in K loop (pad16)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0412988386177642,
+   "ratio_low": 1.0404574836907257,
+   "ratio_high": 1.0421408738975557,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 kernel=flydsl 8w hot_loop_instructions_added_pct=94.3\", [\"delivered\", \"delivered + 94.3% s_nop/SALU in K loop (pad64)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "kernel": "flydsl 8w",
+    "hot_loop_instructions_added_pct": 94.3
+   },
+   "labels": [
+    "delivered",
+    "delivered + 94.3% s_nop/SALU in K loop (pad64)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3189382681305577,
+   "ratio_low": 1.3177724076480863,
+   "ratio_high": 1.3201051600738918,
+   "median": null
+  }
+ ]
+}

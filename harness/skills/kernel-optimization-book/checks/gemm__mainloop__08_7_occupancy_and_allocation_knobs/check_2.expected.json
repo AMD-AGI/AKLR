@@ -1,0 +1,336 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=512 arm=tail body from an opaque tid copy\", null, \"vgpr_count (tail body from an opaque tid copy; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 512,
+    "arm": "tail body from an opaque tid copy"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from an opaque tid copy; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=512 arm=tail body from tid\", null, \"vgpr_count (tail body from tid; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 512,
+    "arm": "tail body from tid"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from tid; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=512 regs_copy=[232, 0] regs_plain=[232, 0]\", [\"tail body from an opaque tid copy\", \"tail body from tid\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 512,
+    "regs_copy": [
+     232,
+     0
+    ],
+    "regs_plain": [
+     232,
+     0
+    ]
+   },
+   "labels": [
+    "tail body from an opaque tid copy",
+    "tail body from tid"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0007933466294492,
+   "ratio_low": 0.9997197384364775,
+   "ratio_high": 1.0018681077801028,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=1024 arm=tail body from an opaque tid copy\", null, \"vgpr_count (tail body from an opaque tid copy; spills 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 1024,
+    "arm": "tail body from an opaque tid copy"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from an opaque tid copy; spills 2)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 255.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=1024 arm=tail body from tid\", null, \"vgpr_count (tail body from tid; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 1024,
+    "arm": "tail body from tid"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from tid; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 250.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=1024 regs_copy=[255, 2] regs_plain=[250, 0]\", [\"tail body from an opaque tid copy\", \"tail body from tid\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 1024,
+    "regs_copy": [
+     255,
+     2
+    ],
+    "regs_plain": [
+     250,
+     0
+    ]
+   },
+   "labels": [
+    "tail body from an opaque tid copy",
+    "tail body from tid"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9855120800994801,
+   "ratio_low": 0.9850542858452518,
+   "ratio_high": 0.9859700871090685,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=2048 arm=tail body from an opaque tid copy\", null, \"vgpr_count (tail body from an opaque tid copy; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "arm": "tail body from an opaque tid copy"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from an opaque tid copy; spills 0)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 230.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=2048 arm=tail body from tid\", null, \"vgpr_count (tail body from tid; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "arm": "tail body from tid"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from tid; spills 0)",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 250.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=2048 regs_copy=[230, 0] regs_plain=[250, 0]\", [\"tail body from an opaque tid copy\", \"tail body from tid\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 2048,
+    "regs_copy": [
+     230,
+     0
+    ],
+    "regs_plain": [
+     250,
+     0
+    ]
+   },
+   "labels": [
+    "tail body from an opaque tid copy",
+    "tail body from tid"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9957826225588281,
+   "ratio_low": 0.9953035385717086,
+   "ratio_high": 0.9962619371504395,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=3072 arm=tail body from an opaque tid copy\", null, \"vgpr_count (tail body from an opaque tid copy; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 3072,
+    "arm": "tail body from an opaque tid copy"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from an opaque tid copy; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 238.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=3072 arm=tail body from tid\", null, \"vgpr_count (tail body from tid; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 3072,
+    "arm": "tail body from tid"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from tid; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=3072 regs_copy=[238, 0] regs_plain=[252, 0]\", [\"tail body from an opaque tid copy\", \"tail body from tid\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 3072,
+    "regs_copy": [
+     238,
+     0
+    ],
+    "regs_plain": [
+     252,
+     0
+    ]
+   },
+   "labels": [
+    "tail body from an opaque tid copy",
+    "tail body from tid"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9972505290580874,
+   "ratio_low": 0.996813282406218,
+   "ratio_high": 0.9976879675057905,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=4096 arm=tail body from an opaque tid copy\", null, \"vgpr_count (tail body from an opaque tid copy; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "arm": "tail body from an opaque tid copy"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from an opaque tid copy; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 226.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=28672 k=512 m=4096 arm=tail body from tid\", null, \"vgpr_count (tail body from tid; spills 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "arm": "tail body from tid"
+   },
+   "labels": null,
+   "what": "vgpr_count (tail body from tid; spills 0)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 226.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=28672 k=512 m=4096 regs_copy=[226, 0] regs_plain=[226, 0]\", [\"tail body from an opaque tid copy\", \"tail body from tid\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 28672,
+    "k": 512,
+    "m": 4096,
+    "regs_copy": [
+     226,
+     0
+    ],
+    "regs_plain": [
+     226,
+     0
+    ]
+   },
+   "labels": [
+    "tail body from an opaque tid copy",
+    "tail body from tid"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001732416939118,
+   "ratio_low": 0.9996156177985842,
+   "ratio_high": 1.0007311766532152,
+   "median": null
+  }
+ ]
+}

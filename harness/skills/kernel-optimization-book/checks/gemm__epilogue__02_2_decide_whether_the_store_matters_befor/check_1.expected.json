@@ -1,0 +1,310 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=256 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 256,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0487682110478282,
+   "ratio_low": 1.048392739147039,
+   "ratio_high": 1.049143817420312,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=512 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 512,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0539246268881586,
+   "ratio_low": 1.0536598077404686,
+   "ratio_high": 1.0541895125935559,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=2048 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 2048,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0712202455035227,
+   "ratio_low": 1.0703379315745634,
+   "ratio_high": 1.0721032867521876,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=4096 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 4096,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0905525232111895,
+   "ratio_low": 1.0902006694093198,
+   "ratio_high": 1.090904490571142,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=256 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 256,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.021799623859155,
+   "ratio_low": 1.0195492489634217,
+   "ratio_high": 1.02405496583929,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=1024 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1892533105882042,
+   "ratio_low": 1.1888814511952088,
+   "ratio_high": 1.1896252862917098,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=2048 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 2048,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1180199101962218,
+   "ratio_low": 1.1165758987937449,
+   "ratio_high": 1.1194657890659556,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=512 m=4096 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1051330772795522,
+   "ratio_low": 1.1034158392395659,
+   "ratio_high": 1.1068529878446025,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=256 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 256,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.042750692206055,
+   "ratio_low": 1.0424064246647033,
+   "ratio_high": 1.043095073445996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4096 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4096,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0776457517692724,
+   "ratio_low": 1.0770147950940205,
+   "ratio_high": 1.0782770780832032,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=256 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 256,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.096238040391341,
+   "ratio_low": 1.0956706472745419,
+   "ratio_high": 1.096805727332703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=512 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 512,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1194970886951874,
+   "ratio_low": 1.1178582978843934,
+   "ratio_high": 1.1211382819887707,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=1024 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 1024,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1636013898005846,
+   "ratio_low": 1.1625939924576685,
+   "ratio_high": 1.1646096600616587,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=512 m=4096 dtype=bf16\", [\"C store deleted, data to asm sink\", \"intact delivered (buffer store of C)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 512,
+    "m": 4096,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "C store deleted, data to asm sink",
+    "intact delivered (buffer store of C)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.122666743951733,
+   "ratio_low": 1.1212087952966887,
+   "ratio_high": 1.1241265884305434,
+   "median": null
+  }
+ ]
+}

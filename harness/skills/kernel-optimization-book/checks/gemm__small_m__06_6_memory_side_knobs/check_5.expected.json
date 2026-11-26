@@ -1,0 +1,216 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 5,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=1\", [\"start (bid*1) mod loops, per block\", \"all blocks start at k-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 1
+   },
+   "labels": [
+    "start (bid*1) mod loops, per block",
+    "all blocks start at k-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.175656778454067,
+   "ratio_low": 1.1739933703571837,
+   "ratio_high": 1.1773225434011394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=16\", [\"start (bid*1) mod loops, per block\", \"all blocks start at k-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 16
+   },
+   "labels": [
+    "start (bid*1) mod loops, per block",
+    "all blocks start at k-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1968054508083004,
+   "ratio_low": 1.1958464648999045,
+   "ratio_high": 1.1977652057568693,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64\", [\"start (bid*1) mod loops, per block\", \"all blocks start at k-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64
+   },
+   "labels": [
+    "start (bid*1) mod loops, per block",
+    "all blocks start at k-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.336627507916496,
+   "ratio_low": 1.3306621886764292,
+   "ratio_high": 1.3426195695063032,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64\", [\"start (bid*1) mod loops, per block\", \"start (bid*16) mod loops\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64
+   },
+   "labels": [
+    "start (bid*1) mod loops, per block",
+    "start (bid*16) mod loops"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0382506987676332,
+   "ratio_low": 1.036090026717573,
+   "ratio_high": 1.0404158767038498,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=128\", [\"start (bid*3) mod loops, per block\", \"all blocks start at k-block 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 128
+   },
+   "labels": [
+    "start (bid*3) mod loops, per block",
+    "all blocks start at k-block 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4819861406067818,
+   "ratio_low": 1.475290537185356,
+   "ratio_high": 1.4887121320121655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=128\", [\"start (bid*3) mod loops, per block\", \"start (bid*16) mod loops\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 128
+   },
+   "labels": [
+    "start (bid*3) mod loops, per block",
+    "start (bid*16) mod loops"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1506814635129397,
+   "ratio_low": 1.1490891114344415,
+   "ratio_high": 1.1522760221958834,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=16\", [\"odd M-blocks start half-way through K\", \"every M-block starts at its K window 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 16
+   },
+   "labels": [
+    "odd M-blocks start half-way through K",
+    "every M-block starts at its K window 0"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9995718639541648,
+   "ratio_low": 0.9986091869611219,
+   "ratio_high": 1.0005354689849275,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=64\", [\"odd M-blocks start half-way through K\", \"every M-block starts at its K window 0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 64
+   },
+   "labels": [
+    "odd M-blocks start half-way through K",
+    "every M-block starts at its K window 0"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0250183068012642,
+   "ratio_low": 1.0237947637320435,
+   "ratio_high": 1.0262433121339143,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=1\", [\"strips XCD-major, K-start groups on that index\", \"strips in dispatch order, K-start groups on that index\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 1
+   },
+   "labels": [
+    "strips XCD-major, K-start groups on that index",
+    "strips in dispatch order, K-start groups on that index"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.017859791808928,
+   "ratio_low": 1.0161294757319737,
+   "ratio_high": 1.0195930543546128,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=4096 m=8\", [\"strips XCD-major, K-start groups on that index\", \"strips in dispatch order, K-start groups on that index\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 8
+   },
+   "labels": [
+    "strips XCD-major, K-start groups on that index",
+    "strips in dispatch order, K-start groups on that index"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.983426673799781,
+   "ratio_low": 0.9820768827948927,
+   "ratio_high": 0.9847783199911508,
+   "median": null
+  }
+ ]
+}

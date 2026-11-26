@@ -1,0 +1,136 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g4"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1792 k=7168 m=16\", [\"p1A: 16x32 tile, split 8, splits on one XCD, slots in L2\", \"p1B: 32x32 tile, split 8, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1792,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "p1A: 16x32 tile, split 8, splits on one XCD, slots in L2",
+    "p1B: 32x32 tile, split 8, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0205160577634722,
+   "ratio_low": 1.0180370152218507,
+   "ratio_high": 1.0230011370717644,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1792 k=7168 m=64\", [\"p1A: 64x32 tile, split 8, splits on one XCD, slots in L2\", \"p1B: 32x32 tile, split 4, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1792,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "p1A: 64x32 tile, split 8, splits on one XCD, slots in L2",
+    "p1B: 32x32 tile, split 4, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9256712824072384,
+   "ratio_low": 0.9238627241048023,
+   "ratio_high": 0.9274833811524785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1792 k=7168 m=256\", [\"p1A: 64x64 tile, split 4, splits over XCDs, arrival counter\", \"p1B: 64x56 tile, split 4, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1792,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "p1A: 64x64 tile, split 4, splits over XCDs, arrival counter",
+    "p1B: 64x56 tile, split 4, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0040161692947414,
+   "ratio_low": 1.0030387264755751,
+   "ratio_high": 1.0049945646139853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=14336 m=16\", [\"p1A: 16x32 tile, split 8, splits on one XCD, slots in L2\", \"p1B: 32x32 tile, split 8, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 14336,
+    "m": 16
+   },
+   "labels": [
+    "p1A: 16x32 tile, split 8, splits on one XCD, slots in L2",
+    "p1B: 32x32 tile, split 8, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0673283145607104,
+   "ratio_low": 1.0649462955275173,
+   "ratio_high": 1.0697156615758856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=14336 m=64\", [\"p1A: 64x32 tile, split 8, splits on one XCD, slots in L2\", \"p1B: 32x32 tile, split 4, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 14336,
+    "m": 64
+   },
+   "labels": [
+    "p1A: 64x32 tile, split 8, splits on one XCD, slots in L2",
+    "p1B: 32x32 tile, split 4, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0969870266282316,
+   "ratio_low": 1.0922503656755802,
+   "ratio_high": 1.1017442286195358,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=14336 m=256\", [\"p1A: 64x64 tile, split 4, splits over XCDs, arrival counter\", \"p1B: 64x56 tile, split 4, device scope, every split reads partners\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 14336,
+    "m": 256
+   },
+   "labels": [
+    "p1A: 64x64 tile, split 4, splits over XCDs, arrival counter",
+    "p1B: 64x56 tile, split 4, device scope, every split reads partners"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9860062907507717,
+   "ratio_low": 0.9852803627896675,
+   "ratio_high": 0.9867327535559921,
+   "median": null
+  }
+ ]
+}

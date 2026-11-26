@@ -1,0 +1,146 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=16 routes_per_expert=0.3 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 16,
+    "routes_per_expert": 0.3,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9952051009293138,
+   "ratio_low": 0.9945911904672988,
+   "ratio_high": 0.995819390326975,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=128 routes_per_expert=2.3 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 128,
+    "routes_per_expert": 2.3,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0087223881134006,
+   "ratio_low": 1.0084518368735993,
+   "ratio_high": 1.0089930119377029,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=893 routes_per_expert=15.9 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "routes_per_expert": 15.9,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0214275005009188,
+   "ratio_low": 1.0211546522936479,
+   "ratio_high": 1.0217004216120773,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=1536 routes_per_expert=27.4 stage1_tile=64x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 1536,
+    "routes_per_expert": 27.4,
+    "stage1_tile": "64x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.009077000430868,
+   "ratio_low": 1.0085916175418386,
+   "ratio_high": 1.0095626169095335,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=2732 routes_per_expert=48.8 stage1_tile=64x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "routes_per_expert": 48.8,
+    "stage1_tile": "64x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.008006283838611,
+   "ratio_low": 1.0077488992225603,
+   "ratio_high": 1.0082637341921095,
+   "median": null
+  }
+ ]
+}

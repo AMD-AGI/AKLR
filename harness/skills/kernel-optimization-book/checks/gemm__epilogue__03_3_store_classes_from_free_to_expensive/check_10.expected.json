@@ -1,0 +1,82 @@
+{
+ "check": "check_10.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=768 m=6144 tile=256x256 persistent\", [\"C staged per wave through LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 768,
+    "m": 6144,
+    "tile": "256x256 persistent"
+   },
+   "labels": [
+    "C staged per wave through LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1890137321012602,
+   "ratio_low": 1.1885942680410382,
+   "ratio_high": 1.1894333441935758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=768 m=9397 tile=256x256 persistent + 96x64 tail\", [\"C staged per wave through LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 768,
+    "m": 9397,
+    "tile": "256x256 persistent + 96x64 tail"
+   },
+   "labels": [
+    "C staged per wave through LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2000142973602372,
+   "ratio_low": 1.199356106239114,
+   "ratio_high": 1.200672849688136,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=768 m=16384 tile=256x256 persistent\", [\"C staged per wave through LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 768,
+    "m": 16384,
+    "tile": "256x256 persistent"
+   },
+   "labels": [
+    "C staged per wave through LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6829292200280306,
+   "ratio_low": 1.676633810915716,
+   "ratio_high": 1.6892482670842024,
+   "median": null
+  }
+ ]
+}

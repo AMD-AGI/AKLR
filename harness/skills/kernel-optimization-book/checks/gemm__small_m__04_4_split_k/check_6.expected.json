@@ -1,0 +1,1536 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=16\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=16\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=16\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.968996047973633
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.483487129211426
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.178472518920898
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.748753547668457
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.079839706420898
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.47457218170166016
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.529808044433594
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "kernel": "aiter_ft_sk4",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2955198287963867
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.379770278930664
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11873245239257812
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.050752639770508
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1399517059326172
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=128\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=128\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=128\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.800413131713867
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10573863983154297
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.700396537780762
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 16,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10085105895996094
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.428526878356934
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2874135971069336
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.938172340393066
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.18393993377685547
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.832718849182129
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11801719665527344
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.602644920349121
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 256,
+    "kernel": "aiter_ft_sk8",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10657310485839844
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.42688846588134766
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10347366333007812
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.761866569519043
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.14829635620117188
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5269050598144531
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.09131431579589844
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7376670837402344
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "kernel": "p1A_m16",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.09965896606445312
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.117110252380371
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 16
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7319450378417969
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.42879581451416016
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 64
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1615285873413086
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2529621124267578
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 128
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1163482666015625
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"calls of 20 off the reference\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 off the reference",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"calls of 20 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "calls of 20 with NaN",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"slowest call wall time, ms\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "slowest call wall time, ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4907846450805664
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "kernel": "p1A_m128",
+    "cus": 256
+   },
+   "labels": null,
+   "what": "median call wall time, ms (shows the mask acts)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10919570922851562
+  }
+ ]
+}

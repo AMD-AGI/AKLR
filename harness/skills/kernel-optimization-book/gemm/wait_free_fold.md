@@ -7,7 +7,7 @@ dtypes: [bf16]
 regimes: ["M 1-512", "M 512-4096 (bf16, N 64-256)", split-k]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: measured N=4–6
+basis: measured N=3 (the statements whose Evidence lines end with a check; the others rest on field records, each with its N under Evidence)
 sources:
   - cases/bf16_k4096_splitk_hgemm.md
   - cases/bf16_n6144_k16384_counter_fold.md
@@ -31,6 +31,15 @@ it publishes with the launch and reads its partners' tags back, and whichever sp
 
 ## How to write it
 
+Every arrival atomic (add, swap, compare-and-swap, the reset) takes monotonic ordering, and the partial stores and
+loads carry the scope bits themselves (`sc0 sc1`, or `sc1`): step 2's `vmcnt(0)` and barrier already order the data
+before the arrival. With `acq_rel` on the atomics the compiler puts `buffer_wbl2 sc1` and `buffer_inv sc1` around each
+one, and agent-scope fences around the arrival, in place of the scoped stores and loads, cost as much or more. *(field, E25)*
+`acq_rel` took 1.77–3.86× the monotonic kernel's time at every place measured, adding 6.3–31.4 µs to 7.9–16.9 µs
+kernels: bf16 GEMM N=2048, K=7168, m 21–196 (split 4 and 2); N=256, K=6144, m=512 (7.888 against 30.482 µs) and
+m=1024; N=64, K=4096, m=4096. The fences read 24.778 against 7.888 µs at N=256, m=512 and 33.099 against 10.838 at
+m=1024. No shape measured was immune.
+
 After its main loop, each split of a one-launch split-K kernel (the code is a bf16 GEMM's, linked under the steps):
 
 1. Each split stores its packed partial into its own plane with `sc0 sc1` (aux 17), which bypasses
@@ -45,50 +54,53 @@ After its main loop, each split of a one-launch split-K kernel (the code is a bf
 5. Make the counters valid for this call, in one of four ways (the last three tag the counter word with the launch):
    - Zero them in the call with `torch.zeros` before launching the GEMM. The split that folds also resets its tile's
      counter with an `xchg`, but no later call relies on that reset. This costs a launch per call (Cost and risk).
-   - Or tag the counter word with the launch, and allocate it with `torch.empty` beside the partials. On a bf16
-     GEMM with N = K = 6144, thread 0 of each split runs a compare-and-swap loop (`llvm.cmpxchg`, agent scope) on a
-     64-bit word holding `tag << 2 | count`: a word with another tag counts as 0, and the split whose swap saw count
-     `SPLIT - 1` under its own tag folds. The tag is a 62-bit hash of the dispatch id and the queue address
-     (`dispatch.id · H1 + queue.ptr · H2` with H1 odd, shifted left past the count bits); it must not
-     repeat within a queue the way a 32-bit tag does (Cost and risk). Use monotonic ordering on the swap, since
-     step 2 already acknowledged the data: *(field, E11)* with acq_rel the compiler put `buffer_wbl2 sc1` and
-     `buffer_inv sc1` around every swap, and m=64 took 23.30 µs against 12.87 on another bf16 GEMM (N=2048,
-     K=7168). *(field, E16)* Agent-scope fences around the arrival in place of the scoped stores and loads cost
-     about as much at m 1024–4096: at N=256, K=6144, m=1024 24.7 against 14.0 µs (same build otherwise); at N=64,
-     K=4096, m=4096 26.18 µs (KW 4, 2 stages) against 11.92 with `sc0 sc1` (KW 2, 3 stages; partials alone read
-     11.35 and 9.74 in those two configurations).
+   - Or tag the counter word with the launch, and allocate it with `torch.empty` beside the partials. On a build of
+     the bf16 GEMM with N = K = 6144, thread 0 of each split runs a compare-and-swap loop (`llvm.cmpxchg`, agent
+     scope) on a 64-bit word holding `tag << 2 | count`: a word with another tag counts as 0, and the split whose swap
+     saw count `SPLIT - 1` under its own tag folds. The tag is a 62-bit hash of the dispatch id and the queue address
+     (`dispatch.id · H1 + queue.ptr · H2` with H1 odd, shifted left past the count bits); it must not repeat within a
+     queue the way a 32-bit tag does (Cost and risk). The swap is monotonic (above).
    - Or reset a stale word, then add (bf16 GEMM N=64, K=4096, m=4096, split 4). Thread 0 reads its tile's 64-bit
      word before the first DMA. After the main loop, if the word's high 56 bits are not this launch's tag (the
      dispatch id plus the queue pointer times an odd constant), it compare-and-swaps the value it read to
      `tag << 8`; a split that already counted in has changed the word, so that swap fails. Once its partial stores
-     are acknowledged it adds 1, and the split that gets back `tag << 8 | S − 1` folds. *(field, E12)* With
-     the reset disabled the output held 262,144 NaN within 40 calls; with the scratch prefilled with random words
-     before each of 40 calls alternating two inputs, every output was bitwise equal to the clean one.
-   - Or, with two splits, exchange instead of count (bf16 GEMM N=256, K=6144, m=512). Once a wave's partial stores
-     are acknowledged, its lane 0 swaps the launch tag into that wave's 8-byte word of the tile's 128 B slot; the
-     wave that gets this launch's tag back arrives second, swaps a sentinel back for the next launch, and adds its
-     partner's partial to its own, kept in registers. *(field, E13)* Its first version, one word per tile
-     swapped by the workgroup and no sentinel, read 7.95–7.97 µs against 8.36–8.39 for the compare-and-swap chain it
-     replaced at m=512; the sentinel (with the partner loads issued first) and the per-wave words, added in the next
-     step, read 7.963 → 7.986 and 7.970 → 7.925 µs at m=512 (7.957 in the final bench). That kernel
-     tagged with the dispatch id alone and passed the stress test (§ How to confirm it took effect), but a second
-     stream's dispatch ids start
-     again at 0 (E7): two queues can then write the same tag, and a small-integer tag can equal a leftover word. Add
-     queue bits through the hash above (Cost and risk).
+     are acknowledged it adds 1, and the split that gets back `tag << 8 | S − 1` folds. The reset is what makes
+     `torch.empty` scratch safe: *(field, E26)* with the scratch filled with random bytes before each of 40 calls
+     alternating two inputs, every output was bitwise equal to the clean one, here and on three other launch-tagged
+     forms (N=2048, K=7168, m=56 per-(tile, wave) counter; N=256, K=6144 split-2 exchange at m=512 and split-4
+     compare-and-swap chain at m=1024); with the reset removed, every call left all 262,144 outputs unwritten, from
+     the first call on.
+   - Or, with two splits, exchange instead of count. Once a wave's partial stores are acknowledged, its lane 0 swaps
+     the launch tag into that wave's 8-byte word of the tile's 128 B slot; the wave that gets this launch's tag back
+     arrives second, swaps a sentinel back for the next launch, and adds its partner's partial to its own, kept in
+     registers. *(field, E27)* Against the same kernel with one tagged compare-and-swap word per tile, swapped by
+     thread 0 behind a barrier (bf16 GEMM N=256, K=6144, split 2), the exchange was faster at every m measured:
+     m=256 7.330 against 8.066 µs, m=512 7.930 against 8.396, m=1024 15.496 against 16.366, m=2048 (64×64 tiles)
+     16.252 against 16.816, m=4096 71.283 against 74.193 (128 to 2048 workgroups). The gap is 0.47–0.87 µs a call
+     at m ≤ 2048 (2.91 at m=4096), so it weighs most on the shortest kernels: 10.3% at m=256, 3.3% at m=2048. It was
+     measured at N=256, K=6144 only, and the exchange needs exactly two splits. Tag with the dispatch id and queue
+     bits (Cost and risk).
 
    The planes sit in the call's own `torch.empty` workspace, written before they are read.
 
 The kernels these forms were measured on are written up as cases: N 6144 × K 16384 (counters zeroed in the call) in
-`../cases/bf16_n6144_k16384_counter_fold.md`; N = K = 6144 in `../cases/bf16_small_m_column_strip.md`; N 64 × K 4096,
-N 128 × K 6144 and N 256 × K 6144 at m 256–4096 in `../cases/bf16_k4096_splitk_hgemm.md` (§ N 64–256 at m 256–4096);
-N 384 and N 2048 × K 7168 in `../cases/k3_bf16_splitk_narrow_n.md`.
+`../cases/bf16_n6144_k16384_counter_fold.md`; N = K = 6144 (a build before its fold moved to a second launch) in
+`../cases/bf16_small_m_column_strip.md`; N 64 × K 4096, N 128 × K 6144 and N 256 × K 6144 at m 256–4096 in
+`../cases/bf16_k4096_splitk_hgemm.md` (§ N 64–256 at m 256–4096); N 384 and N 2048 × K 7168 in
+`../cases/k3_bf16_splitk_narrow_n.md`.
 
 The first four steps on a bf16 GEMM with counters zeroed in the call: the store, the wait and the count are in
 `../cases/bf16_n6144_k16384_counter_fold.md` §1, and the fold, in the same kernel, in
 `../cases/bf16_n6144_k16384_counter_fold.md` §2.
 
-Not this: an owner split that polls a flag or its partners' planes until they are published. On a stream limited
-to part of the CUs the partners may not be running, and such a fold wrote NaN *(field, E3)*.
+Not this: an owner split that polls a flag or its partners' planes until they are published. It is right only while
+every partner is dispatched before the waiting owners fill the free CUs, which no launch guarantees; a bounded poll
+then gives up wrong, an unbounded one hangs. *(field, E28)* A polling split-2 fold (bf16 GEMM N=256, K=6144, m=512,
+256 workgroups) whose partners were half the grid (128 workgroups) apart in dispatch order wrote wrong outputs in
+every call on streams limited to part of the CUs: about 65,500 of 131,072 on 4 CUs, 115,100–124,100 on 64 and
+93,610–113,100 on 128. With each partner 4 workgroups away the same fold stayed bitwise right on all three, so a
+masked-stream test of a polling fold shows nothing unless the partners are placed far apart. The wait-free forms
+(exchange, compare-and-swap chain, both reset-then-add counters) were bitwise right on the same masks.
 
 In FlyDSL: `../flydsl/gemm.md` § wait_free_fold How to write it.
 
@@ -151,9 +163,6 @@ What it costs:
 
 Where one launch with this fold paid, against the same kernel's path without a split:
 
-- *(field, E8)* N=128, K=6144: m=64 4.732 µs against 4.940; m=128 5.299–5.314 against 5.556–5.585, but only with
-  a compact block of tiles and all their splits on each XCD: split-major and
-  one-run-per-XCD placements read 5.776 and 5.923 there.
 - *(field, E10)* N=2048, K=7168: m=16 7.80 µs against 8.49–8.64 (the run's bench harness 8.63 → 7.91); it lost at m=8 (7.71 against
   7.00); at m=1 it read 7.65 against the whole-K kernel's 6.65, but the latter was a bench-harness reading, not a reading of
   the same probe.
@@ -186,7 +195,11 @@ What was checked, and what was not, is under Cost and risk.
   4–14 µs kernels with launch-tagged slots, where it paid at some M and lost at others (§ Folding without a counter:
   launch-tagged slots). Time it against split-K 1 and against a separate fixed-order reduce at each M you are
   scored on.
-- The result stays bitwise reproducible if the fold adds in a fixed order (split index), never in arrival order.
+- The result is bitwise reproducible when the fold adds in a fixed order (split index), not in arrival order.
+  *(field, E29)* On the bf16 GEMM N 6144 × K 16384 (4 splits at m 32 and 64, 8 at m=128), the last-arrival fold and a
+  separate fixed-order reduce gave 0 differing outputs over 19 repeat calls at m 32, 64 and 128; each split adding its
+  partial with fp32 atomics, in arrival order, changed a median of 4, 8 and 36 of the m × 6144 bf16 outputs (1–48) on
+  every call. That is few enough to pass an allclose check: only a bitwise repeat test catches it.
 
 ## Counter-signals
 
@@ -208,9 +221,6 @@ What was checked, and what was not, is under Cost and risk.
   *(field, E18)* At m=128, split 4 on 128×96 tiles (still 256 workgroups) read 43.3 µs against 47.6 for the final kernel's
   split 8, but 24–45% slower on 64×192 tiles or half the workgroups; fp16 partials (only while the sums fit fp16)
   read 2.7% less, and bf16-rounded ones broke the accuracy bound.
-- A pairwise tree in fixed order does not help: each level waits for its own stores to be acknowledged, and the
-  splits of a tile finish close together, so the last split pays every level. It was no faster than the flat
-  fold at m=128 and 1.7-2.9% slower at m=32, 64, 256 and 512 *(field, E2)*.
 - A separate fold launch can still win: on a bf16 GEMM with N = K = 6144 at m=128 (split 4, 96 columns per
   workgroup), the launch-tagged counter fold read 24.66 µs against 23.87 for the fold launch, and 24.05 against
   23.82 with its loads batched; in the first version, removing the fold's loads brought it to 21.03 µs and removing
@@ -218,69 +228,102 @@ What was checked, and what was not, is under Cost and risk.
 
 ## How to confirm it took effect
 
-- The final ISA has no loop around the flag or plane loads, and no `s_sleep`. A compare-and-swap loop that retries
-  only because the value it expected was out of date (a stale word on the first try, or another split's swap in
-  between) is not a wait: it never depends on a split that has not run. The per-element tagged slots show
-  `buffer_store_dwordx4 sc0 sc1`, then `s_waitcnt vmcnt(0)`, then one `buffer_load_dwordx4 sc0 sc1` per split
-  (E8).
-- On streams limited to 16 and 64 CUs (`hipExtStreamCreateWithCUMask`), and beside a second call of its own on
-  another stream, every workload's output is bit for bit its output alone. That is the stress test this page
-  refers to. A fold that waits failed it with millions of NaN at m=256 and 512 *(field, E3)*.
+- Read the final ISA for a branch back to an earlier label whose body holds a flag or plane load, and for
+  `s_sleep`. *(field, E30)* None of the wait-free folds read has either: the per-element slots (bf16 GEMM N=384,
+  K=7168, m=256), the per-wave slots (N=2048, K=7168, m=64), two counter builds (N 6144 × K 16384, m=128 and 256), the
+  exchange (N=256, K=6144, m=512), the reset-then-add counter (N=64, K=4096, m=4096) and two kernels at N=896,
+  K=7168, m 64 and 128. A compare-and-swap loop that retries only because the value it expected was out of date (a
+  stale word on the first try, or another split's swap in between) is not a wait: the N 6144 counter's one such loop
+  holds only the atomic. The per-element tagged slots compile to 4 `buffer_store_dwordx4 sc0 sc1`, then
+  `s_waitcnt vmcnt(0)`, then 16 `buffer_load_dwordx4 sc0 sc1`, one per split for each stored slot (split 4).
+- A loop or `s_sleep` is a reason to look closer, not proof of a wait: decide by what the loop depends on. A folder
+  that re-reads its partners' slots in a loop with `s_sleep` only after its arrival counter shows every split
+  counted in waits on stores from splits that have already run: *(field, E30)* 1 `s_sleep` and 2 loops around
+  scoped loads (bf16 GEMM N=896, K=7168, m=128), and it passed the stress test *(field, E31)*. The scope bits vary
+  too: the N=256 exchange publishes with `sc1` alone, and the N=896 kernel at m=64, whose splits of a tile run on
+  one XCD and share its L2, with none; both passed *(field, E31)*.
+- The stress test: run each split-K workload on streams limited to 16 and 64 CUs (`hipExtStreamCreateWithCUMask`),
+  alone and beside a second call of its own on other inputs on a full-GPU stream, and compare every output bit for
+  bit with the same call alone. Create the stream through the HIP runtime library torch has loaded (a second copy's
+  streams are rejected with `hipErrorInvalidValue`), and not under a tool that intercepts the HIP queues: the
+  intercept drops the CU mask and the test runs on the whole GPU. Check that the mask holds: an 8192 × 8192 × 8192
+  bf16 matmul took 0.77–0.79 ms on the full GPU, 2.6–3.1 on 64 CUs and 7.7 on 16. *(field, E31)* Every wait-free
+  fold measured gave 0 differing and 0 non-finite outputs in every condition, three tries in each of three
+  processes: the kernels of all the fold forms on this page (bf16 GEMM N 64–6144, m 64–4096) and three at N=896,
+  K=7168, the sleeping re-read above among them. A polling fold whose partners are dispatched far from it fails
+  (§ How to write it, *(field, E28)*). Run it again after every toolchain upgrade; passing shows no wait on an
+  unscheduled split under these masks, not that the worst interleaving is safe.
 
 ## Cost and risk
 
 - The counter fold's whole read goes through one workgroup: the cost grows with the split count (E1).
 - Each call owns its counters and partials, so overlapping calls do not share synchronization memory.
-- **A workspace cached per (device, stream) is shared by every CUDA graph captured on that stream.** In Triton,
-  a bf16 GEMM with N 32 × K 6144 keeps its partials and counters in a `functools.cache` keyed on the device and
-  the current stream, zeroes the counters once and relies on the folding split's reset to 0 (`../cases/bf16_triton_small_m.md` §7). Under capture
-  the key is the capture stream, and torch's default capture stream is one per process, so graphs replayed at once,
-  or a replay beside an eager call on the capture stream, share one set of partials and counters. *(field, E23)* At
-  m 6–96, eager calls on the capture stream beside replays on another stream gave 30–33 wrong outputs of 400, and
-  two graphs replayed on two streams 164–214 of 400 (relative error up to 2.2); eager calls on one or two streams,
-  and beside a matmul process, none. Allocating and zeroing the workspace for each call made under capture fixed it,
-  but the zeroing is captured and runs on every replay: *(field, E24)* 0.77–1.10 over aiter's tuned bf16 GEMM in graph
-  replays, against 1.33–1.95 for the kernel with the cached workspace. Not tested: carving each capture's slice from a region zeroed
-  once before capture, which needs no zeroing per replay because the folding split returns its counter to 0.
+- **A workspace cached per (device, stream) is shared by every CUDA graph captured on that stream.** Under capture
+  the cache key is the capture stream, and torch's default capture stream is one per process, so graphs replayed at
+  once, or a replay beside an eager call on the capture stream, race on one set of partials and counters. In Triton,
+  the bf16 GEMM with N 32 × K 6144 caches its partials and counters this way, in a `functools.cache` keyed on the
+  device and the current stream (`../cases/bf16_triton_small_m.md` §7). *(field, E33)* The FlyDSL bf16 GEMM
+  N 6144 × K 16384 at m=64, its workspace cached per (device, stream), gave 139–197 wrong outputs of 400 with a
+  replay beside eager calls on the capture stream and 200–269 with two graphs replayed on two streams, and 0 with
+  eager calls on one or two streams. An earlier set of three processes read 48–92 and 22–59: one short run can
+  under-report, though none read 0. Two fixes gave 0 wrong of 400 in all four arms: allocating the counters
+  (`torch.zeros`) and partials (`torch.empty`) in every call, which captures the zero kernel into every replay
+  (3.4–4.1 µs, next bullet); and giving each capture its own slice of a region zeroed once before capture, the
+  folding split returning its counter to 0, which costs no kernel per replay. Run these four arms on any kernel
+  with a cached workspace before shipping it.
 
-- Zeroing per-call counters adds one kernel to every split-K call: *(field, E5)* one `torch.zeros(64, int32)`
-  before a bf16 GEMM (N=4096, K=2048, m=128) took the call from 8.013 to 11.909 µs. Against counters kept in
-  state that outlives the call: *(field, E4)* 4.2 µs at m=32, 4.2 at m=64, 4.7 at m=128, 3.1 at
-  m=256 and 4.1 at m=512.
+- Zeroing per-call counters adds one kernel to every split-K call, a nearly fixed 3.4–4.1 µs in a CUDA graph with
+  the cache flushed, whatever the GEMM, so what decides is the kernel's own time. *(field, E32)* One
+  `torch.zeros(64, int32)` before a bf16 GEMM: N=4096, K=2048, m=8 4.624 → 8.668 µs (+87%) and m=128 8.148 → 11.984
+  (+47%); N=128, K=6144, m=256 5.410 → 9.216 (+70%); N=6144, K=16384, m=512 101.453 → 104.824 (+3.3%). On the
+  N 6144 × K 16384 split-K kernel, counters zeroed in the call against counters kept across calls: m=32 36.080
+  against 32.305 µs, m=64 37.473 against 33.926, m=128 54.473 against 50.372. Where the kernel is short, keep the
+  counters across calls or use a launch tag, with the risks below.
 - Counters kept across calls, zeroed once and returned to 0 by the split that folds, save that kernel and add a
-  risk: a launch that aborts after some splits have counted in leaves a counter non-zero, and every later call on
-  that tile starts from the wrong count. Per-call and launch-tagged counters do not carry it over.
+  risk: a launch that aborts after some splits have counted in leaves the word non-zero. *(field, E34)* On a
+  reset-then-add counter kept across calls (bf16 GEMM N 6144 × K 16384, m=64, split 4, tile 0's word preset to
+  stand for the abort, 200 calls alternating two inputs), a word at `SPLIT` is never seen as `SPLIT - 1`: that tile
+  was never written again, 200 of 200 calls, the word growing by 4 a call. A word left part-way (1 or 3) lets a
+  split fold before its partners publish: a run of wrong calls (1–34 of 200 in three processes, up to 163 in
+  another set), until a race happens to bring the word back to 0. Per-call counters cannot carry it over, and a
+  56-bit launch tag of the dispatch id and queue pointer did not *(field, E35)*: 0 wrong of 40 calls on a reused
+  workspace and with random words written before every call (N=64, K=4096, m=4096). A tag that repeats does (next
+  bullet).
 - The fold is right only as compiled: the scoped stores, the `vmcnt(0)` before the count and the atomic's
   ordering. After a FlyDSL or LLVM upgrade, read the ISA again and re-run the stress test (§ How to confirm it took
   effect) before trusting the kernel.
-- **A launch tag can replace the zeroing; a 32-bit tag is known to be unsafe, and a wider one is only as safe as no
-  leftover word equalling this launch's tag** (next bullets). `dispatch.id` XOR `queue.ptr` is 64 bits; cut to 32 bits
-  (as in half of a 64-bit counter word) it repeats (dispatch ids 1 and 2^32 + 1 on one queue). A stale word carrying
-  this launch's tag harms each counter differently *(field, E19)*: where the count only adds (the reset-then-add
-  counter), a word at `SPLIT` or more means no split sees `SPLIT - 1` and the tile is never written; where it
-  wraps modulo `SPLIT` (the compare-and-swap counter), a completed word reads as no arrivals and the tile stays
-  right; on both, a word left part-way can let a split fold before its partners have published, and the tile is
-  written wrong.
+- **A launch tag can replace the zeroing only if no leftover word can equal this launch's tag.** *(field, E35)* On the
+  reset-then-add counter, whose count only adds (bf16 GEMM N=64, K=4096, m=4096, split 4, 64 tiles, the tag made a
+  constant so a word could be preset), a word holding this launch's tag at `SPLIT` means no split sees `SPLIT - 1`:
+  all 64 tiles were left unwritten in 40 of 40 calls. A tag that repeats does this on a reused workspace from the
+  second call on (39 of 40), since each completed call leaves `tag | SPLIT`. A word left part-way (`tag | 1`,
+  `tag | 2`) let a split fold before its partners had published in 0–1 and 2–4 of 40 calls; words under another
+  tag, none. `dispatch.id` XOR `queue.ptr` is 64 bits; cut to 32 bits (as in half of a 64-bit counter word) it
+  repeats (dispatch ids 1 and 2^32 + 1 on one queue), so keep 56 bits or more.
 - A dispatch-derived tag (the id itself or an odd-multiplier hash) is one to one only within its 62–64-bit domain
   on one queue, so combine it with queue-pointer bits; truncating the queue bits or an XOR does not make it unique
-  across queues. Four bf16 kernels use such a tag in place of zeroing and passed that stress test: the
-  launch-tagged counter (N = K = 6144, m=64; +0.66% [+0.52, +0.80] over a separate fold launch, m=64 +5.9%
-  *(field, E6)*), both slot layouts above *(field, E8, E10)*, and the N=384 kernel, which also passed graph replays
-  with new inputs and concurrent calls on different inputs (`../cases/k3_bf16_splitk_narrow_n.md`, its E24).
-  The queue bits matter: a second stream's dispatch ids started again at 0 *(field, E7)*. Also checked: the
-  dispatch id was the same in every workgroup of a launch and
-  different in each launch, eager and in graph replays; a 200-round NaN and determinism check, and up to 1,500 calls
-  per case with NaN-prefilled outputs, some on a second stream, plus 200 replays of a 20-call graph, gave no wrong
-  output *(field, E8, E10)*. At M 2048–4096 two other tagged builds gave none either: the 56-bit reset-then-add
-  kernel, with scratch prefilled with random words before each of 40 calls alternating two inputs (E12), and an
-  N=128 compare-and-swap build at m=2048 that was not kept, with garbage or reused scratch and with inputs changed
-  between graph replays (E14). Not covered by any test: dispatch-id wraparound, and a stale or garbage word equal to
-  this launch's tag; on the per-wave form, a workspace prefilled with 0xFF and a reused workspace with alternating
-  inputs (E10).
+  across queues. Every launch-tagged fold on this page passed the stress test *(field, E31)*. *(field, E36)* The
+  per-(tile, wave) slot fold (bf16 GEMM N=2048, K=7168, m=16 and 128) gave 0 wrong of 400 on one and on two
+  streams, with a replay beside eager calls on the capture stream and with two graphs replayed on two streams, and
+  0 of 200 with its workspace filled with 0xFF before every call or reused with alternating inputs. Not covered by
+  any test: dispatch-id wraparound.
 - Where the tags may live: a tag read before this call writes it can only live in scratch allocated in the call,
   and its correctness rests on no leftover word equalling this launch's tag. A workspace from `torch.empty` holds
   undefined bytes, and this protocol reads a word before the call has written it: where the caller requires scratch
   to be written before it is read, zero the counters instead.
+
+## Unverified records
+
+These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
+act on them without measuring.
+
+- § Folding without a counter: launch-tagged slots, where one launch paid against the same kernel's path without a
+  split: *(field, E8)* N=128, K=6144: m=64 4.732 µs against 4.940; m=128 5.299–5.314 against 5.556–5.585, but only
+  with a compact block of tiles and all their splits on each XCD: split-major and one-run-per-XCD placements read
+  5.776 and 5.923 there.
+- § Counter-signals: a pairwise tree in fixed order does not help: each level waits for its own stores to be
+  acknowledged, and the splits of a tile finish close together, so the last split pays every level. It was no
+  faster than the flat fold at m=128 and 1.7-2.9% slower at m=32, 64, 256 and 512 *(field, E2)*.
 
 ## Evidence
 
@@ -288,23 +331,27 @@ What was checked, and what was not, is under Cost and risk.
 - E2 [2026-11, gfx950, FlyDSL 0.3.2, N=4–6, the run of E1, its third arm] fixed-order pairwise tree vs flat fold: m=128 43.79 vs 43.90 µs, m=64 33.94 vs 33.19, m=32 33.04 vs 32.10, m=256 70.2 vs 68.6, m=512 95.9 vs 94.3
 - E3 [2026-11, gfx950, FlyDSL 0.3.2, N=3 tries a case in one run of the stress test, eager on a CU-masked stream, output against the call alone, NaN summed over the tries] spin fold at m=256: 3,151,872 NaN on 64 CUs, 2,340,864 on 128 CUs, 35.5 and 12.4 ms per call; m=512: 4,276,224 and 3,158,016 NaN; the wait-free fold: none, bit for bit equal
 - E4 [2026-11, gfx950, FlyDSL 0.3.2, N=2, per-kernel CUDA-graph timer through the run's bench harness, the two versions interleaved] counters zeroed in the call vs counters kept in state that outlives the call: N 6144 × K 16384 m=32 36.41 vs 32.23 µs, m=64 37.30 vs 33.12, m=128 48.73 vs 44.06, m=256 70.62 vs 67.48, m=512 98.59 vs 94.49; m ≤ 16 and m ≥ 1024 within 0.4 µs
-- E5 [2026-11, gfx950, FlyDSL 0.3.2, N=6–8, a probe on the per-kernel CUDA-graph timer, arms interleaved per case with the order alternating, median of 6–8 rounds] one `torch.zeros(64, int32)` launched before the GEMM: 11.909 µs against 8.013 without it (ratio 0.6728); `torch.empty` in its place 0.9993 (bf16 GEMM N=4096, K=2048, m=128, one column band of B per workgroup through LDS DMA rings)
-- E6 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladder (remeasured), 3 pairs, per-kernel CUDA-graph timer, one-sided 95% bounds] split-K 4 at m=64 folded in the GEMM by the split that counts in last on a launch-tagged counter, against its parent's separate fixed-order fold launch: +0.66% [+0.52, +0.80], m=64 +5.87%, the other seven cases −0.24% to +0.13% (bf16 GEMM N=K=6144, m 1–128, 256 workgroups × 8 waves, 96 columns each)
 - E7 [2026-11, gfx950, FlyDSL 0.3.2, N=2, an interleaved A/B (timer not stated in the record), then the bench harness twice] same kernel, tagged-counter fold against the fold launch: m=64 18.30 vs 19.38 µs; m=128 24.66 / 24.65 vs 23.87 / 23.93, loads batched 24.05 vs 23.82; removal probes at m=128 (timing only): swap and sum removed 20.05, swap kept and sum loads removed 21.03; output bitwise equal to the fold-launch kernel across graph replays; the run kept the m=64 path only, `allclose: True`, the stress test passed; dispatch-id probe: two eager calls 4 and 5, a second stream 0 with a different queue address, graph replays 12, 16, 20
 - E8 [2026-11, gfx950, FlyDSL 0.3.2, N=5–11, an interleaved A/B on the per-kernel CUDA-graph timer, medians of 5–11 rounds, canonical in the same run] per-element tagged slots, split 4: m=64 8×16 tiles 4.732 µs against the unsplit dot kernel's 4.940; m=128 16×16 tiles, compact block per XCD 5.299–5.314, split-major 5.776, one run per XCD 5.923, against the unsplit MFMA kernel's 5.556–5.585; ISA: `buffer_store_dwordx4 sc0 sc1`, `s_waitcnt vmcnt(0)`, four `buffer_load_dwordx4 sc0 sc1`; the stress test passed (m=64, then m=64 and m=128), a 200-round interleaved-m NaN/determinism check 0 bad outputs; a probe: dispatch id equal in every workgroup of a launch, eager 2, 5, 8, graph replays 53, 66, 79, high word 0, queue pointer low word different on two streams (bf16 GEMM N=128, K=6144)
 - E9 [2026-11, gfx950, FlyDSL 0.3.2, N=5–9, an interleaved A/B on the per-kernel CUDA-graph timer, medians of 5–9 rounds, canonical in the same run; FOLD2/FOLD3 give wrong output by design] per-element tagged slots, split 4: full fold / no `vmcnt(0)` between store and reads / store and wait without peer reads / no scratch store: m=64 (8×16, 512 threads, one run per XCD; unsplit 4.958) 4.740 / 6.044 / 4.397 / 4.419 µs; m=128 (16×16, 512 threads, split-major; unsplit 5.585 / 5.580) 5.708 / — / 4.708 / 4.487; final kernel (compact block per XCD, 384 threads) full / FOLD2 / FOLD3: m=64 4.427 / 4.382 / 4.385, m=128 4.968 / 4.524 / 4.348; reads issued with no wait and a second pass behind `vmcnt(0)` on a miss: 6.073 vs 4.423 (m=64), 6.969 vs 4.954 (m=128) (bf16 GEMM N=128, K=6144)
 - E10 [2026-11, gfx950, FlyDSL 0.3.2, N=2, per-kernel CUDA-graph timer with L2 flushed before every call, median of 5 readings; slot vs CAS 2 interleaved pairs, the config race one reading each; the m=1 whole-K and the final m=16 from the bench harness] per-(tile, wave) tag slots against the same kernel's launch-tagged CAS counter: m=32 9.33 / 9.16 vs 10.21 / 10.12 µs, m=64 12.12 / 12.10 vs 12.28 / 12.27, m=128 13.77 / 13.84 vs 14.23 / 14.30; one launch with split 4 against the whole-K kernel: m=16 7.80 vs 8.49 / 8.64, m=8 7.71 vs 7.00, m=1 7.65 vs 6.65 (the run's bench harness); the bench harness m=16 8.63 → 7.91; up to 1,500 calls per case with NaN-prefilled output, some concurrent on a second stream, plus 200 replays of a 20-call graph: 0 NaN, 0 mismatches, the stress test passed; "Checks not run: the 0xFF workspace prefill, alternating inputs on a reused workspace, and the ISA checks" (bf16 GEMM N=2048, K=7168)
-- E11 [2026-11, gfx950, FlyDSL 0.3.2, N=1, the run's bench harness (warmup 3, 20 iterations), one run per configuration] split-K 4 at m=64 arriving through a launch-tagged 64-bit compare-and-swap: acq_rel 23.30 µs with `buffer_wbl2 sc1` and `buffer_inv sc1` around every swap in the ISA, monotonic 12.87 with neither (bf16 GEMM N=2048, K=7168)
-- E12 [2026-11, gfx950, FlyDSL 0.3.2, N=40 calls per check, eager calls checked bitwise against a clean run] reset-then-add counter, split 4 at m=4096: scratch prefilled with random words before each of 40 calls alternating two inputs, all bitwise equal to the clean result; a control build with the reset disabled gave mismatches with 262,144 NaN in iterations 37–39; ISA: no `buffer_wbl2`, `buffer_inv`, `s_sleep` or loop around the counter (bf16 GEMM N=64, K=4096)
 - E13 [2026-11, gfx950, FlyDSL 0.3.2, N=5–10, interleaved in-process A/B on the per-kernel CUDA-graph timer, medians of 5–10 rounds (N=256); single bench-harness runs (N=64)] two-split exchange arrival (one `atomicrmw xchg`, the second arrival keeps its own partial in registers) against the compare-and-swap chain: incumbent 8.363 / 8.385 / 8.379 / 8.377 / 8.378, exchange 7.945 / 7.966 / 7.968 / 7.955 / 7.957 µs at m=512, `torch.equal`; next step, sentinel written back with the partner loads issued first 7.963 → 7.986 and per-wave words 7.970 → 7.925 at m=512, final bench 7.957, the stress test passed; per-wave 8 B words in one 128 B slot against one 128 B line per wave: 7.941 / 10.885 against 8.000 / 10.934 at m=512 / 1024 (bf16 GEMM N=256, K=6144); counter spacing between tiles at m=4096, HEAD 10.421 at 8 B: 64 B 10.082, 128 B 10.096 / 10.099, 256 B 10.045, later 512 / 1024 B 9.788 / 9.800; ablation of the 256 B change +1.46% [+1.31, +1.61], m=4096 +4.34% (bf16 GEMM N=64, K=4096)
 - E14 [2026-11, gfx950, FlyDSL 0.3.2, N=1–3, single bench-harness runs (N=64), per-kernel CUDA-graph timer medians over 3 rounds alternated with canonical (N=128), probes on the per-kernel CUDA-graph timer (N=256); arms past the first are timing-only] N=64 m=4096 split 4: partials only 8.051, + `sc0 sc1` stores, `vmcnt(0)`, barrier 8.176, + counter round trip with the folder storing only its own partial 9.383, full fold 10.285 µs; N=128 K=6144 m=2048 split 4: planes stored, no counter 10.555, + store-acknowledge wait and barrier 10.577, + compare-and-swap arrival 12.761, + full fold 15.444, against canonical 13.060–13.071; correct with garbage and with reused scratch, and with inputs changing between graph replays; N=256 K=6144 m=1024 split 4: counter and fold removed 9.47, fixed last arriver without compare-and-swap 11.27, full-fold arms 12.55–12.92 against the unsplit incumbent's 11.55
 - E15 [2026-11, gfx950, FlyDSL 0.3.2, N=3, ablation ladders, 3 pairs, the run's bench harness; the separate-launch arm by the run's bench harness and Kineto] N=64 K=4096 m=4096: whole fold-introducing step +0.22% [−0.77, +1.21] overall, +1.89% at m=4096, m=256 −0.66%; fold-deletion arm reported as not separable, no cost given; next step against a different parent, counter spacing m=4096 +4.34%, m=256 +2.72%; N=256 K=6144 (whole steps also changing rotation/PRO, exchange and own-partial retention; not isolated split effects): split m=512 with compare-and-swap arrival +1.59% [+1.31, +1.87] (m=512 +4.75%), exchange and split m=1024 +2.82% [+2.52, +3.12] (m=512 +5.62%, m=1024 +2.81%), per-wave arrival +1.16%, split 4 at m=1024 +0.86% (m=1024 +2.19%); N=64 m=2048 with fp32 partials and a reduce launch: the bench harness 11.416 µs against the run's head 8.689, Kineto GEMM 7.64, `reduce_kernel` 4.32, memset 4.04
-- E16 [2026-11, gfx950, FlyDSL 0.3.2, N=1, single bench-harness run (N=64), a probe on the per-kernel CUDA-graph timer (N=256)] LLVM agent fences (release / seq_cst / acquire) around the arrival: N=64 K=4096 m=4096 (64×64, split 4) 26.177 µs (KW 4, 2 stages) against 11.922 for `sc0|sc1` buffer aux (KW 2, 3 stages); partials only, fold skipped, 11.349 (KW 4, 2 stages) and 9.743 (KW 2, 3 stages); N=256 K=6144 m=1024 (split 4, KW 2, BK 128 in both) 24.7 against 14.0 with `sc1` store/load bits
 - E17 [2026-11, gfx950, FlyDSL 0.3.2, N=2–3 readings per arm, each a median of 5 readings of the per-kernel CUDA-graph timer with L2 flushed before every call, interleaved with the kept kernel] bf16 GEMM N=384, K=7168, m=256: the kept whole-K path 9.44–9.47 µs; split 4 across workgroups on 32×64 tiles, 2 ring slots, tiles and their splits grouped by XCD (2 M-tiles × 3 N-tiles per XCD): 8.48–8.50; on 3 ring slots, 2 × 3 / 1 × 6 tiles per XCD: 8.55 / 11.17
 - E18 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=6 rounds, per-kernel CUDA-graph timer, arms rotated] m=128 on the final N 6144 × K 16384 kernel (bf16), only the split, tile or partial format changed: its split 8 (128×192) 47.47–47.61 µs; split 4, 128×96, 256 workgroups 43.20–43.32; split 4 on 64×192 1.450×, on 128 workgroups 1.242×; unscaled fp16 partials 0.973×; bf16-rounded partials 9 elements past the accuracy bound
-- E19 [2026-11, gfx950 (MI355X), HIP 7.15, N=10 trials × 64 tiles per cell, one split held back 300 µs or none] HIP replicas of the compare-and-swap counter (the count wraps modulo `SPLIT`) and the reset-then-add counter (the count only adds), split 4, the counter word preset under this launch's tag: compare-and-swap, completed word 640/640 tiles right; reset-then-add, word at or past `SPLIT` 640/640 tiles unwritten; a word left part-way on either 640/640 wrong with a split held back, 0–64 of 640 without; other tags, zero or random words 640/640 right
 - E20 [2026-11, gfx950 (MI355X), HIP 7.15 (no FlyDSL kernel), N=21 rounds, graphs of 20 calls, arms rotated, median of per-round ratios] minimal split-K fold, 4 splits per tile each adding 1 to a 64-bit counter with `global_atomic_add_x2`, 256 and 1024 workgroups: counters 8 B against 256 B apart 0.9935 and 0.9982; a tile's per-wave words in one 128 B slot against a line per wave 0.9906 and 0.9919 (probe kernel)
 - E21 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=2000 calls per m beside the matmul process (1000 fresh inputs, each run twice); 400 outputs per m in each stream and graph arm (200 rounds of one call on each of two streams); each output against fp32 `a @ bᵀ` (wrong: non-finite or relative max error > 2e-2) and bit for bit against a serial call or its twin] the bounded-wait fold at m 40 and 48 (its first variant) and 80, 160 and 240 (its second): beside a second process running back-to-back bf16 8192 × 8192 matmuls on the same GPU; calls on one stream and on two streams; eager calls on the capture stream alternating with replays of a graph on another stream; two graphs, both captured on one stream, replayed on two streams: 0 wrong, 0 non-finite, 0 differing, in every arm (bf16 GEMM n3648 k7168)
 - E22 [2026-11, gfx950, FlyDSL 0.3.2 (the pin of baseline aiter dbd8bf5), N=1, lower-bound speedup over aiter's tuned bf16 GEMM per size, one run on one MI355X] the bounded-wait fold at m 40, 48 (its first variant) 1.870, 1.819; at m 80, 96, 112, 120, 160, 200, 240 (its second) 1.619, 1.469, 1.269, 1.248, 1.169, 1.146, 1.158 (bf16 GEMM n3648 k7168)
-- E23 [2026-11, gfx950 (MI355X), Triton of the sglang 0.5.22 image (no FlyDSL kernel), N=400 outputs per m and arm (200 rounds of one call on each of two streams), 2000 calls per m beside the matmul process; each output against fp32 `a @ bᵀ` (wrong: non-finite or relative max error > 2e-2) and bit for bit against a serial call; counters zeroed before each arm] a split-K kernel with the cached workspace at m 6–96: eager calls on a capture stream alternating with replays, on another stream, of a graph captured on it: 30–33 wrong of 400; two graphs captured on that one stream, replayed on two streams: 164–214 wrong of 400, worst relative error 2.2; eager on one stream, eager on two streams, and beside a second process running bf16 8192 × 8192 matmuls on the same GPU: 0 wrong (bf16 GEMM n32 k6144, Triton)
-- E24 [2026-11, gfx950 (MI355X), Triton of the sglang 0.5.22 image (no FlyDSL kernel), N=1 run per build, lower-bound speedup over aiter's tuned bf16 GEMM per size, one MI355X] the kernel of E23 at m 6–96 with the cached workspace 1.33–1.95 per size; a copy that allocates and zeroes the partials and counters for each call made under capture and keeps them for that graph's replays 0.77–1.10, with 0 wrong outputs in E23's graph arms (bf16 GEMM n32 k6144, Triton)
+- E25 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, arms interleaved, 48 readings each, run again on a second GPU] arrival atomics monotonic against acq_rel (compare-and-swap failure ordering acquire), the same source otherwise: N=2048 K=7168 per-(tile, wave) reset-then-add counter, split 4 m=21 8.292 / 14.634 µs (1.765), m=56 10.536 / 25.280 (2.399), m=70 11.576 / 40.121 (3.468), m=126 13.372 / 40.961 (3.064), split 2 m=196 16.891 / 48.249 (2.836); N=256 K=6144 split-2 exchange per wave m=512 7.888 / 30.482 (3.861); split-4 compare-and-swap chain per tile m=1024 10.838 / 22.257 (2.054); N=64 K=4096 m=4096 split 4 reset-then-add 10.794 / 19.114 (1.776); `sc1` partial stores and loads against plain ones with agent release and acquire fences: N=256 m=512 7.888 / 24.778 (3.139), m=1024 10.838 / 33.099 (3.052); copy of the same kernel 1.000; ISA at N=256 m=512: acq_rel 2 `buffer_wbl2` and 2 `buffer_inv` around its 2 swaps, monotonic none, fences 1 and 1; every arm 49 dB SNR against the unchanged kernel (87.6 at N=64) (bf16 GEMMs) check: checks/gemm__wait_free_fold__01_how_to_write_it/check_1.py
+- E26 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, eager calls compared bit for bit with a clean call, output prefilled with NaN, run again on a second GPU] scratch filled with random bytes before each of 40 calls alternating two inputs, 120 calls a case: reset-then-add counter N=64 K=4096 m=4096 split 4, 0 elements differing in every call; the same with the reset never taken, all 262,144 outputs unwritten in every call from the first; 0 in every call also on the N=2048 K=7168 m=56 per-(tile, wave) reset-then-add counter, the N=256 K=6144 m=512 split-2 exchange with sentinel and the N=256 K=6144 m=1024 split-4 tagged compare-and-swap chain (bf16 GEMMs) check: checks/gemm__wait_free_fold__01_how_to_write_it/check_3.py
+- E27 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, arms interleaved, 48 readings each, run again on a second GPU] split-2 exchange per wave against one tagged compare-and-swap word per tile (thread 0, barrier, flag through LDS), N=256 K=6144: m=256 (32×32 tiles, 128 workgroups) 7.330 / 8.066 µs (1.103), m=512 (256 workgroups) 7.930 / 8.396 (1.058), m=1024 (512) 15.496 / 16.366 (1.055), m=2048 (64×64 tiles, 256) 16.252 / 16.816 (1.033), m=4096 (2048) 71.283 / 74.193 (1.041); copy of the exchange kernel 0.998 (bf16 GEMM) check: checks/gemm__wait_free_fold__01_how_to_write_it/check_2.py
+- E28 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, eager calls on streams masked to 4, 64 and 128 of 256 CUs, compared bit for bit with the full-GPU call, scratch filled with random bytes, 120 calls a case, run again on a second GPU] a polling split-2 fold (the owner polls its partner's tag word, then folds), N=256 K=6144 m=512, 131,072 outputs: partners half the grid apart in dispatch order 65,460–65,490 wrong per call on 4 CUs, 115,100–124,100 on 64, 93,610–113,100 on 128; a poll of a word never written, the same counts on 4 CUs and 130,900–131,000 and 111,000–121,500 on 64 and 128; partners 4 workgroups apart 0 on all three; the exchange (N=256 m=512), the compare-and-swap chain (N=256 m=1024) and the reset-then-add counters (N=64 K=4096 m=4096, N=2048 K=7168 m=56) 0 on all three (bf16 GEMMs) check: checks/gemm__wait_free_fold__01_how_to_write_it/check_3.py
+- E29 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, outputs of 19 repeat calls on the same inputs compared bit for bit with call 1, run again on a second GPU] N 6144 × K 16384: the last-arrival fold in split order and a separate fixed-order reduce 0 differing elements at m 32, 64 and 128; each split adding its partial into one zeroed fp32 plane with fp32 atomics, then a copy to bf16: median 4 (1–6) at m=32, 8 (2–15) at m=64, 36 (21–48) at m=128 (bf16 GEMM) check: checks/gemm__wait_free_fold__03_when_it_applies/check_2.py
+- E30 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the final ISA dumped with the compile cache off, instructions counted, run again on a second GPU] `s_sleep` and loops around `sc0 sc1` loads: 0 and 0 in the per-element slot fold (N=384 K=7168 m=256), the per-wave slot fold (N=2048 K=7168 m=64), two counter folds (N=6144 K=16384 m=128, and m=256 with 1 compare-and-swap loop holding no load), the exchange (N=256 K=6144 m=512), the reset-then-add counter (N=64 K=4096 m=4096) and two N=896 K=7168 kernels (m=64 slots, m=128 counter; a third reading every partner's 32-bit tag at m=64); the per-element fold: 4 `buffer_store_dwordx4 sc0 sc1`, `s_waitcnt vmcnt(0)`, 16 `buffer_load_dwordx4 sc0 sc1`, no `buffer_wbl2` or `buffer_inv`; the N=896 m=128 build that re-reads its partners' slots with `s_sleep` after its counter is full: 1 `s_sleep`, 2 loops around scoped loads; no `sc0 sc1` stores in the N=256 exchange (`sc1` alone) or the N=896 m=64 slots (no scope bits) (bf16 GEMMs) check: checks/gemm__wait_free_fold__05_how_to_confirm_it_took_effect/check_2.py
+- E31 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3 processes of 3 tries each, eager calls on streams masked to 16 and 64 CUs, alone and beside a second call on other inputs on a full-GPU stream, compared bit for bit with the call alone, run again on a second GPU] 0 differing and 0 non-finite elements at every place: N=6144 K=16384 compare-and-swap counter m=256 and 512, zeroed counter m=128; N=2048 K=7168 per-wave slots m=64; N=384 K=7168 per-element slots m=256; N=256 K=6144 exchange m=512; N=64 K=4096 reset-then-add m=4096; N=896 K=7168 slots m=64, counter m=128, the sleeping re-read m=128, every split reading 32-bit tags m=64; masks checked with an 8192 × 8192 × 8192 bf16 matmul, 0.77–0.79 ms full GPU, 2.6–3.1 ms on 64 CUs, 7.7 ms on 16 (bf16 GEMMs) check: checks/gemm__wait_free_fold__05_how_to_confirm_it_took_effect/check_1.py
+- E32 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, arms interleaved, 48 readings each, run again on a second GPU] one `torch.zeros(64, int32)` before the GEMM against the GEMM alone: N=4096 K=2048 m=8 8.668 / 4.624 µs (1.873), m=128 11.984 / 8.148 (1.471), N=128 K=6144 m=256 9.216 / 5.410 (1.703), N=6144 K=16384 m=512 104.824 / 101.453 (1.033); N 6144 × K 16384 split 4, counters `torch.zeros` per call against kept across calls (zeroed once, reset by the folder): m=32 36.080 / 32.305 (1.117), m=64 37.473 / 33.926 (1.104), m=128 54.473 / 50.372 (1.080); GEMM against itself 1.000 (bf16 GEMMs) check: checks/gemm__wait_free_fold__06_cost_and_risk/check_1.py
+- E33 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, 400 outputs per arm (200 rounds of one call on each of two streams), each against the same call made alone, outputs prefilled with NaN, run again on a second GPU] N 6144 × K 16384 m=64, wrong outputs of 400 in four arms (eager on one stream / eager on two streams / a replay on another stream beside eager calls on the capture stream / two graphs captured on one stream replayed on two): workspace cached per (device, stream) 0 / 0 / 139–197 / 200–269 (an earlier set of three processes 48–92 and 22–59 in the two graph arms); partials `torch.empty` and counters `torch.zeros` in every call 0 / 0 / 0 / 0; each capture its own slice of a region zeroed once before capture 0 / 0 / 0 / 0 (bf16 GEMM) check: checks/gemm__wait_free_fold__06_cost_and_risk/check_2.py
+- E34 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, 200 calls alternating two inputs, each against the same call made alone, run again on a second GPU] reset-then-add counter kept across calls, N 6144 × K 16384 m=64 split 4, tile 0's word preset to 0 / 1 / 3 / 4: wrong calls of 200 0 / median 3 (1–4) / median 7 (7–34) / 200 (200–200), the word at 804 after 200 calls in the last case (an earlier set: 1–163 of 200 with a part-way word) (bf16 GEMM) check: checks/gemm__wait_free_fold__06_cost_and_risk/check_2.py
+- E35 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, 40 calls alternating two inputs on one workspace, each against a clean call, run again on a second GPU] reset-then-add counter with a 56-bit tag, N=64 K=4096 m=4096 split 4, 64 tiles, wrong calls of 40: dispatch-derived tag, workspace reused 0, random words before every call 0; the tag made a constant: workspace reused 39, words preset to another tag 0, to this tag with count `SPLIT` 40 (all 64 tiles unwritten), with count 1 0–1, with count 2 2–4 (bf16 GEMM) check: checks/gemm__wait_free_fold__06_cost_and_risk/check_3.py
+- E36 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, each output against the same call made alone, run again on a second GPU] per-(tile, wave) tag slots (64-bit tag `dispatch.id ^ rotl(queue.ptr, 32)`), N=2048 K=7168 split 4, m=16 and m=128: 0 wrong of 400 eager on one stream, eager on two streams, a replay beside eager calls on the capture stream, two graphs replayed on two streams; 0 wrong of 200 with the workspace filled with 0xFF before every call, and with one workspace reused and inputs alternating (bf16 GEMM) check: checks/gemm__wait_free_fold__06_cost_and_risk/check_2.py

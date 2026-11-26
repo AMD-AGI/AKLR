@@ -1,0 +1,154 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=1024 dtype=bf16 waves_per_simd=1 tiles=120\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, all DMAs at the phase head\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 1024,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 120
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, all DMAs at the phase head"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.151596039988607,
+   "ratio_low": 1.1427512055788962,
+   "ratio_high": 1.16050933295286,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=1024 dtype=bf16 waves_per_simd=1 tiles=120\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, DMAs spread by instruction count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 1024,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 120
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, DMAs spread by instruction count"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9930889131716516,
+   "ratio_low": 0.9793686878346526,
+   "ratio_high": 1.0070013486391525,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=1024 dtype=bf16 waves_per_simd=1 tiles=120\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, fragment re-reads 2 MFMAs later\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 1024,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 120
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, fragment re-reads 2 MFMAs later"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0006331165236018,
+   "ratio_low": 0.9997918880905423,
+   "ratio_high": 1.0014750527692422,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2048 dtype=bf16 waves_per_simd=1 tiles=240\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, all DMAs at the phase head\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 240
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, all DMAs at the phase head"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1779203629872348,
+   "ratio_low": 1.1766029555698014,
+   "ratio_high": 1.1792392454666638,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2048 dtype=bf16 waves_per_simd=1 tiles=240\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, DMAs spread by instruction count\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 240
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, DMAs spread by instruction count"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9887493327050626,
+   "ratio_low": 0.9877670305651337,
+   "ratio_high": 0.9897326117124756,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=2048 dtype=bf16 waves_per_simd=1 tiles=240\", [\"4-wave, DMAs spread by MFMA slot (delivered)\", \"4-wave, fragment re-reads 2 MFMAs later\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16",
+    "waves_per_simd": 1,
+    "tiles": 240
+   },
+   "labels": [
+    "4-wave, DMAs spread by MFMA slot (delivered)",
+    "4-wave, fragment re-reads 2 MFMAs later"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0019307361620926,
+   "ratio_low": 1.0010793182074433,
+   "ratio_high": 1.0027828782477073,
+   "median": null
+  }
+ ]
+}

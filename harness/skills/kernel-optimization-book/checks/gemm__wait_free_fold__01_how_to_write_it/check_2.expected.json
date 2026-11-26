@@ -1,0 +1,126 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=256 split=2 tiles=32x32 tiles, 64 tiles, 128 workgroups\", [\"exchange per wave, split 2\", \"CAS chain per tile, split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256,
+    "split": 2,
+    "tiles": "32x32 tiles, 64 tiles, 128 workgroups"
+   },
+   "labels": [
+    "exchange per wave, split 2",
+    "CAS chain per tile, split 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.103327271306231,
+   "ratio_low": 1.0994753583074404,
+   "ratio_high": 1.1071926791356588,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=512 split=2 tiles=32x32 tiles, 128 tiles, 256 workgroups\", [\"exchange per wave, split 2\", \"CAS chain per tile, split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 512,
+    "split": 2,
+    "tiles": "32x32 tiles, 128 tiles, 256 workgroups"
+   },
+   "labels": [
+    "exchange per wave, split 2",
+    "CAS chain per tile, split 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0573932552878564,
+   "ratio_low": 1.0546989437821424,
+   "ratio_high": 1.0600944496244795,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=1024 split=2 tiles=32x32 tiles, 256 tiles, 512 workgroups\", [\"exchange per wave, split 2\", \"CAS chain per tile, split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 1024,
+    "split": 2,
+    "tiles": "32x32 tiles, 256 tiles, 512 workgroups"
+   },
+   "labels": [
+    "exchange per wave, split 2",
+    "CAS chain per tile, split 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.054658389109779,
+   "ratio_low": 1.0526256086581498,
+   "ratio_high": 1.0566950951702196,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=2048 split=2 tiles=64x64 tiles, 128 tiles, 256 workgroups\", [\"exchange per wave, split 2\", \"CAS chain per tile, split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 2048,
+    "split": 2,
+    "tiles": "64x64 tiles, 128 tiles, 256 workgroups"
+   },
+   "labels": [
+    "exchange per wave, split 2",
+    "CAS chain per tile, split 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0329568705523153,
+   "ratio_low": 1.0305892338492364,
+   "ratio_high": 1.0353299465743524,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=4096 split=2 tiles=32x32 tiles, 1024 tiles, 2048 workgroups\", [\"exchange per wave, split 2\", \"CAS chain per tile, split 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 4096,
+    "split": 2,
+    "tiles": "32x32 tiles, 1024 tiles, 2048 workgroups"
+   },
+   "labels": [
+    "exchange per wave, split 2",
+    "CAS chain per tile, split 2"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0402692189028067,
+   "ratio_low": 1.037810970849347,
+   "ratio_high": 1.04273328977339,
+   "median": null
+  }
+ ]
+}

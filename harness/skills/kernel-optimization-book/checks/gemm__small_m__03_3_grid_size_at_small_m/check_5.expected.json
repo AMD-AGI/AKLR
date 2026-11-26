@@ -1,0 +1,136 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=64\", [\"narrow 16x4 tile, 256 WGs, 62.9 MB\", \"wide 32x16 tile, 32 WGs, 18.9 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 64
+   },
+   "labels": [
+    "narrow 16x4 tile, 256 WGs, 62.9 MB",
+    "wide 32x16 tile, 32 WGs, 18.9 MB"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.955655595817396,
+   "ratio_low": 1.951706019288643,
+   "ratio_high": 1.959613164920134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=64\", [\"narrow 16x8 tile, 128 WGs, 37.7 MB\", \"wide 64x16 tile, 16 WGs, 15.7 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 64
+   },
+   "labels": [
+    "narrow 16x8 tile, 128 WGs, 37.7 MB",
+    "wide 64x16 tile, 16 WGs, 15.7 MB"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.3374140663424527,
+   "ratio_low": 3.326202939398555,
+   "ratio_high": 3.3486629809287884,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=16\", [\"narrow 16x4 tile, 64 WGs, 15.7 MB\", \"wide 16x16 tile, 16 WGs, 6.3 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 16
+   },
+   "labels": [
+    "narrow 16x4 tile, 64 WGs, 15.7 MB",
+    "wide 16x16 tile, 16 WGs, 6.3 MB"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4345268471569848,
+   "ratio_low": 1.4318730499574175,
+   "ratio_high": 1.4371855628369836,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64\", [\"narrow 16x4 tile, 1024 WGs, 293.6 MB\", \"wide 32x16 tile, 128 WGs, 88.1 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "narrow 16x4 tile, 1024 WGs, 293.6 MB",
+    "wide 32x16 tile, 128 WGs, 88.1 MB"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.72769530264163,
+   "ratio_low": 0.7248289116652239,
+   "ratio_high": 0.7305730289788327,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=256 k=6144 m=256\", [\"narrow 16x4 tile, 1024 WGs, 251.7 MB\", \"wide 64x16 tile, 64 WGs, 62.9 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 256,
+    "k": 6144,
+    "m": 256
+   },
+   "labels": [
+    "narrow 16x4 tile, 1024 WGs, 251.7 MB",
+    "wide 64x16 tile, 64 WGs, 62.9 MB"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0203121803688469,
+   "ratio_low": 1.0161509740125205,
+   "ratio_high": 1.024490427144149,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3328 k=7168 m=32\", [\"narrow 16x8 tile, 832 WGs, 286.3 MB\", \"wide 32x16 tile, 208 WGs, 143.1 MB\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3328,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "narrow 16x8 tile, 832 WGs, 286.3 MB",
+    "wide 32x16 tile, 208 WGs, 143.1 MB"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.786435423838306,
+   "ratio_low": 0.7810394826520982,
+   "ratio_high": 0.7918686437817747,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,532 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=8\", null, \"output SNR against the baseline, dB (counters 8 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 8
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 8 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 46.87741253809676
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 64
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 64 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 46.99421482541178
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 128
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 128 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 46.914298231858204
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 256
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 256 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 46.967313373814235
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 64 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3268173211584706,
+   "ratio_low": 1.3241301839738304,
+   "ratio_high": 1.3295099115125473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3286870817207213,
+   "ratio_low": 1.3259564996602575,
+   "ratio_high": 1.3314232869508673,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 64 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 64 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.00140920723029,
+   "ratio_low": 0.9993896041377662,
+   "ratio_high": 1.0034328916106665,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 256 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 256 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0054834997453432,
+   "ratio_low": 1.004129997569895,
+   "ratio_high": 1.0068388263540256,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=8\", null, \"output SNR against the baseline, dB (counters 8 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 8
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 8 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.168197574446964
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 64
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 64 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.176508683636165
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 128
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 128 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.16859795320808
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "knob": "counter spacing",
+    "spacing_B": 256
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 256 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.170813655724594
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 64 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1931605075385134,
+   "ratio_low": 1.1912056195583187,
+   "ratio_high": 1.1951186036860912,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.193292948323106,
+   "ratio_low": 1.1914029575979008,
+   "ratio_high": 1.1951859372488096,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 64 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 64 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0001109999733948,
+   "ratio_low": 0.9992940600955217,
+   "ratio_high": 1.0009286077135027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 256 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 256 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0009772740233764,
+   "ratio_low": 1.000081856298681,
+   "ratio_high": 1.0018734934553488,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=8\", null, \"output SNR against the baseline, dB (counters 8 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "knob": "counter spacing",
+    "spacing_B": 8
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 8 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.49221194276787
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "knob": "counter spacing",
+    "spacing_B": 64
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 64 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.49954715641968
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "knob": "counter spacing",
+    "spacing_B": 128
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 128 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.49650791332649
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "knob": "counter spacing",
+    "spacing_B": 256
+   },
+   "labels": null,
+   "what": "output SNR against the baseline, dB (counters 256 B apart; 40 = correct)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.48990506887845
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 64 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0288699216930877,
+   "ratio_low": 1.028126375540069,
+   "ratio_high": 1.0296140055824146,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 8 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 8 B apart"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0278534856623345,
+   "ratio_low": 1.027039064459642,
+   "ratio_high": 1.028668552684566,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 64 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 64 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9990120849979941,
+   "ratio_low": 0.9987050650651865,
+   "ratio_high": 0.9993191993142613,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 128 B apart\", \"counters 256 B apart\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter (reset-then-add), MAP 1",
+    "knob": "counter spacing"
+   },
+   "labels": [
+    "counters 128 B apart",
+    "counters 256 B apart"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9989971066689727,
+   "ratio_low": 0.9986209195918566,
+   "ratio_high": 0.9993734354582381,
+   "median": null
+  }
+ ]
+}

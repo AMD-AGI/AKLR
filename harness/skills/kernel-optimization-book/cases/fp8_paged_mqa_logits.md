@@ -7,7 +7,7 @@ regimes: ["one query token per sequence", "paged KV", "batch 1-4", "batch 8-32",
 accuracy: bounded
 gens: [gfx950]
 flydsl: 0.3.2
-basis: measured N=1
+basis: measured N=1 (§ Result); measured N=3, run again on a second GPU, for the grid structure and the floors (32-head kernels)
 measured:
   - {metric: "speedup over aiter's deepgemm_fp8_paged_mqa_logits, one-sided lower bound of the aiter / kernel time ratio over CUDA-graph replays, per size", value: "1.046–1.837; 61 of 61 sizes ≥ 1.03", gpu: MI355X, workload: "64 heads, page size 64, preshuffled fp8 keys, one query token per request; batch 1–256 × 4–9 pool sizes (105428–262144 pages), 4097-page block tables", date: "2026-11-09"}
 ---
@@ -18,12 +18,22 @@ One FlyDSL kernel for the DeepSeek-V4 indexer's fp8 paged MQA logits, `logits[b,
 k_t) · scale_t`, added for DeepSeek-V4-Flash with one query token per request, as in decode. "batch" is the number of
 requests in a call.
 
+Floors, measured on 32-head probe kernels and not on this 64-head kernel, at page 64 with a 50,264-page pool and
+4845-page tables: one launch reads each distinct page once, computes every block-table reference and stores its logits.
+That launch takes 9.30 us at batch 1, 57.1 us at batch 12 and 102.6 us at batch 48 *(field, E10)*. The faster of two 32-head
+kernels reads 9.34, 63.8 and 122.5 us at those sizes: no difference at batch 1, 12% and 20% above the floor
+at 12 and 48. Reading each distinct page once, instead of each block-table reference, takes 49.9 against 69.3 us at
+batch 12 and 70.4 against 269.3 us at batch 48. At batch 1 (1.05 references per distinct page) the per-reference read
+was 7% faster: it ran on 256 workgroups of 4 waves against 1024, so the grid weighs more there than the 5% of pages
+read twice *(field, E10)*. Each kernel in a call costs a launch: one empty launch reads 4.07–4.18 us and two read
+7.60–7.83 us, so a prepass kernel, such as the band path's sort, adds about 3.5 us to a call on this ruler *(field, E10)*.
+
 ## Applies when
 
 - The operands of aiter's `deepgemm_fp8_paged_mqa_logits` at page size 64 with preshuffled keys and 64 heads: q fp8 e4m3
   (batch, 1, 64, 128); the key pool uint8 (n_pages, 64, 1, 132), a page being 64 tokens × 128 fp8 values in aiter's 16 ×
-  16 preshuffled tiles followed by 64 fp32 scales; fp32 weights (batch, 64); int32 `context_lens` and `block_tables`
-  (batch, max_blocks); fp32 logits (batch, max_seq_len) with max_seq_len = 64 · max_blocks.
+  16 preshuffled tiles followed by 64 fp32 scales; fp32 weights (batch, 64); int32 `context_lens` (batch,) and int32
+  `block_tables` (batch, max_blocks); fp32 logits (batch, max_seq_len) with max_seq_len = 64 · max_blocks.
 - Sizes: batch 1, 2, 4, …, 256, each with 4 to 8 of eight recorded pool sizes (105428–123163 pages), and batch 1, 16 and
   64 with a 262,144-page pool (2.2 GB, one size per body), every one with 4097-page tables (262,208 logits per request):
   61 sizes. A call may bring any pool size and table width: the kernel compiles for the call's exact (batch, table
@@ -80,6 +90,46 @@ requests in a call.
   not established (`../pitfalls/speedup_from_another_ruler.md`).
 
 ## Mechanism
+
+**Request-major or page-major: pick it from the sharing ratio first.** This kernel is request-major: a workgroup
+serves one request, so a page that k requests reference is loaded k times unless the re-read hits in L2 (the band path
+below exists for that). A page-major grid gives a workgroup a range of physical pages and serves every block-table
+reference to them. The sharing ratio decides between the two, not the batch: r = page references / distinct pages of
+the call, for block tables drawn uniformly from the pool r = B·M / (P·(1 − e^(−B·M/P))) at batch B, table width M and
+P pool pages. Measured on 32-head kernels at page 64, not on this 64-head kernel *(field, E8)*:
+
+| Batch | Pool (pages) | Table (pages) | r | Page-major | Request-major, a wave a page | Request-major, (request, band) workgroups |
+|---|---|---|---|---|---|---|
+| 1 | 1,200 | 4845 | 4.11 | 9.80 us | 8.50 us | |
+| 4 | 250,000 | 4845 | 1.04 | 45.0 us | 31.9 us | |
+| 4 | 4,845 | 4845 | 4.08 | 19.2 us | 24.2 us | |
+| 8 | 250,000 | 4845 | 1.08 | 74.5 us | 59.7 us | |
+| 8 | 10,000 | 4845 | 3.96 | 29.6 us | 47.3 us | |
+| 24 | 250,000 | 1024 | 1.05 | 60.0 us | 39.5 us | 41.7 us |
+| 24 | 250,000 | 4845 | 1.25 | 172.7 us | 165.2 us | 153.4 us |
+| 24 | 20,000 | 4845 | 5.83 | 58.0 us | 141.0 us | 70.1 us |
+| 48 | 250,000 | 4845 | 1.54 | 295.9 us | 312.5 us | |
+| 48 | 12,000 | 1024 | 4.17 | 40.1 us | 61.6 us | |
+
+At batch 4–48 request-major is 4.5–52% faster at r 1.04–1.25 and page-major is 5.6% to 2.43× faster at r 1.54–5.83,
+so the crossover lies between r 1.25 and 1.54 *(field, E8)*. It is above 1 because page-major streams its bytes more
+slowly: at batch 24, r 1.25, it reads 749 MiB of distinct pages at 4.5 TB/s, where request-major reads r times as many
+bytes at 5.9 TB/s. A pool that fits the 256 MiB MALL does not rescue request-major: at 161 MiB and r 5.83 it takes 141.0
+us against page-major's 58.0. Batch 1 is the exception: page-major's fixed cost loses at r 4.11, 9.80 against 8.50 us
+*(field, E8)*. At this page's sizes r is about 1.01–1.16 at batch 1–8, 1.13–1.34 at 16, 1.27–1.75 at 32 and 1.58–9.95
+at 64–256 over pools of 105,428–262,144 pages (estimated from the formula). From batch 32 up, time a page-major grid
+against this one; it was not measured at 64 heads.
+
+A page-major workgroup serves many requests per page, so it needs their queries at hand. In one 32-head page-major
+kernel, staging the queries in LDS was faster than loading each reference's query from global memory at every place
+measured, and the gain grows with r *(field, E9)*. At r 2.57–4.67 it was 25–35% faster (batch 4 at r 4.08: 18.9
+against 25.3 us; batch 24 at 2.57: 87.6 against 110.8 us; batch 36 at 3.58: 98.6 against 133.4 us; batch 48 at 4.67:
+121.2 against 151.6 us). At r 1.44–1.54 it was 3.8–5.5% faster (batch 8: 50.7 against 53.4 us; batch 48 on a
+250,000-page pool: 305.9 against 317.6 us) *(field, E9)*. A query is heads × 128 fp8 bytes, 4 KiB at 32 heads and 8 KiB
+at 64. So 160 KiB of LDS holds at most 40 requests' queries at 32 heads and 20 at 64, less the reference lists
+(estimated). That kernel stages every query beside 3072-entry reference lists up to batch 24, and writes them over the
+scan's lists up to batch 36. At batch 48 it stages 35 of 48 and loads the rest from global memory (read from its
+source).
 
 **One page, one wave.** A page holds token t, dim d at byte (t // 16) · 2048 + (d // 16) · 256 + (t % 16) · 16 + d % 16,
 so two 16-byte loads give a lane the 32 contiguous dims of one token that a 16x16x128 fp8 operand takes (the preshuffled
@@ -263,3 +313,6 @@ separate run of this kernel, earlier than the table's and on FlyDSL 0.3.4.1, its
 - E4 [2026-11, gfx950, FlyDSL 0.3.4.1, N=1, a separate run, earlier than E5; ruler not stated in the record] this kernel: speedup over aiter 1.030–1.809 per size, 61 of 61 passed; batch 1 1.030–1.134, 2 1.244–1.302, 4 1.294–1.341, 8 1.278–1.307, 16 1.217–1.261, 32 1.241–1.271, 64 1.409–1.700, 128 1.570–1.731, 256 1.696–1.809
 - E5 [2026-11, gfx950, FlyDSL 0.3.2 (aiter dbd8bf5's pin), N=1, one-sided lower bound of the aiter / kernel time ratio over CUDA-graph replays with a 1 GiB cache flush before each call, read at 16 rounds and, where a threshold is still undecided, at 32, α = 0.025 per look] this kernel: speedup over aiter 1.046–1.837 per size, 61 of 61 ≥ 1.03, accuracy passed at every size; batch 1 1.046–1.110, 2 1.206–1.301, 4 1.327–1.390, 8 1.296–1.311, 16 1.203–1.257, 32 1.241–1.269, 64 1.434–1.674, 128 1.572–1.727, 256 1.796–1.837
 - E7 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=8 rounds in one process, per-kernel times of CUDA-graph replays summed per call, with a 1 GiB flush per call] this kernel (band path) against a copy forced to the slice path and against aiter, batch 64, 128, 256, each request owning its pages, contexts uniform in 8,192–49,152 tokens: band / slice speed 0.882–0.937 with the pages scattered over the pool, 0.194–0.514 with one contiguous run per request, there band at 0.266–0.471 of aiter's speed; band and slice outputs bitwise equal inside the context
+- E8 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] the sharing ratio r (references / distinct pages) decides between a page-major grid (a workgroup per range of physical pages, queries in LDS) and a request-major one: request-major faster at r 1.04-1.25 (batch 4, r 1.04: 31.9 against 45.0 us; batch 8, r 1.08: 59.7 against 74.5 us; batch 24, r 1.05: 39.5 against 60.0 us; batch 24, r 1.25: 165.2 us, (request, band) workgroups 153.4 us, against 172.7 us), page-major faster at r 1.54-5.83 (batch 48, r 1.54: 295.9 against 312.5 us; batch 4, r 4.08: 19.2 against 24.2 us; batch 8, r 3.96: 29.6 against 47.3 us; batch 24, r 5.83: 58.0 against 141.0 us and 70.1 us; batch 48, r 4.17: 40.1 against 61.6 us); batch 1, r 4.11: request-major 8.50 against 9.80 us; every arm within SNR 138-142 dB of aiter's output (32-head page-major kernel, its own request-major path and a request-major kernel with (request, band) workgroups for L2 reuse; fp8 paged MQA logits, 32 heads, page 64, 1024- and 4845-page tables, pools of 1,200-250,000 pages) check: checks/structure__logits_request_or_page_major/check_2.py
+- E9 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] a page-major kernel with its queries staged in LDS against the same kernel loading each reference's query from global memory: LDS faster at every place, batch 4, r 4.08: 18.9 against 25.3 us; batch 8, r 1.44: 50.7 against 53.4 us; batch 24, r 2.57: 87.6 against 110.8 us; batch 36, r 3.58: 98.6 against 133.4 us; batch 48, r 4.67: 121.2 against 151.6 us; batch 48, r 1.54 (250,000 pages): 305.9 against 317.6 us (32-head page-major kernel, LDS staging on and off; fp8 paged MQA logits, 32 heads, page 64, 4845-page tables, pools of 4,845-250,000 pages) check: checks/structure__logits_request_or_page_major/check_3.py
+- E10 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] floor probe (one launch: each distinct page read once, every reference's 8 MFMAs and logit epilogue, its 64 logits stored) 9.30, 57.1 and 102.6 us at batch 1, 12 and 48, against two 32-head kernels, 9.34, 63.8 and 122.5 us and 10.0, 67.9 and 124.3 us; read only, distinct pages once (1024 workgroups × 4 waves) against every block-table reference (256 × 4): 9.72 against 9.09 us at batch 1, 49.9 against 69.3 us at 12, 70.4 against 269.3 us at 48; one empty launch 4.07-4.18 us, two 7.60-7.83 us (fp8 paged MQA logits probes and 32-head kernels, 32 heads, page 64, 50,264-page pool, 4845-page tables, batch 1, 12, 48) check: checks/probe__logits_32_heads/check_floor.py

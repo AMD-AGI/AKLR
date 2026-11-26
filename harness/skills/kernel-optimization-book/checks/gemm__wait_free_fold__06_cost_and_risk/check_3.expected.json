@@ -1,0 +1,156 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g5"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=dispatch tag, workspace reused, zeroed once\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "dispatch tag, workspace reused, zeroed once"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=dispatch tag, workspace reused, random words before every call\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "dispatch tag, workspace reused, random words before every call"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=constant tag, workspace reused, zeroed once (a tag that repeats)\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "constant tag, workspace reused, zeroed once (a tag that repeats)"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=constant tag, words preset to another tag before every call\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "constant tag, words preset to another tag before every call"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=constant tag, words preset to this tag | SPLIT before every call\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "constant tag, words preset to this tag | SPLIT before every call"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=constant tag, words preset to this tag | 1 (part-way) before every call\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "constant tag, words preset to this tag | 1 (part-way) before every call"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split_k=4 counter=reset-then-add, 56-bit tag arm=constant tag, words preset to this tag | 2 (part-way) before every call\", null, \"wrong calls of 40\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "split_k": 4,
+    "counter": "reset-then-add, 56-bit tag",
+    "arm": "constant tag, words preset to this tag | 2 (part-way) before every call"
+   },
+   "labels": null,
+   "what": "wrong calls of 40",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  }
+ ]
+}

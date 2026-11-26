@@ -1,0 +1,268 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 loop=p3A four-wave\", [\"p3A four-wave 64x96 (knobs of m=512)\", \"p3A four-wave 128x96 (knobs of m=1024)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 64x96 (knobs of m=512)",
+    "p3A four-wave 128x96 (knobs of m=1024)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1816614746299554,
+   "ratio_low": 1.180371359430247,
+   "ratio_high": 1.1829529998920267,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 loop=p3B aiter\", [\"p3B aiter four-wave full-tile 64x96 (row of m=512)\", \"p3B aiter four-wave full-tile 128x96 (row of m=1024)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter four-wave full-tile 64x96 (row of m=512)",
+    "p3B aiter four-wave full-tile 128x96 (row of m=1024)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3538645545111456,
+   "ratio_low": 1.3481325578523056,
+   "ratio_high": 1.3596209225016518,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 loop=p3A four-wave\", [\"p3A four-wave 128x96 (knobs of m=1024)\", \"p3A four-wave 64x96 (knobs of m=512)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 128x96 (knobs of m=1024)",
+    "p3A four-wave 64x96 (knobs of m=512)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3046954727889757,
+   "ratio_low": 1.3028450228433128,
+   "ratio_high": 1.3065485509559094,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 loop=p3A four-wave\", [\"p3A four-wave 128x96 (knobs of m=1024)\", \"p3A four-wave 128x192 (knobs of m=2048)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 128x96 (knobs of m=1024)",
+    "p3A four-wave 128x192 (knobs of m=2048)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3315783022352696,
+   "ratio_low": 1.3297245825523982,
+   "ratio_high": 1.3334346061199434,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 loop=p3B aiter\", [\"p3B aiter four-wave full-tile 128x96 (row of m=1024)\", \"p3B aiter four-wave full-tile 64x96 (row of m=512)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter four-wave full-tile 128x96 (row of m=1024)",
+    "p3B aiter four-wave full-tile 64x96 (row of m=512)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2956601199838818,
+   "ratio_low": 1.294728044862855,
+   "ratio_high": 1.296592866106077,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 loop=p3B aiter\", [\"p3B aiter four-wave full-tile 128x96 (row of m=1024)\", \"p3B aiter eight-wave half-tile 128x192 (row of m=2048)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter four-wave full-tile 128x96 (row of m=1024)",
+    "p3B aiter eight-wave half-tile 128x192 (row of m=2048)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3406762011621811,
+   "ratio_low": 1.3398295340399806,
+   "ratio_high": 1.3415234033115604,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 loop=p3A four-wave\", [\"p3A four-wave 256x192 (knobs of m=4096)\", \"p3A four-wave 256x256 (knobs of m=16384)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 256x192 (knobs of m=4096)",
+    "p3A four-wave 256x256 (knobs of m=16384)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1804889764633326,
+   "ratio_low": 1.1790001018817566,
+   "ratio_high": 1.181979731237723,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 loop=p3A four-wave\", [\"p3A four-wave 256x192 (knobs of m=4096)\", \"p3A four-wave 128x192 (knobs of m=2048)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 256x192 (knobs of m=4096)",
+    "p3A four-wave 128x192 (knobs of m=2048)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1679544093474847,
+   "ratio_low": 1.1670048057471403,
+   "ratio_high": 1.1689047856498724,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 loop=p3B aiter\", [\"p3B aiter eight-wave half-tile 256x192 (row of m=4096)\", \"p3B aiter eight-wave half-tile 256x256 (row of m=16384)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter eight-wave half-tile 256x192 (row of m=4096)",
+    "p3B aiter eight-wave half-tile 256x256 (row of m=16384)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0696457869721967,
+   "ratio_low": 1.0689205601506355,
+   "ratio_high": 1.070371505835882,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 loop=p3B aiter\", [\"p3B aiter eight-wave half-tile 256x192 (row of m=4096)\", \"p3B aiter eight-wave half-tile 128x192 (row of m=2048)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter eight-wave half-tile 256x192 (row of m=4096)",
+    "p3B aiter eight-wave half-tile 128x192 (row of m=2048)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2326063527799442,
+   "ratio_low": 1.230565034521916,
+   "ratio_high": 1.2346510572712182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 loop=p3A four-wave\", [\"p3A four-wave 256x256 (knobs of m=16384)\", \"p3A four-wave 256x192 (knobs of m=8192)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "loop": "p3A four-wave"
+   },
+   "labels": [
+    "p3A four-wave 256x256 (knobs of m=16384)",
+    "p3A four-wave 256x192 (knobs of m=8192)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.114084265397905,
+   "ratio_low": 1.1120977176139213,
+   "ratio_high": 1.1160743617658266,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 loop=p3B aiter\", [\"p3B aiter eight-wave half-tile 256x256 (row of m=16384)\", \"p3B aiter eight-wave half-tile 256x192 (row of m=8192)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "loop": "p3B aiter"
+   },
+   "labels": [
+    "p3B aiter eight-wave half-tile 256x256 (row of m=16384)",
+    "p3B aiter eight-wave half-tile 256x192 (row of m=8192)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0444428200335043,
+   "ratio_low": 1.043761223233878,
+   "ratio_high": 1.045124861929372,
+   "median": null
+  }
+ ]
+}

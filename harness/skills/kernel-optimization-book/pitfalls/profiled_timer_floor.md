@@ -19,11 +19,28 @@ sources:
 
 ## Symptom
 
-Timed in a process that profiles the GPU queue, a kernel and its baseline that differ a lot read about the same,
-both between 4.0 and 4.6 µs. A 1.7 µs bmm against a 2.6 µs baseline read 4.09 against 4.10 µs by CUDA events in a
-process that forced queue profiling, and was judged not faster *(field, E2)*. An empty kernel (a one-element
-`zero_`) read 4.19 µs on a Kineto graph timer and 1.70 µs replayed back to back in a graph without profiling
-*(field, E1)*. A kernel several times longer than the floor is not held to it.
+A candidate and its baseline that differ a lot read about the same, or much closer than they run, when timed by a
+ruler that profiles the GPU queue. On MI355X an empty kernel (a one-element `zero_`) reads 1.73 µs replayed back to
+back in a CUDA graph with CUDA events, 3.93 µs on the same ruler with `GPU_FORCE_QUEUE_PROFILING=1`, and 4.28 µs on
+a kernel tracer built on rocprofiler-sdk that flushes the cache before each call *(field, E6)*. A kernel shorter
+than that floor reads at it. What decides is each arm's back-to-back time against the empty kernel on the ruler
+that judges them: if either arm is under about 10 µs back to back, its profiled reading is not its cost.
+
+- Both arms under the floor: a FlyDSL bf16 bmm of N 128 × K 512 at batch 12, m = 8, against aiter's CK batched
+  GEMM runs 1.72 against 2.59 µs back to back (1.51×). With queue profiling forced it reads 4.03 against 4.01 µs,
+  no difference, so the gain reads as none; on the tracer it reads 4.17 against 4.85 µs (1.16×), compressed but not
+  erased *(field, E7)*.
+- One arm under the floor: at m = 112 the same pair runs 2.11 against 7.72 µs back to back (3.66×), and reads 4.01
+  against 7.76 µs (1.93×) with queue profiling forced and 4.19 against 9.80 µs (2.33×) on the tracer *(field, E7)*.
+  The FlyDSL bmm stays at 1.72–2.11 µs back to back from m = 8 to 112 and reads the floor on both profiled rulers at
+  both m, while the baseline grows from 2.59 to 7.72 µs: the ratio is understated even with the baseline far above
+  the floor.
+- The floor does not end at its value. `zero_` of fp32 buffers, profiled reading over back-to-back time: 16 MiB
+  (4.1 µs back to back) +34% with queue profiling forced and +43% on the tracer (5.88 µs); 64 MiB (10.1 µs) no
+  difference forced, +9% on the tracer (10.99 µs); 128 MiB (17.9 µs) no difference forced, +2.5% on the tracer;
+  256 MiB (33.4 µs on the tracer) no difference on either *(field, E6)*. Forced queue profiling lifts every kernel of
+  1.7–2.6 µs to 3.9–4.0 µs and is gone by 10 µs. The tracer's excess at 10–18 µs is on 64–128 MiB writes after its
+  cache flush, which the back-to-back graph does not do, so part of it may be cache state rather than the profiler.
 
 ## Root cause
 
@@ -67,3 +84,5 @@ back-to-back time, not the profiled reading.
 - E3 [2026-11, gfx950, FlyDSL 0.3.2, N=3, back-to-back timing, kernels of the timed graph from Kineto] one bmm kernel per call, the readings still 4.1-4.3 µs
 - E4 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, Triton 3.8.0, N=3 GPUs, per kernel 8 back-to-back and 80 tracer readings, one kernel tracer built on rocprofiler-sdk over graph replays against back-to-back graph replay with CUDA events in a process without queue profiling] a 256-workgroup spin kernel: 1.8–3.5 µs back to back read 4.40–4.56 µs; from about 5.4 µs back to back up to 21.6 µs, within 0.08 µs
 - E5 [2026-11, gfx950 (MI355X), torch 2.11.0+rocm10.0.0, FlyDSL 0.3.2, aiter dbd8bf5, N=3 processes × 5 readings, the tracer of E4 against back-to-back graph replay with CUDA events in a clean process] a bmm of N 128 × K 512 at batch 12, m = 8: candidate 1.76 → 4.30 µs, aiter CK baseline 2.64 → 4.85 µs, ratio 1.50 → 1.13; empty kernel 1.61 → 4.42 µs
+- E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replays timed three ways: a kernel tracer built on rocprofiler-sdk with the cache flushed before each call; 100 back-to-back calls in one graph replayed between CUDA events, no flush, in a process without and in one with GPU_FORCE_QUEUE_PROFILING=1; run again on a second GPU] one-element `zero_` 1.73 µs back to back, 3.93 µs with queue profiling forced, 4.28 µs on the tracer; `zero_` of 16/64/128/256 MiB fp32 4.1/10.1/17.9/33.3 µs back to back, tracer over back-to-back 1.43/1.09/1.025/1.001 (5.88/10.99/18.34/33.36 µs), forced over clean back-to-back 1.34/1.002/1.001/1.000 (`zero_` of 1 element to 256 MiB fp32) check: checks/pitfalls__profiled_timer_floor__00_symptom/check_1.py
+- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the three rulers of E6, run again on a second GPU] m = 8: back to back 1.720 vs 2.586 µs, baseline over FlyDSL 1.505 (1.502–1.509); queue profiling forced 4.027 vs 4.006 µs, 0.992, no difference; tracer 4.172 vs 4.852 µs, 1.162 (1.160–1.164); m = 112: back to back 2.108 vs 7.717 µs, 3.66; forced 4.007 vs 7.758 µs, 1.93; tracer 4.191 vs 9.798 µs, 2.33 (FlyDSL bf16 bmm against aiter's CK batched GEMM, SNR above 30 dB, N 128 × K 512, batch 12, m 8 and 112) check: checks/pitfalls__profiled_timer_floor__00_symptom/check_1.py

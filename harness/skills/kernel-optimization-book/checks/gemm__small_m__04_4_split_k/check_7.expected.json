@@ -1,0 +1,292 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release fence before the counter add\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release fence before the counter add"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6025368283878982,
+   "ratio_low": 1.599335193616872,
+   "ratio_high": 1.6057448723627288,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.1288914318792824,
+   "ratio_low": 2.125772399526577,
+   "ratio_high": 2.1320150406216416,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"+ agent release fence before the counter add\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "+ agent release fence before the counter add",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3284508625120837,
+   "ratio_low": 1.3273605150920733,
+   "ratio_high": 1.329542105587406,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release fence before the counter add\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release fence before the counter add"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.6949217083839883,
+   "ratio_low": 2.693727635470547,
+   "ratio_high": 2.696116310604886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 4.343421846887875,
+   "ratio_low": 4.340875510090295,
+   "ratio_high": 4.345969677354433,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"+ agent release fence before the counter add\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "+ agent release fence before the counter add",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.6117061335679432,
+   "ratio_low": 1.6110559761092098,
+   "ratio_high": 1.6123565534041036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release fence before the counter add\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release fence before the counter add"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.4921624471509802,
+   "ratio_low": 2.4909132584536726,
+   "ratio_high": 2.4934122623142616,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.9510720225831935,
+   "ratio_low": 3.948450233406581,
+   "ratio_high": 3.9536955526399176,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"+ agent release fence before the counter add\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 128,
+    "split_k": 8,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "+ agent release fence before the counter add",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5853990686281412,
+   "ratio_low": 1.5846219042659817,
+   "ratio_high": 1.5861766141439655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release fence before the counter add\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release fence before the counter add"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.06758109444951,
+   "ratio_low": 2.0669269894258373,
+   "ratio_high": 2.0682354064729385,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"stores + s_waitcnt, no fence\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "stores + s_waitcnt, no fence",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.056428257026083,
+   "ratio_low": 3.054146488666388,
+   "ratio_high": 3.0587117301065128,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter, MAP 1 knob=hand-off ordering\", [\"+ agent release fence before the counter add\", \"+ agent release and acquire fences\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "split_k": 4,
+    "fold": "arrival counter, MAP 1",
+    "knob": "hand-off ordering"
+   },
+   "labels": [
+    "+ agent release fence before the counter add",
+    "+ agent release and acquire fences"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4782628189197347,
+   "ratio_low": 1.477308151460258,
+   "ratio_high": 1.4792181033053127,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,136 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g4"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=38720 k=6144 m=24\", [\"1 M-block of 32 rows, 16-col tiles\", \"2 M-blocks of 16 rows, 16-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 38720,
+    "k": 6144,
+    "m": 24
+   },
+   "labels": [
+    "1 M-block of 32 rows, 16-col tiles",
+    "2 M-blocks of 16 rows, 16-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4803052422089962,
+   "ratio_low": 1.4798762791704534,
+   "ratio_high": 1.4807343295885338,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=38720 k=6144 m=48\", [\"1 M-block of 48 rows, 16-col tiles\", \"3 M-blocks of 16 rows, 16-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 38720,
+    "k": 6144,
+    "m": 48
+   },
+   "labels": [
+    "1 M-block of 48 rows, 16-col tiles",
+    "3 M-blocks of 16 rows, 16-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.76032907975596,
+   "ratio_low": 1.7598760138796938,
+   "ratio_high": 1.7607822622703795,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=38720 k=6144 m=64\", [\"1 M-block of 64 rows, 16-col tiles\", \"2 M-blocks of 32 rows, 16-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 38720,
+    "k": 6144,
+    "m": 64
+   },
+   "labels": [
+    "1 M-block of 64 rows, 16-col tiles",
+    "2 M-blocks of 32 rows, 16-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4233207023482186,
+   "ratio_low": 1.4229028239824215,
+   "ratio_high": 1.4237387034366118,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=38720 k=6144 m=96\", [\"1 M-block of 96 rows, 16-col tiles\", \"2 M-blocks of 48 rows, 16-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 38720,
+    "k": 6144,
+    "m": 96
+   },
+   "labels": [
+    "1 M-block of 96 rows, 16-col tiles",
+    "2 M-blocks of 48 rows, 16-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2698949287004446,
+   "ratio_low": 1.2695959487988377,
+   "ratio_high": 1.2701939790094765,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=4096 m=32\", [\"1 M-block of 32 rows, 16-col tiles\", \"2 M-blocks of 16 rows, 16-col tiles\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 4096,
+    "m": 32
+   },
+   "labels": [
+    "1 M-block of 32 rows, 16-col tiles",
+    "2 M-blocks of 16 rows, 16-col tiles"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0489159162901345,
+   "ratio_low": 1.048454306258373,
+   "ratio_high": 1.0493777295580502,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=24\", [\"1 M-block of 32 rows, 4-col tiles, 256 WGs\", \"2 M-blocks of 16 rows, 8-col tiles, 256 WGs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 24
+   },
+   "labels": [
+    "1 M-block of 32 rows, 4-col tiles, 256 WGs",
+    "2 M-blocks of 16 rows, 8-col tiles, 256 WGs"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7964907678958564,
+   "ratio_low": 0.7959403984623,
+   "ratio_high": 0.7970415178937287,
+   "median": null
+  }
+ ]
+}

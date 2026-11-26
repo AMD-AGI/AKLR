@@ -1,0 +1,111 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=AITER_CONFIG_GEMM_BF16 file after=no_clear\", null, \"lookup sees the edit (1/0); statement implies\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "AITER_CONFIG_GEMM_BF16 file",
+    "after": "no_clear"
+   },
+   "labels": null,
+   "what": "lookup sees the edit (1/0); statement implies",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=AITER_CONFIG_GEMM_BF16 file after=outer_cleared\", null, \"lookup sees the edit (1/0); statement implies\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "AITER_CONFIG_GEMM_BF16 file",
+    "after": "outer_cleared"
+   },
+   "labels": null,
+   "what": "lookup sees the edit (1/0); statement implies",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=AITER_CONFIG_GEMM_BF16 file after=inner_after_outer_cleared\", null, \"lookup sees the edit (1/0); statement implies\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "AITER_CONFIG_GEMM_BF16 file",
+    "after": "inner_after_outer_cleared"
+   },
+   "labels": null,
+   "what": "lookup sees the edit (1/0); statement implies",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=AITER_CONFIG_GEMM_BF16 file after=both_cleared\", null, \"lookup sees the edit (1/0); statement implies\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "AITER_CONFIG_GEMM_BF16 file",
+    "after": "both_cleared"
+   },
+   "labels": null,
+   "what": "lookup sees the edit (1/0); statement implies",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=4096 m=96 table=AITER_CONFIG_GEMM_BF16 file after=new_process\", null, \"lookup sees the edit (1/0); statement implies\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 4096,
+    "m": 96,
+    "table": "AITER_CONFIG_GEMM_BF16 file",
+    "after": "new_process"
+   },
+   "labels": null,
+   "what": "lookup sees the edit (1/0); statement implies",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

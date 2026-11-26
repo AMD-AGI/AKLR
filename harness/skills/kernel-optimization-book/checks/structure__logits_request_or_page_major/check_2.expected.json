@@ -1,0 +1,341 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=1 n_pages=1200 max_blocks=4845 refs_per_distinct_page=4.11 distinct_page_MiB=9.5 pool_MiB=10\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 1,
+    "n_pages": 1200,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 4.11,
+    "distinct_page_MiB": 9.5,
+    "pool_MiB": 10
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8678779038483159,
+   "ratio_low": 0.86721834166357,
+   "ratio_high": 0.8685379676625298,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=4 n_pages=4845 max_blocks=4845 refs_per_distinct_page=4.075 distinct_page_MiB=38.3 pool_MiB=39\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 4,
+    "n_pages": 4845,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 4.075,
+    "distinct_page_MiB": 38.3,
+    "pool_MiB": 39
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2587843141081274,
+   "ratio_low": 1.2567413277561579,
+   "ratio_high": 1.2608306215836582,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=4 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.039 distinct_page_MiB=150.2 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 4,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.039,
+    "distinct_page_MiB": 150.2,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.7061299293452118,
+   "ratio_low": 0.7048732185222382,
+   "ratio_high": 0.7073888807442934,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=8 n_pages=10000 max_blocks=4845 refs_per_distinct_page=3.958 distinct_page_MiB=78.9 pool_MiB=81\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 8,
+    "n_pages": 10000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 3.958,
+    "distinct_page_MiB": 78.9,
+    "pool_MiB": 81
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.594835005789045,
+   "ratio_low": 1.5917950564783505,
+   "ratio_high": 1.5978807606786514,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=8 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.08 distinct_page_MiB=289.3 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 8,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.08,
+    "distinct_page_MiB": 289.3,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.8028175534662929,
+   "ratio_low": 0.8015410801270729,
+   "ratio_high": 0.804096059619833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=20000 max_blocks=4845 refs_per_distinct_page=5.831 distinct_page_MiB=160.7 pool_MiB=161\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 20000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 5.831,
+    "distinct_page_MiB": 160.7,
+    "pool_MiB": 161
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.421913252008027,
+   "ratio_low": 2.4157319994662383,
+   "ratio_high": 2.4281103208253767,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=20000 max_blocks=4845 refs_per_distinct_page=5.831 distinct_page_MiB=160.7 pool_MiB=161\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 20000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 5.831,
+    "distinct_page_MiB": 160.7,
+    "pool_MiB": 161
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2043093141842263,
+   "ratio_low": 1.2014163737250305,
+   "ratio_high": 1.2072092206750853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.251 distinct_page_MiB=749.1 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.251,
+    "distinct_page_MiB": 749.1,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9595549965003094,
+   "ratio_low": 0.9576768002977339,
+   "ratio_high": 0.9614368762221831,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.251 distinct_page_MiB=749.1 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.251,
+    "distinct_page_MiB": 749.1,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.890051975144122,
+   "ratio_low": 0.8889834536011461,
+   "ratio_high": 0.8911217810060392,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=250000 max_blocks=1024 refs_per_distinct_page=1.05 distinct_page_MiB=188.6 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 250000,
+    "max_blocks": 1024,
+    "refs_per_distinct_page": 1.05,
+    "distinct_page_MiB": 188.6,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6616656533931361,
+   "ratio_low": 0.6596176899208734,
+   "ratio_high": 0.6637199753279565,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=250000 max_blocks=1024 refs_per_distinct_page=1.05 distinct_page_MiB=188.6 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 250000,
+    "max_blocks": 1024,
+    "refs_per_distinct_page": 1.05,
+    "distinct_page_MiB": 188.6,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "p2A as delivered (request-major slices / request-band L2 reuse; sort + band from 36)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6943682785448754,
+   "ratio_low": 0.693207583127081,
+   "ratio_high": 0.6955309174120574,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=48 n_pages=12000 max_blocks=1024 refs_per_distinct_page=4.165 distinct_page_MiB=95.1 pool_MiB=97\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 48,
+    "n_pages": 12000,
+    "max_blocks": 1024,
+    "refs_per_distinct_page": 4.165,
+    "distinct_page_MiB": 95.1,
+    "pool_MiB": 97
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5303403399945261,
+   "ratio_low": 1.5267878995174757,
+   "ratio_high": 1.533901046081585,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=48 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.536 distinct_page_MiB=1219.7 pool_MiB=2014\", [\"page-major, a workgroup per page range, queries in LDS (p2B path)\", \"request-major, a wave per page, query in registers (p2B small-batch path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 48,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.536,
+    "distinct_page_MiB": 1219.7,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, a workgroup per page range, queries in LDS (p2B path)",
+    "request-major, a wave per page, query in registers (p2B small-batch path)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0578276432141291,
+   "ratio_low": 1.056634316327324,
+   "ratio_high": 1.0590223178037645,
+   "median": null
+  }
+ ]
+}

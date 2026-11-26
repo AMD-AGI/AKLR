@@ -143,6 +143,14 @@ EVIDENCE_E_RE = re.compile(r"^-\s+(E\d+)\s+\[(\d{4}-\d{2}),([^\]]*)\](.*)$")
 EVIDENCE_S_RE = re.compile(r"^-\s+(S\d+)\s+\S")
 N_RE = re.compile(r"\bN=(\d+|\?)")
 TOOLCHAIN_RE = re.compile(r"\bFlyDSL\s+(\d[\w.+-]*|\?)")
+CHECK_RE = re.compile(r"\bcheck:\s+(checks/[\w./+-]+\.py)\b")
+# An evidence line a statement cites must name a test case with a frozen result (--require-checks: an error;
+# otherwise a warning, counted). Statements under this heading are records nobody could test here.
+REQUIRE_CHECKS = False
+# The test cases, and the tools that compute an op's floor and nearest measurements from its schema, run on the host
+# repository's contracts and timer: they import it and name its kernels. Pages do not.
+RUNS_ON_HOST_REPOSITORY = ("checks/", "analysis/roofline.py", "analysis/advise.py")
+UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
 LOCAL_TRACE_RE = re.compile(r"\blocal:(?=[/~])|(?<![\w$}/.-])/workspace/code/|/shared_nfs\b")
 # The book cites nothing of the repository it is kept in: not its name, its files, the names and hashes of its
@@ -260,6 +268,7 @@ class Evidence:
     line: int
     n: str | None  # "3", "?" or None for an S line
     flydsl: str | None  # the FlyDSL version the line names
+    check: str | None = None  # the test case that measures the line: `check: checks/<order>/check_1.py`
 
 
 def _flat_front(text: str) -> dict:
@@ -728,12 +737,28 @@ def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
         toolchain = TOOLCHAIN_RE.search(conditions)
         if not n:
             issues.append(Issue("error", page.rel, line_no, f"{ident} gives no N=<k> or N=?"))
+        check = CHECK_RE.search(measured.group(4))
         found[ident] = Evidence(
             ident,
             line_no,
             n.group(1) if n else None,
             toolchain.group(1) if toolchain else None,
+            check.group(1) if check else None,
         )
+        if check:
+            path = SKILL_ROOT / check.group(1)
+            if not path.is_file():
+                issues.append(Issue("error", page.rel, line_no, f"{ident}: no test case at `{check.group(1)}`"))
+            elif not path.with_name(path.stem + ".expected.json").is_file():
+                issues.append(
+                    Issue(
+                        "error",
+                        page.rel,
+                        line_no,
+                        f"{ident}: `{check.group(1)}` has no frozen result beside it (`kbcheck.py freeze`): "
+                        "it was not run again on a second GPU, or the two disagreed",
+                    )
+                )
     return found, issues
 
 
@@ -774,9 +799,22 @@ def check_body(page: Page, level: str) -> Iterable[Issue]:
                 f"`{mark.group(0)[:30]}`: mark a measured number *(field, E<n>)*",
             )
             continue
-        for ident in re.findall(r"E\d+", canon.group(1)):
+        idents = re.findall(r"E\d+", canon.group(1))
+        for ident in idents:
             if ident not in evidence:
                 yield Issue("error", page.rel, line, f"{ident} is not in ## Evidence")
+        # a statement stands on a test case: at least one evidence line it cites names one
+        start, _ = sections.get(UNVERIFIED_HEADING, (None, ""))
+        unverified_from = _line_of(page, start) if start is not None else None
+        in_unverified = unverified_from is not None and line >= unverified_from
+        if not in_unverified and not any(evidence[i].check for i in idents if i in evidence):
+            yield Issue(
+                "error" if REQUIRE_CHECKS else "warn",
+                page.rel,
+                line,
+                f"{', '.join(idents)}: no test case behind this statement (an evidence line ends `check: "
+                "checks/<order>/check_<k>.py`), and it is not under `## Unverified records`",
+            )
     weak = {e.ident for e in evidence.values() if e.n in ("1", "?")}
     single = str((page.front or {}).get("basis")) == "single-observation"
     for start, block in _blocks(unquoted):
@@ -1022,6 +1060,8 @@ def lint_other_files() -> list[Issue]:
     issues: list[Issue] = []
     for path in other_files():
         rel = path.relative_to(SKILL_ROOT).as_posix()
+        if rel.startswith(RUNS_ON_HOST_REPOSITORY):
+            continue  # a test case or a tool that runs on the host repository's contracts names them
         snapshot = path.suffix == ".md" and not rel.endswith(".review.md")
         text = path.read_text(encoding="utf-8", errors="replace")
         issues += host_repository_issues(rel, text, HOST_REPOSITORY_ALWAYS if snapshot else None)
@@ -1052,7 +1092,7 @@ def stale(paths: Iterable[Path], version: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    global CHECK_HOST_REPOSITORY, HOME_ROOT, REPO_ROOT, SKILL_ROOT
+    global CHECK_HOST_REPOSITORY, HOME_ROOT, REPO_ROOT, REQUIRE_CHECKS, SKILL_ROOT
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -1063,6 +1103,11 @@ def main(argv: list[str] | None = None) -> int:
         help="list what is not checked against VERSION, then exit",
     )
     parser.add_argument("--errors-only", action="store_true", help="do not print warnings")
+    parser.add_argument(
+        "--require-checks",
+        action="store_true",
+        help="a measured statement without a test case behind it is an error, not a warning",
+    )
     parser.add_argument(
         "--skill-root",
         type=Path,
@@ -1080,6 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     CHECK_HOST_REPOSITORY = not args.cites_host_repository
+    REQUIRE_CHECKS = args.require_checks
     if args.skill_root:
         SKILL_ROOT = args.skill_root.resolve()
         REPO_ROOT = _repository_of(SKILL_ROOT)

@@ -1,0 +1,324 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=8 tile=16x32 nonpersistent\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 8,
+    "tile": "16x32 nonpersistent"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9927192308764381,
+   "ratio_low": 0.9919448552565343,
+   "ratio_high": 0.9934942110234963,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=8 tile=16x32 nonpersistent\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 8,
+    "tile": "16x32 nonpersistent"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9996029806563875,
+   "ratio_low": 0.9987590342323287,
+   "ratio_high": 1.0004476402109836,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=64 tile=64x32 nonpersistent\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 64,
+    "tile": "64x32 nonpersistent"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0081875482133666,
+   "ratio_low": 1.0068866238639091,
+   "ratio_high": 1.0094901533917506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=64 tile=64x32 nonpersistent\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 64,
+    "tile": "64x32 nonpersistent"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.00163239934368,
+   "ratio_low": 1.000630993740029,
+   "ratio_high": 1.002634807128144,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=128 tile=64x64 nonpersistent\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 128,
+    "tile": "64x64 nonpersistent"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.020792888060896,
+   "ratio_low": 1.019943423003903,
+   "ratio_high": 1.0216430605991738,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=128 tile=64x64 nonpersistent\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 128,
+    "tile": "64x64 nonpersistent"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0047407577264487,
+   "ratio_low": 1.0040541983790348,
+   "ratio_high": 1.0054277865343142,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0313887749063002,
+   "ratio_low": 1.0294499319811612,
+   "ratio_high": 1.0333312694047423,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=256 tile=128x128 nonpersistent\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 256,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0052899742226524,
+   "ratio_low": 1.0046949250953914,
+   "ratio_high": 1.0058853757787503,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0909336764917554,
+   "ratio_low": 1.0904247109534841,
+   "ratio_high": 1.091442879594268,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=893 tile=128x128 nonpersistent\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 893,
+    "tile": "128x128 nonpersistent"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.014368812587719,
+   "ratio_low": 1.013927369315375,
+   "ratio_high": 1.0148104480554496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1955651360895034,
+   "ratio_low": 1.194313931251604,
+   "ratio_high": 1.1968176517331341,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=2732 tile=160x256 persistent 8-wave\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 2732,
+    "tile": "160x256 persistent 8-wave"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0206691755875013,
+   "ratio_low": 1.0192201699599777,
+   "ratio_high": 1.022120241238335,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave (+96x64 tail none)\", [\"CShuffle via LDS, 16 B stores\", \"direct register store, 8 B per lane\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave (+96x64 tail none)"
+   },
+   "labels": [
+    "CShuffle via LDS, 16 B stores",
+    "direct register store, 8 B per lane"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3707132821477843,
+   "ratio_low": 1.368566369386179,
+   "ratio_high": 1.3728635628384207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=7168 k=1536 m=16384 tile=256x256 persistent 8-wave (+96x64 tail none)\", [\"CShuffle fed by swapped MFMA operands (8 B LDS writes)\", \"CShuffle fed by natural operands (2 B LDS writes)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 7168,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x256 persistent 8-wave (+96x64 tail none)"
+   },
+   "labels": [
+    "CShuffle fed by swapped MFMA operands (8 B LDS writes)",
+    "CShuffle fed by natural operands (2 B LDS writes)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0194906905572065,
+   "ratio_low": 1.018592557451575,
+   "ratio_high": 1.0203896155821088,
+   "median": null
+  }
+ ]
+}

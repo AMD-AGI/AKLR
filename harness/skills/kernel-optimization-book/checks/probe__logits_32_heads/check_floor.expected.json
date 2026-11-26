@@ -1,0 +1,337 @@
+{
+ "check": "check_floor.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=1 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)\", \"p2B (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 1,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)",
+    "p2B (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0070216834048662,
+   "ratio_low": 1.0012611832746503,
+   "ratio_high": 1.0128153250992458,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=1 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)\", \"p2A (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 1,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)",
+    "p2A (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0666916289921724,
+   "ratio_low": 1.0602819970186004,
+   "ratio_high": 1.0731400085651115,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=1 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"read only, distinct pages once (G1024 W4 D2)\", \"read only, every block-table reference (G256 W4 D2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 1,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "read only, distinct pages once (G1024 W4 D2)",
+    "read only, every block-table reference (G256 W4 D2)"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9334643661947859,
+   "ratio_low": 0.9289335619592455,
+   "ratio_high": 0.9380172690904042,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=1 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"one empty launch (G1024)\", \"two empty launches (G1024 each)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 1,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "one empty launch (G1024)",
+    "two empty launches (G1024 each)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8817864910069322,
+   "ratio_low": 1.865037685018186,
+   "ratio_high": 1.8986857081666173,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=32 batch=1 n_pages=50264 max_blocks=4845 max_seq_len=310080\", null, \"one empty launch (G1024 x 4 waves, one store each)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 1,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": null,
+   "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.177
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=12 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)\", \"p2B (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 12,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)",
+    "p2B (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1167795713039765,
+   "ratio_low": 1.113016972778386,
+   "ratio_high": 1.1205548894448207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=12 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)\", \"p2A (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 12,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G2048 W1 D1 nt)",
+    "p2A (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1881843601162727,
+   "ratio_low": 1.1847457521181743,
+   "ratio_high": 1.191632948335818,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=12 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"read only, distinct pages once (G1024 W4 D2)\", \"read only, every block-table reference (G256 W4 D2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 12,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "read only, distinct pages once (G1024 W4 D2)",
+    "read only, every block-table reference (G256 W4 D2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3819001348918019,
+   "ratio_low": 1.3756211865036458,
+   "ratio_high": 1.388207743199744,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=12 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"one empty launch (G1024)\", \"two empty launches (G1024 each)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 12,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "one empty launch (G1024)",
+    "two empty launches (G1024 each)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8655289410767693,
+   "ratio_low": 1.8582518840112578,
+   "ratio_high": 1.8728344956565257,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=32 batch=12 n_pages=50264 max_blocks=4845 max_seq_len=310080\", null, \"one empty launch (G1024 x 4 waves, one store each)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 12,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": null,
+   "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.059025
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=48 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G1024 W4 D1)\", \"p2B (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G1024 W4 D1)",
+    "p2B (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1851260654786249,
+   "ratio_low": 1.1754909951618946,
+   "ratio_high": 1.1948401109473472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=48 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"floor probe: distinct pages once, refs computed and stored (G1024 W4 D1)\", \"p2A (A/B kernel)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "floor probe: distinct pages once, refs computed and stored (G1024 W4 D1)",
+    "p2A (A/B kernel)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2107068175447073,
+   "ratio_low": 1.2075573117856244,
+   "ratio_high": 1.2138645377267663,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=48 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"read only, distinct pages once (G1024 W4 D2)\", \"read only, every block-table reference (G256 W4 D2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "read only, distinct pages once (G1024 W4 D2)",
+    "read only, every block-table reference (G256 W4 D2)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.7769388581743493,
+   "ratio_low": 3.7530428764083723,
+   "ratio_high": 3.8009869879341984,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 batch=48 n_pages=50264 max_blocks=4845 max_seq_len=310080\", [\"one empty launch (G1024)\", \"two empty launches (G1024 each)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": [
+    "one empty launch (G1024)",
+    "two empty launches (G1024 each)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8721739109786633,
+   "ratio_low": 1.8614475231239103,
+   "ratio_high": 1.8829621084707988,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8_paged_mqa_logits n_heads=32 batch=48 n_pages=50264 max_blocks=4845 max_seq_len=310080\", null, \"one empty launch (G1024 x 4 waves, one store each)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "max_seq_len": 310080
+   },
+   "labels": null,
+   "what": "one empty launch (G1024 x 4 waves, one store each)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.063025
+  }
+ ]
+}

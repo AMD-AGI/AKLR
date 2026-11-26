@@ -1,0 +1,216 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=4 n_pages=4845 max_blocks=4845 refs_per_distinct_page=4.075 distinct_page_MiB=38.3 pool_MiB=39\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 4,
+    "n_pages": 4845,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 4.075,
+    "distinct_page_MiB": 38.3,
+    "pool_MiB": 39
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3406481606380944,
+   "ratio_low": 1.3386270879336826,
+   "ratio_high": 1.3426722847784986,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=8 n_pages=50264 max_blocks=4845 refs_per_distinct_page=1.435 distinct_page_MiB=217.7 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 8,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.435,
+    "distinct_page_MiB": 217.7,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0604703807092875,
+   "ratio_low": 1.056538286286648,
+   "ratio_high": 1.0644171091179824,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=24 n_pages=50264 max_blocks=4845 refs_per_distinct_page=2.567 distinct_page_MiB=364.9 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 24,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 2.567,
+    "distinct_page_MiB": 364.9,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.257036931984755,
+   "ratio_low": 1.251303471860073,
+   "ratio_high": 1.2627966627669878,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=36 n_pages=50264 max_blocks=4845 refs_per_distinct_page=3.582 distinct_page_MiB=392.4 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 36,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 3.582,
+    "distinct_page_MiB": 392.4,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3451166407350794,
+   "ratio_low": 1.3401889726743992,
+   "ratio_high": 1.350062427070877,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=36 n_pages=50264 max_blocks=4845 refs_per_distinct_page=3.582 distinct_page_MiB=392.4 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"p2A as delivered (sort + band workgroups, queries from global, at 36, 48)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 36,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 3.582,
+    "distinct_page_MiB": 392.4,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "p2A as delivered (sort + band workgroups, queries from global, at 36, 48)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1692724383403952,
+   "ratio_low": 1.1679196562702436,
+   "ratio_high": 1.1706267873157008,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=48 n_pages=50264 max_blocks=4845 refs_per_distinct_page=4.672 distinct_page_MiB=401.0 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 4.672,
+    "distinct_page_MiB": 401.0,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2545981637955979,
+   "ratio_low": 1.2524835484772407,
+   "ratio_high": 1.2567163492989288,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=48 n_pages=50264 max_blocks=4845 refs_per_distinct_page=4.672 distinct_page_MiB=401.0 pool_MiB=405\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"p2A as delivered (sort + band workgroups, queries from global, at 36, 48)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 48,
+    "n_pages": 50264,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 4.672,
+    "distinct_page_MiB": 401.0,
+    "pool_MiB": 405
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "p2A as delivered (sort + band workgroups, queries from global, at 36, 48)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0398258131403921,
+   "ratio_low": 1.0372294668616169,
+   "ratio_high": 1.0424286584767186,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8_paged_mqa_logits n_heads=32 page_size=64 batch=48 n_pages=250000 max_blocks=4845 refs_per_distinct_page=1.536 distinct_page_MiB=1219.7 pool_MiB=2014\", [\"page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)\", \"page-major, each reference's query from global memory (p2B, LDS staging off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8_paged_mqa_logits",
+    "n_heads": 32,
+    "page_size": 64,
+    "batch": 48,
+    "n_pages": 250000,
+    "max_blocks": 4845,
+    "refs_per_distinct_page": 1.536,
+    "distinct_page_MiB": 1219.7,
+    "pool_MiB": 2014
+   },
+   "labels": [
+    "page-major, queries staged in LDS (p2B: early <= 24, late <= 36, hybrid above)",
+    "page-major, each reference's query from global memory (p2B, LDS staging off)"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0391715879098196,
+   "ratio_low": 1.038624365259105,
+   "ratio_high": 1.0397190988771183,
+   "median": null
+  }
+ ]
+}

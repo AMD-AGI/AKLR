@@ -1,0 +1,469 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-121",
+  "lane": "n121_g5"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"compute probe, call's MFMAs on register operands\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "compute probe, call's MFMAs on register operands",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.8919839362834492,
+   "ratio_low": 1.8784942404710914,
+   "ratio_high": 1.9055705032435537,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512\", null, \"compute probe rate (call's MFMAs, register operands from a)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": null,
+   "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 895.7801646273639
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "write probe, out stored by 1024 workgroups",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.572276899796752,
+   "ratio_low": 1.5659412331633782,
+   "ratio_high": 1.5786382000048982,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"p3A, A/B loads dropped\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "p3A, A/B loads dropped",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.3586789882694408,
+   "ratio_low": 1.3575037945399806,
+   "ratio_high": 1.3598551993664454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"read+compute probe, register-only main loop, 64x96 tiles\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "read+compute probe, register-only main loop, 64x96 tiles",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.6192017056405195,
+   "ratio_low": 0.6178403391243357,
+   "ratio_high": 0.6205660718293923,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"launch, one kernel\", \"launch, two kernels\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "launch, one kernel",
+    "launch, two kernels"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9163932144361087,
+   "ratio_low": 1.9086650238211678,
+   "ratio_high": 1.924152696518874,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512\", null, \"empty launch, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": null,
+   "what": "empty launch, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0181000000000004
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512\", null, \"two empty launches, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": null,
+   "what": "two empty launches, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.7361
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"compute probe, call's MFMAs on register operands\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "compute probe, call's MFMAs on register operands",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5160113729559557,
+   "ratio_low": 1.5123208758464506,
+   "ratio_high": 1.5197108759379132,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048\", null, \"compute probe rate (call's MFMAs, register operands from a)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1405.3829135964336
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "write probe, out stored by 1024 workgroups",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.651569878231653,
+   "ratio_low": 2.6393735311069806,
+   "ratio_high": 2.6638225837616183,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"p3A, A/B loads dropped\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "p3A, A/B loads dropped",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.322319274681486,
+   "ratio_low": 1.3201792092512592,
+   "ratio_high": 1.3244628092468225,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"read+compute probe, register-only main loop, 128x192 tiles\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "read+compute probe, register-only main loop, 128x192 tiles",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9489942684273015,
+   "ratio_low": 0.9471571007928394,
+   "ratio_high": 0.9508349995518269,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"launch, one kernel\", \"launch, two kernels\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "launch, one kernel",
+    "launch, two kernels"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.919320651314427,
+   "ratio_low": 1.9089595938920505,
+   "ratio_high": 1.9297379443487321,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048\", null, \"empty launch, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "empty launch, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.9950749999999995
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048\", null, \"two empty launches, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "two empty launches, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.742099999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"compute probe, call's MFMAs on register operands\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": [
+    "compute probe, call's MFMAs on register operands",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.306905167826471,
+   "ratio_low": 1.303690220806802,
+   "ratio_high": 1.310128043021234,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384\", null, \"compute probe rate (call's MFMAs, register operands from a)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": null,
+   "what": "compute probe rate (call's MFMAs, register operands from a)",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1697.7595299947677
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": [
+    "write probe, out stored by 1024 workgroups",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 4.868578076973277,
+   "ratio_low": 4.862958240951346,
+   "ratio_high": 4.874204407510552,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"p3A, A/B loads dropped\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": [
+    "p3A, A/B loads dropped",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2687692539165247,
+   "ratio_low": 1.267766978860535,
+   "ratio_high": 1.2697723213541625,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"read+compute probe, register-only main loop, 256x256 tiles\", \"p3A, four-wave LDS-DMA ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": [
+    "read+compute probe, register-only main loop, 256x256 tiles",
+    "p3A, four-wave LDS-DMA ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0814666481499084,
+   "ratio_low": 1.0780450994643973,
+   "ratio_high": 1.0848990563026286,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"launch, one kernel\", \"launch, two kernels\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": [
+    "launch, one kernel",
+    "launch, two kernels"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.9141114285429355,
+   "ratio_low": 1.9061980929059703,
+   "ratio_high": 1.9220576153726159,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384\", null, \"empty launch, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": null,
+   "what": "empty launch, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.017000000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384\", null, \"two empty launches, tile grid\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384
+   },
+   "labels": null,
+   "what": "two empty launches, tile grid",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.7281
+  }
+ ]
+}

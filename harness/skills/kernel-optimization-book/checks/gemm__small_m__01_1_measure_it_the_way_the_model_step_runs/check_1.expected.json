@@ -1,0 +1,676 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 arm=delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "arm": "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.08465117961387,
+   "ratio_low": 1.0826069429307454,
+   "ratio_high": 1.086699276334697,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 arm=aiter gemm_a16w16\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "arm": "aiter gemm_a16w16"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0924143860616664,
+   "ratio_low": 1.0900279263673027,
+   "ratio_high": 1.094806070567005,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 arm=same builder, B strip, 4-deep ring\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "arm": "same builder, B strip, 4-deep ring"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0382988925638195,
+   "ratio_low": 1.0364568141007608,
+   "ratio_high": 1.0401442449240803,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 arm=same builder, 32x96 tiles split-K 4\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "arm": "same builder, 32x96 tiles split-K 4"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.065225203721337,
+   "ratio_low": 1.0637950695318221,
+   "ratio_high": 1.0666572605403684,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=cold B\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4319434457631535,
+   "ratio_low": 1.4277223676470694,
+   "ratio_high": 1.4361770035467598,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.4217673873618129,
+   "ratio_low": 1.4139268223257249,
+   "ratio_high": 1.4296514302208794,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=cold B\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"same builder, B strip, 4-deep ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "same builder, B strip, 4-deep ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0676019479015668,
+   "ratio_low": 1.066372779913426,
+   "ratio_high": 1.068832532705639,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"same builder, B strip, 4-deep ring\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "same builder, B strip, 4-deep ring"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1152623974106035,
+   "ratio_low": 1.1123483047567047,
+   "ratio_high": 1.1181841243063664,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=cold B\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"same builder, 32x96 tiles split-K 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "same builder, 32x96 tiles split-K 4"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.125916248230798,
+   "ratio_low": 1.1248819486216342,
+   "ratio_high": 1.1269514988514726,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=8 B_MiB=192.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)\", \"same builder, 32x96 tiles split-K 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 8,
+    "B_MiB": 192.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384 (B strip, 12-deep ring)",
+    "same builder, 32x96 tiles split-K 4"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1464490161551142,
+   "ratio_low": 1.1439554838226365,
+   "ratio_high": 1.1489479837545942,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 B_MiB=192.0 arm=delivered FlyDSL n6144 k16384\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "B_MiB": 192.0,
+    "arm": "delivered FlyDSL n6144 k16384"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0015616059648287,
+   "ratio_low": 0.9989400796276774,
+   "ratio_high": 1.0041900119942424,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 B_MiB=192.0 arm=aiter gemm_a16w16\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "B_MiB": 192.0,
+    "arm": "aiter gemm_a16w16"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0036705795260623,
+   "ratio_low": 1.002175649817812,
+   "ratio_high": 1.005167739197526,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 B_MiB=192.0 ruler=cold B\", [\"delivered FlyDSL n6144 k16384\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "B_MiB": 192.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5082521189810945,
+   "ratio_low": 1.5057026655877312,
+   "ratio_high": 1.5108058891049472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 B_MiB=192.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n6144 k16384\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "B_MiB": 192.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k16384",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5050828880526481,
+   "ratio_low": 1.5016222187244186,
+   "ratio_high": 1.5085515329103085,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0 arm=delivered FlyDSL n6144 k30720\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0,
+    "arm": "delivered FlyDSL n6144 k30720"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0491474921203343,
+   "ratio_low": 1.0475852973240458,
+   "ratio_high": 1.0507120165145925,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0 arm=aiter gemm_a16w16\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0,
+    "arm": "aiter gemm_a16w16"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0442389413730255,
+   "ratio_low": 1.0434981075397363,
+   "ratio_high": 1.0449803011629644,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0 ruler=cold B\", [\"delivered FlyDSL n6144 k30720\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k30720",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0414700539624915,
+   "ratio_low": 1.0358679790539238,
+   "ratio_high": 1.047102425437722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=30720 m=8 B_MiB=360.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n6144 k30720\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 30720,
+    "m": 8,
+    "B_MiB": 360.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n6144 k30720",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0463655892745107,
+   "ratio_low": 1.0402697079472345,
+   "ratio_high": 1.0524971918852892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 B_MiB=12.2 arm=p1A dot2 GEMV\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "B_MiB": 12.2,
+    "arm": "p1A dot2 GEMV"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0697467714669613,
+   "ratio_low": 1.066632419359464,
+   "ratio_high": 1.0728702168561488,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 B_MiB=12.2 arm=p1B 4x4x128 ring, no K split\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "B_MiB": 12.2,
+    "arm": "p1B 4x4x128 ring, no K split"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0568807609745259,
+   "ratio_low": 1.0539646374407297,
+   "ratio_high": 1.059804952878135,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 B_MiB=12.2 ruler=cold B\", [\"p1A dot2 GEMV\", \"p1B 4x4x128 ring, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "B_MiB": 12.2,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "p1A dot2 GEMV",
+    "p1B 4x4x128 ring, no K split"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 0.9941487086475171,
+   "ratio_low": 0.9934636140000747,
+   "ratio_high": 0.9948342757377038,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 B_MiB=12.2 ruler=hot B (one weight replayed)\", [\"p1A dot2 GEMV\", \"p1B 4x4x128 ring, no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "B_MiB": 12.2,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "p1A dot2 GEMV",
+    "p1B 4x4x128 ring, no K split"
+   ],
+   "what": null,
+   "outcome": "tie",
+   "ratio": 1.0062510461947594,
+   "ratio_low": 1.0048245980065074,
+   "ratio_high": 1.0076795193677077,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 B_MiB=12.2 arm=p1A split-K ring, XCD-local fold\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "B_MiB": 12.2,
+    "arm": "p1A split-K ring, XCD-local fold"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.384995654214067,
+   "ratio_low": 1.382445137963318,
+   "ratio_high": 1.3875508759919768,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 B_MiB=12.2 arm=p1B split-K ring, device fold\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "B_MiB": 12.2,
+    "arm": "p1B split-K ring, device fold"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2229718558749614,
+   "ratio_low": 1.215932512788971,
+   "ratio_high": 1.2300519515114106,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 B_MiB=12.2 ruler=cold B\", [\"p1A split-K ring, XCD-local fold\", \"p1B split-K ring, device fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "B_MiB": 12.2,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "p1A split-K ring, XCD-local fold",
+    "p1B split-K ring, device fold"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0406667596280967,
+   "ratio_low": 1.0391877864636776,
+   "ratio_high": 1.0421478376686986,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 B_MiB=12.2 ruler=hot B (one weight replayed)\", [\"p1A split-K ring, XCD-local fold\", \"p1B split-K ring, device fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "B_MiB": 12.2,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "p1A split-K ring, XCD-local fold",
+    "p1B split-K ring, device fold"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1785381099704653,
+   "ratio_low": 1.1715388323982883,
+   "ratio_high": 1.1855792042414808,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=1 B_MiB=4.0 arm=delivered FlyDSL n512 k4096\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "B_MiB": 4.0,
+    "arm": "delivered FlyDSL n512 k4096"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0264860374298002,
+   "ratio_low": 1.0238839974223592,
+   "ratio_high": 1.0290946901123268,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=1 B_MiB=4.0 arm=aiter gemm_a16w16\", [\"hot B (one weight replayed)\", \"cold B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "B_MiB": 4.0,
+    "arm": "aiter gemm_a16w16"
+   },
+   "labels": [
+    "hot B (one weight replayed)",
+    "cold B"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2170970662475542,
+   "ratio_low": 1.2130101524160244,
+   "ratio_high": 1.2211977498440225,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=1 B_MiB=4.0 ruler=cold B\", [\"delivered FlyDSL n512 k4096\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "B_MiB": 4.0,
+    "ruler": "cold B"
+   },
+   "labels": [
+    "delivered FlyDSL n512 k4096",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1705089028969955,
+   "ratio_low": 1.1673581125356052,
+   "ratio_high": 1.1736681974866898,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=512 k=4096 m=1 B_MiB=4.0 ruler=hot B (one weight replayed)\", [\"delivered FlyDSL n512 k4096\", \"aiter gemm_a16w16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "B_MiB": 4.0,
+    "ruler": "hot B (one weight replayed)"
+   },
+   "labels": [
+    "delivered FlyDSL n512 k4096",
+    "aiter gemm_a16w16"
+   ],
+   "what": null,
+   "outcome": "b",
+   "ratio": 0.9871941021232037,
+   "ratio_low": 0.9842029667596508,
+   "ratio_high": 0.9901943279803493,
+   "median": null
+  }
+ ]
+}

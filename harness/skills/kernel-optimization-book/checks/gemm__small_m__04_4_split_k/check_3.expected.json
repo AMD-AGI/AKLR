@@ -1,0 +1,590 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", [\"split-K 8, no zeroing/spin/atomics (timing only)\", \"split-K 8, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 8, no zeroing/spin/atomics (timing only)",
+    "split-K 8, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2987227565294803,
+   "ratio_low": 1.2953574463245299,
+   "ratio_high": 1.3020968097364551,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.3541500000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.22985338161514257
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=8 tile=16x32\", [\"split-K 8, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 8, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.299347541528997,
+   "ratio_low": 3.2911560455160362,
+   "ratio_high": 3.307559425699189,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", [\"split-K 4, no zeroing/spin/atomics (timing only)\", \"split-K 4, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 4, no zeroing/spin/atomics (timing only)",
+    "split-K 4, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.1437611427676777,
+   "ratio_low": 1.141633965285662,
+   "ratio_high": 1.1458922837653016,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9330750000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.12478985890131679
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=1 split_k=4 tile=16x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 4, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.604192184463297,
+   "ratio_low": 2.599180572559239,
+   "ratio_high": 2.609213459510478,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", [\"split-K 8, no zeroing/spin/atomics (timing only)\", \"split-K 8, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 16,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 8, no zeroing/spin/atomics (timing only)",
+    "split-K 8, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.2965084654798533,
+   "ratio_low": 1.293277999382517,
+   "ratio_high": 1.2997470009259384,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 16,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.3939999999999997
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 16,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2263369326113625
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=16 split_k=8 tile=16x32\", [\"split-K 8, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 16,
+    "split_k": 8,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 8, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.1875985400251152,
+   "ratio_low": 3.1815284966029322,
+   "ratio_high": 3.1936801644930717,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", [\"split-K 4, no zeroing/spin/atomics (timing only)\", \"split-K 4, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 64,
+    "split_k": 4,
+    "tile": "64x32"
+   },
+   "labels": [
+    "split-K 4, no zeroing/spin/atomics (timing only)",
+    "split-K 4, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.09131682628444,
+   "ratio_low": 1.0857945359633725,
+   "ratio_high": 1.0968672026654205,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 64,
+    "split_k": 4,
+    "tile": "64x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6500749999999997
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 64,
+    "split_k": 4,
+    "tile": "64x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.07742703579200313
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=2048 m=64 split_k=4 tile=64x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 2048,
+    "m": 64,
+    "split_k": 4,
+    "tile": "64x32"
+   },
+   "labels": [
+    "split-K 4, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 2.5750441455431616,
+   "ratio_low": 2.561868281217645,
+   "ratio_high": 2.5882877742428256,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", [\"split-K 12, no zeroing/spin/atomics (timing only)\", \"split-K 12, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "split_k": 12,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 12, no zeroing/spin/atomics (timing only)",
+    "split-K 12, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0905499326254002,
+   "ratio_low": 1.0887767899686944,
+   "ratio_high": 1.0923259629583588,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "split_k": 12,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5601250000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "split_k": 12,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.08234529570783654
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=32 k=6144 m=1 split_k=12 tile=16x32\", [\"split-K 12, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 32,
+    "k": 6144,
+    "m": 1,
+    "split_k": 12,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 12, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 7.918901693951951,
+   "ratio_low": 7.904001784213699,
+   "ratio_high": 7.933829691653273,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=1 split_k=2 tile=16x32\", [\"split-K 2, no zeroing/spin/atomics (timing only)\", \"split-K 2, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 1,
+    "split_k": 2,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 2, no zeroing/spin/atomics (timing only)",
+    "split-K 2, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0915818415572962,
+   "ratio_low": 1.0889993869597805,
+   "ratio_high": 1.094170420191086,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=2048 m=1 split_k=2 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 1,
+    "split_k": 2,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2338749999999985
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=2048 m=1 split_k=2 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 1,
+    "split_k": 2,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0822190985293969
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=2048 m=1 split_k=2 tile=16x32\", [\"split-K 2, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 2048,
+    "m": 1,
+    "split_k": 2,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 2, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.5125210483282634,
+   "ratio_low": 1.5087767553844837,
+   "ratio_high": 1.5162746333887187,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", [\"split-K 4, no zeroing/spin/atomics (timing only)\", \"split-K 4, zero C + spin + bf16 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 4, no zeroing/spin/atomics (timing only)",
+    "split-K 4, zero C + spin + bf16 atomics"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 1.0432372984389704,
+   "ratio_low": 1.0424645898484866,
+   "ratio_high": 1.044010579786142,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", null, \"protocol cost per call (with minus without), us\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost per call (with minus without), us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7902000000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", null, \"protocol cost as a share of the split-K call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": null,
+   "what": "protocol cost as a share of the split-K call",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.041321486018387615
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 split_k=4 tile=16x32\", [\"split-K 4, zero C + spin + bf16 atomics\", \"no K split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2048,
+    "k": 7168,
+    "m": 1,
+    "split_k": 4,
+    "tile": "16x32"
+   },
+   "labels": [
+    "split-K 4, zero C + spin + bf16 atomics",
+    "no K split"
+   ],
+   "what": null,
+   "outcome": "a",
+   "ratio": 3.338035970322326,
+   "ratio_low": 3.3357169278490755,
+   "ratio_high": 3.340356625030101,
+   "median": null
+  }
+ ]
+}
