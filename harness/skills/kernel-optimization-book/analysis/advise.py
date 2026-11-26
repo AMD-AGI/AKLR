@@ -9,9 +9,9 @@ Prints, for the op and workloads of an AKLR schema:
    gives measured times: where the headroom is, and of which kind (bytes, compute, launches);
 2. the delivered kernels of the same op nearest to this shape, nearest first: what to read for a starting
    structure, and what differs from this task (a kernel tuned at another shape carries that shape's constants);
-3. the comparisons measured nearest to this shape, by the decision they inform (`checks/maps/points.jsonl`):
-   which structure won at which shape, by how much, and the test case that shows it. A decision with no measured
-   place near this task is a decision to measure, not to take from a page.
+3. the comparisons measured near this shape, by the decision they inform (`checks/maps/points.jsonl`): which
+   structure won at which shape, by how much, and the test case that shows it. A decision measured only far from
+   this task is listed as open: one to measure, not to take from a page.
 
 Distances are in octaves: the sum over the axes two shapes share of |log2 of their ratio|.
 """
@@ -77,27 +77,41 @@ def nearest_kernels(schema: dict, root: Path, top: int) -> list[tuple[float, dic
     return sorted(found, key=lambda item: item[0])[:top]
 
 
-def nearest_points(places: list[dict], op: str, top: int) -> dict[str, list[tuple[float, dict]]]:
-    """The measured comparisons of the op, by decision, each with its distance to the nearest of ``places``."""
+def nearest_points(places: list[dict], op: str) -> list[tuple[float, str, list[tuple[float, dict]]]]:
+    """The measured comparisons of the op by decision: (distance of its nearest place to the task, decision, its
+    places nearest first), decisions nearest first. Probe kernels are left out: `roofline.py` carries their floors."""
     file = BOOK / "checks" / "maps" / "points.jsonl"
     by_decision: dict[str, list[tuple[float, dict]]] = {}
     if not file.exists():
-        return by_decision
+        return []
     for line in file.read_text().splitlines():
         point = json.loads(line)
-        place = point.get("place", {})
-        if not isinstance(place, dict) or place.get("op") != op:
+        if point["op"] != op or not point.get("decision") or point["check"].startswith("checks/probe__"):
             continue
-        distance = min(octaves(mine, place) for mine in places)
-        by_decision.setdefault(point.get("decision") or "(no decision named)", []).append((distance, point))
-    return {name: sorted(items, key=lambda item: item[0])[:top] for name, items in sorted(by_decision.items())}
+        distance = min(octaves(mine, point["place"]) for mine in places)
+        by_decision.setdefault(point["decision"], []).append((distance, point))
+    ranked = [(min(d for d, _ in items), name, sorted(items, key=lambda item: item[0]))
+              for name, items in by_decision.items()]
+    return sorted(ranked, key=lambda item: item[0])
+
+
+def outcome(point: dict) -> str:
+    """Who won a measured comparison and by how much, in words."""
+    a, b = point["labels"]
+    if point["winner"] == "tie":
+        return f"no difference between \"{a}\" and \"{b}\""
+    winner, loser = (a, b) if point["winner"] == "a" else (b, a)
+    gain = point["ratio"] - 1 if point["winner"] == "a" else 1 / point["ratio"] - 1
+    return f"\"{winner}\" {100 * gain:.1f}% faster than \"{loser}\""
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("schema", type=Path)
     parser.add_argument("--times", type=Path)
-    parser.add_argument("--top", type=int, default=5)
+    parser.add_argument("--top", type=int, default=5, help="how many delivered kernels to list")
+    parser.add_argument("--within", type=float, default=2.0, help="how near a measured place must be, in octaves")
+    parser.add_argument("--decisions", type=int, default=20, help="how many decisions to list")
     args = parser.parse_args()
     schema = json.loads(args.schema.read_text())
     op = schema["contract_id"].split("@")[0]
@@ -128,20 +142,27 @@ def main() -> int:
     print("A kernel that is octaves away was tuned for other bytes and another grid: take its structure as one "
           "candidate, price it against the bound above, and expect its tables to be wrong here.")
 
-    print("\n## 3. Comparisons measured nearest to this shape\n")
+    print(f"\n## 3. Comparisons measured within {args.within:g} octaves of this shape\n")
     places = [{"op": op, **row["axes"]} for row in rows]
-    decisions = nearest_points(places, op, 3)
-    if not decisions:
-        print("No measured comparison of this op is recorded yet (checks/maps/points.jsonl).")
-    for name, items in decisions.items():
-        print(f"- {name}")
-        for distance, point in items:
-            a, b = point["labels"]
-            winner = {"a": a, "b": b, "tie": "no difference shown"}[point["winner"]]
-            place = " ".join(f"{k}={v}" for k, v in point["place"].items() if k != "op")
-            print(f"    {distance:4.1f} octaves: at {place}: {a} against {b}: {winner} "
-                  f"({b} over {a} = {point['ratio']:.3f}, {point['ratio_low']:.3f}-{point['ratio_high']:.3f}; "
-                  f"{point.get('check', '')})")
+    ranked = nearest_points(places, op)
+    near = [item for item in ranked if item[0] <= args.within]
+    if not ranked:
+        print("No measured comparison of this op is recorded (checks/maps/points.jsonl): every structure choice is "
+              "open, time the candidates.")
+    for _, name, items in near[: args.decisions]:
+        page = next((point.get("page") for _, point in items if point.get("page")), "")
+        print(f"- **{name}**" + (f" ({page})" if page else ""))
+        for gap, point in [item for item in items if item[0] <= args.within][:3]:
+            axes = " ".join(f"{k}={v}" for k, v in point["place"].items() if k != "op" and isinstance(v, (int, float)))
+            print(f"    {gap:.1f} oct, {axes}: {outcome(point)} [{point['check']}]")
+    if len(near) > args.decisions:
+        print(f"({len(near) - args.decisions} more decisions measured this near: --decisions {len(near)})")
+    far = [item for item in ranked if item[0] > args.within][:8]
+    if far:
+        print(f"\nMeasured only farther than {args.within:g} octaves from this shape (open here: a result that far "
+              "away does not decide it, time both candidates):")
+        for distance, name, _ in far:
+            print(f"- {name}: nearest measurement {distance:.1f} octaves away")
     return 0
 
 

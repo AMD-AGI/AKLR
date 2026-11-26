@@ -33,6 +33,32 @@ File and line citations are to ROCm/FlyDSL `v0.3.2` (`dd8373349`), AMD-AGI/Primu
 FlyDSL's own skills are linked at `v0.3.2`, not copied: `flydsl/guides.md` and `profile.md` give each link with
 what this book corrects in it; a `§` marked as FlyDSL's is that skill's own numbering.
 
+## Start with the task's numbers
+
+Before a plan or a line of kernel code, ask the book about the task's own shapes:
+
+    python analysis/advise.py <schema.json> [--times <times.json>]
+
+It prints, for the op and workloads of the task's schema:
+
+1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels
+   read with the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload
+   is to its floor;
+2. the delivered kernels of the same op nearest to these shapes, and what differs;
+3. the comparisons measured near these shapes, by the decision they inform, each with the test case that shows
+   it (`checks/<...>/check_<k>.py`), and the decisions measured only far from here.
+
+Use it like this:
+
+- Spend the rounds on the workloads farthest from their floor, and stop on one within a few percent of it. A
+  speedup over the baseline says nothing about what is left; the floor does.
+- A decision with a measurement near this shape: start from the winner, then confirm it with a paired reading at
+  your own shape. A decision listed as open, or not listed: build both candidates and time them. A sentence of
+  a page about another shape does not decide it.
+- A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` was measured again on a second
+  GPU, and the check can be run again. A marked number without one was not: take it as a hypothesis, as is
+  everything under a page's `## Unverified records`.
+
 ## How to look things up
 
 - Before opening a page, write down the diagnosis so far (the regime and the trace or counter that shows it),

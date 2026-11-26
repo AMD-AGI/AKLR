@@ -143,6 +143,14 @@ def generic(contract, point, sizes, request):
 
 def bounds(schema_path: Path) -> list[dict]:
     """One row per workload of the schema: the bytes, the two terms of the bound and the bound, microseconds."""
+    try:
+        import aklr  # noqa: F401
+    except ModuleNotFoundError:  # not installed: the checkout this book is kept in
+        root = next((str(folder) for folder in Path(__file__).resolve().parents
+                     if (folder / "aklr" / "plugins").is_dir()), None)
+        if root is None:
+            raise
+        sys.path.insert(0, root)
     from aklr.core.contract.registry import ContractRegistry
     from aklr.core.validation.stages._bench._evaluation._request import TrialRequest
 
