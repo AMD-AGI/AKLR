@@ -1,0 +1,881 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=1 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 1,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1144.128465097339
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=1 causal=True\", [\"time per sequence at B=16 (asymptote)\", \"time per sequence at B=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 1,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=16 (asymptote)",
+    "time per sequence at B=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 1.013226262813678,
+   "ratio_low": 1.0094316169038087,
+   "ratio_high": 1.0170351735210235,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=2 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 2,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1158.2287709411994
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=2 causal=True\", [\"time per sequence at B=16 (asymptote)\", \"time per sequence at B=2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 2,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=16 (asymptote)",
+    "time per sequence at B=2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9870708873882938,
+   "ratio_low": 0.9847266522363417,
+   "ratio_high": 0.9894207032142687,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=4 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 4,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1153.3340677465126
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=4 causal=True\", [\"time per sequence at B=16 (asymptote)\", \"time per sequence at B=4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 4,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=16 (asymptote)",
+    "time per sequence at B=4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9907977533429079,
+   "ratio_low": 0.9885337801078485,
+   "ratio_high": 0.9930669116054414,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=8 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 8,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1150.369104697697
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=8 causal=True\", [\"time per sequence at B=16 (asymptote)\", \"time per sequence at B=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 8,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=16 (asymptote)",
+    "time per sequence at B=8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9958551234757621,
+   "ratio_low": 0.9936119897094978,
+   "ratio_high": 0.9981033212399908,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=8192 B=16 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 8192,
+    "B": 16,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1135.2793352786107
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=1 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 1,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 420.5534099414318
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=1 causal=True\", [\"time per sequence at B=64 (asymptote)\", \"time per sequence at B=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 1,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=64 (asymptote)",
+    "time per sequence at B=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6517422616542097,
+   "ratio_low": 1.6466692871922664,
+   "ratio_high": 1.6568308646762362,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=4 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 4,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 663.4039331185318
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=4 causal=True\", [\"time per sequence at B=64 (asymptote)\", \"time per sequence at B=4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 4,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=64 (asymptote)",
+    "time per sequence at B=4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.047128743702782,
+   "ratio_low": 1.0457178484163052,
+   "ratio_high": 1.0485415425864026,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=16 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 16,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 700.9483624327445
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=16 causal=True\", [\"time per sequence at B=64 (asymptote)\", \"time per sequence at B=16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 16,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=64 (asymptote)",
+    "time per sequence at B=16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9911987037907042,
+   "ratio_low": 0.9904442663470733,
+   "ratio_high": 0.9919537159015585,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 S=1024 B=64 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "S": 1024,
+    "B": 64,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 694.6816140178523
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=1 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 1,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 846.5379604817006
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=1 causal=True\", [\"time per sequence at B=32 (asymptote)\", \"time per sequence at B=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 1,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=32 (asymptote)",
+    "time per sequence at B=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3628409465857794,
+   "ratio_low": 1.360316119437335,
+   "ratio_high": 1.3653704599626952,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=2 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 2,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1091.7378586056457
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=2 causal=True\", [\"time per sequence at B=32 (asymptote)\", \"time per sequence at B=2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 2,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=32 (asymptote)",
+    "time per sequence at B=2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0569716954486594,
+   "ratio_low": 1.0525978340315134,
+   "ratio_high": 1.0613637315789557,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=4 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 4,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1104.0250904543052
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=4 causal=True\", [\"time per sequence at B=32 (asymptote)\", \"time per sequence at B=4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 4,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=32 (asymptote)",
+    "time per sequence at B=4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0458598929733216,
+   "ratio_low": 1.0413867668575059,
+   "ratio_high": 1.0503522327548807,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=8 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 8,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1128.3282943472377
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=8 causal=True\", [\"time per sequence at B=32 (asymptote)\", \"time per sequence at B=8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 8,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=32 (asymptote)",
+    "time per sequence at B=8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 1.0286498772766115,
+   "ratio_low": 1.025308273231131,
+   "ratio_high": 1.0320023720150555,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=16 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 16,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1156.427340713733
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=16 causal=True\", [\"time per sequence at B=32 (asymptote)\", \"time per sequence at B=16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 16,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=32 (asymptote)",
+    "time per sequence at B=16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9971808948631374,
+   "ratio_low": 0.9964009557326828,
+   "ratio_high": 0.9979614444958639,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=8192 B=32 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 8192,
+    "B": 32,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1152.7470687211694
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=1 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 1,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59.35531511188253
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=1 causal=True\", [\"time per sequence at B=256 (asymptote)\", \"time per sequence at B=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 1,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=256 (asymptote)",
+    "time per sequence at B=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 11.964553546507114,
+   "ratio_low": 11.938040807546264,
+   "ratio_high": 11.9911251665975,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=4 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 4,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 224.57875305754385
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=4 causal=True\", [\"time per sequence at B=256 (asymptote)\", \"time per sequence at B=4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 4,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=256 (asymptote)",
+    "time per sequence at B=4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.158831259747818,
+   "ratio_low": 3.1528436330468472,
+   "ratio_high": 3.164830257667182,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=16 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 16,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 635.3969775506098
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=16 causal=True\", [\"time per sequence at B=256 (asymptote)\", \"time per sequence at B=16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 16,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=256 (asymptote)",
+    "time per sequence at B=16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1170489191691826,
+   "ratio_low": 1.1146922895553135,
+   "ratio_high": 1.1194105310577018,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=64 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 64,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 693.8514816931113
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=64 causal=True\", [\"time per sequence at B=256 (asymptote)\", \"time per sequence at B=64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 64,
+    "causal": true
+   },
+   "labels": [
+    "time per sequence at B=256 (asymptote)",
+    "time per sequence at B=64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0241730253247947,
+   "ratio_low": 1.0232723666579024,
+   "ratio_high": 1.0250744767288513,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=8 Hkv=1 D=128 S=1024 B=256 causal=True\", null, \"TF/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 8,
+    "Hkv": 1,
+    "D": 128,
+    "S": 1024,
+    "B": 256,
+    "causal": true
+   },
+   "labels": null,
+   "what": "TF/s",
+   "unit": "TF/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 710.3602289438761
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd kernel=aiter fmha_v3_fwd (asm) Hq=64 Hkv=8 D=128 B=4 causal=True S=8192 vs 16384\", [\"time per causal FLOP at S=16384\", \"time per causal FLOP at S=8192\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd",
+    "kernel": "aiter fmha_v3_fwd (asm)",
+    "Hq": 64,
+    "Hkv": 8,
+    "D": 128,
+    "B": 4,
+    "causal": true,
+    "S": "8192 vs 16384"
+   },
+   "labels": [
+    "time per causal FLOP at S=16384",
+    "time per causal FLOP at S=8192"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.027522012449532,
+   "ratio_low": 1.025266472683256,
+   "ratio_high": 1.0297825143010533,
+   "median": null
+  }
+ ]
+}

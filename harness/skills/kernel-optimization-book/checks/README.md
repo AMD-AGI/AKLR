@@ -8,7 +8,7 @@ written for that section, with the kernels and helpers they build.
 |---|---|
 | `<order>/check_<k>.py` | One test case: builds its arms, checks each arm's output against the baseline, times the arms in paired rounds and records a verdict per place (a shape and two arms) |
 | `<order>/check_<k>.expected.json` | Its frozen result: per place who was faster or that the two tied, as the author's GPU and a second GPU agreed. A place the two GPUs did not agree on is frozen as `unstable`: no page states a winner there |
-| `kbcheck.py` | The harness the test cases import: a task from a schema, the baseline, inputs, paired timing with the cache flushed (the library's own graph timer), the 1% tie rule, records |
+| `kbcheck.py` | The harness the test cases import: a task from a schema, the baseline, inputs, paired timing with the cache flushed (the library's own graph timer), the 2% tie rule, records |
 | `kernels/` | Kernels several test cases use as arms: two independent FlyDSL kernels for each of four tasks |
 | `maps/points.jsonl` | Every place of every frozen test case in one file, read by `analysis/advise.py` |
 

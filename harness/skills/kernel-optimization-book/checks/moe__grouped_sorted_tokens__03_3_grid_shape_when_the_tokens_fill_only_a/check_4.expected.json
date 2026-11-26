@@ -1,15 +1,15 @@
 {
  "check": "check_4.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-121",
-  "lane": "n121_g0"
+  "host": "407a278638b5",
+  "lane": ""
  },
  "points": [
   {
@@ -34,9 +34,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9952051009293138,
-   "ratio_low": 0.9945911904672988,
-   "ratio_high": 0.995819390326975,
+   "ratio": 0.9958320568168856,
+   "ratio_low": 0.9951337825380179,
+   "ratio_high": 0.9965308210670287,
    "median": null
   },
   {
@@ -61,9 +61,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0087223881134006,
-   "ratio_low": 1.0084518368735993,
-   "ratio_high": 1.0089930119377029,
+   "ratio": 1.0100454502940286,
+   "ratio_low": 1.0091320858168602,
+   "ratio_high": 1.010959641456504,
    "median": null
   },
   {
@@ -88,9 +88,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0214275005009188,
-   "ratio_low": 1.0211546522936479,
-   "ratio_high": 1.0217004216120773,
+   "ratio": 1.0200105304846576,
+   "ratio_low": 1.0190368218135106,
+   "ratio_high": 1.0209851695525833,
    "median": null
   },
   {
@@ -115,9 +115,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.009077000430868,
-   "ratio_low": 1.0085916175418386,
-   "ratio_high": 1.0095626169095335,
+   "ratio": 1.0076123010546023,
+   "ratio_low": 1.006539231965926,
+   "ratio_high": 1.0086865141396897,
    "median": null
   },
   {
@@ -142,9 +142,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.008006283838611,
-   "ratio_low": 1.0077488992225603,
-   "ratio_high": 1.0082637341921095,
+   "ratio": 1.0061743702519101,
+   "ratio_low": 1.004930532835874,
+   "ratio_high": 1.0074197472087074,
    "median": null
   }
  ]

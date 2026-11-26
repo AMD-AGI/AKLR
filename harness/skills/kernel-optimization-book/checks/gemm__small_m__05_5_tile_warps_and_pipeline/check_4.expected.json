@@ -1,7 +1,7 @@
 {
  "check": "check_4.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,9 +31,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0078160485219219,
-   "ratio_low": 1.0072356398189632,
-   "ratio_high": 1.0083967916791525,
+   "ratio": 1.0078574720030797,
+   "ratio_low": 1.0073197223756238,
+   "ratio_high": 1.0083955087039003,
    "median": null
   },
   {
@@ -99,9 +99,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.001527379060919,
-   "ratio_low": 1.0002379541115665,
-   "ratio_high": 1.0028184662314392,
+   "ratio": 1.0013998099976242,
+   "ratio_low": 1.0002022865496853,
+   "ratio_high": 1.0025987672179386,
    "median": null
   },
   {
@@ -124,7 +124,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 49.02794828042055
+   "median": 49.02927258073199
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=8 tile=16x64x256 stages=3 split_k=4 arm=2 waves along K, LDS reduction (w1x1x2)\", null, \"SNR against the baseline\"]",
@@ -146,7 +146,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 47.97260400193635
+   "median": 47.97158839610057
   },
   {
    "key": "[\"comparison\", \"op=gemm n=2048 k=7168 m=1 tile=16x32x256 stages=3 split_k=4\", [\"2 waves along N (w1x2x1)\", \"2 waves along K, LDS reduction (w1x1x2)\"], null]",
@@ -167,9 +167,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0053417976288852,
-   "ratio_low": 1.0027406160485484,
-   "ratio_high": 1.0079497268621105,
+   "ratio": 1.0053219130771254,
+   "ratio_low": 1.0029653895002943,
+   "ratio_high": 1.0076839734386014,
    "median": null
   },
   {
@@ -192,7 +192,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 46.09901020399772
+   "median": 46.204202223433455
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=1 tile=16x32x256 stages=3 split_k=4 arm=2 waves along K, LDS reduction (w1x1x2)\", null, \"SNR against the baseline\"]",
@@ -214,7 +214,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 45.69915861586536
+   "median": 45.6831954195789
   },
   {
    "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=64 tile=64x64x128 stages=3 split_k=1\", [\"2 waves along N (w1x2x1)\", \"2 waves along K, LDS reduction (w1x1x2)\"], null]",
@@ -235,9 +235,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.991377506927596,
-   "ratio_low": 0.9911364614337702,
-   "ratio_high": 0.991618611043955,
+   "ratio": 0.9913634954185144,
+   "ratio_low": 0.991129282284784,
+   "ratio_high": 0.9915977638990024,
    "median": null
   },
   {
@@ -301,10 +301,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0152432494322212,
-   "ratio_low": 1.014998367225973,
-   "ratio_high": 1.0154881907196434,
+   "outcome": "tie",
+   "ratio": 1.0153056897367567,
+   "ratio_low": 1.0150704758067806,
+   "ratio_high": 1.0155409581709216,
    "median": null
   },
   {
@@ -324,10 +324,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0101855362799954,
-   "ratio_low": 1.0099226429751709,
-   "ratio_high": 1.010448498018665,
+   "outcome": "tie",
+   "ratio": 1.0101719390023398,
+   "ratio_low": 1.0099327829678826,
+   "ratio_high": 1.0104111516698817,
    "median": null
   },
   {
@@ -348,9 +348,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9962670056447008,
-   "ratio_low": 0.9960387076176814,
-   "ratio_high": 0.9964953559989929,
+   "ratio": 0.9962765663669453,
+   "ratio_low": 0.9960691874770399,
+   "ratio_high": 0.9964839884325702,
    "median": null
   },
   {
@@ -371,9 +371,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0352980668741847,
-   "ratio_low": 1.0349306725880019,
-   "ratio_high": 1.035665591583173,
+   "ratio": 1.0353403208219558,
+   "ratio_low": 1.0349887890972336,
+   "ratio_high": 1.035691971943675,
    "median": null
   },
   {
@@ -394,9 +394,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0306771901247924,
-   "ratio_low": 1.0303953924792477,
-   "ratio_high": 1.0309590648377556,
+   "ratio": 1.0305951681413235,
+   "ratio_low": 1.030333924367662,
+   "ratio_high": 1.0308564781540048,
    "median": null
   },
   {
@@ -417,9 +417,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0253930538622409,
-   "ratio_low": 1.0248910785985883,
-   "ratio_high": 1.0258952749853514,
+   "ratio": 1.025459636815696,
+   "ratio_low": 1.0249963958744308,
+   "ratio_high": 1.025923087115912,
    "median": null
   },
   {
@@ -440,9 +440,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0271907233949278,
-   "ratio_low": 1.0266988978860239,
-   "ratio_high": 1.0276827845058485,
+   "ratio": 1.027263773356073,
+   "ratio_low": 1.0268107887884783,
+   "ratio_high": 1.0277169577608927,
    "median": null
   },
   {
@@ -462,10 +462,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0142106799385655,
-   "ratio_low": 1.0139549238368586,
-   "ratio_high": 1.0144665005512106,
+   "outcome": "tie",
+   "ratio": 1.0142498513606004,
+   "ratio_low": 1.0140112531029144,
+   "ratio_high": 1.014488505760788,
    "median": null
   },
   {
@@ -486,9 +486,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.999369428172392,
-   "ratio_low": 0.9990763242988109,
-   "ratio_high": 0.9996626180352801,
+   "ratio": 0.9993895614385753,
+   "ratio_low": 0.9991142163045486,
+   "ratio_high": 0.99966498245476,
    "median": null
   }
  ]

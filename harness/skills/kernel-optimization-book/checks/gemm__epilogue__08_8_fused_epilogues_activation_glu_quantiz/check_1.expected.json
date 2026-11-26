@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 9,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -30,9 +30,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0058786657118375,
-   "ratio_low": 1.0054656318103672,
-   "ratio_high": 1.0062918692829599,
+   "ratio": 1.0060697717437828,
+   "ratio_low": 1.0056863327720895,
+   "ratio_high": 1.0064533569096124,
    "median": null
   },
   {
@@ -53,9 +53,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.048269678574555,
-   "ratio_low": 1.0476128944192593,
-   "ratio_high": 1.0489268744901767,
+   "ratio": 1.0488605512970135,
+   "ratio_low": 1.0483336683834692,
+   "ratio_high": 1.049387699017091,
    "median": null
   },
   {
@@ -76,9 +76,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0879821784841068,
-   "ratio_low": 1.087385104917792,
-   "ratio_high": 1.0885795798982485,
+   "ratio": 1.0885638973225367,
+   "ratio_low": 1.088067876526952,
+   "ratio_high": 1.0890601442406225,
    "median": null
   },
   {
@@ -99,9 +99,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1873718411573322,
-   "ratio_low": 1.1867529580992966,
-   "ratio_high": 1.187991046958393,
+   "ratio": 1.1877287287873763,
+   "ratio_low": 1.1872398975920486,
+   "ratio_high": 1.1882177612528417,
    "median": null
   },
   {
@@ -122,9 +122,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0364832203514125,
-   "ratio_low": 1.0358754057710988,
-   "ratio_high": 1.0370913915755482,
+   "ratio": 1.0369496026801177,
+   "ratio_low": 1.036470431380531,
+   "ratio_high": 1.0374289955056903,
    "median": null
   },
   {
@@ -148,7 +148,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.6692187500000095
+   "median": 4.724531250000021
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
@@ -168,9 +168,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1437308757710816,
-   "ratio_low": 1.1431178853088808,
-   "ratio_high": 1.14434419494593,
+   "ratio": 1.1440430771031749,
+   "ratio_low": 1.1435550880512935,
+   "ratio_high": 1.1445312743945346,
    "median": null
   },
   {
@@ -194,7 +194,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.594101562499999
+   "median": 4.603124999999999
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
@@ -216,7 +216,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.0056250000000224
+   "median": 3.0168749999999633
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
@@ -238,7 +238,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.273125000000002
+   "median": 7.299999999999983
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
@@ -260,7 +260,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.06296875
+   "median": 5.097656250000018
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 tiles=256 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
@@ -282,7 +282,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.374531249999999
+   "median": 6.356718749999998
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
@@ -302,9 +302,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0047605142934284,
-   "ratio_low": 1.0042316738955237,
-   "ratio_high": 1.0052896331850052,
+   "ratio": 1.0050087145899231,
+   "ratio_low": 1.004552955095377,
+   "ratio_high": 1.0054646808597476,
    "median": null
   },
   {
@@ -325,9 +325,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0216114572227846,
-   "ratio_low": 1.02112461214509,
-   "ratio_high": 1.0220985344152735,
+   "ratio": 1.0220935776473283,
+   "ratio_low": 1.0216087704719614,
+   "ratio_high": 1.0225786148892373,
    "median": null
   },
   {
@@ -348,9 +348,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0387839226384907,
-   "ratio_low": 1.0382037096762644,
-   "ratio_high": 1.0393644598598952,
+   "ratio": 1.0393455811029226,
+   "ratio_low": 1.038871818044405,
+   "ratio_high": 1.039819560214501,
    "median": null
   },
   {
@@ -371,9 +371,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0547409944849122,
-   "ratio_low": 1.053974828552212,
-   "ratio_high": 1.0555077173666219,
+   "ratio": 1.0556824607102144,
+   "ratio_low": 1.055064592165847,
+   "ratio_high": 1.0563006910917063,
    "median": null
   },
   {
@@ -393,10 +393,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0145091540522715,
-   "ratio_low": 1.013898966777447,
-   "ratio_high": 1.0151197085515657,
+   "outcome": "tie",
+   "ratio": 1.01486824974946,
+   "ratio_low": 1.0143876137062189,
+   "ratio_high": 1.0153491135271524,
    "median": null
   },
   {
@@ -420,7 +420,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.675468749999977
+   "median": 3.8254687500000104
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
@@ -440,9 +440,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0388889686985152,
-   "ratio_low": 1.0378187599550994,
-   "ratio_high": 1.0399602810515387,
+   "ratio": 1.040214321079276,
+   "ratio_low": 1.0393858987119602,
+   "ratio_high": 1.0410434037245688,
    "median": null
   },
   {
@@ -466,7 +466,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.484960937500004
+   "median": 2.6864062500000006
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
@@ -488,7 +488,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.088750000000064
+   "median": 5.107499999999954
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
@@ -510,7 +510,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.801874999999978
+   "median": 5.9243750000000475
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
@@ -532,7 +532,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.497187499999994
+   "median": 4.498593750000024
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
@@ -554,7 +554,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0428124999999935
+   "median": 2.089687500000026
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
@@ -574,9 +574,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0037972421800234,
-   "ratio_low": 1.0032908322158365,
-   "ratio_high": 1.0043039077540932,
+   "ratio": 1.003676849442875,
+   "ratio_low": 1.0032471586588794,
+   "ratio_high": 1.0041067242634447,
    "median": null
   },
   {
@@ -596,10 +596,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0131106419326057,
-   "ratio_low": 1.0124735028987024,
-   "ratio_high": 1.0137481819114693,
+   "outcome": "tie",
+   "ratio": 1.0126863842600207,
+   "ratio_low": 1.0121423460734016,
+   "ratio_high": 1.013230714873441,
    "median": null
   },
   {
@@ -620,9 +620,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0245160833244058,
-   "ratio_low": 1.0239895640426704,
-   "ratio_high": 1.0250428733340509,
+   "ratio": 1.0240452504558926,
+   "ratio_low": 1.0235895026273294,
+   "ratio_high": 1.024501201203773,
    "median": null
   },
   {
@@ -643,9 +643,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.029397814542611,
-   "ratio_low": 1.0288254231764304,
-   "ratio_high": 1.0299705243611437,
+   "ratio": 1.0290375696593173,
+   "ratio_low": 1.0285721931698981,
+   "ratio_high": 1.029503156707877,
    "median": null
   },
   {
@@ -665,10 +665,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0125302106046126,
-   "ratio_low": 1.0119216784328544,
-   "ratio_high": 1.013139108725052,
+   "outcome": "tie",
+   "ratio": 1.0122465016060924,
+   "ratio_low": 1.011751612851565,
+   "ratio_high": 1.0127416324307843,
    "median": null
   },
   {
@@ -692,7 +692,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.865624999999984
+   "median": 4.77398437500004
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
@@ -712,9 +712,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0258033173296683,
-   "ratio_low": 1.0252373264661068,
-   "ratio_high": 1.0263696206532325,
+   "ratio": 1.0253567492479738,
+   "ratio_low": 1.0248520584126604,
+   "ratio_high": 1.0258616886194902,
    "median": null
   },
   {
@@ -738,7 +738,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.545078124999997
+   "median": 2.524453124999995
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
@@ -760,7 +760,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.620312499999924
+   "median": 5.443125000000304
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
@@ -782,7 +782,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.8487499999999795
+   "median": 4.774687500000008
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
@@ -804,7 +804,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.53703125
+   "median": 4.509374999999983
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 tiles=512 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
@@ -826,7 +826,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.9522656250000039
+   "median": 0.9699609374999917
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 2 dependent FMAs per K step\"], null]",
@@ -846,9 +846,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0036668542213298,
-   "ratio_low": 1.0032222272198037,
-   "ratio_high": 1.0041116782810604,
+   "ratio": 1.0035606277571358,
+   "ratio_low": 1.003206194105958,
+   "ratio_high": 1.0039151866300413,
    "median": null
   },
   {
@@ -868,10 +868,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0101759620847732,
-   "ratio_low": 1.0096095411260577,
-   "ratio_high": 1.0107427008224807,
+   "outcome": "tie",
+   "ratio": 1.009819085451,
+   "ratio_low": 1.0093619921741928,
+   "ratio_high": 1.0102763857241728,
    "median": null
   },
   {
@@ -891,10 +891,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0194798946366614,
-   "ratio_low": 1.0189738874396004,
-   "ratio_high": 1.019986153109331,
+   "outcome": "tie",
+   "ratio": 1.0192640498356287,
+   "ratio_low": 1.0188399557719197,
+   "ratio_high": 1.019688320429296,
    "median": null
   },
   {
@@ -915,9 +915,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.03625635761114,
-   "ratio_low": 1.035630195396007,
-   "ratio_high": 1.036882898416161,
+   "ratio": 1.0356369358736264,
+   "ratio_low": 1.035149923384332,
+   "ratio_high": 1.0361241774902765,
    "median": null
   },
   {
@@ -938,9 +938,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0085336082532117,
-   "ratio_low": 1.008005471486327,
-   "ratio_high": 1.009062021733321,
+   "ratio": 1.008481825019795,
+   "ratio_low": 1.0080556833322736,
+   "ratio_high": 1.0089081468528591,
    "median": null
   },
   {
@@ -964,7 +964,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.361562499999927
+   "median": 4.230624999999977
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG\", [\"p3A ring, no added VALU\", \"p3A ring + 32 dependent FMAs per K step, compiler-placed\"], null]",
@@ -984,9 +984,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0271277894684274,
-   "ratio_low": 1.026674821548504,
-   "ratio_high": 1.0275809572373509,
+   "ratio": 1.0268059008819017,
+   "ratio_low": 1.0263955786782704,
+   "ratio_high": 1.0272163871200575,
    "median": null
   },
   {
@@ -1010,7 +1010,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.320390624999991
+   "median": 3.2816406250000036
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=0 fma_to=2\", null, \"cycles per added dependent FMA, FMAs 1-2 per K step (2.4 GHz)\"]",
@@ -1032,7 +1032,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.70375000000012
+   "median": 7.375625000000063
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=2 fma_to=8\", null, \"cycles per added dependent FMA, FMAs 3-8 per K step (2.4 GHz)\"]",
@@ -1054,7 +1054,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.10791666666667
+   "median": 4.041250000000041
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=8 fma_to=16\", null, \"cycles per added dependent FMA, FMAs 9-16 per K step (2.4 GHz)\"]",
@@ -1076,7 +1076,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.712812499999952
+   "median": 4.757031249999999
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 tiles=768 kernel=p3A bf16 one tile per WG fma_from=16 fma_to=32\", null, \"cycles per added dependent FMA, FMAs 17-32 per K step (2.4 GHz)\"]",
@@ -1098,7 +1098,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.043125000000013
+   "median": 3.981171874999978
   }
  ]
 }

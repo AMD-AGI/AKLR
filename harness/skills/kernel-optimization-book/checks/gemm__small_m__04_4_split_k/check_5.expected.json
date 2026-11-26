@@ -1,7 +1,7 @@
 {
  "check": "check_5.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,7 +31,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 46.87741253809676
+   "median": 46.93575503452883
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
@@ -52,7 +52,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 46.99421482541178
+   "median": 46.97172002822663
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
@@ -73,7 +73,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 46.914298231858204
+   "median": 46.951481521443476
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 split_k=8 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
@@ -94,7 +94,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 46.967313373814235
+   "median": 46.95234893374554
   },
   {
    "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
@@ -115,9 +115,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3268173211584706,
-   "ratio_low": 1.3241301839738304,
-   "ratio_high": 1.3295099115125473,
+   "ratio": 1.3282188361678782,
+   "ratio_low": 1.3255510163590247,
+   "ratio_high": 1.3308920252627454,
    "median": null
   },
   {
@@ -139,9 +139,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3286870817207213,
-   "ratio_low": 1.3259564996602575,
-   "ratio_high": 1.3314232869508673,
+   "ratio": 1.329024736290742,
+   "ratio_low": 1.326151528686716,
+   "ratio_high": 1.3319041689163864,
    "median": null
   },
   {
@@ -163,9 +163,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.00140920723029,
-   "ratio_low": 0.9993896041377662,
-   "ratio_high": 1.0034328916106665,
+   "ratio": 1.0006067525176714,
+   "ratio_low": 0.9983904897508837,
+   "ratio_high": 1.002827935023481,
    "median": null
   },
   {
@@ -187,9 +187,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0054834997453432,
-   "ratio_low": 1.004129997569895,
-   "ratio_high": 1.0068388263540256,
+   "ratio": 1.0053580039275434,
+   "ratio_low": 1.003767607970989,
+   "ratio_high": 1.0069509197495314,
    "median": null
   },
   {
@@ -211,7 +211,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 48.168197574446964
+   "median": 48.162214642735904
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
@@ -232,7 +232,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 48.176508683636165
+   "median": 48.16762961251774
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
@@ -253,7 +253,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 48.16859795320808
+   "median": 48.174055758391255
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 split_k=8 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
@@ -274,7 +274,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 48.170813655724594
+   "median": 48.16895730448077
   },
   {
    "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=128 split_k=8 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
@@ -295,9 +295,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1931605075385134,
-   "ratio_low": 1.1912056195583187,
-   "ratio_high": 1.1951186036860912,
+   "ratio": 1.1929423206131857,
+   "ratio_low": 1.19052465275692,
+   "ratio_high": 1.1953648981685912,
    "median": null
   },
   {
@@ -319,9 +319,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.193292948323106,
-   "ratio_low": 1.1914029575979008,
-   "ratio_high": 1.1951859372488096,
+   "ratio": 1.1934441222407992,
+   "ratio_low": 1.1911328567142925,
+   "ratio_high": 1.1957598725301128,
    "median": null
   },
   {
@@ -343,9 +343,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0001109999733948,
-   "ratio_low": 0.9992940600955217,
-   "ratio_high": 1.0009286077135027,
+   "ratio": 1.0004206419865762,
+   "ratio_low": 0.9994304337273129,
+   "ratio_high": 1.001411831317021,
    "median": null
   },
   {
@@ -367,9 +367,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0009772740233764,
-   "ratio_low": 1.000081856298681,
-   "ratio_high": 1.0018734934553488,
+   "ratio": 1.001340956985679,
+   "ratio_low": 1.0000756696542141,
+   "ratio_high": 1.002607845148041,
    "median": null
   },
   {
@@ -391,7 +391,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 50.49221194276787
+   "median": 50.49547213262579
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=64\", null, \"output SNR against the baseline, dB (counters 64 B apart; 40 = correct)\"]",
@@ -412,7 +412,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 50.49954715641968
+   "median": 50.49984561176429
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=128\", null, \"output SNR against the baseline, dB (counters 128 B apart; 40 = correct)\"]",
@@ -433,7 +433,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 50.49650791332649
+   "median": 50.48702604391718
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=256 split_k=4 knob=counter spacing spacing_B=256\", null, \"output SNR against the baseline, dB (counters 256 B apart; 40 = correct)\"]",
@@ -454,7 +454,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 50.48990506887845
+   "median": 50.48594226802963
   },
   {
    "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 split_k=4 fold=arrival counter (reset-then-add), MAP 1 knob=counter spacing\", [\"counters 64 B apart\", \"counters 8 B apart\"], null]",
@@ -475,9 +475,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0288699216930877,
-   "ratio_low": 1.028126375540069,
-   "ratio_high": 1.0296140055824146,
+   "ratio": 1.0271800532967934,
+   "ratio_low": 1.0258807675656283,
+   "ratio_high": 1.0284809845831386,
    "median": null
   },
   {
@@ -499,9 +499,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0278534856623345,
-   "ratio_low": 1.027039064459642,
-   "ratio_high": 1.028668552684566,
+   "ratio": 1.0264165667085214,
+   "ratio_low": 1.0252149464367266,
+   "ratio_high": 1.027619595359391,
    "median": null
   },
   {
@@ -523,9 +523,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9990120849979941,
-   "ratio_low": 0.9987050650651865,
-   "ratio_high": 0.9993191993142613,
+   "ratio": 0.999256715912832,
+   "ratio_low": 0.9988901615761733,
+   "ratio_high": 0.9996234047608583,
    "median": null
   },
   {
@@ -547,9 +547,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9989971066689727,
-   "ratio_low": 0.9986209195918566,
-   "ratio_high": 0.9993734354582381,
+   "ratio": 0.9995059291670585,
+   "ratio_low": 0.9988878684335465,
+   "ratio_high": 1.000124372324947,
    "median": null
   }
  ]

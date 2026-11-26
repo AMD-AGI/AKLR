@@ -1,0 +1,244 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=1 steps=256\", [\"v_min anchor per 4-element vector (2/step)\", \"v_min anchor per element (8/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 256
+   },
+   "labels": [
+    "v_min anchor per 4-element vector (2/step)",
+    "v_min anchor per element (8/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.247086930889877,
+   "ratio_low": 1.2462933025142966,
+   "ratio_high": 1.2478810646408753,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=1 steps=256\", [\"v_min anchor per pair of vectors (1/step, unsafe)\", \"v_min anchor per 4-element vector (2/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 256
+   },
+   "labels": [
+    "v_min anchor per pair of vectors (1/step, unsafe)",
+    "v_min anchor per 4-element vector (2/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0672183653515255,
+   "ratio_low": 1.0667007672037214,
+   "ratio_high": 1.0677362146549025,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_like_loop waves_per_simd=1 steps=256\", null, \"fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 256
+   },
+   "labels": null,
+   "what": "fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=1 steps=2048\", [\"v_min anchor per 4-element vector (2/step)\", \"v_min anchor per element (8/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 2048
+   },
+   "labels": [
+    "v_min anchor per 4-element vector (2/step)",
+    "v_min anchor per element (8/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2767392063768248,
+   "ratio_low": 1.2760185586500876,
+   "ratio_high": 1.2774602610985404,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=1 steps=2048\", [\"v_min anchor per pair of vectors (1/step, unsafe)\", \"v_min anchor per 4-element vector (2/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 2048
+   },
+   "labels": [
+    "v_min anchor per pair of vectors (1/step, unsafe)",
+    "v_min anchor per 4-element vector (2/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.074836615680535,
+   "ratio_low": 1.0742807081253545,
+   "ratio_high": 1.0753928109009483,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_like_loop waves_per_simd=1 steps=2048\", null, \"fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 1,
+    "steps": 2048
+   },
+   "labels": null,
+   "what": "fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=8 steps=256\", [\"v_min anchor per 4-element vector (2/step)\", \"v_min anchor per element (8/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 256
+   },
+   "labels": [
+    "v_min anchor per 4-element vector (2/step)",
+    "v_min anchor per element (8/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.531977834052651,
+   "ratio_low": 1.5311864060778155,
+   "ratio_high": 1.532769671094754,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=8 steps=256\", [\"v_min anchor per pair of vectors (1/step, unsafe)\", \"v_min anchor per 4-element vector (2/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 256
+   },
+   "labels": [
+    "v_min anchor per pair of vectors (1/step, unsafe)",
+    "v_min anchor per 4-element vector (2/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0929022052869697,
+   "ratio_low": 1.0921140873262165,
+   "ratio_high": 1.0936908919885964,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_like_loop waves_per_simd=8 steps=256\", null, \"fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 256
+   },
+   "labels": null,
+   "what": "fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=8 steps=2048\", [\"v_min anchor per 4-element vector (2/step)\", \"v_min anchor per element (8/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 2048
+   },
+   "labels": [
+    "v_min anchor per 4-element vector (2/step)",
+    "v_min anchor per element (8/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.558334237649957,
+   "ratio_low": 1.5543966790556578,
+   "ratio_high": 1.5622817707687082,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_like_loop waves_per_simd=8 steps=2048\", [\"v_min anchor per pair of vectors (1/step, unsafe)\", \"v_min anchor per 4-element vector (2/step)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 2048
+   },
+   "labels": [
+    "v_min anchor per pair of vectors (1/step, unsafe)",
+    "v_min anchor per 4-element vector (2/step)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0847374248011774,
+   "ratio_low": 1.0811439249780628,
+   "ratio_high": 1.0883428686778822,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_like_loop waves_per_simd=8 steps=2048\", null, \"fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_like_loop",
+    "waves_per_simd": 8,
+    "steps": 2048
+   },
+   "labels": null,
+   "what": "fraction of outputs of the per-pair anchor arm that differ from the per-element arm (stale P)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

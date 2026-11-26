@@ -1,7 +1,7 @@
 {
  "check": "check_6.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -29,9 +29,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0056622090916891,
-   "ratio_low": 1.004800349440378,
-   "ratio_high": 1.0065248079963842,
+   "ratio": 1.005403403278925,
+   "ratio_low": 1.004567725012435,
+   "ratio_high": 1.0062397767281763,
    "median": null
   },
   {
@@ -51,9 +51,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.006755990558754,
-   "ratio_low": 1.0057347360013194,
-   "ratio_high": 1.007778282130059,
+   "ratio": 1.0065288531533667,
+   "ratio_low": 1.0055576042932493,
+   "ratio_high": 1.0075010401241846,
    "median": null
   },
   {
@@ -73,9 +73,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.008302953947831,
-   "ratio_low": 1.0072052354134444,
-   "ratio_high": 1.0094018688481006,
+   "ratio": 1.0084784771738242,
+   "ratio_low": 1.007430957379159,
+   "ratio_high": 1.0095270861723817,
    "median": null
   },
   {
@@ -95,9 +95,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.009386241182806,
-   "ratio_low": 1.0080549175969566,
-   "ratio_high": 1.0107193230285074,
+   "ratio": 1.009567395464374,
+   "ratio_low": 1.0083222417206756,
+   "ratio_high": 1.0108140868195437,
    "median": null
   },
   {
@@ -117,9 +117,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0072361812773187,
-   "ratio_low": 1.0057432546889025,
-   "ratio_high": 1.0087313239678943,
+   "ratio": 1.007347273648277,
+   "ratio_low": 1.0059631504030457,
+   "ratio_high": 1.0087333013342,
    "median": null
   },
   {
@@ -138,10 +138,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0104937887303247,
-   "ratio_low": 1.008621327364381,
-   "ratio_high": 1.0123697262388722,
+   "outcome": "tie",
+   "ratio": 1.0106545650206475,
+   "ratio_low": 1.0089180345116378,
+   "ratio_high": 1.0123940844129022,
    "median": null
   },
   {
@@ -161,9 +161,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0061314037123135,
-   "ratio_low": 1.0045395857873962,
-   "ratio_high": 1.0077257440707337,
+   "ratio": 1.006415058036727,
+   "ratio_low": 1.0049166679986257,
+   "ratio_high": 1.0079156822627742,
    "median": null
   },
   {
@@ -182,10 +182,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0146856198688192,
-   "ratio_low": 1.0131101261047541,
-   "ratio_high": 1.0162635636928892,
+   "outcome": "tie",
+   "ratio": 1.0145680033401443,
+   "ratio_low": 1.013095022162276,
+   "ratio_high": 1.0160431261468854,
    "median": null
   },
   {
@@ -203,10 +203,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0183619326231381,
-   "ratio_low": 1.016655147331107,
-   "ratio_high": 1.0200715833076681,
+   "outcome": "tie",
+   "ratio": 1.018577033240521,
+   "ratio_low": 1.0169755612052307,
+   "ratio_high": 1.0201810271777898,
    "median": null
   },
   {
@@ -221,11 +221,11 @@
    "labels": null,
    "what": "time removed by deleting the loop's compute",
    "unit": "%",
-   "outcome": "unstable",
+   "outcome": true,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.8160168032958897
+   "median": 1.8197628316032217
   },
   {
    "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=8\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
@@ -243,9 +243,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0246700680005005,
-   "ratio_low": 1.0226865415393633,
-   "ratio_high": 1.0266574415614693,
+   "ratio": 1.024953504131492,
+   "ratio_low": 1.0231017675419212,
+   "ratio_high": 1.0268085922238226,
    "median": null
   },
   {
@@ -264,7 +264,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0846341053006667
+   "median": 2.2698957800259296
   },
   {
    "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=32\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
@@ -282,9 +282,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0218787915171157,
-   "ratio_low": 1.0207457771246413,
-   "ratio_high": 1.0230130635406696,
+   "ratio": 1.0217750337398745,
+   "ratio_low": 1.0207088674327023,
+   "ratio_high": 1.0228423136952483,
    "median": null
   },
   {
@@ -303,7 +303,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.3029077185627638
+   "median": 2.27520811606601
   },
   {
    "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
@@ -321,9 +321,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0363001000407894,
-   "ratio_low": 1.0344507391204922,
-   "ratio_high": 1.0381527671947082,
+   "ratio": 1.0365842870838962,
+   "ratio_low": 1.0348634443668203,
+   "ratio_high": 1.0383079913376057,
    "median": null
   },
   {
@@ -342,7 +342,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.491074319507095
+   "median": 3.551653868257554
   },
   {
    "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128\", [\"same kernel, loop LDS reads + MFMAs deleted (probe)\", \"delivered kernel\"], null]",
@@ -360,9 +360,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0761690067835747,
-   "ratio_low": 1.0748940458266567,
-   "ratio_high": 1.077445480006235,
+   "ratio": 1.0762020241726193,
+   "ratio_low": 1.075023714833652,
+   "ratio_high": 1.0773816250299773,
    "median": null
   },
   {

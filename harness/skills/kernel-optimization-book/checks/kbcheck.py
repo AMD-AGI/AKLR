@@ -49,7 +49,9 @@ from pathlib import Path
 Q = Path(os.environ.get("KBCHECK_Q", "/exp/q"))
 RESULTS = Path(os.environ.get("KBCHECK_RESULTS", "/exp/results"))
 AKLR_ROOT = Path(os.environ.get("KBCHECK_AKLR", "/exp/aklr"))
-MIN_EFFECT = float(os.environ.get("KBCHECK_MIN_EFFECT", "0.01"))
+# A gap under 2% names no winner. Measured: of the winners two GPUs agreed on, a re-run on a third environment
+# kept 81% of those with a gap of 1-2%, 97% at 2-3%, 99% at 3-10% and all above 10% (1,463 comparisons, 2026-11-26).
+MIN_EFFECT = float(os.environ.get("KBCHECK_MIN_EFFECT", "0.02"))
 FLIP_TOLERANCE = float(os.environ.get("KBCHECK_FLIP_TOLERANCE", "0.02"))  # see _drifted
 VALUE_TOLERANCE = float(os.environ.get("KBCHECK_VALUE_TOLERANCE", "0.10"))  # see values_agree
 _REGISTRY = None
@@ -471,7 +473,7 @@ def ratio_bounds(a: list[float], b: list[float], alpha: float = 0.025) -> tuple[
 
 def faster(a: list[float], b: list[float]) -> str:
     """'a', 'b' or 'tie'. Paired lists (the same rounds, from ``time_arms``): 'a' when the lower bound of b over
-    a is above 1, 'b' when the upper bound is below 1, and only when the arms differ by MIN_EFFECT (1%) or more:
+    a is above 1, 'b' when the upper bound is below 1, and only when the arms differ by MIN_EFFECT (2%) or more:
     the same kernel on another allocation of the same inputs, in another process or on another GPU reads up to a
     few percent differently, so a smaller gap does not survive a re-run. Lists of different lengths: one arm
     wins only when every reading of it is below every reading of the other."""

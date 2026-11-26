@@ -1,15 +1,15 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-121",
-  "lane": "n121_g5"
+  "host": "407a278638b5",
+  "lane": ""
  },
  "points": [
   {
@@ -30,7 +30,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 40.036475
+   "median": 39.6447
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64 intensity_flop_per_byte=63.0\", null, \"achieved TB/s\"]",
@@ -50,7 +50,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.4047689401644097
+   "median": 3.4384159499838263
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64 intensity_flop_per_byte=63.0\", null, \"achieved TFLOP/s\"]",
@@ -70,7 +70,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 214.55282429097574
+   "median": 216.67310355590388
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64 intensity_flop_per_byte=63.0\", null, \"t(m) / t(m=64)\"]",
@@ -110,7 +110,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 58.450824999999995
+   "median": 58.42784999999999
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256 intensity_flop_per_byte=240.9\", null, \"achieved TB/s\"]",
@@ -130,7 +130,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.4397660823678544
+   "median": 2.4407253803536464
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256 intensity_flop_per_byte=240.9\", null, \"achieved TFLOP/s\"]",
@@ -150,7 +150,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 587.840110198749
+   "median": 588.0712445840315
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256 intensity_flop_per_byte=240.9\", null, \"t(m) / t(m=64)\"]",
@@ -170,7 +170,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.460277199935069
+   "median": 1.4818759049438146
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512 intensity_flop_per_byte=455.1\", null, \"baseline time\"]",
@@ -190,7 +190,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 97.06655
+   "median": 97.03002500000001
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512 intensity_flop_per_byte=455.1\", null, \"achieved TB/s\"]",
@@ -210,7 +210,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.555581830251147
+   "median": 1.55616721748603
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512 intensity_flop_per_byte=455.1\", null, \"achieved TFLOP/s\"]",
@@ -230,7 +230,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 707.9625751898554
+   "median": 708.2289914247531
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512 intensity_flop_per_byte=455.1\", null, \"t(m) / t(m=64)\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.423091874787633
+   "median": 2.457452682034199
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048 intensity_flop_per_byte=1365.3\", null, \"baseline time\"]",
@@ -270,7 +270,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 181.19985000000003
+   "median": 181.52075000000002
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048 intensity_flop_per_byte=1365.3\", null, \"achieved TB/s\"]",
@@ -290,7 +290,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.1110748311806207
+   "median": 1.1091106611366532
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048 intensity_flop_per_byte=1365.3\", null, \"achieved TFLOP/s\"]",
@@ -310,7 +310,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1516.9875028386075
+   "median": 1514.3057560052437
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048 intensity_flop_per_byte=1365.3\", null, \"t(m) / t(m=64)\"]",
@@ -330,7 +330,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.520383310612079
+   "median": 4.57414368799768
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=8192 intensity_flop_per_byte=2730.7\", null, \"baseline time\"]",
@@ -350,7 +350,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 706.3287
+   "median": 705.4924749999999
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=8192 intensity_flop_per_byte=2730.7\", null, \"achieved TB/s\"]",
@@ -370,7 +370,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.5700648827035449
+   "median": 0.570740582151986
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=8192 intensity_flop_per_byte=2730.7\", null, \"achieved TFLOP/s\"]",
@@ -390,7 +390,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1556.6571730358132
+   "median": 1558.5022829963568
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=8192 intensity_flop_per_byte=2730.7\", null, \"t(m) / t(m=64)\"]",
@@ -410,7 +410,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 17.68193661759191
+   "median": 17.827578903627177
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192\", null, \"best achieved TB/s over the M sweep\"]",
@@ -428,7 +428,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.4047689401644097
+   "median": 3.4384159499838263
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192\", null, \"best achieved TFLOP/s over the M sweep\"]",
@@ -446,7 +446,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1556.6571730358132
+   "median": 1558.5022829963568
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192\", null, \"measured ridge (best FLOP/s / best B/s)\"]",
@@ -464,7 +464,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 456.1803855303176
+   "median": 452.44343471635796
   },
   {
    "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192\", null, \"crossover M (intensity = measured ridge)\"]",
@@ -482,7 +482,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 513.3553445032044
+   "median": 508.62620990203936
   }
  ]
 }

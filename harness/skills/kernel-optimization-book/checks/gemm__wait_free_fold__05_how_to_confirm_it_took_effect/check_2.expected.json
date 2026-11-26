@@ -1,7 +1,7 @@
 {
  "check": "check_2.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,7 +31,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -52,7 +52,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -73,7 +73,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"loops_with_atomic\"]",
@@ -94,7 +94,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -115,7 +115,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"scoped_dwordx4_stores\"]",
@@ -136,7 +136,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"scoped_dwordx4_loads\"]",
@@ -157,7 +157,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 16.0
+   "median": 16
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"loops\"]",
@@ -178,7 +178,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"sc1_stores\"]",
@@ -199,7 +199,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"sc1_loads\"]",
@@ -220,7 +220,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 16.0
+   "median": 16
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 fold=launch-tagged per-element slots isa_kernel=sk_kernel_0 kernel=gemm_n384_k7168/f6d4b839f507a44f.json\", null, \"atomics\"]",
@@ -241,7 +241,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"s_sleep (the statement: 0)\"]",
@@ -262,7 +262,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -283,7 +283,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -304,7 +304,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"loops_with_atomic\"]",
@@ -325,7 +325,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -346,7 +346,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"scoped_dwordx4_stores\"]",
@@ -367,7 +367,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"scoped_dwordx4_loads\"]",
@@ -388,7 +388,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 18.0
+   "median": 18
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"loops\"]",
@@ -409,7 +409,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"sc1_stores\"]",
@@ -430,7 +430,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.0
+   "median": 5
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"sc1_loads\"]",
@@ -451,7 +451,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 18.0
+   "median": 18
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=64 fold=launch-tagged per-(tile, wave) slots isa_kernel=fly_sksk_bf16_64x32_W2_S4_R3_MT1_0 kernel=gemm_n2048_k7168/2a721151661b6ac1.json\", null, \"atomics\"]",
@@ -472,7 +472,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"s_sleep (the statement: 0)\"]",
@@ -493,7 +493,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -514,7 +514,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -535,7 +535,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"loops_with_atomic\"]",
@@ -556,7 +556,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -577,7 +577,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"scoped_dwordx4_stores\"]",
@@ -598,7 +598,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"scoped_dwordx4_loads\"]",
@@ -619,7 +619,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"loops\"]",
@@ -640,7 +640,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"sc1_stores\"]",
@@ -661,7 +661,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 24.0
+   "median": 24
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"sc1_loads\"]",
@@ -682,7 +682,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 192.0
+   "median": 192
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 fold=counter, compare-and-swap retry isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/83ba6c53658c6b24.json\", null, \"atomics\"]",
@@ -703,7 +703,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.0
+   "median": 3
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"s_sleep (the statement: 0)\"]",
@@ -724,7 +724,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -745,7 +745,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -766,7 +766,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"loops_with_atomic\"]",
@@ -787,7 +787,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -808,7 +808,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"scoped_dwordx4_stores\"]",
@@ -829,7 +829,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"scoped_dwordx4_loads\"]",
@@ -850,7 +850,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"loops\"]",
@@ -871,7 +871,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"sc1_stores\"]",
@@ -892,7 +892,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 12.0
+   "median": 12
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"sc1_loads\"]",
@@ -913,7 +913,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 96.0
+   "median": 96
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 fold=counter, last arriver folds isa_kernel=gemm_n6144_k16384_hgemm_0 kernel=gemm_n6144_k16384/bcdd859c59f09017.json\", null, \"atomics\"]",
@@ -934,7 +934,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"s_sleep (the statement: 0)\"]",
@@ -955,7 +955,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -976,7 +976,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -997,7 +997,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"loops_with_atomic\"]",
@@ -1018,7 +1018,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -1039,7 +1039,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"scoped_dwordx4_stores\"]",
@@ -1060,7 +1060,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"scoped_dwordx4_loads\"]",
@@ -1081,7 +1081,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"loops\"]",
@@ -1102,7 +1102,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"sc1_stores\"]",
@@ -1123,7 +1123,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"sc1_loads\"]",
@@ -1144,7 +1144,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 fold=two-split exchange arrival isa_kernel=gemm_kernel_0 kernel=gemm_n256_k6144/e144986609f2bd34.json\", null, \"atomics\"]",
@@ -1165,7 +1165,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"s_sleep (the statement: 0)\"]",
@@ -1186,7 +1186,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -1207,7 +1207,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -1228,7 +1228,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"loops_with_atomic\"]",
@@ -1249,7 +1249,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -1270,7 +1270,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"scoped_dwordx4_stores\"]",
@@ -1291,7 +1291,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"scoped_dwordx4_loads\"]",
@@ -1312,7 +1312,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 12.0
+   "median": 12
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"loops\"]",
@@ -1333,7 +1333,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"sc1_stores\"]",
@@ -1354,7 +1354,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"sc1_loads\"]",
@@ -1375,7 +1375,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 13.0
+   "median": 13
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 fold=reset-then-add launch-tagged counter isa_kernel=fold_kernel_0 kernel=gemm_n64_k4096/1ceb094e60e8e93a.json\", null, \"atomics\"]",
@@ -1396,7 +1396,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"s_sleep (the statement: 0)\"]",
@@ -1417,7 +1417,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -1438,7 +1438,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -1459,7 +1459,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops_with_atomic\"]",
@@ -1480,7 +1480,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -1501,7 +1501,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"scoped_dwordx4_stores\"]",
@@ -1522,7 +1522,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"scoped_dwordx4_loads\"]",
@@ -1543,7 +1543,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops\"]",
@@ -1564,7 +1564,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"sc1_stores\"]",
@@ -1585,7 +1585,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"sc1_loads\"]",
@@ -1606,7 +1606,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.0
+   "median": 8
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1A: tagged slots, splits of a tile on one XCD isa_kernel=sr_kernel_0 kernel=p1A\", null, \"atomics\"]",
@@ -1627,7 +1627,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"s_sleep (the statement: 0)\"]",
@@ -1648,7 +1648,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -1669,7 +1669,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -1690,7 +1690,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops_with_atomic\"]",
@@ -1711,7 +1711,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -1732,7 +1732,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"scoped_dwordx4_stores\"]",
@@ -1753,7 +1753,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"scoped_dwordx4_loads\"]",
@@ -1774,7 +1774,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.0
+   "median": 8
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"loops\"]",
@@ -1795,7 +1795,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"sc1_stores\"]",
@@ -1816,7 +1816,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"sc1_loads\"]",
@@ -1837,7 +1837,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.0
+   "median": 9
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 fold=p1A: counter, one folder isa_kernel=sr_kernel_0 kernel=p1A\", null, \"atomics\"]",
@@ -1858,7 +1858,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.0
+   "median": 2
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"s_sleep (the statement: 0)\"]",
@@ -1879,7 +1879,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"loops_with_scoped_load (the statement: 0)\"]",
@@ -1900,7 +1900,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"cache_maintenance (the statement: 0)\"]",
@@ -1921,7 +1921,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"loops_with_atomic\"]",
@@ -1942,7 +1942,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"vmcnt0_between_last_store_and_first_later_load\"]",
@@ -1963,7 +1963,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"scoped_dwordx4_stores\"]",
@@ -1984,7 +1984,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"scoped_dwordx4_loads\"]",
@@ -2005,7 +2005,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"loops\"]",
@@ -2026,7 +2026,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"sc1_stores\"]",
@@ -2047,7 +2047,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0
+   "median": 1
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"sc1_loads\"]",
@@ -2068,7 +2068,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=64 fold=p1B: every split reads its partners' 32-bit tags isa_kernel=gemm_bf16_ff_t32x32x128x2_w2_mb2_x0_s4_il_h2_0 kernel=p1B\", null, \"atomics\"]",
@@ -2089,7 +2089,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   }
  ]
 }

@@ -113,8 +113,9 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
 - **A measured number has a test case.** Its evidence line ends `check: checks/<order>/check_<k>.py`: a script
   that builds the arms, checks each arm's output against the baseline, times them in paired rounds and records
   who was faster at each place (a shape and two arms), with a control. It was run three times on one GPU and again
-  on a second GPU, and what the two agreed on is frozen beside it (`check_<k>.expected.json`): a gap under 1% is a
-  tie, a place the two GPUs disagree on is `unstable` and the page names no winner there. The sentence says what
+  on a second GPU, and what the two agreed on is frozen beside it (`check_<k>.expected.json`): a gap under 2% is a
+  tie (a third run kept only four in five of the 1–2% winners two GPUs agreed on; above 2%, 99 in 100), a gap of
+  2–5% is stated as small and to be timed at the reader's own shape, a place the two GPUs disagree on is `unstable` and the page names no winner there. The sentence says what
   the test case shows, over the range it was run on, and nothing wider (`checks/README.md`). A number recorded
   once on a kernel or a tool that is not here, which no test case can cover, goes under `## Unverified records` at
   the end of the page, before `## Evidence`: a reader takes those as hypotheses. `maintenance/kb_lint.py` rejects

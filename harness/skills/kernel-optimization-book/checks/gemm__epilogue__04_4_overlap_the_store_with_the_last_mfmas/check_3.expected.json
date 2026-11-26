@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -50,9 +50,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0022412501426585,
-   "ratio_low": 1.0003104766025372,
-   "ratio_high": 1.0041757504121809,
+   "ratio": 1.0025594119644967,
+   "ratio_low": 1.0007020389076964,
+   "ratio_high": 1.0044202324357503,
    "median": null
   }
  ]

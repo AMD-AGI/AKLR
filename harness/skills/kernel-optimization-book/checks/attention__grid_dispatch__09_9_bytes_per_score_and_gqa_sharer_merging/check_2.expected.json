@@ -1,0 +1,664 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 8 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 8 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9734059824864479,
+   "ratio_low": 0.9730176551162849,
+   "ratio_high": 0.9737944648364778,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000885610741243,
+   "ratio_low": 1.0005306132194889,
+   "ratio_high": 1.0012407342194034,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.986467081292693,
+   "ratio_low": 0.9861398020819864,
+   "ratio_high": 0.9867944691205364,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 4 waves, bm128, K/V read twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 4 waves, bm128, K/V read twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.073898513615,
+   "ratio_low": 1.073346640957909,
+   "ratio_high": 1.0744506700233212,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 4 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 4 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.985562752834181,
+   "ratio_low": 0.9852879067191307,
+   "ratio_high": 0.9858376756175701,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.015547318385357,
+   "ratio_low": 1.015203307258706,
+   "ratio_high": 1.0158914460833928,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 16 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 16 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1824622058751655,
+   "ratio_low": 1.1819561226639577,
+   "ratio_high": 1.1829685057781878,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"4 sharers/WG, 8 waves, bm64\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9987869704023131,
+   "ratio_low": 0.998485647946415,
+   "ratio_high": 0.9990883837911381,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=2048 n_heads=64 n_kv_heads=8 head_dim=64 causal=True\", [\"4 sharers/WG, 8 waves, bm64\", \"8 sharers/WG, 16 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 2048,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "8 sharers/WG, 16 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2133767772252806,
+   "ratio_low": 1.212992127208066,
+   "ratio_high": 1.2137615492182543,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 8 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 8 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0005986858816307,
+   "ratio_low": 1.0001269062665301,
+   "ratio_high": 1.001070688044494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9934159816971099,
+   "ratio_low": 0.9929115926682714,
+   "ratio_high": 0.9939206269504645,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0113241257139591,
+   "ratio_low": 1.010752489975265,
+   "ratio_high": 1.0118960847438856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 4 waves, bm128, K/V read twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 4 waves, bm128, K/V read twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9749139168809754,
+   "ratio_low": 0.9743408448877348,
+   "ratio_high": 0.975487325934405,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 4 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 4 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6892114958203182,
+   "ratio_low": 0.6888609444820275,
+   "ratio_high": 0.6895622255490979,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.441380458279674,
+   "ratio_low": 1.4405872807637339,
+   "ratio_high": 1.4421740725137364,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 16 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 16 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6709162593812044,
+   "ratio_low": 1.6703532175045095,
+   "ratio_high": 1.67147949104779,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"4 sharers/WG, 8 waves, bm64\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6965991693546449,
+   "ratio_low": 0.6961986603590077,
+   "ratio_high": 0.6969999087549997,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=1 seq=1024 n_heads=8 n_kv_heads=1 head_dim=64 causal=True\", [\"4 sharers/WG, 8 waves, bm64\", \"8 sharers/WG, 16 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 1,
+    "seq": 1024,
+    "n_heads": 8,
+    "n_kv_heads": 1,
+    "head_dim": 64,
+    "causal": true
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "8 sharers/WG, 16 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.671846581551308,
+   "ratio_low": 1.6711535502590877,
+   "ratio_high": 1.6725399002452286,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 8 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 8 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0107278361749814,
+   "ratio_low": 1.010419339451281,
+   "ratio_high": 1.0110364270875247,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9945424898091834,
+   "ratio_low": 0.994306772498176,
+   "ratio_high": 0.9947782630009836,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"1 head/WG, 4 waves, bm128\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0157035510078685,
+   "ratio_low": 1.0152068847506321,
+   "ratio_high": 1.016200460247471,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 4 waves, bm128, K/V read twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 4 waves, bm128, K/V read twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1543772109774693,
+   "ratio_low": 1.1536087862474773,
+   "ratio_high": 1.1551461475591156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"2 sharers/WG, 8 waves, bm128\", \"1 head/WG, 4 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "1 head/WG, 4 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0013316223162076,
+   "ratio_low": 1.0009651660605965,
+   "ratio_high": 1.0016982127325187,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"1 head/WG, 4 waves, bm128\", \"1 head/WG, 8 waves, bm256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "1 head/WG, 4 waves, bm128",
+    "1 head/WG, 8 waves, bm256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9932198960307274,
+   "ratio_low": 0.992887160372121,
+   "ratio_high": 0.9935527431954776,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"2 sharers/WG, 8 waves, bm128\", \"4 sharers/WG, 16 waves, bm128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "2 sharers/WG, 8 waves, bm128",
+    "4 sharers/WG, 16 waves, bm128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.72803052563169,
+   "ratio_low": 2.721808880869457,
+   "ratio_high": 2.734266392135876,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"4 sharers/WG, 8 waves, bm64\", \"2 sharers/WG, 4 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "2 sharers/WG, 4 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0062610805021552,
+   "ratio_low": 1.0056964278446525,
+   "ratio_high": 1.0068260501863617,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gqa_attention_fwd batch=4 seq=4096 n_heads=64 n_kv_heads=8 head_dim=128 causal=False\", [\"4 sharers/WG, 8 waves, bm64\", \"8 sharers/WG, 16 waves, bm64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gqa_attention_fwd",
+    "batch": 4,
+    "seq": 4096,
+    "n_heads": 64,
+    "n_kv_heads": 8,
+    "head_dim": 128,
+    "causal": false
+   },
+   "labels": [
+    "4 sharers/WG, 8 waves, bm64",
+    "8 sharers/WG, 16 waves, bm64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9991361947085884,
+   "ratio_low": 2.993311548399096,
+   "ratio_high": 3.00497217512216,
+   "median": null
+  }
+ ]
+}

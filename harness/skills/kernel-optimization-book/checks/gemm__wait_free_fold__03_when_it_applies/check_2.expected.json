@@ -1,7 +1,7 @@
 {
  "check": "check_2.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -86,7 +86,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.5
+   "median": 8.0
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=128 arm=fixed split-index order (last-arrival fold)\", null, \"output elements differing bitwise from call 1, 19 repeat calls\"]",
@@ -124,7 +124,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 35.0
+   "median": 36.0
   }
  ]
 }

@@ -1,15 +1,15 @@
 {
  "check": "check_5.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g3"
+  "host": "407a278638b5",
+  "lane": ""
  },
  "points": [
   {
@@ -34,7 +34,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -58,7 +58,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 180.0
+   "median": 176
   },
   {
    "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=64 tile=16x64 split=4 workgroups=96 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
@@ -80,9 +80,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1253806194198326,
-   "ratio_low": 1.1222789711415495,
-   "ratio_high": 1.1284908397397286,
+   "ratio": 1.1259730208333718,
+   "ratio_low": 1.1230690790674955,
+   "ratio_high": 1.1288844713784822,
    "median": null
   },
   {
@@ -105,9 +105,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.178983923678022,
-   "ratio_low": 1.1759218112492706,
-   "ratio_high": 1.1820540098788699,
+   "ratio": 1.1782332325066884,
+   "ratio_low": 1.1752434323523802,
+   "ratio_high": 1.1812306386639035,
    "median": null
   },
   {
@@ -130,9 +130,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0464334936935702,
-   "ratio_low": 1.0456396133578731,
-   "ratio_high": 1.0472279767665575,
+   "ratio": 1.04658668805204,
+   "ratio_low": 1.0457115206484635,
+   "ratio_high": 1.0474625878927843,
    "median": null
   },
   {
@@ -155,9 +155,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.233728266262946,
-   "ratio_low": 1.2307140260433642,
-   "ratio_high": 1.23674988889949,
+   "ratio": 1.2331232165620245,
+   "ratio_low": 1.2302797303566384,
+   "ratio_high": 1.235973274779938,
    "median": null
   },
   {
@@ -202,7 +202,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.1480000000000001
+   "median": 1.1570500000000004
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots arm=full fold (per-element tagged slots) scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -226,7 +226,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
@@ -272,9 +272,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1730483049021747,
-   "ratio_low": 1.172280981930349,
-   "ratio_high": 1.1738161301294767,
+   "ratio": 1.1728631002460275,
+   "ratio_low": 1.1720318629890352,
+   "ratio_high": 1.1736949270393622,
    "median": null
   },
   {
@@ -297,9 +297,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.108376189340764,
-   "ratio_low": 1.1077752945483454,
-   "ratio_high": 1.1089774100788445,
+   "ratio": 1.1084184692131596,
+   "ratio_low": 1.1078208124288498,
+   "ratio_high": 1.109016448426537,
    "median": null
   },
   {
@@ -322,9 +322,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0621981832218843,
-   "ratio_low": 1.0615428305620125,
-   "ratio_high": 1.0628539404693966,
+   "ratio": 1.0623410271347322,
+   "ratio_low": 1.061620373246652,
+   "ratio_high": 1.0630621702203065,
    "median": null
   },
   {
@@ -347,9 +347,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1773151746441548,
-   "ratio_low": 1.1765029856905975,
-   "ratio_high": 1.178127924285534,
+   "ratio": 1.1775184150790154,
+   "ratio_low": 1.17653105070809,
+   "ratio_high": 1.1785066080624966,
    "median": null
   },
   {
@@ -372,7 +372,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.2909500000000005
+   "median": 1.2918999999999987
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=256 tile=32x64 split=4 workgroups=192 form=per-element tagged slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
@@ -418,7 +418,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.0
+   "median": 0
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots arm=no vmcnt(0) between slot stores and partner loads scratch=0xFF bytes before each call\", null, \"wrong calls of 600 (NaN-prefilled output, bitwise)\"]",
@@ -442,7 +442,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.5
+   "median": 1
   },
   {
    "key": "[\"comparison\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", [\"full fold (per-element tagged slots)\", \"no vmcnt(0) between slot stores and partner loads\"], null]",
@@ -464,9 +464,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1354666369925346,
-   "ratio_low": 1.1349223678956888,
-   "ratio_high": 1.1360111671018145,
+   "ratio": 1.1354943141938145,
+   "ratio_low": 1.134904732683352,
+   "ratio_high": 1.1360842019910935,
    "median": null
   },
   {
@@ -489,9 +489,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.233092554771143,
-   "ratio_low": 1.2324277647981439,
-   "ratio_high": 1.2337577033417988,
+   "ratio": 1.2325065182276411,
+   "ratio_low": 1.2317735440056992,
+   "ratio_high": 1.233239928610282,
    "median": null
   },
   {
@@ -514,9 +514,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0692412694300373,
-   "ratio_low": 1.0688237014405935,
-   "ratio_high": 1.0696590005549218,
+   "ratio": 1.0693769906763335,
+   "ratio_low": 1.0689341306327724,
+   "ratio_high": 1.0698200341970727,
    "median": null
   },
   {
@@ -539,9 +539,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3184734485882248,
-   "ratio_low": 1.3177429137077639,
-   "ratio_high": 1.319204388465143,
+   "ratio": 1.3180141114512403,
+   "ratio_low": 1.3172232180626482,
+   "ratio_high": 1.3188054797117779,
    "median": null
   },
   {
@@ -564,7 +564,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.9890000000000008
+   "median": 3.986875000000002
   },
   {
    "key": "[\"value\", \"op=gemm n=384 k=7168 m=512 tile=32x64 split=4 workgroups=384 form=per-element tagged slots\", null, \"peer-read cost: full fold minus no-peer-reads arm, per round\"]",
@@ -586,7 +586,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.1240499999999987
+   "median": 3.1202249999999996
   }
  ]
 }

@@ -102,7 +102,8 @@ def outcome(point: dict) -> str:
         return f"no difference between \"{a}\" and \"{b}\""
     winner, loser = (a, b) if point["winner"] == "a" else (b, a)
     gain = point["ratio"] - 1 if point["winner"] == "a" else 1 / point["ratio"] - 1
-    return f"\"{winner}\" {100 * gain:.1f}% faster than \"{loser}\""
+    small = " (a small gap: it can differ by GPU, time it at your shape)" if gain < 0.05 else ""
+    return f"\"{winner}\" {100 * gain:.1f}% faster than \"{loser}\"{small}"
 
 
 def main() -> int:

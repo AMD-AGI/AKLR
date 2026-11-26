@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -318,7 +318,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 120466.0
+   "median": 120724.5
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
@@ -340,7 +340,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 130956.0
+   "median": 130955.5
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel (wait-free) scratch=random bytes before each call stream=CU mask 64 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
@@ -472,7 +472,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 104871.5
+   "median": 104858.0
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 tag + poll kernel=POLL THAT NEVER SUCCEEDS (control: 4096 polls of an unused word, then fold) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",
@@ -494,7 +494,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 116630.5
+   "median": 116636.5
   },
   {
    "key": "[\"value\", \"op=gemm n=256 k=6144 m=512 arrival=split 2 exchange kernel=exchange per wave + sentinel (wait-free) scratch=random bytes before each call stream=CU mask 128 of 256 CUs\", null, \"output elements not bitwise equal to the full-GPU clean call, per call\"]",

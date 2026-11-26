@@ -1,0 +1,781 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 5,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003009475502098,
+   "ratio_low": 0.9996533067969333,
+   "ratio_high": 1.0009490078874985,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000112081856785,
+   "ratio_low": 0.9993534488494615,
+   "ratio_high": 1.0006694004491492,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002897361171152,
+   "ratio_low": 0.9995567919518564,
+   "ratio_high": 1.0010232177277234,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -3.6276591964849118e-06
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997146058377211,
+   "ratio_low": 0.9990362376821614,
+   "ratio_high": 1.0003934346205705,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999844297091144,
+   "ratio_low": 0.9993265278533183,
+   "ratio_high": 1.000642764691461,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997301719273051,
+   "ratio_low": 0.9991367676951198,
+   "ratio_high": 1.0003239285923045,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.08759211323740397
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997206683221181,
+   "ratio_low": 0.9991212426593035,
+   "ratio_high": 1.000320453612083,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999159384253737,
+   "ratio_low": 0.9993923220375662,
+   "ratio_high": 1.0004398291540137,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998047134806521,
+   "ratio_low": 0.9992585479982045,
+   "ratio_high": 1.0003511774811709,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.05712358491802964
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004519817468926,
+   "ratio_low": 1.0000082695016554,
+   "ratio_high": 1.0008958908710583,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000921969112024,
+   "ratio_low": 0.9995293333701908,
+   "ratio_high": 1.0006553774167644,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003597516676979,
+   "ratio_low": 0.9997936234831686,
+   "ratio_high": 1.0009262004195059,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0945477624898553
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000160665951392,
+   "ratio_low": 0.999427528754814,
+   "ratio_high": 1.000604951010658,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001313943243233,
+   "ratio_low": 0.9996003731212851,
+   "ratio_high": 1.000662697623613,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999884687422234,
+   "ratio_low": 0.9993982338652635,
+   "ratio_high": 1.0003713777587535,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.021508346493438302
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000568146615316,
+   "ratio_low": 0.999533060813154,
+   "ratio_high": 1.000580842956153,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998785021607453,
+   "ratio_low": 0.999376971044659,
+   "ratio_high": 1.0003802849671024,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001783341680026,
+   "ratio_low": 0.9995387543927627,
+   "ratio_high": 1.0008183231942964,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 kernel=p3A four-wave LDS-ring tile, 16 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "kernel": "p3A four-wave LDS-ring tile, 16 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.02568835416056748
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-ring tile, 64 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 64 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008057124515242,
+   "ratio_low": 0.9998877418576819,
+   "ratio_high": 1.001724525809985,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-ring tile, 64 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 64 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003521356669844,
+   "ratio_low": 0.9993008126775057,
+   "ratio_high": 1.0014045647098302,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-ring tile, 64 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 64 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004534171201998,
+   "ratio_low": 0.9995608549128993,
+   "ratio_high": 1.0013467763448,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-ring tile, 64 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 64 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03274617147915273
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=512 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000173685189084,
+   "ratio_low": 0.9998711833358129,
+   "ratio_high": 1.000163575074865,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=512 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999837230697405,
+   "ratio_low": 0.9998454507125658,
+   "ratio_high": 1.0001220145491152,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=512 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000336459968215,
+   "ratio_low": 0.9998871614998759,
+   "ratio_high": 1.0001801519538966,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=512 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.004016948361727922
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=2048 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0009053753280928,
+   "ratio_low": 1.000405940091568,
+   "ratio_high": 1.0014050598989581,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=2048 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"half entry wait (half of stage 0 outstanding, illegal)\", \"full entry wait (stage 0 complete)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "half entry wait (half of stage 0 outstanding, illegal)",
+    "full entry wait (stage 0 complete)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000069550992179,
+   "ratio_low": 0.9995722195689495,
+   "ratio_high": 1.0004418797053505,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=8192 m=2048 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", [\"no entry wait on the k=0 prefill (illegal)\", \"half entry wait (half of stage 0 outstanding, illegal)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": [
+    "no entry wait on the k=0 prefill (illegal)",
+    "half entry wait (half of stage 0 outstanding, illegal)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008984139803163,
+   "ratio_low": 1.0004617380966376,
+   "ratio_high": 1.0013352804618163,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=8192 m=2048 kernel=p3A four-wave LDS-ring tile, 128 K steps per tile\", null, \"ceiling: gain of removing the entry wait, % of full\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 8192,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-ring tile, 128 K steps per tile"
+   },
+   "labels": null,
+   "what": "ceiling: gain of removing the entry wait, % of full",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.08439140061854618
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 9,
+ "runs": 12,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -28,9 +28,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.5095135044688175,
-   "ratio_low": 2.5095135044688175,
-   "ratio_high": 2.5095135044688175,
+   "ratio": 2.5640121447062585,
+   "ratio_low": 2.5640121447062585,
+   "ratio_high": 2.5640121447062585,
    "median": null
   },
   {
@@ -49,7 +49,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.359075000000001
+   "median": 4.364
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", null, \"back-to-back reading of the empty kernel, clean\"]",
@@ -67,7 +67,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.7370199412107468
+   "median": 1.7020200192928314
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=empty kernel (1-element zero_)\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -85,7 +85,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.9596500992774963
+   "median": 3.9692500233650208
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 0\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -103,9 +103,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.3315110006707864,
-   "ratio_low": 2.3315110006707864,
-   "ratio_high": 2.3315110006707864,
+   "ratio": 2.338399401045652,
+   "ratio_low": 2.338399401045652,
+   "ratio_high": 2.338399401045652,
    "median": null
   },
   {
@@ -124,7 +124,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.463025
+   "median": 4.472025
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 0\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -142,7 +142,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.1702450811862946
+   "median": 4.180649966001511
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 150\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -160,9 +160,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.289207237304972,
-   "ratio_low": 2.289207237304972,
-   "ratio_high": 2.289207237304972,
+   "ratio": 2.294974472071701,
+   "ratio_low": 2.294974472071701,
+   "ratio_high": 2.294974472071701,
    "median": null
   },
   {
@@ -181,7 +181,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.464
+   "median": 4.478
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 150\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -199,7 +199,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.155649840831757
+   "median": 4.163250029087067
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 300\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -217,9 +217,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.9063509779578707,
-   "ratio_low": 1.9063509779578707,
-   "ratio_high": 1.9063509779578707,
+   "ratio": 1.909132593605699,
+   "ratio_low": 1.909132593605699,
+   "ratio_high": 1.909132593605699,
    "median": null
   },
   {
@@ -238,7 +238,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.47005
+   "median": 4.4761999999999995
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 300\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -256,7 +256,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.170044958591461
+   "median": 4.178449958562851
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 500\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -274,9 +274,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4827638094174682,
-   "ratio_low": 1.4827638094174682,
-   "ratio_high": 1.4827638094174682,
+   "ratio": 1.4860877042961116,
+   "ratio_low": 1.4860877042961116,
+   "ratio_high": 1.4860877042961116,
    "median": null
   },
   {
@@ -295,7 +295,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.472075
+   "median": 4.482099999999999
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 500\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -313,7 +313,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.1820500791072845
+   "median": 4.192450046539307
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 700\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -331,9 +331,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.215150472252659,
-   "ratio_low": 1.215150472252659,
-   "ratio_high": 1.215150472252659,
+   "ratio": 1.2182369505204704,
+   "ratio_low": 1.2182369505204704,
+   "ratio_high": 1.2182369505204704,
    "median": null
   },
   {
@@ -352,7 +352,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.5
+   "median": 4.508025
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 700\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -370,7 +370,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.219449907541275
+   "median": 4.273049980401993
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -388,9 +388,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0464155953467056,
-   "ratio_low": 1.0464155953467056,
-   "ratio_high": 1.0464155953467056,
+   "ratio": 1.0484413376790365,
+   "ratio_low": 1.0484413376790365,
+   "ratio_high": 1.0484413376790365,
    "median": null
   },
   {
@@ -409,7 +409,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.587125
+   "median": 4.596
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -427,7 +427,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.451650083065033
+   "median": 4.453849941492081
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1200\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -445,9 +445,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0198762539913044,
-   "ratio_low": 1.0198762539913044,
-   "ratio_high": 1.0198762539913044,
+   "ratio": 1.0206004792221937,
+   "ratio_low": 1.0206004792221937,
+   "ratio_high": 1.0206004792221937,
    "median": null
   },
   {
@@ -466,7 +466,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.11141745443344098
+   "median": 0.11401495714187604
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1200\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -502,9 +502,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.018477014625011,
-   "ratio_low": 1.018477014625011,
-   "ratio_high": 1.018477014625011,
+   "ratio": 1.0195620016821478,
+   "ratio_low": 1.0195620016821478,
+   "ratio_high": 1.0195620016821478,
    "median": null
   },
   {
@@ -523,7 +523,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.13976489977836648
+   "median": 0.14291995000839197
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 1800\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -541,7 +541,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.515094876289368
+   "median": 7.517485022544861
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 3500\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -559,9 +559,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0150961134048038,
-   "ratio_low": 1.0150961134048038,
-   "ratio_high": 1.0150961134048038,
+   "ratio": 1.0156472659990574,
+   "ratio_low": 1.0156472659990574,
+   "ratio_high": 1.0156472659990574,
    "median": null
   },
   {
@@ -580,7 +580,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1952873148918144
+   "median": 0.20413479118347055
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 3500\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -598,7 +598,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 13.456949591636658
+   "median": 13.464354872703552
   },
   {
    "key": "[\"comparison\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 5000\", [\"back-to-back, clean process\", \"tracer\"], null]",
@@ -616,9 +616,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0012054882410995,
-   "ratio_low": 1.0012054882410995,
-   "ratio_high": 1.0012054882410995,
+   "ratio": 1.0028785799566193,
+   "ratio_low": 1.0028785799566193,
+   "ratio_high": 1.0028785799566193,
    "median": null
   },
   {
@@ -633,11 +633,11 @@
    "labels": null,
    "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
    "unit": "us",
-   "outcome": true,
+   "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.01348016433716026
+   "median": 0.05543018436431524
   },
   {
    "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 5000\", null, \"back-to-back reading, GPU_FORCE_QUEUE_PROFILING=1\"]",
@@ -655,7 +655,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 18.718820214271545
+   "median": 18.72401535511017
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -675,9 +675,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1457109441839064,
-   "ratio_low": 1.1434065823856108,
-   "ratio_high": 1.1480199500723962,
+   "ratio": 1.1387026899399664,
+   "ratio_low": 1.1358950346386805,
+   "ratio_high": 1.141517285079926,
    "median": null
   },
   {
@@ -698,7 +698,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.1412944693972786
+   "median": 1.1379202430092015
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
@@ -718,7 +718,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.2520500000000006
+   "median": 4.26
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
@@ -738,7 +738,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.848
+   "median": 4.8521
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -758,9 +758,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.516201890198467,
-   "ratio_low": 1.5080389682450326,
-   "ratio_high": 1.5244089975451312,
+   "ratio": 1.5137337933952981,
+   "ratio_low": 1.505961920946344,
+   "ratio_high": 1.5215457744290197,
    "median": null
   },
   {
@@ -781,7 +781,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.499653985958868
+   "median": 1.4995977092031092
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
@@ -801,7 +801,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.7478200048208237
+   "median": 1.7492149770259857
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, clean\", null, \"baseline bmm time\"]",
@@ -821,7 +821,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.630229890346527
+   "median": 2.6418299973011017
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -840,10 +840,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "b",
-   "ratio": 0.9889581849080175,
-   "ratio_low": 0.984303959921146,
-   "ratio_high": 0.9936344171315865,
+   "outcome": "tie",
+   "ratio": 0.9896493391922636,
+   "ratio_low": 0.9853976808946883,
+   "ratio_high": 0.9939193419599243,
    "median": null
   },
   {
@@ -884,7 +884,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.042050093412399
+   "median": 4.056439995765686
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
@@ -904,7 +904,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.014045000076294
+   "median": 4.0284499526023865
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -924,9 +924,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.265276071034434,
-   "ratio_low": 2.260561934720317,
-   "ratio_high": 2.270000038125955,
+   "ratio": 2.2504349474028063,
+   "ratio_low": 2.2445964343322355,
+   "ratio_high": 2.256288647272373,
    "median": null
   },
   {
@@ -947,7 +947,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.2546733720043877
+   "median": 2.2501748879523658
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
@@ -967,7 +967,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.261075
+   "median": 4.272049999999999
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
@@ -987,7 +987,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.6121
+   "median": 9.616074999999999
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -1007,9 +1007,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 4.047122250246855,
-   "ratio_low": 4.031093398866039,
-   "ratio_high": 4.063214837207863,
+   "ratio": 4.046872264713426,
+   "ratio_low": 4.031594727059812,
+   "ratio_high": 4.062207695873843,
    "median": null
   },
   {
@@ -1030,7 +1030,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.058568111020402
+   "median": 4.055405589325847
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
@@ -1070,7 +1070,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.666900157928467
+   "median": 7.667295038700104
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -1090,9 +1090,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.8839240459937288,
-   "ratio_low": 1.8735133251005007,
-   "ratio_high": 1.8943926170810623,
+   "ratio": 1.8639804205405321,
+   "ratio_low": 1.852527934148906,
+   "ratio_high": 1.8755037071841452,
    "median": null
   },
   {
@@ -1113,7 +1113,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.885636605503723
+   "median": 1.8801029690068225
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"delivered bmm time\"]",
@@ -1133,7 +1133,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.072839915752411
+   "median": 4.109050035476685
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=64 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
@@ -1153,7 +1153,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.720889747142792
+   "median": 7.72288978099823
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -1173,9 +1173,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.306979684239914,
-   "ratio_low": 2.3020944842493427,
-   "ratio_high": 2.3118752509548366,
+   "ratio": 2.2908406374320105,
+   "ratio_low": 2.284657259743828,
+   "ratio_high": 2.2970407503041996,
    "median": null
   },
   {
@@ -1196,7 +1196,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.297593332184009
+   "median": 2.2910413824465663
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", null, \"delivered bmm time\"]",
@@ -1216,7 +1216,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.276000000000001
+   "median": 4.284
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer\", null, \"baseline bmm time\"]",
@@ -1236,7 +1236,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.815075
+   "median": 9.814050000000002
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -1256,9 +1256,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 3.664965194390955,
-   "ratio_low": 3.6556733016659955,
-   "ratio_high": 3.67428070500058,
+   "ratio": 3.668698071797936,
+   "ratio_low": 3.6606883367496366,
+   "ratio_high": 3.6767253324724685,
    "median": null
   },
   {
@@ -1279,7 +1279,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.6605781915378204
+   "median": 3.672818591387574
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", null, \"delivered bmm time\"]",
@@ -1299,7 +1299,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.1170200407505035
+   "median": 2.117220014333725
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, clean\", null, \"baseline bmm time\"]",
@@ -1319,7 +1319,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.778089940547943
+   "median": 7.800289988517761
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"delivered flydsl bmm\", \"aiter CK baseline\"], null]",
@@ -1339,9 +1339,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.9219247096416492,
-   "ratio_low": 1.910199586567832,
-   "ratio_high": 1.9337218034729007,
+   "ratio": 1.903187307595867,
+   "ratio_low": 1.8912453670939027,
+   "ratio_high": 1.9152046534077045,
    "median": null
   },
   {
@@ -1362,7 +1362,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.9383491690045354
+   "median": 1.9197683819785587
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"delivered bmm time\"]",
@@ -1382,7 +1382,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.037449955940247
+   "median": 4.048439860343933
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=back-to-back CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", null, \"baseline bmm time\"]",
@@ -1402,7 +1402,25 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.833289802074432
+   "median": 7.847490012645721
+  },
+  {
+   "key": "[\"value\", \"op=timer floor ruler_a=back-to-back CUDA events, clean ruler_b=AKLR rocprofiler-sdk tracer arm=spin 900\", null, \"tracer minus back-to-back median (statement: 0 to 0.08)\"]",
+   "kind": "value",
+   "place": {
+    "op": "timer floor",
+    "ruler_a": "back-to-back CUDA events, clean",
+    "ruler_b": "AKLR rocprofiler-sdk tracer",
+    "arm": "spin 900"
+   },
+   "labels": null,
+   "what": "tracer minus back-to-back median (statement: 0 to 0.08)",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.19080002980232225
   }
  ]
 }

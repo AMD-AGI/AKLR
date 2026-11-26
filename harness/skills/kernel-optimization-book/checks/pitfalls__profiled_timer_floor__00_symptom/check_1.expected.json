@@ -1,15 +1,15 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-121",
-  "lane": "n121_g1"
+  "host": "407a278638b5",
+  "lane": ""
  },
  "points": [
   {
@@ -30,9 +30,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1578393342084776,
-   "ratio_low": 1.1543790567867727,
-   "ratio_high": 1.161309983890286,
+   "ratio": 1.1571751601097557,
+   "ratio_low": 1.1540793760375438,
+   "ratio_high": 1.1602792485319287,
    "median": null
   },
   {
@@ -54,7 +54,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.177050000000001
+   "median": 4.188
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -96,7 +96,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.289075
+   "median": 4.29205
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=zero_4194304\", null, \"zero_4194304 time\"]",
@@ -117,7 +117,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.882099999999999
+   "median": 5.879025
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=zero_16777216\", null, \"zero_16777216 time\"]",
@@ -138,7 +138,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 10.9922
+   "median": 10.992075
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=zero_33554432\", null, \"zero_33554432 time\"]",
@@ -159,7 +159,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 18.3443
+   "median": 18.3433
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=zero_67108864\", null, \"zero_67108864 time\"]",
@@ -180,7 +180,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 33.37050000000001
+   "median": 33.37945
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling\", [\"flydsl bmm (delivered)\", \"aiter CK batched gemm (baseline)\"], null]",
@@ -200,9 +200,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.5062452101604569,
-   "ratio_low": 1.5036864903548122,
-   "ratio_high": 1.5088082839634847,
+   "ratio": 1.5074939555021278,
+   "ratio_low": 1.5052416583472545,
+   "ratio_high": 1.5097496227753113,
    "median": null
   },
   {
@@ -224,7 +224,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.7151859998703003
+   "median": 1.7146620154380798
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -245,7 +245,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.584480881690979
+   "median": 2.586949944496155
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling arm=zero_1\", null, \"zero_1 time\"]",
@@ -266,7 +266,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.6885870099067688
+   "median": 1.6868600249290466
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling arm=zero_4194304\", null, \"zero_4194304 time\"]",
@@ -308,7 +308,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 10.084763526916504
+   "median": 10.089640140533447
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling arm=zero_33554432\", null, \"zero_33554432 time\"]",
@@ -329,7 +329,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 17.90475082397461
+   "median": 17.909090995788574
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, no queue profiling arm=zero_67108864\", null, \"zero_67108864 time\"]",
@@ -350,7 +350,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 33.335100173950195
+   "median": 33.348548889160156
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"flydsl bmm (delivered)\", \"aiter CK batched gemm (baseline)\"], null]",
@@ -370,9 +370,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9941992449832523,
-   "ratio_low": 0.9892727496207132,
-   "ratio_high": 0.9991502738797096,
+   "ratio": 0.9951285338818489,
+   "ratio_low": 0.9911415715901676,
+   "ratio_high": 0.9991315341127822,
    "median": null
   },
   {
@@ -394,7 +394,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.010580062866211
+   "median": 4.026741981506348
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -415,7 +415,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.9991400241851807
+   "median": 4.006539821624756
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=zero_1\", null, \"zero_1 time\"]",
@@ -436,7 +436,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.923339009284973
+   "median": 3.9302579164505005
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=zero_4194304\", null, \"zero_4194304 time\"]",
@@ -457,7 +457,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.569322109222412
+   "median": 5.584722995758057
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=zero_16777216\", null, \"zero_16777216 time\"]",
@@ -478,7 +478,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 10.101077556610107
+   "median": 10.106231212615967
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=zero_33554432\", null, \"zero_33554432 time\"]",
@@ -499,7 +499,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 17.91772747039795
+   "median": 17.922561645507812
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=8 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=zero_67108864\", null, \"zero_67108864 time\"]",
@@ -520,7 +520,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 33.33598327636719
+   "median": 33.34676170349121
   },
   {
    "key": "[\"comparison\", \"op=zero_/bmm arm=bmm_flydsl ruler pair=b2b vs tracer\", [\"b2b graph replay, CUDA events, no queue profiling\", \"AKLR rocprofiler-sdk tracer, flush per call\"], null]",
@@ -537,9 +537,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.4353335441846324,
-   "ratio_low": 2.4353335441846324,
-   "ratio_high": 2.4353335441846324,
+   "ratio": 2.442463857187625,
+   "ratio_low": 2.442463857187625,
+   "ratio_high": 2.442463857187625,
    "median": null
   },
   {
@@ -557,9 +557,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.8758699413663076,
-   "ratio_low": 1.8758699413663076,
-   "ratio_high": 1.8758699413663076,
+   "ratio": 1.874079554695151,
+   "ratio_low": 1.874079554695151,
+   "ratio_high": 1.874079554695151,
    "median": null
   },
   {
@@ -577,9 +577,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.5400378984538152,
-   "ratio_low": 2.5400378984538152,
-   "ratio_high": 2.5400378984538152,
+   "ratio": 2.5444019874621984,
+   "ratio_low": 2.5444019874621984,
+   "ratio_high": 2.5444019874621984,
    "median": null
   },
   {
@@ -597,9 +597,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4306308083456474,
-   "ratio_low": 1.4306308083456474,
-   "ratio_high": 1.4306308083456474,
+   "ratio": 1.429882913931125,
+   "ratio_low": 1.429882913931125,
+   "ratio_high": 1.429882913931125,
    "median": null
   },
   {
@@ -617,9 +617,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0899809371495448,
-   "ratio_low": 1.0899809371495448,
-   "ratio_high": 1.0899809371495448,
+   "ratio": 1.0894417290306688,
+   "ratio_low": 1.0894417290306688,
+   "ratio_high": 1.0894417290306688,
    "median": null
   },
   {
@@ -637,9 +637,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0245493042794447,
-   "ratio_low": 1.0245493042794447,
-   "ratio_high": 1.0245493042794447,
+   "ratio": 1.0242451727066177,
+   "ratio_low": 1.0242451727066177,
+   "ratio_high": 1.0242451727066177,
    "median": null
   },
   {
@@ -657,9 +657,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0010619384932125,
-   "ratio_low": 1.0010619384932125,
-   "ratio_high": 1.0010619384932125,
+   "ratio": 1.0009266103584462,
+   "ratio_low": 1.0009266103584462,
+   "ratio_high": 1.0009266103584462,
    "median": null
   },
   {
@@ -677,9 +677,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.3454721417145477,
-   "ratio_low": 2.3340134708079843,
-   "ratio_high": 2.3569870681400222,
+   "ratio": 2.3629188455331795,
+   "ratio_low": 2.350829284519676,
+   "ratio_high": 2.375070579281412,
    "median": null
   },
   {
@@ -697,9 +697,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.5481321478681727,
-   "ratio_low": 1.5442852943224172,
-   "ratio_high": 1.5519885840229555,
+   "ratio": 1.5598125338114532,
+   "ratio_low": 1.5536873721525821,
+   "ratio_high": 1.5659618429314026,
    "median": null
   },
   {
@@ -717,9 +717,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.3317888228552284,
-   "ratio_low": 2.3135672087499244,
-   "ratio_high": 2.350153950068493,
+   "ratio": 2.348357181600367,
+   "ratio_low": 2.331788165608376,
+   "ratio_high": 2.3650439322541055,
    "median": null
   },
   {
@@ -737,9 +737,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.344412172905213,
-   "ratio_low": 1.33692327666732,
-   "ratio_high": 1.3519430188703945,
+   "ratio": 1.3539952607718695,
+   "ratio_low": 1.3465696338452622,
+   "ratio_high": 1.3614618361454542,
    "median": null
   },
   {
@@ -757,9 +757,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.001785646222503,
-   "ratio_low": 1.0014743583579813,
-   "ratio_high": 1.002097030844504,
+   "ratio": 1.0018848191120873,
+   "ratio_low": 1.0016198720449763,
+   "ratio_high": 1.0021498362626202,
    "median": null
   },
   {
@@ -777,9 +777,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0008473794126842,
-   "ratio_low": 1.0005638947759246,
-   "ratio_high": 1.0011309443676923,
+   "ratio": 1.000990645847225,
+   "ratio_low": 1.0007414541571198,
+   "ratio_high": 1.0012398995878211,
    "median": null
   },
   {
@@ -797,9 +797,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.000153597095462,
-   "ratio_low": 0.9998575768215713,
-   "ratio_high": 1.0004497050098373,
+   "ratio": 1.0002795747645634,
+   "ratio_low": 1.000032192294471,
+   "ratio_high": 1.0005270184307724,
    "median": null
   },
   {
@@ -820,9 +820,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.329913459340208,
-   "ratio_low": 2.3246637859778487,
-   "ratio_high": 2.3351749877805266,
+   "ratio": 2.3296977860748274,
+   "ratio_low": 2.3250236846089174,
+   "ratio_high": 2.3343812841007194,
    "median": null
   },
   {
@@ -844,7 +844,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.19215
+   "median": 4.206025
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=AKLR rocprofiler-sdk tracer, flush per call arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -865,7 +865,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.798124999999999
+   "median": 9.8002
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=b2b graph replay, CUDA events, no queue profiling\", [\"flydsl bmm (delivered)\", \"aiter CK batched gemm (baseline)\"], null]",
@@ -885,9 +885,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 3.6675780804888154,
-   "ratio_low": 3.663459751153722,
-   "ratio_high": 3.671701039501226,
+   "ratio": 3.6662849726846902,
+   "ratio_low": 3.662642916204202,
+   "ratio_high": 3.6699306507509326,
    "median": null
   },
   {
@@ -909,7 +909,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.1049931049346924
+   "median": 2.107993006706238
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=b2b graph replay, CUDA events, no queue profiling arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -930,7 +930,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.723114967346191
+   "median": 7.727231979370117
   },
   {
    "key": "[\"comparison\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1\", [\"flydsl bmm (delivered)\", \"aiter CK batched gemm (baseline)\"], null]",
@@ -950,9 +950,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.933650614888924,
-   "ratio_low": 1.9305479780661194,
-   "ratio_high": 1.9367582380448132,
+   "ratio": 1.9177355057870304,
+   "ratio_low": 1.9096338679126694,
+   "ratio_high": 1.9258715149287586,
    "median": null
   },
   {
@@ -974,7 +974,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.008734941482544
+   "median": 4.010983943939209
   },
   {
    "key": "[\"value\", \"op=bmm n=128 k=512 batch=12 m=112 ruler=b2b graph replay, CUDA events, GPU_FORCE_QUEUE_PROFILING=1 arm=bmm_ck\", null, \"bmm_ck time\"]",
@@ -995,7 +995,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.757995843887329
+   "median": 7.761106967926025
   }
  ]
 }

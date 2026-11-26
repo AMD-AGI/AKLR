@@ -12,7 +12,7 @@ A statement of the book that gives a number names, in its evidence line, the tes
 script runs each test case again and compares: one process at 8 rounds first, three processes at the test case's
 own rounds for a test case whose first run differed. A place whose outcome changed is a FLIP: the statement
 resting on it is no longer shown by its test case, on this stack, and the page has to be read again. A comparison
-that only moved across the 1% tie line, its ratio within 2% of the frozen one, is listed as a DRIFT and does not
+that only moved across the 2% tie line, its ratio within 2% of the frozen one, is listed as a DRIFT and does not
 fail the run: two GPUs read the same pair that far apart.
 
 It needs a GPU, the kernel library this book is kept in installed from this checkout, and the layout the test

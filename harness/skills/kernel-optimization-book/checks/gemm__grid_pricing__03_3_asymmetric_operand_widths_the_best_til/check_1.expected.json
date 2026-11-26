@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -28,9 +28,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.399719251213764,
-   "ratio_low": 1.3984676620711305,
-   "ratio_high": 1.4009719604934048,
+   "ratio": 1.399109163899407,
+   "ratio_low": 1.3978907179073399,
+   "ratio_high": 1.4003286719277386,
    "median": null
   },
   {
@@ -49,9 +49,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.054666582370759,
-   "ratio_low": 1.053383799538591,
-   "ratio_high": 1.0559509273418124,
+   "ratio": 1.0548108568807129,
+   "ratio_low": 1.0536153803070725,
+   "ratio_high": 1.056007689892637,
    "median": null
   },
   {
@@ -70,9 +70,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1513351605453448,
-   "ratio_low": 1.1505400199058695,
-   "ratio_high": 1.1521308507081967,
+   "ratio": 1.1509389371485934,
+   "ratio_low": 1.1501308751097734,
+   "ratio_high": 1.1517475669178108,
    "median": null
   },
   {
@@ -91,9 +91,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.20186028160092,
-   "ratio_low": 1.2013355058449666,
-   "ratio_high": 1.20238528659308,
+   "ratio": 1.2014022617431082,
+   "ratio_low": 1.2008214514077473,
+   "ratio_high": 1.2019833530033686,
    "median": null
   },
   {
@@ -112,9 +112,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.6451389548871078,
-   "ratio_low": 1.6436773247060996,
-   "ratio_high": 1.646601884813969,
+   "ratio": 1.6444638068875161,
+   "ratio_low": 1.6430382728931319,
+   "ratio_high": 1.6458905777046835,
    "median": null
   },
   {
@@ -134,7 +134,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 915.6196500000001
+   "median": 915.873325
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=12288 tile=64x256\", null, \"time of a8wfp4 64x256\"]",
@@ -153,7 +153,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 761.64345
+   "median": 761.7455500000001
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=12288 tile=128x128\", null, \"time of a8wfp4 128x128\"]",
@@ -172,7 +172,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 587.4249
+   "median": 587.8679
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=12288 tile=128x256\", null, \"time of a8wfp4 128x256\"]",
@@ -191,7 +191,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 556.188525
+   "median": 557.321275
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=12288 tile=256x128\", null, \"time of a8wfp4 256x128\"]",
@@ -210,7 +210,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 779.267825
+   "median": 779.3297749999999
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=12288 tile=256x256\", null, \"time of a8wfp4 256x256\"]",
@@ -229,7 +229,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 640.37865
+   "median": 640.720725
   },
   {
    "key": "[\"comparison\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072\", [\"128x256 tile\", \"256x128 tile\"], null]",
@@ -247,9 +247,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2980246306189966,
-   "ratio_low": 1.2976289279832816,
-   "ratio_high": 1.2984204539213924,
+   "ratio": 1.2977980796626447,
+   "ratio_low": 1.2973857205418526,
+   "ratio_high": 1.2982105698470379,
    "median": null
   },
   {
@@ -268,9 +268,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0035372222424537,
-   "ratio_low": 1.0030701506477244,
-   "ratio_high": 1.0040045113253362,
+   "ratio": 1.0032453267347379,
+   "ratio_low": 1.0027721941872543,
+   "ratio_high": 1.0037186825177766,
    "median": null
   },
   {
@@ -289,9 +289,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2277065738960489,
-   "ratio_low": 1.2273412332442006,
-   "ratio_high": 1.2280720232982498,
+   "ratio": 1.227192189418405,
+   "ratio_low": 1.226695556347156,
+   "ratio_high": 1.227689023553729,
    "median": null
   },
   {
@@ -310,9 +310,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1664970354866764,
-   "ratio_low": 1.165924825066447,
-   "ratio_high": 1.1670695267352733,
+   "ratio": 1.1662850327573722,
+   "ratio_low": 1.1657623167888052,
+   "ratio_high": 1.166807983106464,
    "median": null
   },
   {
@@ -331,9 +331,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.495466050361832,
-   "ratio_low": 1.4947578676304596,
-   "ratio_high": 1.496174568614289,
+   "ratio": 1.4950516410698647,
+   "ratio_low": 1.4943647776223878,
+   "ratio_high": 1.4957388202243245,
    "median": null
   },
   {
@@ -353,7 +353,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 234.75029999999998
+   "median": 234.82155
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072 tile=64x256\", null, \"time of a8wfp4 64x256\"]",
@@ -372,7 +372,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 201.27505000000002
+   "median": 201.32704999999999
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072 tile=128x128\", null, \"time of a8wfp4 128x128\"]",
@@ -391,7 +391,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 157.61435
+   "median": 157.65825
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072 tile=128x256\", null, \"time of a8wfp4 128x256\"]",
@@ -410,7 +410,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 157.03635
+   "median": 157.0753
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072 tile=256x128\", null, \"time of a8wfp4 256x128\"]",
@@ -429,7 +429,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 203.783075
+   "median": 203.84207499999997
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=3072 k=3072 tile=256x256\", null, \"time of a8wfp4 256x256\"]",
@@ -448,7 +448,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 192.763925
+   "median": 192.82389999999998
   },
   {
    "key": "[\"comparison\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072\", [\"128x256 tile\", \"256x128 tile\"], null]",
@@ -466,9 +466,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.533034378651088,
-   "ratio_low": 1.5312185155143514,
-   "ratio_high": 1.534852395209363,
+   "ratio": 1.5309131197448653,
+   "ratio_low": 1.5286510634692336,
+   "ratio_high": 1.5331785233498625,
    "median": null
   },
   {
@@ -487,9 +487,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.086219816499938,
-   "ratio_low": 1.0844403291879174,
-   "ratio_high": 1.0880022238205642,
+   "ratio": 1.0864076301904455,
+   "ratio_low": 1.0845978333044857,
+   "ratio_high": 1.0882204469651309,
    "median": null
   },
   {
@@ -508,9 +508,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.110254353355019,
-   "ratio_low": 1.1086304067868993,
-   "ratio_high": 1.1118806787163236,
+   "ratio": 1.1076943569702544,
+   "ratio_low": 1.105407512523793,
+   "ratio_high": 1.1099859323937205,
    "median": null
   },
   {
@@ -529,9 +529,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0755746090017013,
-   "ratio_low": 1.075177032614594,
-   "ratio_high": 1.0759723324036525,
+   "ratio": 1.0757376539461123,
+   "ratio_low": 1.075338080935863,
+   "ratio_high": 1.0761373754292871,
    "median": null
   },
   {
@@ -550,9 +550,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.6282592221417092,
-   "ratio_low": 1.6263422458980141,
-   "ratio_high": 1.6301784579331273,
+   "ratio": 1.6265521413041248,
+   "ratio_low": 1.6244165267732331,
+   "ratio_high": 1.628690563519714,
    "median": null
   },
   {
@@ -572,7 +572,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2821.33605
+   "median": 2821.4882500000003
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072 tile=64x256\", null, \"time of a8wfp4 64x256\"]",
@@ -591,7 +591,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2622.4712
+   "median": 2622.8051000000005
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072 tile=128x128\", null, \"time of a8wfp4 128x128\"]",
@@ -610,7 +610,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1880.77005
+   "median": 1881.2821999999999
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072 tile=128x256\", null, \"time of a8wfp4 128x256\"]",
@@ -629,7 +629,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1731.3071
+   "median": 1733.0115999999998
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072 tile=256x128\", null, \"time of a8wfp4 256x128\"]",
@@ -648,7 +648,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2656.5376
+   "median": 2656.8091000000004
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=16384 n=21504 k=3072 tile=256x256\", null, \"time of a8wfp4 256x256\"]",
@@ -667,7 +667,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1924.2386
+   "median": 1924.034
   },
   {
    "key": "[\"comparison\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072\", [\"128x256 tile\", \"256x128 tile\"], null]",
@@ -685,9 +685,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.057423664680252,
-   "ratio_low": 1.057219844240885,
-   "ratio_high": 1.0576275244139732,
+   "ratio": 1.0574137189444361,
+   "ratio_low": 1.0572260786737437,
+   "ratio_high": 1.0576013925181957,
    "median": null
   },
   {
@@ -706,9 +706,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.6458530601549238,
-   "ratio_low": 0.6457217265340405,
-   "ratio_high": 0.645984420487809,
+   "ratio": 0.6461168334287072,
+   "ratio_low": 0.6459032852416229,
+   "ratio_high": 0.6463304522189751,
    "median": null
   },
   {
@@ -727,9 +727,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.428411762885689,
-   "ratio_low": 1.4279998013792548,
-   "ratio_high": 1.428823843238276,
+   "ratio": 1.4288232640166796,
+   "ratio_low": 1.428354350395485,
+   "ratio_high": 1.429292331577255,
    "median": null
   },
   {
@@ -748,9 +748,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.6253553513344681,
-   "ratio_low": 0.6251975972943253,
-   "ratio_high": 0.6255131451801657,
+   "ratio": 0.6256074944850176,
+   "ratio_low": 0.6253868638124281,
+   "ratio_high": 0.6258282029940576,
    "median": null
   },
   {
@@ -769,9 +769,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.5429520988409599,
-   "ratio_low": 0.5427987274011868,
-   "ratio_high": 0.5431055136168671,
+   "ratio": 0.5431962540218621,
+   "ratio_low": 0.5429841377996025,
+   "ratio_high": 0.5434084531071166,
    "median": null
   },
   {
@@ -791,7 +791,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 36.200500000000005
+   "median": 36.20162500000001
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072 tile=64x256\", null, \"time of a8wfp4 64x256\"]",
@@ -810,7 +810,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 57.892775
+   "median": 57.897875
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072 tile=128x128\", null, \"time of a8wfp4 128x128\"]",
@@ -829,7 +829,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 43.0688
+   "median": 43.077749999999995
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072 tile=128x256\", null, \"time of a8wfp4 128x256\"]",
@@ -848,7 +848,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 66.67999999999999
+   "median": 66.693
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072 tile=256x128\", null, \"time of a8wfp4 256x128\"]",
@@ -867,7 +867,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 70.52199999999999
+   "median": 70.53085000000002
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=512 n=3072 k=3072 tile=256x256\", null, \"time of a8wfp4 256x256\"]",
@@ -886,7 +886,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 95.22745
+   "median": 95.23554999999999
   },
   {
    "key": "[\"comparison\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048\", [\"128x256 tile\", \"256x128 tile\"], null]",
@@ -903,10 +903,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "a",
-   "ratio": 1.0195880536936053,
-   "ratio_low": 1.0187890855060198,
-   "ratio_high": 1.02038764845854,
+   "outcome": "tie",
+   "ratio": 1.019721347589684,
+   "ratio_low": 1.019013278172326,
+   "ratio_high": 1.0204299090146642,
    "median": null
   },
   {
@@ -925,9 +925,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.8369348142270788,
-   "ratio_low": 0.8353666212450716,
-   "ratio_high": 0.8385059511012243,
+   "ratio": 0.8370722972161262,
+   "ratio_low": 0.8356985141912825,
+   "ratio_high": 0.8384483385671093,
    "median": null
   },
   {
@@ -946,9 +946,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4254510056546545,
-   "ratio_low": 1.4244598920810159,
-   "ratio_high": 1.4264428088272925,
+   "ratio": 1.4257651904346043,
+   "ratio_low": 1.4248566272748018,
+   "ratio_high": 1.4266743329418299,
    "median": null
   },
   {
@@ -967,9 +967,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.228289475482853,
-   "ratio_low": 1.2278742805873017,
-   "ratio_high": 1.2287048107729093,
+   "ratio": 1.2278784576604902,
+   "ratio_low": 1.2274018670227915,
+   "ratio_high": 1.2283552333546421,
    "median": null
   },
   {
@@ -988,9 +988,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.1759786664616394,
-   "ratio_low": 1.1751509259189468,
-   "ratio_high": 1.1768069900395752,
+   "ratio": 1.1764316067097556,
+   "ratio_low": 1.1756431824695486,
+   "ratio_high": 1.1772205596926897,
    "median": null
   },
   {
@@ -1010,7 +1010,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 61.1229
+   "median": 61.13290000000001
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048 tile=64x256\", null, \"time of a8wfp4 64x256\"]",
@@ -1029,7 +1029,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 49.768699999999995
+   "median": 49.772749999999995
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048 tile=128x128\", null, \"time of a8wfp4 128x128\"]",
@@ -1048,7 +1048,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 43.553675
+   "median": 43.5617
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048 tile=128x256\", null, \"time of a8wfp4 128x256\"]",
@@ -1067,7 +1067,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 51.928799999999995
+   "median": 51.940574999999995
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048 tile=256x128\", null, \"time of a8wfp4 256x128\"]",
@@ -1086,7 +1086,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 52.990775
+   "median": 52.99584999999999
   },
   {
    "key": "[\"value\", \"op=gemm_a8wfp4 m=8192 n=1024 k=2048 tile=256x256\", null, \"time of a8wfp4 256x256\"]",
@@ -1105,7 +1105,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 74.09299999999999
+   "median": 74.10395
   }
  ]
 }

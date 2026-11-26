@@ -1,15 +1,15 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
   "aiter": "0.1.30.dev236+ga6c759b1f",
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
-  "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g3"
+  "host": "407a278638b5",
+  "lane": ""
  },
  "points": [
   {
@@ -29,9 +29,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9974116858290266,
-   "ratio_low": 0.9965821055608507,
-   "ratio_high": 0.9982419566608979,
+   "ratio": 0.9975649737362946,
+   "ratio_low": 0.9967677486132664,
+   "ratio_high": 0.9983628364881963,
    "median": null
   },
   {
@@ -51,9 +51,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.00041352200134,
-   "ratio_low": 0.9996672096663335,
-   "ratio_high": 1.0011603915038678,
+   "ratio": 1.000453888664903,
+   "ratio_low": 0.999741326985529,
+   "ratio_high": 1.0011669582197977,
    "median": null
   },
   {
@@ -73,9 +73,9 @@
    "what": null,
    "unit": null,
    "outcome": "unstable",
-   "ratio": 0.9818510872626134,
-   "ratio_low": 0.9749742643023702,
-   "ratio_high": 0.9887764147790875,
+   "ratio": 0.9819551086861504,
+   "ratio_low": 0.9756056215455786,
+   "ratio_high": 0.988345919888472,
    "median": null
   },
   {
@@ -95,9 +95,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.067394433113193,
-   "ratio_low": 1.066011336800568,
-   "ratio_high": 1.068779323924004,
+   "ratio": 1.0675902747582022,
+   "ratio_low": 1.0662527099665955,
+   "ratio_high": 1.0689295174630797,
    "median": null
   },
   {
@@ -117,9 +117,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.055427255404298,
-   "ratio_low": 1.0538645722230544,
-   "ratio_high": 1.0569922557511333,
+   "ratio": 1.0554720572555991,
+   "ratio_low": 1.0539774843741747,
+   "ratio_high": 1.056968749487893,
    "median": null
   },
   {
@@ -139,9 +139,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.001080143493127,
-   "ratio_low": 0.9989497943282619,
-   "ratio_high": 1.0032150358168073,
+   "ratio": 1.001724483443997,
+   "ratio_low": 0.9996089848838218,
+   "ratio_high": 1.003844459088938,
    "median": null
   },
   {
@@ -161,9 +161,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9988883319328845,
-   "ratio_low": 0.9976623364707539,
-   "ratio_high": 1.0001158339817813,
+   "ratio": 0.9985527485194189,
+   "ratio_low": 0.9973579094694358,
+   "ratio_high": 0.9997490189917048,
    "median": null
   },
   {
@@ -183,9 +183,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0099224136661564,
-   "ratio_low": 1.0091778507026006,
-   "ratio_high": 1.0106675259620288,
+   "ratio": 1.010003725753925,
+   "ratio_low": 1.009230470991193,
+   "ratio_high": 1.010777572970953,
    "median": null
   },
   {
@@ -205,9 +205,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0404296724305944,
-   "ratio_low": 1.0392051501304953,
-   "ratio_high": 1.041655637616983,
+   "ratio": 1.039986138177222,
+   "ratio_low": 1.0388133355363278,
+   "ratio_high": 1.0411602648924105,
    "median": null
   },
   {
@@ -226,10 +226,10 @@
    ],
    "what": null,
    "unit": null,
-   "outcome": "b",
-   "ratio": 0.9838780768992423,
-   "ratio_low": 0.9835137520807498,
-   "ratio_high": 0.9842425366752515,
+   "outcome": "tie",
+   "ratio": 0.9836206943006743,
+   "ratio_low": 0.9832272264538522,
+   "ratio_high": 0.9840143196054495,
    "median": null
   },
   {
@@ -249,9 +249,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.000723143439026,
-   "ratio_low": 0.9995269719848071,
-   "ratio_high": 1.001920746396534,
+   "ratio": 1.0005338469711387,
+   "ratio_low": 0.9994050866217209,
+   "ratio_high": 1.0016638821789132,
    "median": null
   },
   {
@@ -271,9 +271,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 1.0019154010867144,
-   "ratio_low": 1.0006245141158667,
-   "ratio_high": 1.0032079534066993,
+   "ratio": 1.0020921677874932,
+   "ratio_low": 1.0008799089253602,
+   "ratio_high": 1.0033058949292228,
    "median": null
   },
   {
@@ -293,9 +293,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9970158172012089,
-   "ratio_low": 0.9957723131569061,
-   "ratio_high": 0.9982608741128568,
+   "ratio": 0.996948223692641,
+   "ratio_low": 0.9957931733800952,
+   "ratio_high": 0.9981046137826228,
    "median": null
   }
  ]

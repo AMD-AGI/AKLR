@@ -1,0 +1,406 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=1024 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 1024,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993167387947867,
+   "ratio_low": 0.9984593319599796,
+   "ratio_high": 1.0001748819104386,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=1024 n_kv=66048 n_offsets=2\", [\"fences around every s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 1024,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around every s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000089979425653,
+   "ratio_low": 0.9993978249194807,
+   "ratio_high": 1.0007826132983484,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=1024 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier deleted\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 1024,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier deleted",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9834624351391905,
+   "ratio_low": 0.9827128994669992,
+   "ratio_high": 0.9842125424979081,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=3072 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 3072,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999549678103317,
+   "ratio_low": 0.9982221759013351,
+   "ratio_high": 1.000878945705967,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=3072 n_kv=66048 n_offsets=2\", [\"fences around every s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 3072,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around every s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002639268533293,
+   "ratio_low": 0.9989425892317964,
+   "ratio_high": 1.001587012256095,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=3072 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier deleted\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 3072,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier deleted",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9746941352353085,
+   "ratio_low": 0.9735683297631711,
+   "ratio_high": 0.9758212425554234,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=33792 n_offsets=2\", [\"fences around loop s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 33792,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.99811356317614,
+   "ratio_low": 0.9970930668611037,
+   "ratio_high": 0.9991351039400483,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=33792 n_offsets=2\", [\"fences around every s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 33792,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around every s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.998672078774207,
+   "ratio_low": 0.9975786694129015,
+   "ratio_high": 0.9997666865813775,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=33792 n_offsets=2\", [\"fences around loop s_barrier deleted\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 33792,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier deleted",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9702771514664711,
+   "ratio_low": 0.9692595194630323,
+   "ratio_high": 0.9712958518885052,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9978287293650286,
+   "ratio_low": 0.996495809458614,
+   "ratio_high": 0.9991634321946226,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=66048 n_offsets=2\", [\"fences around every s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around every s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991425926643598,
+   "ratio_low": 0.997851273460989,
+   "ratio_high": 1.000435582963744,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=7680 n_kv=66048 n_offsets=2\", [\"fences around loop s_barrier deleted\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 7680,
+    "n_kv": 66048,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier deleted",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9727464059568232,
+   "ratio_low": 0.971568677078116,
+   "ratio_high": 0.9739255624703899,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=16384 n_kv=16384 n_offsets=2\", [\"fences around loop s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 16384,
+    "n_kv": 16384,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979100155089057,
+   "ratio_low": 0.9969537121335696,
+   "ratio_high": 0.9988672361947792,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=16384 n_kv=16384 n_offsets=2\", [\"fences around every s_barrier relaxed to 0x008\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 16384,
+    "n_kv": 16384,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around every s_barrier relaxed to 0x008",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9986082689467144,
+   "ratio_low": 0.9975988828655068,
+   "ratio_high": 0.999618676340474,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen_lse heads=12 qk_head_dim=192 v_head_dim=128 causal=False kernel=flydsl dualwave_swp fp8 n_q=16384 n_kv=16384 n_offsets=2\", [\"fences around loop s_barrier deleted\", \"fences around s_barrier mask 0 (delivered)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen_lse",
+    "heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": false,
+    "kernel": "flydsl dualwave_swp fp8",
+    "n_q": 16384,
+    "n_kv": 16384,
+    "n_offsets": 2
+   },
+   "labels": [
+    "fences around loop s_barrier deleted",
+    "fences around s_barrier mask 0 (delivered)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9697388044992011,
+   "ratio_low": 0.9686247654204184,
+   "ratio_high": 0.9708541248616277,
+   "median": null
+  }
+ ]
+}

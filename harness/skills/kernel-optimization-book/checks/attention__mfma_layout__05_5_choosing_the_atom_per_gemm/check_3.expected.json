@@ -1,0 +1,146 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla contract=flash_mla_with_kvcache dense fp8 n_heads=96 query_length=1 page_size=1 batch=1 table_width=64 n_pages=760149 structure=P\\u00b7V on 7 dedicated value waves\", [\"pv 16x16x32\", \"pv 2x16x16x16bf16_1k\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "contract": "flash_mla_with_kvcache dense fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 1,
+    "table_width": 64,
+    "n_pages": 760149,
+    "structure": "P\u00b7V on 7 dedicated value waves"
+   },
+   "labels": [
+    "pv 16x16x32",
+    "pv 2x16x16x16bf16_1k"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0386275197534556,
+   "ratio_low": 1.0370237070824155,
+   "ratio_high": 1.0402338128066375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla contract=flash_mla_with_kvcache dense fp8 n_heads=96 query_length=1 page_size=1 batch=1 table_width=512 n_pages=760149 structure=P\\u00b7V on 7 dedicated value waves\", [\"pv 16x16x32\", \"pv 2x16x16x16bf16_1k\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "contract": "flash_mla_with_kvcache dense fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 1,
+    "table_width": 512,
+    "n_pages": 760149,
+    "structure": "P\u00b7V on 7 dedicated value waves"
+   },
+   "labels": [
+    "pv 16x16x32",
+    "pv 2x16x16x16bf16_1k"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1556330739711764,
+   "ratio_low": 1.1549725345395667,
+   "ratio_high": 1.1562939911713717,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla contract=flash_mla_with_kvcache dense fp8 n_heads=96 query_length=1 page_size=1 batch=1 table_width=2048 n_pages=760149 structure=P\\u00b7V on 7 dedicated value waves\", [\"pv 16x16x32\", \"pv 2x16x16x16bf16_1k\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "contract": "flash_mla_with_kvcache dense fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 1,
+    "table_width": 2048,
+    "n_pages": 760149,
+    "structure": "P\u00b7V on 7 dedicated value waves"
+   },
+   "labels": [
+    "pv 16x16x32",
+    "pv 2x16x16x16bf16_1k"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1542065732828195,
+   "ratio_low": 1.1536993607208745,
+   "ratio_high": 1.1547140088357721,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla contract=flash_mla_with_kvcache dense fp8 n_heads=96 query_length=1 page_size=1 batch=2 table_width=128 n_pages=760149 structure=P\\u00b7V on 7 dedicated value waves\", [\"pv 16x16x32\", \"pv 2x16x16x16bf16_1k\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "contract": "flash_mla_with_kvcache dense fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 2,
+    "table_width": 128,
+    "n_pages": 760149,
+    "structure": "P\u00b7V on 7 dedicated value waves"
+   },
+   "labels": [
+    "pv 16x16x32",
+    "pv 2x16x16x16bf16_1k"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1032420897655497,
+   "ratio_low": 1.1026867577888506,
+   "ratio_high": 1.1037977014169633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla contract=flash_mla_with_kvcache dense fp8 n_heads=96 query_length=1 page_size=1 batch=16 table_width=256 n_pages=760149 structure=P\\u00b7V on 7 dedicated value waves\", [\"pv 16x16x32\", \"pv 2x16x16x16bf16_1k\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "contract": "flash_mla_with_kvcache dense fp8",
+    "n_heads": 96,
+    "query_length": 1,
+    "page_size": 1,
+    "batch": 16,
+    "table_width": 256,
+    "n_pages": 760149,
+    "structure": "P\u00b7V on 7 dedicated value waves"
+   },
+   "labels": [
+    "pv 16x16x32",
+    "pv 2x16x16x16bf16_1k"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1589302302090467,
+   "ratio_low": 1.1580975938216411,
+   "ratio_high": 1.1597634652362885,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,1138 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, straight line edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, straight line",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2])",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, 4-step dependent loop edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [1, 1, 1, 1])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, 4-step dependent loop",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [1, 1, 1, 1])",
+   "unit": "wait states",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [1, 1, 1, 1])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [1, 1, 1, 1])",
+   "unit": "wait states",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [3, 3, 3, 4])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [3, 3, 3, 4])",
+   "unit": "wait states",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=compiler fptrunc cvt, builtin MFMA, 4-step dependent loop (reference, control) edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2, 2, 2, 2])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "compiler fptrunc cvt, builtin MFMA, 4-step dependent loop (reference, control)",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2, 2, 2, 2])",
+   "unit": "wait states",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=compiler fptrunc cvt, builtin MFMA, straight line (reference, control) edge=cvt write -> MFMA SrcB\", null, \"fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2])\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "compiler fptrunc cvt, builtin MFMA, straight line (reference, control)",
+    "edge": "cvt write -> MFMA SrcB"
+   },
+   "labels": null,
+   "what": "fewest wait states LLVM left between a v_cvt_pk_bf16_f32 and the MFMA reading it (all: [2])",
+   "unit": "wait states",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, no clamp edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [0, 1]; v_min in kernel: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, no clamp",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [0, 1]; v_min in kernel: 0)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, v_min clamp per element edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [8, 9, 10, 11]; v_min in kernel: 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, v_min clamp per element",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [8, 9, 10, 11]; v_min in kernel: 4)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [8, 10, 11]; v_min in kernel: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [8, 10, 11]; v_min in kernel: 1)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only) edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [9, 11, 12, 4, 5]; v_min in kernel: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only)",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [9, 11, 12, 4, 5]; v_min in kernel: 1)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [9, 11, 12, 10, 12, 13]; v_min in kernel: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [9, 11, 12, 10, 12, 13]; v_min in kernel: 2)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, clamp per element edge=MFMA write -> VALU/asm read\", null, \"fewest wait states between an MFMA and the first read of its result (all: [9, 10, 11, 12, 8, 9, 10, 11]; v_min in kernel: 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, clamp per element",
+    "edge": "MFMA write -> VALU/asm read"
+   },
+   "labels": null,
+   "what": "fewest wait states between an MFMA and the first read of its result (all: [9, 10, 11, 12, 8, 9, 10, 11]; v_min in kernel: 8)",
+   "unit": "wait states",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL idle occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL idle",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL busy occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL busy",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, straight line occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, straight line",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, 4-step dependent loop occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, 4-step dependent loop",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, no clamp occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, no clamp",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, v_min clamp per element occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, v_min clamp per element",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only) occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only)",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, clamp per element occupancy=1 wave/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, clamp per element",
+    "occupancy": "1 wave/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL idle occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL idle",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL busy occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL busy",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, straight line occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, straight line",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, 4-step dependent loop occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, 4-step dependent loop",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, no clamp occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, no clamp",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, v_min clamp per element occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, v_min clamp per element",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only) occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only)",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, clamp per element occupancy=4 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, clamp per element",
+    "occupancy": "4 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL idle occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL idle",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL idle",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL idle",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL idle",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, 0 wait states, XDL busy occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, 0 wait states, XDL busy",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 0 (1 wait state), XDL busy",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 1 (2 wait states), XDL busy",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "asm cvt->MFMA in one asm block, s_nop 7 (8 wait states), XDL busy",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, straight line occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, straight line",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, builtin MFMA, 4-step dependent loop occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, builtin MFMA, 4-step dependent loop",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1, builtin MFMA, 4-step dependent loop",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "inline-asm cvt statements, sched_barrier(0) + s_nop 1 + sched_barrier(0), builtin MFMA, 4-step dependent loop",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, no clamp occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, no clamp",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, v_min clamp per element occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, v_min clamp per element",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "builtin MFMA -> inline-asm cvt reads result, one v_min clamp per 4-element vector",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only) occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per group (first vector only)",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, one clamp anchor per vector",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=hazard_probe arm=2 MFMAs -> inline-asm cvt reads both, clamp per element occupancy=8 waves/SIMD\", null, \"fraction of 60 launches with any stale output\"]",
+   "kind": "value",
+   "place": {
+    "op": "hazard_probe",
+    "arm": "2 MFMAs -> inline-asm cvt reads both, clamp per element",
+    "occupancy": "8 waves/SIMD"
+   },
+   "labels": null,
+   "what": "fraction of 60 launches with any stale output",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -28,9 +28,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4803052422089962,
-   "ratio_low": 1.4798762791704534,
-   "ratio_high": 1.4807343295885338,
+   "ratio": 1.4791466308727348,
+   "ratio_low": 1.4782814221407201,
+   "ratio_high": 1.4800123459942223,
    "median": null
   },
   {
@@ -49,9 +49,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.76032907975596,
-   "ratio_low": 1.7598760138796938,
-   "ratio_high": 1.7607822622703795,
+   "ratio": 1.7557947447413704,
+   "ratio_low": 1.7527526290859543,
+   "ratio_high": 1.7588421403590053,
    "median": null
   },
   {
@@ -70,9 +70,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4233207023482186,
-   "ratio_low": 1.4229028239824215,
-   "ratio_high": 1.4237387034366118,
+   "ratio": 1.422998426973403,
+   "ratio_low": 1.4225674009787979,
+   "ratio_high": 1.4234295835652706,
    "median": null
   },
   {
@@ -91,9 +91,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2698949287004446,
-   "ratio_low": 1.2695959487988377,
-   "ratio_high": 1.2701939790094765,
+   "ratio": 1.269739077593331,
+   "ratio_low": 1.2694513378696992,
+   "ratio_high": 1.270026882537382,
    "median": null
   },
   {
@@ -112,9 +112,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0489159162901345,
-   "ratio_low": 1.048454306258373,
-   "ratio_high": 1.0493777295580502,
+   "ratio": 1.049954288359414,
+   "ratio_low": 1.0491472218523195,
+   "ratio_high": 1.0507619757101165,
    "median": null
   },
   {
@@ -133,9 +133,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.7964907678958564,
-   "ratio_low": 0.7959403984623,
-   "ratio_high": 0.7970415178937287,
+   "ratio": 0.7960355677995324,
+   "ratio_low": 0.795445778646569,
+   "ratio_high": 0.7966257942560235,
    "median": null
   }
  ]

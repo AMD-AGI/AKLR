@@ -1,0 +1,871 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp arm=same + max-memory-clause + post-RA sched\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + max-memory-clause + post-RA sched"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp arm=same + iterative-ilp\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + iterative-ilp"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.959472326472855,
+   "ratio_low": 0.9591623116044095,
+   "ratio_high": 0.9597824415425047,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9814945090222916,
+   "ratio_low": 0.9812805285881985,
+   "ratio_high": 0.981708536117482,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9895492597878994,
+   "ratio_low": 0.9893220074476651,
+   "ratio_high": 0.9897765643291622,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause, post-RA sched off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause, post-RA sched off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9564169089084009,
+   "ratio_low": 0.9561217232234637,
+   "ratio_high": 0.9567121857267016,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=16384 H=128 HKV=16 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 16384,
+    "H": 128,
+    "HKV": 16,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9582271182660548,
+   "ratio_low": 0.9578814420949616,
+   "ratio_high": 0.9585729191832908,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp arm=same + max-memory-clause + post-RA sched\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + max-memory-clause + post-RA sched"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp arm=same + iterative-ilp\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + iterative-ilp"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.015872502243281,
+   "ratio_low": 1.0151802943894115,
+   "ratio_high": 1.016565182083965,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.02454829896301,
+   "ratio_low": 1.0236239344324611,
+   "ratio_high": 1.025473498223733,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0197491822274969,
+   "ratio_low": 1.0189362180837738,
+   "ratio_high": 1.0205627949993552,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause, post-RA sched off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause, post-RA sched off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9926993980697589,
+   "ratio_low": 0.9917189063515225,
+   "ratio_high": 0.9936808591796278,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=64 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 64,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0313076802774244,
+   "ratio_low": 1.0305853864143937,
+   "ratio_high": 1.0320304803657823,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp arm=same + max-memory-clause + post-RA sched\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + max-memory-clause + post-RA sched"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp arm=same + iterative-ilp\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + iterative-ilp"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0076425718461262,
+   "ratio_low": 1.006607853584021,
+   "ratio_high": 1.0086783537219095,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.998223771792968,
+   "ratio_low": 0.9969380469358061,
+   "ratio_high": 0.9995111548157634,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0476093852003732,
+   "ratio_low": 1.0466685020290798,
+   "ratio_high": 1.0485511141610837,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause, post-RA sched off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause, post-RA sched off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0126053605338545,
+   "ratio_low": 1.011467255510805,
+   "ratio_high": 1.013744746155002,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=4 S=8192 H=64 HKV=8 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 4,
+    "S": 8192,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0064602582820765,
+   "ratio_low": 1.005291816006051,
+   "ratio_high": 1.007630058628794,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp arm=same + max-memory-clause + post-RA sched\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + max-memory-clause + post-RA sched"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp arm=same + iterative-ilp\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + iterative-ilp"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.984169123480541,
+   "ratio_low": 0.9825017332007806,
+   "ratio_high": 0.9858393434655843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9846731640392082,
+   "ratio_low": 0.9826847855951059,
+   "ratio_high": 0.9866655657966812,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9924328129510692,
+   "ratio_low": 0.9904872140951417,
+   "ratio_high": 0.994382233517014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause, post-RA sched off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause, post-RA sched off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9971665457598141,
+   "ratio_low": 0.99511699491177,
+   "ratio_high": 0.9992203178790257,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=2 S=4096 H=64 HKV=8 D=128 causal=False kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 2,
+    "S": 4096,
+    "H": 64,
+    "HKV": 8,
+    "D": 128,
+    "causal": false,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9795947814848105,
+   "ratio_low": 0.9776220521472919,
+   "ratio_high": 0.9815714915642022,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp arm=same + max-memory-clause + post-RA sched\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + max-memory-clause + post-RA sched"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp arm=same + iterative-ilp\", null, \"output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp",
+    "arm": "same + iterative-ilp"
+   },
+   "labels": null,
+   "what": "output correct (SNR within 0.5 dB of deployed) and bit-deterministic, 1=yes",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause + post-RA sched\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause + post-RA sched"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9880426979559326,
+   "ratio_low": 0.9878069778514922,
+   "ratio_high": 0.988278474310196,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0054312667008882,
+   "ratio_low": 1.0052063225510786,
+   "ratio_high": 1.0056562611884938,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.110220260466504,
+   "ratio_low": 1.109875480822463,
+   "ratio_high": 1.110565147215355,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + max-memory-clause, post-RA sched off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + max-memory-clause, post-RA sched off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0742059610615857,
+   "ratio_low": 1.0739067579637962,
+   "ratio_high": 1.07450524752089,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_fp8 B=1 S=1024 H=8 HKV=1 D=128 causal=True kernel=aiter flydsl dualwave_swp\", [\"hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)\", \"same + slp-threshold=100000\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_fp8",
+    "B": 1,
+    "S": 1024,
+    "H": 8,
+    "HKV": 1,
+    "D": 128,
+    "causal": true,
+    "kernel": "aiter flydsl dualwave_swp"
+   },
+   "labels": [
+    "hand-scheduled fp8 fwd, default strategy, post-RA sched off (deployed)",
+    "same + slp-threshold=100000"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0039401841903233,
+   "ratio_low": 1.003723273948666,
+   "ratio_high": 1.0041571413075032,
+   "median": null
+  }
+ ]
+}

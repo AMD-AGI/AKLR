@@ -1,0 +1,287 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=128 n_kv=128 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 128,
+    "n_kv": 128,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0052839154523108,
+   "ratio_low": 1.0027790615713599,
+   "ratio_high": 1.0077950262379036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=256 n_kv=256 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 256,
+    "n_kv": 256,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000910108257,
+   "ratio_low": 0.9993236196627235,
+   "ratio_high": 1.0008589912764563,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=512 n_kv=512 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 512,
+    "n_kv": 512,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000560078823737,
+   "ratio_low": 0.9991435046494743,
+   "ratio_high": 1.0009693444912058,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=893 n_kv=893 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 893,
+    "n_kv": 893,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991191622203744,
+   "ratio_low": 0.9981268778706002,
+   "ratio_high": 1.0001124330461697,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill_varlen n_q=893 n_kv=893 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32 arm=VALU adds + end permlane reduce (delivered short_attn)\", null, \"SNR dB against an fp32 reference (same bf16 inputs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 893,
+    "n_kv": 893,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32",
+    "arm": "VALU adds + end permlane reduce (delivered short_attn)"
+   },
+   "labels": null,
+   "what": "SNR dB against an fp32 reference (same bf16 inputs)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 53.471794171670425
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill_varlen n_q=893 n_kv=893 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32 arm=16x16x32 MFMA all-ones row sum\", null, \"SNR dB against an fp32 reference (same bf16 inputs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 893,
+    "n_kv": 893,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32",
+    "arm": "16x16x32 MFMA all-ones row sum"
+   },
+   "labels": null,
+   "what": "SNR dB against an fp32 reference (same bf16 inputs)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 53.55673203917356
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=1024 n_kv=1024 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 1024,
+    "n_kv": 1024,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0027968890977799,
+   "ratio_low": 1.0024533773063102,
+   "ratio_high": 1.0031405186008093,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=512 n_kv=512 n_heads=48 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 512,
+    "n_kv": 512,
+    "n_heads": 48,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9963630765155511,
+   "ratio_low": 0.995809908708621,
+   "ratio_high": 0.9969165516046442,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=1024 n_kv=1024 n_heads=48 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 1024,
+    "n_kv": 1024,
+    "n_heads": 48,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9965016639084576,
+   "ratio_low": 0.9962341202238334,
+   "ratio_high": 0.9967692794432842,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=4096 n_kv=4096 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 4096,
+    "n_kv": 4096,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0005709378824685,
+   "ratio_low": 1.0003631535488273,
+   "ratio_high": 1.000778765374766,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_q=16384 n_kv=16384 n_heads=12 qk_head_dim=192 v_head_dim=128 causal=True kernel=short_attn 64-row WG, 16x16x32\", [\"16x16x32 MFMA all-ones row sum\", \"VALU adds + end permlane reduce (delivered short_attn)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_q": 16384,
+    "n_kv": 16384,
+    "n_heads": 12,
+    "qk_head_dim": 192,
+    "v_head_dim": 128,
+    "causal": true,
+    "kernel": "short_attn 64-row WG, 16x16x32"
+   },
+   "labels": [
+    "16x16x32 MFMA all-ones row sum",
+    "VALU adds + end permlane reduce (delivered short_attn)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0062531348897883,
+   "ratio_low": 1.0049045418970275,
+   "ratio_high": 1.0076035377092383,
+   "median": null
+  }
+ ]
+}

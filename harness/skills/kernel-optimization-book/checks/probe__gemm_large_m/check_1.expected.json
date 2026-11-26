@@ -1,7 +1,7 @@
 {
  "check": "check_1.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -28,9 +28,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.8919839362834492,
-   "ratio_low": 1.8784942404710914,
-   "ratio_high": 1.9055705032435537,
+   "ratio": 1.8902711092002757,
+   "ratio_low": 1.8777530489130905,
+   "ratio_high": 1.9028726212669398,
    "median": null
   },
   {
@@ -49,7 +49,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 895.7801646273639
+   "median": 895.2700540963822
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
@@ -67,9 +67,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.572276899796752,
-   "ratio_low": 1.5659412331633782,
-   "ratio_high": 1.5786382000048982,
+   "ratio": 1.5683298969086414,
+   "ratio_low": 1.5619099500083984,
+   "ratio_high": 1.574776231833496,
    "median": null
   },
   {
@@ -88,9 +88,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.3586789882694408,
-   "ratio_low": 1.3575037945399806,
-   "ratio_high": 1.3598551993664454,
+   "ratio": 1.3576579098780772,
+   "ratio_low": 1.3563479352837051,
+   "ratio_high": 1.3589691496592002,
    "median": null
   },
   {
@@ -109,9 +109,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.6192017056405195,
-   "ratio_low": 0.6178403391243357,
-   "ratio_high": 0.6205660718293923,
+   "ratio": 0.6196737703737016,
+   "ratio_low": 0.6183637865636047,
+   "ratio_high": 0.6209865293424026,
    "median": null
   },
   {
@@ -130,9 +130,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.9163932144361087,
-   "ratio_low": 1.9086650238211678,
-   "ratio_high": 1.924152696518874,
+   "ratio": 1.9155608995872169,
+   "ratio_low": 1.9082098506681664,
+   "ratio_high": 1.9229402671527682,
    "median": null
   },
   {
@@ -151,7 +151,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0181000000000004
+   "median": 4.028
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512\", null, \"two empty launches, tile grid\"]",
@@ -169,7 +169,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.7361
+   "median": 7.7541
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"compute probe, call's MFMAs on register operands\", \"p3A, four-wave LDS-DMA ring\"], null]",
@@ -187,9 +187,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.5160113729559557,
-   "ratio_low": 1.5123208758464506,
-   "ratio_high": 1.5197108759379132,
+   "ratio": 1.5154611031820666,
+   "ratio_low": 1.5119707586520776,
+   "ratio_high": 1.5189595050801417,
    "median": null
   },
   {
@@ -208,7 +208,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1405.3829135964336
+   "median": 1406.0116746652513
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
@@ -226,9 +226,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.651569878231653,
-   "ratio_low": 2.6393735311069806,
-   "ratio_high": 2.6638225837616183,
+   "ratio": 2.64634857548611,
+   "ratio_low": 2.6345856662388347,
+   "ratio_high": 2.6581640038204406,
    "median": null
   },
   {
@@ -247,9 +247,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.322319274681486,
-   "ratio_low": 1.3201792092512592,
-   "ratio_high": 1.3244628092468225,
+   "ratio": 1.3221109182996904,
+   "ratio_low": 1.3201258739668307,
+   "ratio_high": 1.3240989475001914,
    "median": null
   },
   {
@@ -268,9 +268,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.9489942684273015,
-   "ratio_low": 0.9471571007928394,
-   "ratio_high": 0.9508349995518269,
+   "ratio": 0.9484228138886388,
+   "ratio_low": 0.9466514562830144,
+   "ratio_high": 0.9501974860275543,
    "median": null
   },
   {
@@ -289,9 +289,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.919320651314427,
-   "ratio_low": 1.9089595938920505,
-   "ratio_high": 1.9297379443487321,
+   "ratio": 1.9175674338888986,
+   "ratio_low": 1.9079254898918778,
+   "ratio_high": 1.927258104675584,
    "median": null
   },
   {
@@ -310,7 +310,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.9950749999999995
+   "median": 4.004025
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048\", null, \"two empty launches, tile grid\"]",
@@ -328,7 +328,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.742099999999999
+   "median": 7.7700499999999995
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"compute probe, call's MFMAs on register operands\", \"p3A, four-wave LDS-DMA ring\"], null]",
@@ -346,9 +346,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.306905167826471,
-   "ratio_low": 1.303690220806802,
-   "ratio_high": 1.310128043021234,
+   "ratio": 1.305631697414728,
+   "ratio_low": 1.3025205595117308,
+   "ratio_high": 1.3087502664319448,
    "median": null
   },
   {
@@ -367,7 +367,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1697.7595299947677
+   "median": 1697.3136397767198
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384\", [\"write probe, out stored by 1024 workgroups\", \"p3A, four-wave LDS-DMA ring\"], null]",
@@ -385,9 +385,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 4.868578076973277,
-   "ratio_low": 4.862958240951346,
-   "ratio_high": 4.874204407510552,
+   "ratio": 4.864791387020379,
+   "ratio_low": 4.8589917127015,
+   "ratio_high": 4.870597983808814,
    "median": null
   },
   {
@@ -406,9 +406,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2687692539165247,
-   "ratio_low": 1.267766978860535,
-   "ratio_high": 1.2697723213541625,
+   "ratio": 1.2680736971783597,
+   "ratio_low": 1.2670311234917297,
+   "ratio_high": 1.2691171287443834,
    "median": null
   },
   {
@@ -427,9 +427,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0814666481499084,
-   "ratio_low": 1.0780450994643973,
-   "ratio_high": 1.0848990563026286,
+   "ratio": 1.0802492411755733,
+   "ratio_low": 1.076909386135627,
+   "ratio_high": 1.0835994542194813,
    "median": null
   },
   {
@@ -448,9 +448,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.9141114285429355,
-   "ratio_low": 1.9061980929059703,
-   "ratio_high": 1.9220576153726159,
+   "ratio": 1.9140225920477003,
+   "ratio_low": 1.9066269032328016,
+   "ratio_high": 1.9214469682858983,
    "median": null
   },
   {
@@ -469,7 +469,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.017000000000001
+   "median": 4.022125000000001
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384\", null, \"two empty launches, tile grid\"]",
@@ -487,7 +487,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.7281
+   "median": 7.766
   }
  ]
 }

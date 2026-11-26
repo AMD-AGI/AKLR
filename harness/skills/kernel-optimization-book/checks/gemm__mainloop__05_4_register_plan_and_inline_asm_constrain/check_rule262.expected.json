@@ -1,7 +1,7 @@
 {
  "check": "check_rule262.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -52,7 +52,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 64.0
+   "median": 64
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR accumulators (HIP microkernel) waves_per_eu=1 agprs_needed=128 amdgpu_agpr_alloc=absent k=1024 arm=32 =a accumulators tied, attribute absent outcome=ran\", null, \"fraction of outputs exact per launch\"]",
@@ -94,7 +94,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 128.0
+   "median": 128
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR accumulators (HIP microkernel) waves_per_eu=2 agprs_needed=64 amdgpu_agpr_alloc=absent k=1024 arm=16 =a accumulators tied, attribute absent outcome=ran\", null, \"fraction of outputs exact per launch\"]",
@@ -136,7 +136,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR accumulators (HIP microkernel) waves_per_eu=2 agprs_needed=128 amdgpu_agpr_alloc=absent k=1024 arm=32 =a accumulators tied, attribute absent outcome=ran\", null, \"fraction of outputs exact per launch\"]",
@@ -178,7 +178,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR accumulators (HIP microkernel) waves_per_eu=2 agprs_needed=128 amdgpu_agpr_alloc=128 k=1024 arm=32 =a accumulators tied, attribute 128 outcome=ran\", null, \"fraction of outputs exact per launch\"]",
@@ -220,7 +220,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 128.0
+   "median": 128
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR accumulators (HIP microkernel) waves_per_eu=2 agprs_needed=32 amdgpu_agpr_alloc=absent k=1024 arm=8 =a accumulators tied, attribute absent outcome=ran\", null, \"fraction of outputs exact per launch\"]",
@@ -262,7 +262,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.0
+   "median": 4
   },
   {
    "key": "[\"value\", \"op=inline-asm AGPR named in the asm string (HIP microkernel) waves_per_eu=default amdgpu_agpr_alloc=inferred k=1024 arm=a[0:3] named in asm, undeclared as clobbers, next to a compiler-allocated =a accumulator outcome=ran\", null, \"fraction of outputs exact per launch\"]",

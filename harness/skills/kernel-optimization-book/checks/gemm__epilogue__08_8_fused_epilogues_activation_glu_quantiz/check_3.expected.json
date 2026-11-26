@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 6,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,9 +31,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.4150466956569019,
-   "ratio_low": 1.4130227679581755,
-   "ratio_high": 1.4170735223063196,
+   "ratio": 1.4178147706705542,
+   "ratio_low": 1.415158452205302,
+   "ratio_high": 1.4204760751695455,
    "median": null
   },
   {
@@ -55,7 +55,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.2161499999999998
+   "median": 1.2140500000000003
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
@@ -76,7 +76,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.7200500000000005
+   "median": 4.724025000000001
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 epilogue=SiLU bf16 out_mib=3.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
@@ -97,7 +97,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.25835582696459153
+   "median": 0.25777416658580576
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
@@ -118,9 +118,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2294474211514486,
-   "ratio_low": 1.228712216033727,
-   "ratio_high": 1.230183066182242,
+   "ratio": 1.229856181396092,
+   "ratio_low": 1.2290896327664187,
+   "ratio_high": 1.2306232081005826,
    "median": null
   },
   {
@@ -142,7 +142,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.2090000000000005
+   "median": 4.203749999999999
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
@@ -163,7 +163,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.6181
+   "median": 8.592225
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 epilogue=SiLU bf16 out_mib=12.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
@@ -184,7 +184,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.49055710022078725
+   "median": 0.4897859373819692
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
@@ -205,9 +205,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.147986767918469,
-   "ratio_low": 1.145489392159411,
-   "ratio_high": 1.1504895884120876,
+   "ratio": 1.1473614941142427,
+   "ratio_low": 1.1450175583579971,
+   "ratio_high": 1.1497102280806026,
    "median": null
   },
   {
@@ -229,7 +229,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 14.576175000000003
+   "median": 15.035299999999996
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 23.67545
+   "median": 23.6374
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=8192 epilogue=SiLU bf16 out_mib=48.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
@@ -271,7 +271,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.6157915996217382
+   "median": 0.6357493591074989
   },
   {
    "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", [\"p3A with SiLU fused in the epilogue\", \"p3A, then a standalone SiLU pass\"], null]",
@@ -292,9 +292,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.9648110156226469,
-   "ratio_low": 0.9608375319070973,
-   "ratio_high": 0.9688009314323992,
+   "ratio": 0.9651519011605584,
+   "ratio_low": 0.9614787782318381,
+   "ratio_high": 0.9688390564656085,
    "median": null
   },
   {
@@ -316,7 +316,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 44.598475
+   "median": 44.893275
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", null, \"standalone SiLU pass\"]",
@@ -337,7 +337,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 41.501400000000004
+   "median": 41.46164999999999
   },
   {
    "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 epilogue=SiLU bf16 out_mib=96.0 kernel=p3A bf16 one tile per WG\", null, \"tax over standalone pass\"]",
@@ -358,7 +358,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0755997398006416
+   "median": 1.082551004054014
   }
  ]
 }

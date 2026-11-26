@@ -1,7 +1,7 @@
 {
  "check": "check_2.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -157,7 +157,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.5
+   "median": 9.0
   },
   {
    "key": "[\"value\", \"op=gemm n=1024 k=3072 m=32 split_k=2 bias=True kernel=aiter ft 32x64\", null, \"calls of 200 off by > 4 bf16 ulp of max |out| (a lost partial)\"]",
@@ -577,7 +577,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 73.0
+   "median": 69.0
   },
   {
    "key": "[\"value\", \"op=gemm n=1024 k=3072 m=1 split_k=2 bias=True kernel=aiter ft 16x32\", null, \"calls of 200 off by > 4 bf16 ulp of max |out| (a lost partial)\"]",
@@ -1310,7 +1310,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.140625
+   "median": 0.09375
   },
   {
    "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=4 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1350,7 +1350,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.265625
+   "median": 0.28125
   },
   {
    "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=8 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1390,7 +1390,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.296875
+   "median": 0.28125
   },
   {
    "key": "[\"value\", \"op=gemm n=32 k=6144 m=1 split_k=12 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1490,7 +1490,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1092529296875
+   "median": 0.10955810546875
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 split_k=4 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1530,7 +1530,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1624908447265625
+   "median": 0.162628173828125
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 split_k=8 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1570,7 +1570,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.2287750244140625
+   "median": 0.228485107421875
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 split_k=16 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1630,7 +1630,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.108001708984375
+   "median": 0.1080474853515625
   },
   {
    "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 split_k=4 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",
@@ -1670,7 +1670,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.16170501708984375
+   "median": 0.1611785888671875
   },
   {
    "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 split_k=8 partials=f32 partials\", null, \"err_ratio (share not isclose rtol=atol=1e-2 to fp32 reference) (statement: 0)\"]",

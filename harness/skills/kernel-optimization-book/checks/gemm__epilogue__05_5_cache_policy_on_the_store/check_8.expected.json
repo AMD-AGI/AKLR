@@ -1,7 +1,7 @@
 {
  "check": "check_8.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -31,9 +31,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0283489244168744,
-   "ratio_low": 1.0267574312552126,
-   "ratio_high": 1.0299428844226093,
+   "ratio": 1.0286807928551005,
+   "ratio_low": 1.0272591262467108,
+   "ratio_high": 1.030104426967009,
    "median": null
   },
   {
@@ -55,9 +55,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.0359482695577893,
-   "ratio_low": 1.034619659131819,
-   "ratio_high": 1.0372785861234488,
+   "ratio": 1.0360876463686295,
+   "ratio_low": 1.0348984634995613,
+   "ratio_high": 1.0372781957059514,
    "median": null
   },
   {
@@ -79,9 +79,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9976299903997501,
-   "ratio_low": 0.9962495577800025,
-   "ratio_high": 0.9990123357874411,
+   "ratio": 0.9975682232742566,
+   "ratio_low": 0.9963584886545565,
+   "ratio_high": 0.9987794267004826,
    "median": null
   },
   {
@@ -103,9 +103,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9986928198207881,
-   "ratio_low": 0.9974521883652294,
-   "ratio_high": 0.9999349943742782,
+   "ratio": 0.9988279915631398,
+   "ratio_low": 0.9977178249131388,
+   "ratio_high": 0.9999393935022777,
    "median": null
   },
   {
@@ -127,9 +127,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9943041851110774,
-   "ratio_low": 0.9919269291216665,
-   "ratio_high": 0.996687138441566,
+   "ratio": 0.9942853031969933,
+   "ratio_low": 0.9921991989590236,
+   "ratio_high": 0.9963757934805233,
    "median": null
   },
   {
@@ -151,9 +151,9 @@
    "what": null,
    "unit": null,
    "outcome": "tie",
-   "ratio": 0.9974053278382675,
-   "ratio_low": 0.9953784338182631,
-   "ratio_high": 0.9994363492325737,
+   "ratio": 0.9975302575960688,
+   "ratio_low": 0.9957481348566213,
+   "ratio_high": 0.9993155698583959,
    "median": null
   }
  ]

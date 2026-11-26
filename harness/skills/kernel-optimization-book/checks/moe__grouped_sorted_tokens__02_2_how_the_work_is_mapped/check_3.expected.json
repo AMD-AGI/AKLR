@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 7,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -37,9 +37,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.4400408280614319,
-   "ratio_low": 0.43901455933011646,
-   "ratio_high": 0.4410694958646835,
+   "ratio": 0.4434713319243845,
+   "ratio_low": 0.44254893195040695,
+   "ratio_high": 0.4443956544466964,
    "median": null
   },
   {
@@ -67,9 +67,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 13.142340811846845,
-   "ratio_low": 13.103187719112782,
-   "ratio_high": 13.181610896316318,
+   "ratio": 12.999728669028736,
+   "ratio_low": 12.963222478443535,
+   "ratio_high": 13.036337665992,
    "median": null
   },
   {
@@ -98,7 +98,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.753682338440626
+   "median": 4.660088699609233
   },
   {
    "key": "[\"value\", \"op=fused_moe stage=stage2 kernel=layout GEMM (fp8 x MXFP4) n_tokens=16 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=904 valid_m_blocks=223 padded_tiles=12656 experts_touched=223\", null, \"w2 bytes of touched experts / stage-2 time (TB/s; HBM peak 8)\"]",
@@ -126,7 +126,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.6097503894427305
+   "median": 5.558851157859211
   },
   {
    "key": "[\"comparison\", \"op=fused_moe stage=stage2 kernel=a16wmix (bf16 x MXFP4) n_tokens=112 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=952 valid_m_blocks=780 padded_tiles=13328\", [\"a16wmix stage 2, persistent min(work, 256)\", \"a16wmix stage 2, one tile per workgroup over the padded grid\"], null]",
@@ -153,9 +153,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.42848066413815195,
-   "ratio_low": 0.42634270897043036,
-   "ratio_high": 0.4306293403812034,
+   "ratio": 0.4184542792237963,
+   "ratio_low": 0.41609048706093316,
+   "ratio_high": 0.4208314999882809,
    "median": null
   },
   {
@@ -183,9 +183,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 13.736275763021593,
-   "ratio_low": 13.677106013865345,
-   "ratio_high": 13.795701491711204,
+   "ratio": 14.068866560461082,
+   "ratio_low": 13.990992768488507,
+   "ratio_high": 14.147173797549135,
    "median": null
   },
   {
@@ -214,7 +214,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.2186711834348545
+   "median": 5.486519365935992
   },
   {
    "key": "[\"value\", \"op=fused_moe stage=stage2 kernel=layout GEMM (fp8 x MXFP4) n_tokens=112 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=952 valid_m_blocks=780 padded_tiles=13328 experts_touched=780\", null, \"w2 bytes of touched experts / stage-2 time (TB/s; HBM peak 8)\"]",
@@ -242,7 +242,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.903769011342002
+   "median": 6.153148190560294
   },
   {
    "key": "[\"comparison\", \"op=fused_moe stage=stage2 kernel=a16wmix (bf16 x MXFP4) n_tokens=893 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=1342 valid_m_blocks=896 padded_tiles=18788\", [\"a16wmix stage 2, persistent min(work, 256)\", \"a16wmix stage 2, one tile per workgroup over the padded grid\"], null]",
@@ -269,9 +269,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.45488883756512244,
-   "ratio_low": 0.4547224032495522,
-   "ratio_high": 0.45505533279781757,
+   "ratio": 0.4546562295854706,
+   "ratio_low": 0.45453127579953306,
+   "ratio_high": 0.4547812177220666,
    "median": null
   },
   {
@@ -299,9 +299,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 6.974413555110038,
-   "ratio_low": 6.963603939164218,
-   "ratio_high": 6.985239950843727,
+   "ratio": 6.930028312892533,
+   "ratio_low": 6.919044750398856,
+   "ratio_high": 6.941029311123282,
    "median": null
   },
   {
@@ -330,7 +330,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 4.598223435528588
+   "median": 4.550315278402946
   },
   {
    "key": "[\"value\", \"op=fused_moe stage=stage2 kernel=layout GEMM (fp8 x MXFP4) n_tokens=893 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=1342 valid_m_blocks=896 padded_tiles=18788 experts_touched=896\", null, \"w2 bytes of touched experts / stage-2 time (TB/s; HBM peak 8)\"]",
@@ -358,7 +358,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.032739465283964
+   "median": 5.008417336430115
   },
   {
    "key": "[\"comparison\", \"op=fused_moe stage=stage2 kernel=a16wmix (bf16 x MXFP4) n_tokens=9397 n_experts=896 global_experts=896 inter_dim=384 topk=16 model_dim=3584 tile=32x256x128 padded_m_blocks=5594 valid_m_blocks=5143 padded_tiles=78316\", [\"a16wmix stage 2, persistent min(work, 256)\", \"a16wmix stage 2, one tile per workgroup over the padded grid\"], null]",
@@ -385,9 +385,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.526750819598574,
-   "ratio_low": 0.5264862437009007,
-   "ratio_high": 0.5270155284539577,
+   "ratio": 0.5281329264404445,
+   "ratio_low": 0.527803012279918,
+   "ratio_high": 0.5284630468206225,
    "median": null
   },
   {
@@ -415,9 +415,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.006673618944438,
-   "ratio_low": 2.0064773040964545,
-   "ratio_high": 2.006869952999975,
+   "ratio": 2.0053600768567437,
+   "ratio_low": 2.0050496407972416,
+   "ratio_high": 2.005670560980167,
    "median": null
   },
   {
@@ -446,7 +446,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.7780003627022269
+   "median": 0.7769167748265438
   },
   {
    "key": "[\"comparison\", \"op=fused_moe stage=stage2 kernel=a16wmix (bf16 x MXFP4) n_tokens=112 n_experts=112 global_experts=896 inter_dim=3072 topk=16 model_dim=3584 tile=32x256x256 padded_m_blocks=953 valid_m_blocks=95 padded_tiles=13342\", [\"a16wmix stage 2, persistent min(work, 256)\", \"a16wmix stage 2, one tile per workgroup over the padded grid\"], null]",
@@ -473,9 +473,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.7608867908922382,
-   "ratio_low": 0.7603028301461882,
-   "ratio_high": 0.7614712001571408,
+   "ratio": 0.7606180927088,
+   "ratio_low": 0.7600760647804067,
+   "ratio_high": 0.7611605071699217,
    "median": null
   },
   {
@@ -503,9 +503,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 2.383862314670918,
-   "ratio_low": 2.381993132620565,
-   "ratio_high": 2.385732963493567,
+   "ratio": 2.384287791669715,
+   "ratio_low": 2.383024178808576,
+   "ratio_high": 2.3855520745691514,
    "median": null
   },
   {
@@ -562,7 +562,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.9344915806944485
+   "median": 5.92745363307141
   },
   {
    "key": "[\"comparison\", \"op=fused_moe stage=stage2 kernel=a16wmix (bf16 x MXFP4) n_tokens=2732 n_experts=112 global_experts=896 inter_dim=3072 topk=16 model_dim=3584 tile=32x256x256 padded_m_blocks=2263 valid_m_blocks=225 padded_tiles=31682\", [\"a16wmix stage 2, persistent min(work, 256)\", \"a16wmix stage 2, one tile per workgroup over the padded grid\"], null]",
@@ -589,9 +589,9 @@
    "what": null,
    "unit": null,
    "outcome": "b",
-   "ratio": 0.7055078922280413,
-   "ratio_low": 0.7042071193023,
-   "ratio_high": 0.7068110678704806,
+   "ratio": 0.7091549517739176,
+   "ratio_low": 0.7080844713778814,
+   "ratio_high": 0.7102270505196348,
    "median": null
   },
   {
@@ -619,9 +619,9 @@
    "what": null,
    "unit": null,
    "outcome": "a",
-   "ratio": 1.2329284961769746,
-   "ratio_low": 1.2311416187534643,
-   "ratio_high": 1.2347179670721684,
+   "ratio": 1.231552526625431,
+   "ratio_low": 1.2304608864109507,
+   "ratio_high": 1.2326451353212107,
    "median": null
   },
   {
@@ -650,7 +650,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.2864339916610925
+   "median": 3.2290181802916886
   },
   {
    "key": "[\"value\", \"op=fused_moe stage=stage2 kernel=layout GEMM (fp8 x MXFP4) n_tokens=2732 n_experts=112 global_experts=896 inter_dim=3072 topk=16 model_dim=3584 tile=128x256x128 padded_m_blocks=2263 valid_m_blocks=225 padded_tiles=31682 experts_touched=112\", null, \"w2 bytes of touched experts / stage-2 time (TB/s; HBM peak 8)\"]",
@@ -678,7 +678,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 3.633998205710756
+   "median": 3.5838617726655877
   }
  ]
 }

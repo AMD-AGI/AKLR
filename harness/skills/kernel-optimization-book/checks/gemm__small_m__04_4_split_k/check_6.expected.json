@@ -1,7 +1,7 @@
 {
  "check": "check_6.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 5,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -70,7 +70,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 9.968996047973633
+   "median": 9.75942611694336
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -90,7 +90,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 2.483487129211426
+   "median": 2.479076385498047
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"calls of 20 off the reference\"]",
@@ -150,7 +150,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 8.178472518920898
+   "median": 7.929325103759766
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -170,7 +170,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.748753547668457
+   "median": 0.7498264312744141
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"calls of 20 off the reference\"]",
@@ -230,7 +230,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.079839706420898
+   "median": 6.999015808105469
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -250,7 +250,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.47457218170166016
+   "median": 0.47278404235839844
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"calls of 20 off the reference\"]",
@@ -310,7 +310,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.529808044433594
+   "median": 6.593227386474609
   },
   {
    "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 kernel=aiter_ft_sk4 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -330,7 +330,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.2955198287963867
+   "median": 0.2961158752441406
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 off the reference\"]",
@@ -390,7 +390,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.379770278930664
+   "median": 7.224559783935547
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -410,7 +410,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.11873245239257812
+   "median": 0.11849403381347656
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 off the reference\"]",
@@ -470,7 +470,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.050752639770508
+   "median": 6.989479064941406
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -550,7 +550,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.800413131713867
+   "median": 6.90770149230957
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -570,7 +570,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.10573863983154297
+   "median": 0.10538101196289062
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 off the reference\"]",
@@ -630,7 +630,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.700396537780762
+   "median": 6.424665451049805
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=16 kernel=aiter_ft_sk8 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -650,7 +650,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.10085105895996094
+   "median": 0.10037422180175781
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"calls of 20 off the reference\"]",
@@ -710,7 +710,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.428526878356934
+   "median": 7.319450378417969
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -730,7 +730,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.2874135971069336
+   "median": 0.28705596923828125
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"calls of 20 off the reference\"]",
@@ -790,7 +790,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 5.938172340393066
+   "median": 5.941867828369141
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -810,7 +810,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.18393993377685547
+   "median": 0.18167495727539062
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"calls of 20 off the reference\"]",
@@ -870,7 +870,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.832718849182129
+   "median": 6.8378448486328125
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -890,7 +890,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.11801719665527344
+   "median": 0.11587142944335938
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"calls of 20 off the reference\"]",
@@ -950,7 +950,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 6.602644920349121
+   "median": 6.427526473999023
   },
   {
    "key": "[\"value\", \"op=gemm n=2048 k=7168 m=256 kernel=aiter_ft_sk8 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -970,7 +970,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.10657310485839844
+   "median": 0.10538101196289062
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"calls of 20 off the reference\"]",
@@ -1030,7 +1030,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.42688846588134766
+   "median": 0.4260540008544922
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1050,7 +1050,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.10347366333007812
+   "median": 0.10323524475097656
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"calls of 20 off the reference\"]",
@@ -1110,7 +1110,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.761866569519043
+   "median": 0.7581710815429688
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1130,7 +1130,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.14829635620117188
+   "median": 0.1461505889892578
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"calls of 20 off the reference\"]",
@@ -1190,7 +1190,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.5269050598144531
+   "median": 0.4220008850097656
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1210,7 +1210,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.09131431579589844
+   "median": 0.0896453857421875
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"calls of 20 off the reference\"]",
@@ -1270,7 +1270,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.7376670837402344
+   "median": 0.7252693176269531
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=16 kernel=p1A_m16 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1290,7 +1290,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.09965896606445312
+   "median": 0.09918212890625
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"calls of 20 off the reference\"]",
@@ -1350,7 +1350,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.117110252380371
+   "median": 1.0852813720703125
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=16\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1370,7 +1370,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.7319450378417969
+   "median": 0.7314682006835938
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"calls of 20 off the reference\"]",
@@ -1430,7 +1430,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.42879581451416016
+   "median": 0.4341602325439453
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=64\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1450,7 +1450,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1615285873413086
+   "median": 0.1633167266845703
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"calls of 20 off the reference\"]",
@@ -1510,7 +1510,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.2529621124267578
+   "median": 0.27108192443847656
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=128\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1530,7 +1530,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.1163482666015625
+   "median": 0.11610984802246094
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"calls of 20 off the reference\"]",
@@ -1590,7 +1590,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.4907846450805664
+   "median": 0.23508071899414062
   },
   {
    "key": "[\"value\", \"op=gemm n=896 k=7168 m=128 kernel=p1A_m128 cus=256\", null, \"median call wall time, ms (shows the mask acts)\"]",
@@ -1610,7 +1610,7 @@
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.10919570922851562
+   "median": 0.10347366333007812
   }
  ]
 }
