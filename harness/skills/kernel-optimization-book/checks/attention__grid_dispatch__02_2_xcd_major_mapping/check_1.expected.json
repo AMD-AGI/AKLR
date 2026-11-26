@@ -1,0 +1,208 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=8 batch_mod_8=0 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 8,
+    "batch_mod_8": 0,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0427109992514032,
+   "ratio_low": 1.0412541128884316,
+   "ratio_high": 1.0441699240388556,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=16 batch_mod_8=0 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 16,
+    "batch_mod_8": 0,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002039392488352,
+   "ratio_low": 1.0000924989424738,
+   "ratio_high": 1.0039900760781337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=32 batch_mod_8=0 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 32,
+    "batch_mod_8": 0,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0566831102810361,
+   "ratio_low": 1.0546484601630008,
+   "ratio_high": 1.0587216856891173,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=64 batch_mod_8=0 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 64,
+    "batch_mod_8": 0,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0776181354173622,
+   "ratio_low": 1.0744177210086514,
+   "ratio_high": 1.0808280830385162,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=80 batch_mod_8=0 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 80,
+    "batch_mod_8": 0,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0576587250859963,
+   "ratio_low": 1.0568990635871405,
+   "ratio_high": 1.058418932602549,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=64 batch_mod_8=0 context_lens=all 16384\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 64,
+    "batch_mod_8": 0,
+    "context_lens": "all 16384"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985832574468217,
+   "ratio_low": 0.9979015715718772,
+   "ratio_high": 0.9992654089945794,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=30 batch_mod_8=6 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 30,
+    "batch_mod_8": 6,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9902026430693325,
+   "ratio_low": 0.989516262908297,
+   "ratio_high": 0.9908894993394963,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=paged_attention_decode n_heads=16 n_kv_heads=2 head_dim=64 batch=44 batch_mod_8=4 context_lens=uniform 1..32768\", [\"split-KV grid row rotated, row = (x + y) % batch\", \"split-KV grid row-fastest, row = x\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "paged_attention_decode",
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "batch": 44,
+    "batch_mod_8": 4,
+    "context_lens": "uniform 1..32768"
+   },
+   "labels": [
+    "split-KV grid row rotated, row = (x + y) % batch",
+    "split-KV grid row-fastest, row = x"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0245784882654208,
+   "ratio_low": 1.0222437302872451,
+   "ratio_high": 1.0269185787241537,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,256 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=2048 profile=tent tent_height_tiles=8 workgroups=192 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 2048,
+    "profile": "tent",
+    "tent_height_tiles": 8,
+    "workgroups": 192,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9950542027006914,
+   "ratio_low": 0.9947714897949166,
+   "ratio_high": 0.995336995953147,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=2048 profile=tent tent_height_tiles=8 workgroups=192 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order descending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 2048,
+    "profile": "tent",
+    "tent_height_tiles": 8,
+    "workgroups": 192,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order descending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9969548011452898,
+   "ratio_low": 0.9965877844249218,
+   "ratio_high": 0.9973219530281342,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=4096 profile=tent tent_height_tiles=16 workgroups=384 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 4096,
+    "profile": "tent",
+    "tent_height_tiles": 16,
+    "workgroups": 384,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9551569574227606,
+   "ratio_low": 0.9545876434189541,
+   "ratio_high": 0.9557266109642064,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=4096 profile=tent tent_height_tiles=16 workgroups=384 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order descending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 4096,
+    "profile": "tent",
+    "tent_height_tiles": 16,
+    "workgroups": 384,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order descending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.04286135455302,
+   "ratio_low": 1.0419429030905158,
+   "ratio_high": 1.0437806156117952,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=8192 profile=tent tent_height_tiles=32 workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 8192,
+    "profile": "tent",
+    "tent_height_tiles": 32,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9541590348732139,
+   "ratio_low": 0.9536639996645084,
+   "ratio_high": 0.9546543270485846,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=8192 profile=tent tent_height_tiles=32 workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order descending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 8192,
+    "profile": "tent",
+    "tent_height_tiles": 32,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order descending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0663934168247542,
+   "ratio_low": 1.0653093610200781,
+   "ratio_high": 1.0674785757615632,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=16384 profile=tent tent_height_tiles=64 workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 16384,
+    "profile": "tent",
+    "tent_height_tiles": 64,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0087550137124535,
+   "ratio_low": 1.0076420394695698,
+   "ratio_high": 1.009869217272512,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=12 n_q=16384 profile=tent tent_height_tiles=64 workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order descending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 12,
+    "n_q": 16384,
+    "profile": "tent",
+    "tent_height_tiles": 64,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order descending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1059113950377768,
+   "ratio_low": 1.1045679722779693,
+   "ratio_high": 1.1072564517257415,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=48 n_q=4096 profile=tent tent_height_tiles=16 workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 48,
+    "n_q": 4096,
+    "profile": "tent",
+    "tent_height_tiles": 16,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9254551713333649,
+   "ratio_low": 0.9247663500693427,
+   "ratio_high": 0.9261445056726453,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen (tent probe) n_heads=48 n_q=4096 profile=tent tent_height_tiles=16 workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"tent, group order middle-out\", \"tent, group order descending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen (tent probe)",
+    "n_heads": 48,
+    "n_q": 4096,
+    "profile": "tent",
+    "tent_height_tiles": 16,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "tent, group order middle-out",
+    "tent, group order descending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.035418286088297,
+   "ratio_low": 1.034819314649608,
+   "ratio_high": 1.0360176042220846,
+   "median": null
+  }
+ ]
+}

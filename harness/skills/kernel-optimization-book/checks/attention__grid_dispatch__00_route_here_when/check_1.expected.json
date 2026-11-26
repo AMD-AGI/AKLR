@@ -1,0 +1,485 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=16 seqlen_q=2048 seqlen_k=2048 head_dim=128 window_left=None kept_fraction=0.5002 q_tiles_x_heads=256\", [\"causal masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 16,
+    "seqlen_q": 2048,
+    "seqlen_k": 2048,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5002,
+    "q_tiles_x_heads": 256
+   },
+   "labels": [
+    "causal masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4883528135238979,
+   "ratio_low": 0.48774272469964225,
+   "ratio_high": 0.4889636654725522,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=16 seqlen_q=2048 seqlen_k=2048 head_dim=128 window_left=None kept_fraction=0.5002 q_tiles_x_heads=256\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 16,
+    "seqlen_q": 2048,
+    "seqlen_k": 2048,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5002,
+    "q_tiles_x_heads": 256
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4877290244982478
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=16 heads=16 seqlen_q=1024 seqlen_k=1024 head_dim=128 window_left=None kept_fraction=0.5005 q_tiles_x_heads=2048\", [\"causal masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 16,
+    "heads": 16,
+    "seqlen_q": 1024,
+    "seqlen_k": 1024,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5005,
+    "q_tiles_x_heads": 2048
+   },
+   "labels": [
+    "causal masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5858546995163788,
+   "ratio_low": 0.585318209068357,
+   "ratio_high": 0.5863916817003424,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=16 heads=16 seqlen_q=1024 seqlen_k=1024 head_dim=128 window_left=None kept_fraction=0.5005 q_tiles_x_heads=2048\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 16,
+    "heads": 16,
+    "seqlen_q": 1024,
+    "seqlen_k": 1024,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5005,
+    "q_tiles_x_heads": 2048
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5856413009310331
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=64 seqlen_q=8192 seqlen_k=8192 head_dim=128 window_left=None kept_fraction=0.5001 q_tiles_x_heads=4096\", [\"causal masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 64,
+    "seqlen_q": 8192,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5001,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": [
+    "causal masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8634264721312724,
+   "ratio_low": 0.8612864060646487,
+   "ratio_high": 0.8655718556889622,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=64 seqlen_q=8192 seqlen_k=8192 head_dim=128 window_left=None kept_fraction=0.5001 q_tiles_x_heads=4096\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 64,
+    "seqlen_q": 8192,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5001,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8635204870827581
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=32 seqlen_q=16384 seqlen_k=16384 head_dim=128 window_left=None kept_fraction=0.5 q_tiles_x_heads=4096\", [\"causal masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 16384,
+    "seqlen_k": 16384,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": [
+    "causal masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8254158403122301,
+   "ratio_low": 0.8194973358191672,
+   "ratio_high": 0.8313770889289203,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=causal batch=1 heads=32 seqlen_q=16384 seqlen_k=16384 head_dim=128 window_left=None kept_fraction=0.5 q_tiles_x_heads=4096\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "causal",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 16384,
+    "seqlen_k": 16384,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.5,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.817691245791167
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=rectangular causal batch=1 heads=32 seqlen_q=1024 seqlen_k=8192 head_dim=128 window_left=None kept_fraction=0.9376 q_tiles_x_heads=256\", [\"rectangular causal masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "rectangular causal",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 1024,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.9376,
+    "q_tiles_x_heads": 256
+   },
+   "labels": [
+    "rectangular causal masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9295481931110288,
+   "ratio_low": 0.9286427316517554,
+   "ratio_high": 0.9304545374291522,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=rectangular causal batch=1 heads=32 seqlen_q=1024 seqlen_k=8192 head_dim=128 window_left=None kept_fraction=0.9376 q_tiles_x_heads=256\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "rectangular causal",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 1024,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": null,
+    "kept_fraction": 0.9376,
+    "q_tiles_x_heads": 256
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.929667083091354
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=sliding window batch=1 heads=32 seqlen_q=8192 seqlen_k=8192 head_dim=128 window_left=1024 kept_fraction=0.1173 q_tiles_x_heads=2048\", [\"sliding window masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "sliding window",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 8192,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": 1024,
+    "kept_fraction": 0.1173,
+    "q_tiles_x_heads": 2048
+   },
+   "labels": [
+    "sliding window masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.516435751328471,
+   "ratio_low": 0.5149562555475068,
+   "ratio_high": 0.5179194977768312,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=sliding window batch=1 heads=32 seqlen_q=8192 seqlen_k=8192 head_dim=128 window_left=1024 kept_fraction=0.1173 q_tiles_x_heads=2048\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "sliding window",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 8192,
+    "seqlen_k": 8192,
+    "head_dim": 128,
+    "window_left": 1024,
+    "kept_fraction": 0.1173,
+    "q_tiles_x_heads": 2048
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5147794004126942
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=sliding window batch=1 heads=32 seqlen_q=16384 seqlen_k=16384 head_dim=128 window_left=4096 kept_fraction=0.2188 q_tiles_x_heads=4096\", [\"sliding window masked kernel\", \"full kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "sliding window",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 16384,
+    "seqlen_k": 16384,
+    "head_dim": 128,
+    "window_left": 4096,
+    "kept_fraction": 0.2188,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": [
+    "sliding window masked kernel",
+    "full kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7038609056984343,
+   "ratio_low": 0.6987481382339337,
+   "ratio_high": 0.7090110834824989,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_prefill kernel=aiter triton flash_attn_func fwd mask=sliding window batch=1 heads=32 seqlen_q=16384 seqlen_k=16384 head_dim=128 window_left=4096 kept_fraction=0.2188 q_tiles_x_heads=4096\", null, \"FLOP efficiency of masked vs full (1 = as FLOPs suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_prefill",
+    "kernel": "aiter triton flash_attn_func fwd",
+    "mask": "sliding window",
+    "batch": 1,
+    "heads": 32,
+    "seqlen_q": 16384,
+    "seqlen_k": 16384,
+    "head_dim": 128,
+    "window_left": 4096,
+    "kept_fraction": 0.2188,
+    "q_tiles_x_heads": 4096
+   },
+   "labels": null,
+   "what": "FLOP efficiency of masked vs full (1 = as FLOPs suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6983330438347618
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_decode kernel=delivered triton unified_attention (max_q8) mask=sliding window 2047 batch=8 n_heads=16 n_kv_heads=2 head_dim=64 mean_seqlen_k=17788 kept_fraction=0.1152\", [\"window-2047 kernel\", \"no-window kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_decode",
+    "kernel": "delivered triton unified_attention (max_q8)",
+    "mask": "sliding window 2047",
+    "batch": 8,
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "mean_seqlen_k": 17788,
+    "kept_fraction": 0.1152
+   },
+   "labels": [
+    "window-2047 kernel",
+    "no-window kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.2701630501396275,
+   "ratio_low": 0.2697025721044958,
+   "ratio_high": 0.2706243143742351,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_decode kernel=delivered triton unified_attention (max_q8) mask=sliding window 2047 batch=8 n_heads=16 n_kv_heads=2 head_dim=64 mean_seqlen_k=17788 kept_fraction=0.1152\", null, \"efficiency of windowed vs full (1 = as FLOPs/bytes suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_decode",
+    "kernel": "delivered triton unified_attention (max_q8)",
+    "mask": "sliding window 2047",
+    "batch": 8,
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "mean_seqlen_k": 17788,
+    "kept_fraction": 0.1152
+   },
+   "labels": null,
+   "what": "efficiency of windowed vs full (1 = as FLOPs/bytes suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2704412615948208
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_decode kernel=delivered triton unified_attention (max_q8) mask=sliding window 2047 batch=64 n_heads=16 n_kv_heads=2 head_dim=64 mean_seqlen_k=18696 kept_fraction=0.1061\", [\"window-2047 kernel\", \"no-window kernel x kept fraction\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_decode",
+    "kernel": "delivered triton unified_attention (max_q8)",
+    "mask": "sliding window 2047",
+    "batch": 64,
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "mean_seqlen_k": 18696,
+    "kept_fraction": 0.1061
+   },
+   "labels": [
+    "window-2047 kernel",
+    "no-window kernel x kept fraction"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7046180168127005,
+   "ratio_low": 0.7043340182668404,
+   "ratio_high": 0.7049021298712378,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=attention_decode kernel=delivered triton unified_attention (max_q8) mask=sliding window 2047 batch=64 n_heads=16 n_kv_heads=2 head_dim=64 mean_seqlen_k=18696 kept_fraction=0.1061\", null, \"efficiency of windowed vs full (1 = as FLOPs/bytes suggest)\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_decode",
+    "kernel": "delivered triton unified_attention (max_q8)",
+    "mask": "sliding window 2047",
+    "batch": 64,
+    "n_heads": 16,
+    "n_kv_heads": 2,
+    "head_dim": 64,
+    "mean_seqlen_k": 18696,
+    "kept_fraction": 0.1061
+   },
+   "labels": null,
+   "what": "efficiency of windowed vs full (1 = as FLOPs/bytes suggest)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7045499367411803
+  }
+ ]
+}

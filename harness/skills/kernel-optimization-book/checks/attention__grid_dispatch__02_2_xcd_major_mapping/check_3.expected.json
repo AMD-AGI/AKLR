@@ -1,0 +1,178 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=probe what=XCC_ID of each workgroup launches=84\", null, \"share of workgroups with XCC_ID == (id + c) % 8, best c per launch\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe",
+    "what": "XCC_ID of each workgroup",
+    "launches": 84
+   },
+   "labels": null,
+   "what": "share of workgroups with XCC_ID == (id + c) % 8, best c per launch",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe what=offset c of XCC_ID against id % 8\", null, \"distinct offsets c over all launches and streams\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe",
+    "what": "offset c of XCC_ID against id % 8"
+   },
+   "labels": null,
+   "what": "distinct offsets c over all launches and streams",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic form=x*(G//8) + min(x, G%8) + bid//8 G=1..32767\", null, \"grid sizes where the map is not a bijection\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "form": "x*(G//8) + min(x, G%8) + bid//8",
+    "G": "1..32767"
+   },
+   "labels": null,
+   "what": "grid sizes where the map is not a bijection",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic form=x*(G//8) + bid//8 (plain modulo) G=1..32767\", null, \"grid sizes where the map is not a bijection\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "form": "x*(G//8) + bid//8 (plain modulo)",
+    "G": "1..32767"
+   },
+   "labels": null,
+   "what": "grid sizes where the map is not a bijection",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28671.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic grid=(Hq, n_q, B) head fastest Hq=64 Hkv=8 kv_head_of_h=h % Hkv\", null, \"XCDs (of 8) that hold exactly one kv head\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "grid": "(Hq, n_q, B) head fastest",
+    "Hq": 64,
+    "Hkv": 8,
+    "kv_head_of_h": "h % Hkv"
+   },
+   "labels": null,
+   "what": "XCDs (of 8) that hold exactly one kv head",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic grid=(Hq, n_q, B) head fastest Hq=64 Hkv=8 kv_head_of_h=h // (Hq / Hkv)\", null, \"XCDs (of 8) that hold exactly one kv head\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "grid": "(Hq, n_q, B) head fastest",
+    "Hq": 64,
+    "Hkv": 8,
+    "kv_head_of_h": "h // (Hq / Hkv)"
+   },
+   "labels": null,
+   "what": "XCDs (of 8) that hold exactly one kv head",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic grid=(Hq, n_q, B) head fastest Hq=32 Hkv=8 kv_head_of_h=h % Hkv\", null, \"XCDs (of 8) that hold exactly one kv head\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "grid": "(Hq, n_q, B) head fastest",
+    "Hq": 32,
+    "Hkv": 8,
+    "kv_head_of_h": "h % Hkv"
+   },
+   "labels": null,
+   "what": "XCDs (of 8) that hold exactly one kv head",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic grid=(Hq, n_q, B) head fastest Hq=48 Hkv=8 kv_head_of_h=h % Hkv\", null, \"XCDs (of 8) that hold exactly one kv head\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "grid": "(Hq, n_q, B) head fastest",
+    "Hq": 48,
+    "Hkv": 8,
+    "kv_head_of_h": "h % Hkv"
+   },
+   "labels": null,
+   "what": "XCDs (of 8) that hold exactly one kv head",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=arithmetic grid=(Hq, n_q, B) head fastest Hq=64 Hkv=4 kv_head_of_h=h % Hkv\", null, \"XCDs (of 8) that hold exactly one kv head\"]",
+   "kind": "value",
+   "place": {
+    "op": "arithmetic",
+    "grid": "(Hq, n_q, B) head fastest",
+    "Hq": 64,
+    "Hkv": 4,
+    "kv_head_of_h": "h % Hkv"
+   },
+   "labels": null,
+   "what": "XCDs (of 8) that hold exactly one kv head",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  }
+ ]
+}

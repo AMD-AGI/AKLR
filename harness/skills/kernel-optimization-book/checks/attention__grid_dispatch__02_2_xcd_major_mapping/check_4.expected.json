@@ -1,0 +1,268 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=4 stagger_us=0 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 4,
+    "stagger_us": 0,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=16 stagger_us=0 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 16,
+    "stagger_us": 0,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=4 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 4,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=16 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 16,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=32 stagger_us=0 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 32,
+    "stagger_us": 0,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=32 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 32,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.488037109375
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=64 stagger_us=0 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 64,
+    "stagger_us": 0,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=64 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 64,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.90625
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=8 stagger_us=30 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 8,
+    "stagger_us": 30,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=16 stagger_us=10 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 16,
+    "stagger_us": 10,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=24 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 24,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=32 stagger_us=1 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 32,
+    "stagger_us": 1,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.166259765625
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=128 stagger_us=0 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 128,
+    "stagger_us": 0,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=read probe kib_per_sharer=128 stagger_us=3 sharers=8\", null, \"TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read\"]",
+   "kind": "value",
+   "place": {
+    "op": "read probe",
+    "kib_per_sharer": 128,
+    "stagger_us": 3,
+    "sharers": 8
+   },
+   "labels": null,
+   "what": "TCP_TCC_READ_REQ, 8 sharers on one CU over on 8 CUs, net of no-read",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9365234375
+  }
+ ]
+}

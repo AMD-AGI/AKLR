@@ -1,0 +1,292 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996023186877573,
+   "ratio_low": 0.9993262426178458,
+   "ratio_high": 0.9998784710270523,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9972118307637942,
+   "ratio_low": 0.9967950650008847,
+   "ratio_high": 0.9976287707788717,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=4096 n_kv=4096 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 4096,
+    "n_kv": 4096,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997763702067304,
+   "ratio_low": 0.9995001585435525,
+   "ratio_high": 1.0000526582009446,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=4096 n_kv=4096 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 4096,
+    "n_kv": 4096,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9876454026745852,
+   "ratio_low": 0.9868219070622638,
+   "ratio_high": 0.9884695854879292,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=8192 n_kv=8192 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2563620882063613,
+   "ratio_low": 1.2553588494559962,
+   "ratio_high": 1.257366128709939,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=8192 n_kv=8192 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.693058532956004,
+   "ratio_low": 1.6920559652136378,
+   "ratio_high": 1.6940616947343232,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=16384 n_kv=16384 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 16384,
+    "n_kv": 16384,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1304898106638663,
+   "ratio_low": 1.128889410603241,
+   "ratio_high": 1.1320924795741505,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=16384 n_kv=16384 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 16384,
+    "n_kv": 16384,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.273596741216459,
+   "ratio_low": 1.271663128675948,
+   "ratio_high": 1.2755332938889694,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=2048 n_kv=2048 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 2048,
+    "n_kv": 2048,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1858727457690148,
+   "ratio_low": 1.1853602507089234,
+   "ratio_high": 1.1863854624083152,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=2048 n_kv=2048 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 2048,
+    "n_kv": 2048,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4426259150239362,
+   "ratio_low": 1.4413122968116088,
+   "ratio_high": 1.4439407304735394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=8192 n_kv=8192 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, heads fastest, q-blocks ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, heads fastest, q-blocks ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0932890697240787,
+   "ratio_low": 1.091713359310286,
+   "ratio_high": 1.094867054419199,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=8192 n_kv=8192 causal=True kernel=aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split\", [\"fp8 FA, heads fastest, q-blocks descending (LPT)\", \"fp8 FA, q-blocks fastest (descending), heads next\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "kernel": "aiter FlyDSL fp8 flash-attention forward (dualwave), no KV split"
+   },
+   "labels": [
+    "fp8 FA, heads fastest, q-blocks descending (LPT)",
+    "fp8 FA, q-blocks fastest (descending), heads next"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4916778382153222,
+   "ratio_low": 1.4890375466243555,
+   "ratio_high": 1.4943228114475955,
+   "median": null
+  }
+ ]
+}

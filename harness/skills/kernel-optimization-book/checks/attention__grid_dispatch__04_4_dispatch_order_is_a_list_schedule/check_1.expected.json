@@ -1,0 +1,472 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g2"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True workgroups=168 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "workgroups": 168,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0007342248057811,
+   "ratio_low": 1.0003170602160603,
+   "ratio_high": 1.0011515633666375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True workgroups=168 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "workgroups": 168,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2025794967884482,
+   "ratio_low": 1.2019411084285538,
+   "ratio_high": 1.2032182242162845,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True workgroups=168 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "workgroups": 168,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0040702583661094,
+   "ratio_low": 1.0036334936786755,
+   "ratio_high": 1.0045072131263075,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=1696 n_kv=1696 causal=True workgroups=168 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"delivered mla_prefill_varlen (group order descending)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 1696,
+    "n_kv": 1696,
+    "causal": true,
+    "workgroups": 168,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "delivered mla_prefill_varlen (group order descending)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996419776696555,
+   "ratio_low": 0.9991216469116412,
+   "ratio_high": 1.0001625794097855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=3072 n_kv=3072 causal=True workgroups=288 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 3072,
+    "n_kv": 3072,
+    "causal": true,
+    "workgroups": 288,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1792825950572268,
+   "ratio_low": 1.1784702436407832,
+   "ratio_high": 1.1800955064494758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=3072 n_kv=3072 causal=True workgroups=288 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 3072,
+    "n_kv": 3072,
+    "causal": true,
+    "workgroups": 288,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1287081815985163,
+   "ratio_low": 1.1278559600610758,
+   "ratio_high": 1.1295610470848074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=3072 n_kv=3072 causal=True workgroups=288 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 3072,
+    "n_kv": 3072,
+    "causal": true,
+    "workgroups": 288,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2441569755480848,
+   "ratio_low": 1.2428789638004603,
+   "ratio_high": 1.2454363014333483,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=4096 n_kv=4096 causal=True workgroups=384 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 4096,
+    "n_kv": 4096,
+    "causal": true,
+    "workgroups": 384,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2671868584223076,
+   "ratio_low": 1.2662516137160358,
+   "ratio_high": 1.2681227938938673,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=4096 n_kv=4096 causal=True workgroups=384 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 4096,
+    "n_kv": 4096,
+    "causal": true,
+    "workgroups": 384,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0506010375203414,
+   "ratio_low": 1.0495172784394649,
+   "ratio_high": 1.0516859157192824,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=4096 n_kv=4096 causal=True workgroups=384 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 4096,
+    "n_kv": 4096,
+    "causal": true,
+    "workgroups": 384,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.461228831323536,
+   "ratio_low": 1.460138681443397,
+   "ratio_high": 1.4623197951172957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=8192 n_kv=8192 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1316809984693936,
+   "ratio_low": 1.1302805778884468,
+   "ratio_high": 1.133083154175089,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=8192 n_kv=8192 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1020271252859748,
+   "ratio_low": 1.1004661629470895,
+   "ratio_high": 1.1035903017805564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=8192 n_kv=8192 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 8192,
+    "n_kv": 8192,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2459053438220613,
+   "ratio_low": 1.2444352920576944,
+   "ratio_high": 1.2473771321589957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=16384 n_kv=16384 causal=True workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 16384,
+    "n_kv": 16384,
+    "causal": true,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.14332812987012,
+   "ratio_low": 1.1416060549021363,
+   "ratio_high": 1.145052802531224,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=16384 n_kv=16384 causal=True workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 16384,
+    "n_kv": 16384,
+    "causal": true,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9209688057839671,
+   "ratio_low": 0.9184925785261153,
+   "ratio_high": 0.9234517088730405,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=12 n_q=16384 n_kv=16384 causal=True workgroups=1536 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 12,
+    "n_q": 16384,
+    "n_kv": 16384,
+    "causal": true,
+    "workgroups": 1536,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1547230558312844,
+   "ratio_low": 1.1526265014016681,
+   "ratio_high": 1.1568234237603048,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=2048 n_kv=2048 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order ascending (in-order)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 2048,
+    "n_kv": 2048,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order ascending (in-order)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0520656320654427,
+   "ratio_low": 1.0513477890993137,
+   "ratio_high": 1.0527839651629336,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=2048 n_kv=2048 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"aiter plain causal grid (head+tail tile pairs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 2048,
+    "n_kv": 2048,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "aiter plain causal grid (head+tail tile pairs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1372784046446978,
+   "ratio_low": 1.1364845327647997,
+   "ratio_high": 1.1380728310702528,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill_varlen n_heads=48 n_q=2048 n_kv=2048 causal=True workgroups=768 kernel=aiter fmha_v3_varlen_fwd group mode, 128-row q tiles\", [\"group order descending (LPT)\", \"group order middle-out\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill_varlen",
+    "n_heads": 48,
+    "n_q": 2048,
+    "n_kv": 2048,
+    "causal": true,
+    "workgroups": 768,
+    "kernel": "aiter fmha_v3_varlen_fwd group mode, 128-row q tiles"
+   },
+   "labels": [
+    "group order descending (LPT)",
+    "group order middle-out"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1765573277233072,
+   "ratio_low": 1.1757319095250527,
+   "ratio_high": 1.1773833254033264,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,124 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=128 routes_per_expert=2.3 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 128,
+    "routes_per_expert": 2.3,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0089898320097075,
+   "ratio_low": 1.008704636427976,
+   "ratio_high": 1.0092751082260636,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=512 routes_per_expert=9.1 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 512,
+    "routes_per_expert": 9.1,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0122414563616065,
+   "ratio_low": 1.0119358612596188,
+   "ratio_high": 1.0125471437504376,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=893 routes_per_expert=15.9 stage1_tile=32x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 893,
+    "routes_per_expert": 15.9,
+    "stage1_tile": "32x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0055067574070966,
+   "ratio_low": 1.0052248750759798,
+   "ratio_high": 1.0057887187828636,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe stage=1 model_dim=3584 n_experts=896 topk=16 inter_dim=384 n_tokens=2732 routes_per_expert=48.8 stage1_tile=64x128x256 n_tiles=6\", [\"stage-1 grid N-fastest (hardware order)\", \"stage-1 grid M-fastest\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "stage": 1,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "n_tokens": 2732,
+    "routes_per_expert": 48.8,
+    "stage1_tile": "64x128x256",
+    "n_tiles": 6
+   },
+   "labels": [
+    "stage-1 grid N-fastest (hardware order)",
+    "stage-1 grid M-fastest"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0039523824345211,
+   "ratio_low": 1.0026484412425072,
+   "ratio_high": 1.005258019398016,
+   "median": null
+  }
+ ]
+}

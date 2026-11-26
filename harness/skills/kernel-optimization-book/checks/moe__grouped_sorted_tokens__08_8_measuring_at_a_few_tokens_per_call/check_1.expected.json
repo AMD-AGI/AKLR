@@ -1,0 +1,680 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=0.1 stage1_tile_m=32 stage2_bm=32 stage=1 w2=nt\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 0.1,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 1,
+    "w2": "nt"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9757627024586095,
+   "ratio_low": 0.9747338407950185,
+   "ratio_high": 0.9767926501174523,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=0.1 stage1_tile_m=32 stage2_bm=32 stage=2 w1_b_nt=2\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 0.1,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 2,
+    "w1_b_nt": 2
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9868265103932341,
+   "ratio_low": 0.9851684832646326,
+   "ratio_high": 0.9884873279622586,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=0.1 stage1_tile_m=32 stage2_bm=32 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 0.1,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 61.149625
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=2.0 stage1_tile_m=32 stage2_bm=32 stage=1 w2=nt\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 2.0,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 1,
+    "w2": "nt"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9486508685326877,
+   "ratio_low": 0.9467912786884646,
+   "ratio_high": 0.9505141107916157,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=112 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=2.0 stage1_tile_m=32 stage2_bm=32 stage=2 w1_b_nt=2\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 2.0,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 2,
+    "w1_b_nt": 2
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9763729769900017,
+   "ratio_low": 0.9751818635161156,
+   "ratio_high": 0.9775655453220643,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=112 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=2.0 stage1_tile_m=32 stage2_bm=32 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 112,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 2.0,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 247.54987500000001
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=15.9 stage1_tile_m=32 stage2_bm=32 stage=1 w2=nt\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 15.9,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 1,
+    "w2": "nt"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9447647329060076,
+   "ratio_low": 0.9445822877189529,
+   "ratio_high": 0.9449472133321798,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=893 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=15.9 stage1_tile_m=32 stage2_bm=32 stage=2 w1_b_nt=2\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 15.9,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "stage": 2,
+    "w1_b_nt": 2
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9697455405373194,
+   "ratio_low": 0.9692413151782139,
+   "ratio_high": 0.9702500282079969,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=893 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=15.9 stage1_tile_m=32 stage2_bm=32 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 893,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 15.9,
+    "stage1_tile_m": 32,
+    "stage2_bm": 32,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 332.84590000000003
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=48.8 stage1_tile_m=64 stage2_bm=64 stage=1 w2=nt\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=3)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 48.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 1,
+    "w2": "nt"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=3)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9679762662349476,
+   "ratio_low": 0.9656518384051375,
+   "ratio_high": 0.9703062892125337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2732 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=48.8 stage1_tile_m=64 stage2_bm=64 stage=2 w1_b_nt=3\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 48.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 2,
+    "w1_b_nt": 3
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9676724804022756,
+   "ratio_low": 0.9664493070928478,
+   "ratio_high": 0.9688972018042249,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=2732 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=48.8 stage1_tile_m=64 stage2_bm=64 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2732,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 48.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 378.4778
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=73.1 stage1_tile_m=64 stage2_bm=64 stage=1 w2=nt\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=3)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 73.1,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 1,
+    "w2": "nt"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=3)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0296578663804916,
+   "ratio_low": 1.0286141798318775,
+   "ratio_high": 1.0307026119088796,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=73.1 stage1_tile_m=64 stage2_bm=64 stage=2 w1_b_nt=3\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 73.1,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 2,
+    "w1_b_nt": 3
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0403496140060582,
+   "ratio_low": 1.0378952731683038,
+   "ratio_high": 1.0428097586942622,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=4096 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=73.1 stage1_tile_m=64 stage2_bm=64 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 73.1,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 583.2709
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=6144 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=109.7 stage1_tile_m=64 stage2_bm=64 stage=1 w2=cached\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 6144,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 109.7,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 1,
+    "w2": "cached"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1763632614905692,
+   "ratio_low": 1.1746335411701483,
+   "ratio_high": 1.178095528930821,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=6144 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=109.7 stage1_tile_m=64 stage2_bm=64 stage=2 w1_b_nt=0\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 6144,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 109.7,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 2,
+    "w1_b_nt": 0
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0308005119439347,
+   "ratio_low": 1.0296734609067089,
+   "ratio_high": 1.0319287966189,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=6144 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=109.7 stage1_tile_m=64 stage2_bm=64 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 6144,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 109.7,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 562.1144999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=167.8 stage1_tile_m=64 stage2_bm=64 stage=1 w2=cached\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 167.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 1,
+    "w2": "cached"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.199703355215314,
+   "ratio_low": 1.198614939312461,
+   "ratio_high": 1.2007927594665837,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=167.8 stage1_tile_m=64 stage2_bm=64 stage=2 w1_b_nt=0\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 167.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 2,
+    "w1_b_nt": 0
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0430893198452005,
+   "ratio_low": 1.0419968114577356,
+   "ratio_high": 1.0441829737012154,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=167.8 stage1_tile_m=64 stage2_bm=64 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 167.8,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 733.025575
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=292.6 stage1_tile_m=64 stage2_bm=64 stage=1 w2=cached\", [\"stage-1 W1 cached (b_nt=0)\", \"stage-1 W1 non-temporal (b_nt=2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 292.6,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 1,
+    "w2": "cached"
+   },
+   "labels": [
+    "stage-1 W1 cached (b_nt=0)",
+    "stage-1 W1 non-temporal (b_nt=2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.18780578671072,
+   "ratio_low": 1.1865053754459063,
+   "ratio_high": 1.1891076232277846,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=292.6 stage1_tile_m=64 stage2_bm=64 stage=2 w1_b_nt=0\", [\"stage-2 W2 cached\", \"stage-2 W2 non-temporal (use_nt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 292.6,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "stage": 2,
+    "w1_b_nt": 0
+   },
+   "labels": [
+    "stage-2 W2 cached",
+    "stage-2 W2 non-temporal (use_nt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0400775241341862,
+   "ratio_low": 1.039052807762252,
+   "ratio_high": 1.0411032510838647,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16384 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 rows_per_local_expert=292.6 stage1_tile_m=64 stage2_bm=64 arm=delivered plan\", null, \"delivered plan call time\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "rows_per_local_expert": 292.6,
+    "stage1_tile_m": 64,
+    "stage2_bm": 64,
+    "arm": "delivered plan"
+   },
+   "labels": null,
+   "what": "delivered plan call time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1144.149375
+  }
+ ]
+}

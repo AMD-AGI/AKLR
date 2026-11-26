@@ -1,0 +1,948 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=cached tile_k=128\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "cached",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1521763095553115,
+   "ratio_low": 1.1515929321746214,
+   "ratio_high": 1.1527599824650543,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=nt tile_k=128\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "nt",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2271961990953006,
+   "ratio_low": 1.2256834465871744,
+   "ratio_high": 1.2287108186598494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.054064400448269,
+   "ratio_low": 1.0521513837119543,
+   "ratio_high": 1.0559808954226875,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 64, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0104804472648885,
+   "ratio_low": 1.0094161693174268,
+   "ratio_high": 1.011545847333814,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0010565836434178,
+   "ratio_low": 1.0006385951795536,
+   "ratio_high": 1.0014747467101373,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 64, cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.004140460082196,
+   "ratio_low": 1.0036363768729357,
+   "ratio_high": 1.0046447964706826,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=nt\", [\"unit 64, tile-M 64, nt B, BK 256\", \"unit 64, tile-M 64, nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "nt"
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 256",
+    "unit 64, tile-M 64, nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9966766635442773,
+   "ratio_low": 0.9960827211310503,
+   "ratio_high": 0.9972709601124182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=128 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=2.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 32, tile-M 32, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 128,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 2.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 32, tile-M 32, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9649115217652053,
+   "ratio_low": 0.9641931830074498,
+   "ratio_high": 0.9656303956963888,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=cached tile_k=128\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "cached",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1425576500983416,
+   "ratio_low": 1.14199334278179,
+   "ratio_high": 1.143122236263058,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=nt tile_k=128\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "nt",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2224091893652869,
+   "ratio_low": 1.22184318676806,
+   "ratio_high": 1.2229754541556854,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0505854713647145,
+   "ratio_low": 1.0501212973559286,
+   "ratio_high": 1.0510498505474275,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 64, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0183735076383864,
+   "ratio_low": 1.0179571175085615,
+   "ratio_high": 1.018790068090455,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0022066959706195,
+   "ratio_low": 1.0016082594134252,
+   "ratio_high": 1.0028054900790915,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 64, cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0068624964535984,
+   "ratio_low": 1.0062829598350314,
+   "ratio_high": 1.0074423668378216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=nt\", [\"unit 64, tile-M 64, nt B, BK 256\", \"unit 64, tile-M 64, nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "nt"
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 256",
+    "unit 64, tile-M 64, nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9961252865900445,
+   "ratio_low": 0.9956684147472198,
+   "ratio_high": 0.9965823680728233,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=512 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=9.1 dtype=mxfp8 x mxfp4 stage2_epilog=atomic\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 32, tile-M 32, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 512,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 9.1,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 32, tile-M 32, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9756130672073607,
+   "ratio_low": 0.9750346431155489,
+   "ratio_high": 0.9761918344402418,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=cached tile_k=128\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "cached",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1196245161574716,
+   "ratio_low": 1.1169376297284348,
+   "ratio_high": 1.1223178661154383,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=nt tile_k=128\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "nt",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.187214412620138,
+   "ratio_low": 1.1846731918913733,
+   "ratio_high": 1.1897610844748643,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0440048384131877,
+   "ratio_low": 1.0418665276563015,
+   "ratio_high": 1.0461475378060188,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 64, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0156737991304092,
+   "ratio_low": 1.0131810115655486,
+   "ratio_high": 1.0181727198440091,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0009174631176248,
+   "ratio_low": 0.9986262162678995,
+   "ratio_high": 1.0032139670015046,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 64, cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9995992129596958,
+   "ratio_low": 0.9969930443951227,
+   "ratio_high": 1.002212194124041,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=nt\", [\"unit 64, tile-M 64, nt B, BK 256\", \"unit 64, tile-M 64, nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "nt"
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 256",
+    "unit 64, tile-M 64, nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017239293779954,
+   "ratio_low": 0.9988381372770054,
+   "ratio_high": 1.0046180589620464,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=36.6 dtype=mxfp8 x mxfp4 stage2_epilog=atomic\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 32, tile-M 32, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 36.6,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 32, tile-M 32, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.118436300891564,
+   "ratio_low": 1.1146255730250476,
+   "ratio_high": 1.1222600570316317,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=cached tile_k=128\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "cached",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0962173894322782,
+   "ratio_low": 1.095180773404983,
+   "ratio_high": 1.0972549866426018,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic b_policy=nt tile_k=128\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "b_policy": "nt",
+    "tile_k": 128
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1948787418058104,
+   "ratio_low": 1.193510591763581,
+   "ratio_high": 1.1962484601915058,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1604413685550141,
+   "ratio_low": 1.1592507414590798,
+   "ratio_high": 1.161633218503633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64\", [\"unit 64, tile-M 64, nt B, BK 128\", \"unit 64, tile-M 64, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9392991838997634,
+   "ratio_low": 0.938415838977276,
+   "ratio_high": 0.9401833603280926,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=32 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128\", \"unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 32,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 128",
+    "unit 64, tile-M 32 (2 M-tiles/block), cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0062643252334187,
+   "ratio_low": 1.0055270694672471,
+   "ratio_high": 1.0070021215579514,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=cached\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 64, tile-M 64, cached B, BK 256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "cached"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 64, tile-M 64, cached B, BK 256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9950800363302597,
+   "ratio_low": 0.9943416843096758,
+   "ratio_high": 0.9958189366168115,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic tile_m=64 sort_unit=64 b_policy=nt\", [\"unit 64, tile-M 64, nt B, BK 256\", \"unit 64, tile-M 64, nt B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic",
+    "tile_m": 64,
+    "sort_unit": 64,
+    "b_policy": "nt"
+   },
+   "labels": [
+    "unit 64, tile-M 64, nt B, BK 256",
+    "unit 64, tile-M 64, nt B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0052536064021265,
+   "ratio_low": 1.004255724949066,
+   "ratio_high": 1.0062524794028271,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=3584 inter_dim=3072 n_experts=112 global_experts=896 topk=16 routes_per_local_expert=146.3 dtype=mxfp8 x mxfp4 stage2_epilog=atomic\", [\"unit 64, tile-M 64, cached B, BK 128\", \"unit 32, tile-M 32, cached B, BK 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 3584,
+    "inter_dim": 3072,
+    "n_experts": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "routes_per_local_expert": 146.3,
+    "dtype": "mxfp8 x mxfp4",
+    "stage2_epilog": "atomic"
+   },
+   "labels": [
+    "unit 64, tile-M 64, cached B, BK 128",
+    "unit 32, tile-M 32, cached B, BK 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1105236264266778,
+   "ratio_low": 1.1093209407500553,
+   "ratio_high": 1.1117276160116498,
+   "median": null
+  }
+ ]
+}
