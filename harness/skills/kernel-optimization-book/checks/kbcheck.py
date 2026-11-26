@@ -42,6 +42,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 from pathlib import Path
@@ -186,6 +187,14 @@ def quiet(timeout: float = 30.0):
         _QUIET_DEPTH -= 1
         if _QUIET_DEPTH == 0:
             mine.unlink(missing_ok=True)
+            broken = Q / f"BROKEN.{os.getpid()}"
+            if broken.exists():
+                # the pad waits for a quiet block only so long (kbpad.QUIET_MAX): it resumed inside this one
+                broken.unlink(missing_ok=True)
+                if sys.exc_info()[0] is None:
+                    raise RuntimeError("this quiet block lasted so long that the pad resumed inside it: its "
+                                       "readings are not clean. Take one block per round of readings, as "
+                                       "kb.time_arms does; for a long command use `kbcheck.py hold -- <command>`")
 
 
 # ---- AKLR's task: schema, inputs, baseline, clock ------------------------------------------------------------------
@@ -811,6 +820,13 @@ def main() -> int:
         command = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
         take_gpu()
         with quiet():
+            # a hold is meant to last: keep the quiet file fresh, so the pad does not take it for a stuck block
+            def beat() -> None:
+                while True:
+                    time.sleep(60)
+                    (Q / f"QUIET.{os.getpid()}").touch()
+
+            threading.Thread(target=beat, daemon=True).start()
             return subprocess.run(command, check=False).returncode
     check = args.check.resolve()
     out = args.out or RESULTS / "runs" / "__".join(check.with_suffix("").parts[-2:])
