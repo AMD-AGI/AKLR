@@ -7,6 +7,7 @@ gens: [gfx950]
 dtypes: [bf16, fp8, mxfp8, mxfp4]
 regimes: ["M split per group", transposed-operand, variable-k, skew, persistent]
 flydsl: 0.3.2
+basis: "measured N=3 (the statements whose evidence lines end with a check: kernel time in a CUDA graph with the cache flushed, every check run again on a second GPU); the other measured lines and the Unverified records are field records, each with its N under Evidence"
 sources:
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/utils/gemm_helper.py:688
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/utils/gemm_helper.py:1639
@@ -67,12 +68,21 @@ M-split tiles do the same MFMA work and move the same bytes except ragged bounda
 (`grouped_tile_pricing.md` §4); variable-K
 groups all have the same tile count.
 
-- *(field, E1)* Copying the forward settings (GROUP_M = 2, eight contiguous XCD slices) to the variable-K wgrad of
-  the same MXFP4 kernel ran wgrad at 0.38–0.55× speed: under skew the slices gave one XCD the four largest
-  groups, 86% of the work.
-- On wgrad, any partition coarser than one tile leaves up to one run of the heaviest group as imbalance. With
-  276 tiles per group and runs of 8 tiles, one run per XCD is 23% of a group's tiles; times a hot group's 62%
-  share of the work that is 14% of the launch. Only the hardware's own `bid % 8` (run length 1) is exact.
+- *(field, E1)* Copying the M-split path's XCD order (eight contiguous slices, whole groups per XCD) to a
+  variable-K wgrad puts a hot group's tiles on one XCD's 32 CUs. On a bf16 Triton variable-K wgrad (one 128×128
+  tile per workgroup, 32 groups of 276 tiles, 8832 tiles, 32768 tokens) the slices took 5.7× the time of the
+  hardware's `bid % 8` round-robin with one group holding 60% of the tokens (the four largest 86%), 4.3× with the
+  four hot groups in different slices, 4.0× at a 25% hot group and 1.11× at 4.4%. With exactly balanced groups the
+  slices were 3.2% faster, a gain this small can differ by GPU and is to be timed at the reader's own shape; a race
+  scored on balanced data alone picks the order that loses several-fold under skew. Where a group has no more tiles
+  than one XCD's 32 CUs (16 tiles per group, 128 or 512 tiles in the launch), the placement made no difference even
+  at a 60% hot group: the longest tile bounds the launch, and the lever there is split-K (`grouped_variable_k.md`).
+  Default to `bid % 8` on wgrad.
+- *(field, E1)* A deal of runs of R consecutive tiles to the XCDs leaves at most one run of the hot group as excess
+  on one XCD: R / tiles per group of that group's work. On the same wgrad, runs of 8 tiles (under 3% of a 276-tile
+  group) made no difference against `bid % 8` at every skew and size measured (balanced to a 60% hot group, 16 to
+  276 tiles per group); under the 60% hot group runs of 46 tiles (1/6 of a group) took 1.12× its time and runs of
+  138 (half a group) 2.38×. Keep R a small fraction of the tiles per group; short runs are as fast as `bid % 8`.
 - Do not share one default configuration, or one race, between the M-split path (forward, dgrad) and the
   variable-K path (wgrad).
 
@@ -81,12 +91,18 @@ Dense GEMM sorts tile streams by whether they read **a slab of their own** or **
 class did the class alone fix the order: race a group's workgroups clustered on one XCD against the hardware
 round-robin, and sweep the band width (`../gemm/schedule_and_locality.md` §2). For grouped layouts:
 - **M-split tiles (MoE expert GEMMs, forward, dgrad) read a private slab.** Every M tile of group g streams
-  `B[g]`. When `B[g]` exceeds an
-  XCD's 4 MB L2, race putting co-resident workgroups that share a B column block on the same XCD (contiguous
-  slices with a narrow band) against the identity order. *(field, E2)* fp8 NN dgrad, 8.7 MB slab: the shared-slice recipe (identity XCD order)
-  lost 5.7% at GROUP_M = 4; on the NT forward of the same projection it lost 2.3% at GROUP_M = 2 and 5.4% at
-  GROUP_M = 1. The slab size alone did not decide the sign: *(field, E3)* on the NN dgrad, 8 contiguous slices
-  with GROUP_M = 4 gained 0.79% at K = 2944 and lost 1.91% at K = 5760 (17 MB slab). Treat K as part of the key.
+  `B[g]`. Whether an XCD ends up owning a fixed subset of `B[g]`'s column blocks follows from the XCD order and
+  GROUP_M together, so choose them as a pair. *(field, E49)* On a FlyDSL MXFP4 fused MoE (top-2 of 257 experts, 32
+  local, model_dim 4096, inter_dim 4096: `B[g]` 16 MiB for gate_up and 8 MiB for down; 128-row tiles; time of the
+  whole fused op), at 32768–65536 tokens (2–4 row tiles per expert) 8 contiguous XCD slices with GROUP_M 4 beat the
+  identity order with GROUP_M 4 by 8.8–15.7% (11.6% at model_dim 2048, the first GEMM's K halved), and 8 slices
+  with GROUP_M 1 took 17.9–22.5% more time than the identity order with GROUP_M 1 (N-fastest tiles, so each XCD
+  keeps the same N blocks of every expert; 8.3% at model_dim 2048). The two matched pairs made no difference at
+  65536 tokens; at 32768 the identity order with GROUP_M 1 took 7.4% less time. At 16384 tokens (about one row
+  tile per expert) 8 slices with GROUP_M 4 took 7.6–7.9% more time than the identity order with GROUP_M 4 or 1. With `B[g]` of 1–2 MiB (inter_dim 512,
+  under the 4 MiB L2) the four pairs were within 2.9% of each other, a gap that can differ by GPU and is to be
+  timed at the reader's own shape. Race the four (XCD order × GROUP_M) pairs at the deployed rows per expert
+  (tokens × top-k / experts, against the tile height) and `B[g]` size.
 - **Contiguous slices trade balance for locality.** *(field, E4)* MXFP8 NT: 8 slices made the heavy-skew down
   configs 2.8–3.0% slower, balanced unchanged. *(field, E5)* MXFP4 NT: 8 slices without an N band beat 1 slice
   with a 4-wide N band by 7–8% on the two worst (skewed) configs, and 1 slice ran the balanced down configs
@@ -94,30 +110,19 @@ round-robin, and sweep the band width (`../gemm/schedule_and_locality.md` §2). 
   wide-N short-K forward config from 1.373 to 1.223. Sweep per layout, and put both a narrow-N and a wide-N
   short-K shape in the screen: a screen with only a long-K shape missed that collapse.
 - **Variable-K wgrad reads a shared slice.** Both operands are token-major slices of the group, shared by all
-  of its output tiles, so XCD clustering fragments the sharing. *(field, E6, E7)* fp8 wgrad: identity order with
-  GROUP_M = 2 beat XCD-affine rectangles and wide bands by 0.8–1.0%; GROUP_M = 1 lost 5.1% (co-resident
-  workgroups no longer share rows). *(field, E8)* A contiguous remap applied inside each group, keeping the group order,
-  still lost 0.6% overall and 2–3 points on two configs: round-robin keeps all eight XCDs on the same band.
-  That measurement (G = 32, 144 tiles per group, ~18 rounds) is at the depth where Turbo's tuner leads with
-  the affine rectangle (§3, last bullet); race both on the deployed shape.
-- **A contiguous remap also undoes a longest-first order** on variable-K wgrad (measured: `grouped_variable_k.md`
-  §5). A race scored on balanced data alone picks the losing arm; score on the worse of balanced and skewed.
-- **Affinity that stays balanced.**
-  - Renumber a group's tiles into XCD-affine rectangles only where the band does not already hand each XCD a
-    compact sub-grid. Turbo decides that on the host from the tile geometry: `group_m × group_n` = 8 with both
-    dividing the block grid (`_wgrad_band_is_xcd_aff`, FP8:1967-1971). *(field, E9)* fp8 wgrad at G = 4: with
-    that gate (affine on gate_up only) +0.18% on the score, without it (both projections) −0.15%.
-    *(field, E8)* At G = 32, the in-group contiguous remap above lost 0.6%.
-  - Rotate which class serves the heavy side. When super-blocks of `gp` groups are dealt to the XCD classes and
-    the heavy group of each super-block always lands on the same classes, advance the position by one per
-    super-block (class stride `k+1`). The stride must be odd: ragged boundary tiles are cheaper, and an even
-    stride freezes them on fixed classes. *(field, E10)* fp8 wgrad: +5.3% on a strongly skewed config (an offline
-    greedy model predicted +5.0%), the mildly skewed configs unchanged, balanced slightly faster, one extra
-    SGPR. Turbo rotates each group's tiles by an odd step coprime with the 16-tile CU-residue class
-    (`_WG_TILE_ROT = 5`, FP8:2053, 4652) and gives its XCD-affine super-block exactly one group "so every XCD
-    holds the same fraction of every group's K" (FP8:3898-3901).
-  - Do not hand-tune the super-block span. *(field, E11)* fp8 wgrad, one projection: `gp` 4 / 8 / 1 against the
-    automatic 2 were 0.5%, 9.2% and 5.8% slower.
+  of its output tiles. Which way the XCD order should run follows the depth in dispatch rounds (G × tiles per
+  group / 256 CUs). *(field, E50)* On a bf16 Triton variable-K wgrad (one 128×128 tile per workgroup, N = K = 1536:
+  144 tiles per group), at 2.25 rounds (G = 4, 4096 tokens per group) clustering won: the identity order took
+  13.9% more time than 8 contiguous XCD slices of the launch and 8.8% more than a contiguous remap inside each
+  group. At 18 rounds (G = 32, 4096 tokens per group) the slices made no difference and the in-group remap took
+  2.2% more time; at 128 rounds (N = K = 4096, 1024 tiles per group) both took 3.4–3.5% more than the identity
+  order. Under a 1.3^-i skew of group sizes (G = 32) the slices of the launch took 4.6× the time of the identity
+  order. GROUP_M 2 beat GROUP_M 1 by 8.2% at G = 4 and by 23.7% at 512 tokens per group, by 4.6–4.7% at 4096
+  tokens per group and under skew, and made no difference at 1024 tiles per group. At G = 32 with 512 tokens per
+  group the slices took 4.0% less time than the identity order. The gaps of 2–5% here (that one, the in-group
+  remap at 18 rounds, both clusterings at 128 rounds, GROUP_M 1 at 4096 tokens and under skew) can differ by GPU
+  and are to be timed at the reader's own shape. Race the identity order against XCD clustering at the deployed
+  G, tile count and skew.
 - **Thin groups are a different regime.** Turbo's MXFP4 NT checks whether a group is at least
   `num_xcds × span` M blocks wide. Below that every XCD sees a different expert, and it switches to a blocking
   with non-temporal C stores, because "the write-only C stream evicts re-read weights" (MX4:1100, 1164-1170).
@@ -133,35 +138,52 @@ They permute different things. Name them apart.
 
 **XCD band deal.** Contiguous slices and per-tile round-robin are the two ends of one axis, the run length.
 Contiguous parks a run of small groups (no B reuse) on one XCD; per-tile scatters a band's reuse over eight.
-- *(field, E12)* MXFP4 NT, 32 groups of 16 M blocks under uniform tokens. Run of 2 M blocks (one GROUP_M band):
-  ~10% slower balanced. Run of 16 (one group): balanced 0–0.8% slower, heavy skew 4.5–6.1% faster. Run of 32:
-  heavy skew only 3–4% faster. Net +1.6% geomean, +4.8% on the worst config; the heavy-vs-balanced penalty
-  fell from 6.7–7.4% to 0–1.8%, with `SQ_INSTS_MFMA` and the L2 footprint bit-identical.
-- Rule of thumb, from the shape of E12: a run is the M blocks of one group under uniform tokens, with at least 4
-  runs per XCD. A run that crosses a group boundary pulls two slabs into one XCD. It is not universal: the bf16
-  grouped GEMM of E14 was faster at a band of 32 tiles, the workgroups one XCD keeps resident, than at wider bands
-  *(field, E14)*; sweep the run length per kernel. Turbo's MXFP4 NT uses the group-aligned run when it
-  divides every group's M-block count and falls back to a narrow band otherwise (MX4:593-629).
-- The band size matters more than the XCD count. *(field, E13)* bf16 wgrad: a band of one N row inside a group
-  beat the identity order (worst config +1.05%); a band of a whole group's tiles left the worst config 15%
-  below the narrow band under skew. Turbo's bf16 wgrad keeps "runs short enough to stay inside one expert, so
-  skew spreads" (BF16:431). *(field, E14)* On bf16 forward/dgrad a band of M blocks raised the 24-config score
-  by 1.4% (forward NT and dgrad NN, one bench run each), and by 2.6% stacked with a GROUP_M re-sweep and a wgrad
-  tile-decode change.
+- *(field, E12)* On a bf16 Triton M-split grouped GEMM (one 128×128 tile per workgroup, N = K 1024–2048; G = 32
+  with 4 or 16 M blocks per group, G = 8 with 64), a band deal with runs of 16 or 32 M blocks made no difference
+  against 8 contiguous XCD slices, balanced or skewed (moderate, or one group holding half the tokens), except that
+  runs of 32 took 2.1% more time with 4 M blocks per group balanced.
+  The identity order (`bid % 8`) took 4.8–7.3% more time than the slices at G = 32 balanced, 6.2% more under heavy
+  skew at N = K = 1024 (none at 2048), and made no difference at G = 8. A run of 2 M blocks (one GROUP_M band)
+  took 3.1–4.3% more than the slices at G = 32 balanced, a gap that can differ by GPU and is to be timed at the
+  reader's own shape, and none under skew or at G = 8. No place showed a skew gain of group-sized runs over the
+  slices.
+- *(field, E12)* On the same GEMM a run of 2 M blocks took 3.1–3.3% more time than a run of 16 (one whole group,
+  or four groups of 4 M blocks) at G = 32 balanced, a gap that can differ by GPU and is to be timed at the
+  reader's own shape; under skew, and at G = 8 where
+  the 16-block run is a quarter group, the run length made no difference. Sweep the run length per kernel,
+  balanced and skewed, with a GROUP_M band, one group and the 8 slices among the candidates. Turbo's MXFP4 NT uses
+  the group-aligned run when it divides every group's M-block count and falls back to a narrow band otherwise
+  (MX4:593-629).
+- The run length decides how skew spreads on variable-K wgrad. *(field, E51)* On a bf16 Triton variable-K wgrad
+  (one 128×128 tile per workgroup, M = N = 2048: 256 tiles per group, 65536 tokens), a band deal whose run is a
+  whole group puts a hot group on one XCD: it took 2.20× the time of a one-tile-row run (16 tiles) at 8:1 skew and
+  4.26× at 32:1 with G = 32, 4.24× at 8:1 with G = 8, and made no difference balanced. The one-row run was within
+  2% of the identity order everywhere. Keep runs well below a group's tile count on wgrad and score on skewed
+  data. Turbo's bf16 wgrad keeps "runs short enough to stay inside one expert, so skew spreads" (BF16:431).
 
 **Group interleave.** It keeps every group in flight at once.
-- *(field, E15)* fp8 per-tensor wgrad at identity XCD order: group-contiguous dispatch was 20%, 34% and 59%
-  slower at 2:1, 4:1 and 32:1 skew than balanced. *(field, E16)* Interleaving cost 0.9% balanced and cut the 30:1 penalty
-  from 46% to 26%.
+- *(field, E52, E53)* On a bf16 Triton variable-K wgrad (one 128×128 tile per workgroup, 65536 tokens; r:1 skew is
+  one group with r times the tokens of each other group), group-major dispatch with the identity XCD order beat
+  band-of-row group interleave at every skewed place: with G = 32 and 256 tiles per group (M = N = 2048)
+  interleave took 3.9%, 11.6%, 26% and 71–75% more time at 2:1, 4:1, 8:1 and 32:1; with 64 tiles per group
+  (M = N = 1024) 32–82% more at 8:1 and 32:1; with G = 8, 72% more at 8:1. Balanced it took 2.5–3.3% more at
+  G = 32 and made no difference at G = 8. Group-major's own skew penalty follows a hot group's tiles against the 256
+  CUs: with 256 tiles per group 2.5–3.4% (hot group first; none at 32:1 with it last, none at G = 8), with 64 tiles
+  per group 5.4% at 8:1 and 91% at 32:1 with the hot group first, 52% and 137% with it last. The gaps of 2–5% here
+  (interleave balanced and at 2:1, group-major's penalty at 256 tiles per group) can differ by GPU and are to be
+  timed at the reader's own shape.
 - It also dispatches a hot group's later bands late: with three bands per group, the third starts 67% of the
   way through the stream. Combined with contiguous XCD slices it stacks the hottest groups on XCD 0.
-  *(field, E17)* MXFP8 wgrad: interleave plus 8 contiguous slices was the skew collapse; group-major order with the
-  identity XCD order took the heavy down config from 0.474 to 1.005 against its reference (+112%), the worst
-  config of the table from 0.474 to 0.928, and balanced from 0.955 to 1.001. Group-major is longest-first
-  whenever group sizes fall with group index.
-- Do not interleave per tile.
-  - *(field, E18)* Turbo bf16 wgrad with `group = tile % G`: 1081 → 833 TF/s balanced,
-    1048 → 482 at 8:1 skew.
+  *(field, E52, E53)* On the same wgrad, interleave plus 8 contiguous XCD slices took 22.5% more time than
+  group-major with the identity XCD order at 32:1 with the hot group last (256 tiles per group), and made no
+  difference at the 12 other places (balanced, hot group first at 2:1–32:1, hot group last with 64 tiles per
+  group, G = 8). Group-major is longest-first whenever group sizes fall with group index; test the hot group both
+  first and last.
+- Do not interleave per tile. With G a multiple of 8, `group = tile % G` puts every tile of group g on XCD g % 8,
+  so a hot group runs on one XCD's 32 CUs. *(field, E52, E53)* On the same wgrad it made no difference balanced
+  (G = 8 and 32, 64 and 256 tiles per group) and took 1.86×, 3.41×, 5.96× and 14.5× the time of group-major at
+  2:1, 4:1, 8:1 and 32:1 (G = 32, 256 tiles per group), 4.0–5.8× at 8:1 and 6.3–7.9× at 32:1 with 64 tiles per
+  group, and 4.23× at 8:1 with G = 8.
 - Turbo keeps interleave only in its masked fallback; its 4-wave wgrad keeps group-major order under the
   hardware XCD split (`num_xcd = 1`, FP8:4654-4656) and, on launches of at least 8 dispatch rounds, leads its
   race with an XCD-affine rectangle inside one group (`_WGRAD_AFF_ROUNDS`, FP8:4657-4663, 4693-4720).
@@ -180,10 +202,13 @@ Contiguous parks a run of small groups (no B reuse) on one XCD; per-tile scatter
   GEMM kept 9 ahead on only one shape and lost to 4 or 8 by 1.3–2.7% on two others.
 - It does not carry across layouts. *(field, E21)* The same K rule on fp8 NN dgrad cost 1.2 points, likely because
   NN reuses an N stripe of `B[K,N]`, not an A slab.
-- On MXFP4, keeping B resident with a 2D band lost to a 1D band that sweeps all of N for each row pair. Turbo
-  records a 6-wide `group_n` band losing on all four NT cells; on wgrad the 1D band was 3.7% faster, with an
-  L2 hit rate of 62.7% instead of 57.9% and 2.49 GB of HBM reads instead of 2.86, at identical request and MFMA
-  counts (MX4:1102-1110, 1125-1138).
+- *(field, E54)* Keeping B resident with a 2D band beat a 1D band of one row pair on a bf16 Triton grouped M-split
+  GEMM (16 groups of 2048 tokens, 128×128×64 tiles, one tile per workgroup, contiguous XCD slices): a 6-wide
+  `group_n` column band sweeping a group's 16 M blocks took 7.7% less time than GROUP_M 2 sweeping all of N at
+  N 5760, K 2944 (NT), 6.0% less at N 2944, K 11520 (NT), and 3.0% less on NN at N 5760, K 2944. Against a 1D band
+  of GROUP_M 8 it made no difference at K 2944 (NT and NN) and took 2.2% more time at K 11520. The gaps of 2–5%
+  here can differ by GPU and are to be timed at the reader's own shape. Race the 2D band against 1D bands of
+  several widths, not only the row pair.
 - *(field, E22)* bf16 forward/dgrad: GROUP_M 1/2/4/8 within 1% once the XCD band deal was in.
 
 ## 5. Longest-first inside a wave
@@ -197,10 +222,19 @@ Contiguous parks a run of small groups (no B reuse) on one XCD; per-tile scatter
     it needs G ≤ 64.
   - Rank groups by token span the same way in a split launch (FP8:4211-4230).
   - Pick one of the two walk directions from two half-sums of the offsets: reverse the group-major stream when
-    the second half of the groups holds more tokens (MX4:1866-1876).
-- *(field, E23)* MXFP4 wgrad: the direction choice gained 1.65% and 2.3% on the two cells of a 10× skew, others
-  bit-identical. An unconditional reverse gained 3.4–6.0% there but was 7% and 19.8% slower on the configs
-  whose histogram already descended, where group-major was already longest-first.
+    the second half of the groups holds more tokens (MX4:1866-1876). It pays only where group sizes rise with
+    group index (next bullet).
+- *(field, E23)* On a bf16 Triton variable-K wgrad (one 128×128 tile per workgroup, G = 32, 4096 tokens per group on
+  average, N = K = 1536: 144 tiles per group, 18 dispatch rounds of 256 CUs), the half-sum direction choice made no
+  difference where the histogram is balanced or already descends (against group-major and against a full
+  descending rank), and group-major took 9.0% more time than it on a 10× linear ascending histogram and 29.5% more
+  on a 1.3^i geometric one. An unconditional reverse gained as much on the ascending histograms and took 9.1% and
+  30.1% more time than group-major on their descending mirrors: never reverse unconditionally. The direction
+  stands in for a rank only when group sizes are monotone in group index: with the 10× histogram's groups
+  shuffled neither direction made a difference, and the half-sum choice took 2.6% more time than a full stable
+  descending rank, a gap that can differ by GPU and is to be timed at the reader's own shape. At 2 dispatch rounds
+  (N = K = 512, 16 tiles per group) no order made a difference on a 10× skew: count the rounds (G × tiles per
+  group / 256) before reordering.
 
 ## 6. Persistent grid or one tile per workgroup
 - With one workgroup per CU (the usual grouped tile), one tile per workgroup is only partly dynamic, although Turbo's
@@ -275,12 +309,17 @@ Contiguous parks a run of small groups (no B reuse) on one XCD; per-tile scatter
 
 ## 8. Launch skew
 Turbo's MXFP4 NT makes workgroup `bid < 128` run `bid` iterations of `s_sleep 2` (65–128 clocks each in the
-CDNA4 ISA) before starting and lets the rest start at once (MX4:104-130). Against a ramp over all 256 ranks,
-its paired rounds record the NT total 0.88% less time (better in 6 of 6 rounds), but no delay at all took
-0.84% less time against the same ramp: over no skew, the 128-rank ramp is level on the total and differs only
-on single dgrad cells (MX4:102-115). Measure a launch skew against no delay, not against another ramp.
-*(field, E40)* On a dense persistent grid, delaying half of each XCD's workgroups paid 1–3% at 6–20 tiles per workgroup
-and nothing at ~60 (`../gemm/grid_pricing.md` §10; `../cases/k3_bf16_short_k_large_m.md`).
+CDNA4 ISA) before starting and lets the rest start at once (MX4:104-130). A start delay is a cost paid once per
+launch: race it against no delay, not against another ramp. *(field, E55, E56)* On a FlyDSL dense persistent bf16
+GEMM (N 3072, K 512: 8 K steps per 256×256 tile; a grid of at most 256 workgroups; tiles per workgroup varied
+through M from 1 to 63), that 128-rank ramp took 1.29× the time of no delay at 1 tile per workgroup (M 4096:
+24.6 against 19.1 µs) and 1.13× at 1.5 (M 8192), and made no difference from 6.5 tiles per workgroup up
+(M 35107–342073). Delaying the odd half of each XCD's workgroups by 3 × `s_sleep 32` made no difference at 1–2.25
+and at 19–63 tiles per workgroup; at 3–12 (M 16384–65536) no delay took 3.5–4.8% more time. The gaps of 2–5% here
+(that delay at 3–12 tiles per workgroup, the ramp's 2.4% loss at 2.25 and 2.9% gain at 3) can differ by GPU and
+are to be timed at the reader's own shape. Count tiles per workgroup before keeping a delay: on a call of a few
+tiles per workgroup a fixed delay is a large share, and from about 20 tiles per workgroup there was nothing to
+gain (`../gemm/grid_pricing.md` §10; `../cases/k3_bf16_short_k_large_m.md`).
 
 ## 9. Why a grouped GEMM trails one large GEMM
 - In one launch, CUs run different groups at the same time and their weight slabs compete for L2 (inferred, not
@@ -301,37 +340,53 @@ and nothing at ~60 (`../gemm/grid_pricing.md` §10; `../cases/k3_bf16_short_k_la
 `../gemm/schedule_and_locality.md` §2 · `../gemm/grid_pricing.md` §1, §10 ·
 `../attention/grid_dispatch.md` §4
 
+## Unverified records
+
+These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
+act on them without measuring.
+
+- §2: **A contiguous remap also undoes a longest-first order** on variable-K wgrad (measured: `grouped_variable_k.md`
+  §5). A race scored on balanced data alone picks the losing arm; score on the worse of balanced and skewed.
+- §2: **Affinity that stays balanced.**
+  - Renumber a group's tiles into XCD-affine rectangles only where the band does not already hand each XCD a
+    compact sub-grid. Turbo decides that on the host from the tile geometry: `group_m × group_n` = 8 with both
+    dividing the block grid (`_wgrad_band_is_xcd_aff`, FP8:1967-1971). *(field, E9)* fp8 wgrad at G = 4: with
+    that gate (affine on gate_up only) +0.18% on the score, without it (both projections) −0.15%.
+    *(field, E8)* At G = 32, an in-group contiguous remap lost 0.6%.
+  - Rotate which class serves the heavy side. When super-blocks of `gp` groups are dealt to the XCD classes and
+    the heavy group of each super-block always lands on the same classes, advance the position by one per
+    super-block (class stride `k+1`). The stride must be odd: ragged boundary tiles are cheaper, and an even
+    stride freezes them on fixed classes. *(field, E10)* fp8 wgrad: +5.3% on a strongly skewed config (an offline
+    greedy model predicted +5.0%), the mildly skewed configs unchanged, balanced slightly faster, one extra
+    SGPR. Turbo rotates each group's tiles by an odd step coprime with the 16-tile CU-residue class
+    (`_WG_TILE_ROT = 5`, FP8:2053, 4652) and gives its XCD-affine super-block exactly one group "so every XCD
+    holds the same fraction of every group's K" (FP8:3898-3901).
+  - Do not hand-tune the super-block span. *(field, E11)* fp8 wgrad, one projection: `gp` 4 / 8 / 1 against the
+    automatic 2 were 0.5%, 9.2% and 5.8% slower.
+
 ## Evidence
 
 A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
 (`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
-`FlyDSL ?`. The Kimi-K3 dense bf16 GEMM runs (E20, E36, E40) installed `flydsl==0.3.2`. The month is the run's where the record
+`FlyDSL ?`. The Kimi-K3 dense bf16 GEMM runs (E20, E36) installed `flydsl==0.3.2`. The month is the run's where the record
 dates it; where it does not, the line says which date it is. "Turbo" is Primus-Turbo; "gm" is a tuning run's geomean
-score; gpt-oss shapes are G=32 experts, 131072 routed tokens, hidden 2880 (padded to 2944).
+score; gpt-oss shapes are G=32 experts, 131072 routed tokens, hidden 2880 (padded to 2944). A line that ends with a check
+gives time ratios of the arms it names, the median over its three processes; `r:1` skew there is one group with r
+times the tokens of each other group, the total fixed.
 
-- E1 [2026-08, gfx950, FlyDSL ?, N=2, per-configuration timing with the race disabled, each configuration measured twice (repeatability < 0.15%)] the NT constants (GROUP_M 2, 8 contiguous XCD slices) applied to the wgrad path of the same kernel: wgrad moderate/heavy at 0.532 / 0.549 / 0.382 / 0.387 of MXFP8's speed, gm 1.0406; the 86% share of the four largest groups is computed from the heavy histogram (Turbo MXFP4 grouped GEMM, gpt-oss)
-- E2 [2026-08, gfx950, FlyDSL ?, N=?, isolated 20-arm sweep at the deployed 4096 tokens per expert, outputs bitwise identical] NN dgrad: identity XCD order with GROUP_M 4 (`x1g4`) −5.72% against the incumbent arm, over which `x8g4` read +2.48%; NT forward of the same chain, against its incumbent `x8g4`: `x1g2` −2.26%, `x1g1` −5.35% (Turbo fp8 per-tensor grouped GEMM, gpt-oss down projection padN chain, B[g] 8.67 MB)
-- E3 [2026-09, gfx950, FlyDSL ?, N=12, 3 pairs × both orders × 3 draws (11 of 12 reads negative on GateUP), no run reference] `xcd8_gm4` on NN dgrad: Down (K=2944, B[g] 8.67 MB) +0.79%, GateUP (K=5760, B[g] 16.96 MB) −1.91%; dated 2026-09-04 (Turbo fp8 per-tensor grouped NN dgrad, gpt-oss)
+- E1 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of `bid % 8` round-robin / time of 8 contiguous XCD slices (whole groups per XCD): 0.1745 at a 60.5% hot group (four largest 86%), 0.2321 with the four hot groups in different slices, 0.2483 at a 25.3% hot group, 0.8985 at 4.4%, 1.0323 balanced (32 groups × 276 tiles); 0.9887 and 0.9928 at 16 tiles per group (512 and 128 tiles); time of `bid % 8` / time of runs of R tiles per XCD at the 60.5% hot group: R 8 1.0065, R 46 0.8968, R 138 0.4195, R 8 at the other six places 0.9961–1.0177 (bf16 variable-K wgrad, one 128×128 tile per workgroup, 32768 tokens; 32 groups of 2944 × 1536 or 512 × 512 outputs, 8 groups of 512 × 512) check: checks/moe__grouped_scheduling__01_1_first_ask_where_the_skew_lives/check_1.py
 - E4 [2026-07, gfx950, FlyDSL ?, N=1, tuning run score: geomean of t_tw / t_mx over 14 configurations, kernel-only, against two same-session baseline runs] XCD affinity (xcd 8) for narrow bands: fwd down heavy 1.098 / 1.084 → 1.065, dgrad down heavy 1.089 / 1.094 → 1.059; gm 1.1065 against 1.11046 / 1.10536 (Turbo MXFP8 grouped NT, gpt-oss)
 - E5 [2026-08, gfx950, FlyDSL ?, N=2, per-configuration timing (ms) with the race disabled, each value measured twice; then fast-probe ms screens and the tuning run score] before the dead-id fix of `grouped_group_mapping.md` §4: (GROUP_M 2, 8 slices, no N band) against (2, 1 slice, 4-wide N band) on the two worst heavy configurations 1.3447 against 1.4453 ms (−7.0%) and 1.1993 against 1.3005 (−7.8%); after it, one slice ran the balanced down configurations 2.3–3.2% slower than 8, 2 slices sped the heavy configurations of a four-configuration screen by 4.2–5.4%, and (2, 2, 0) over all 18 configurations scored 1.43661 against 1.4486 for 8 slices, with forward gate_up balanced falling from 1.373 to 1.223 (Turbo MXFP4 grouped NT, gpt-oss)
-- E6 [2026-08, gfx950, FlyDSL ?, N=?, isolated sweep of 25+ (num_xcd, GROUP_M) arms at the deployed 4096 tokens per expert, then three distributions, outputs bitwise identical] wgrad winner `x1g2` +0.78–0.98% over XCD-affine rectangles and wide bands; balanced +1.00, heavy +0.95, canon +0.76% (Turbo fp8 per-tensor grouped wgrad, gpt-oss down projection, 144 tiles per group)
-- E7 [2026-08, gfx950, FlyDSL ?, N=?, ?] GROUP_M 1 is recorded at −5.06% in the sweep of E6; the tuning run's record does not give the arm
 - E8 [2026-08, gfx950, FlyDSL ?, N=1, tuning run score (geomean of t_mx / t_tw over 14 configurations)] the XCD remap applied to the in-group tile index, group order kept: gm 0.99372 → 0.98762, wgrad down balanced 0.962 → 0.941, gate_up heavy 0.995 → 0.965 (Turbo fp8 per-tensor grouped wgrad, gpt-oss)
 - E9 [2026-08, gfx950, FlyDSL ?, N=3, tuning run score: geomean over 6 configurations of t_fwd / t_wgrad in one process, against 2 same-day baseline runs; wgrad wall per configuration] XCD-affine tile renumbering for gate_up only (down kept its band by a host-side geometry gate, `group_m*group_n == 8` with both factors dividing the block grid, which drops the affine candidate): bench 1.07790 / 1.07623 / 1.07839 against 1.07695 / 1.07591, the harness's gain +0.18%; ungated (both projections) 1.07534 against 1.07695 (−0.15%), kernel-only gate_up −0.87 to −1.86%, down −0.40 to +0.39% (Turbo fp8 per-tensor grouped wgrad, G=4, M=131072; the gate as it stands in Turbo ca1fdd67: `_wgrad_band_is_xcd_aff`, grouped_gemm_fp8_kernel.py:1967-1971)
 - E10 [2026-08, gfx950, FlyDSL ?, N=3+5, interleaved A/B of the tuning run score (3 base, 5 candidate reads)] skew-gated per-XCD group-position advance: down.strong1.3 1.1655 / 1.1682 / 1.1685 → 1.2294–1.2319 (+5.3%, disjoint, 3 of 3 adjacent pairs same sign), offline per-XCD model predicted +5.0%, balanced down mean 0.9934 against 0.9902, +1 SGPR, VGPR unchanged, 0 spill (Turbo fp8 per-tensor grouped wgrad, gpt-oss, skews 1.07^i / 1.3^i / one-hot)
 - E11 [2026-08, gfx950, FlyDSL ?, N=?, ?] super-block span `gp` on the down projection against the automatic 2: gp=4 −0.52%, gp=8 −9.23%, gp=1 −5.8% (gate_up: automatic 1, others −1.03 to −1.81%); the run is not named; one arm of the large-M tuning run read gp=1 at −5.68% (Turbo fp8 per-tensor grouped wgrad, 32 experts)
-- E12 [2026-08, gfx950, FlyDSL ?, N=3, palindromic fast probes with the baseline twice, then the tuning run score of E1's tuning run three times] band-cyclic XCD runs: span 2 +9–11% balanced; span 16 +0.0–0.8% balanced, −1.8–2.7% moderate, −4.5–6.1% heavy; span 32 −3.1–4.4% heavy (fast-probe time changes); bench 1.47328 / 1.47023 / 1.46943 against 1.4495 (+1.48%), min +4.78%; the heavy-against-balanced penalty 6.7–7.4% → 0–1.8%, MFMA and L2 footprint bit-identical (Turbo MXFP4 grouped NT, 16 M blocks per group)
-- E13 [2026-08, gfx950, FlyDSL ?, N=?, the tuning run's scoring script on an isolated tree, all three changed files synced] band of one N row (`xcd_band_remap_pid(…, 8, N_BLOCKS_N)`) on wgrad: gm_tf 1161.93 → 1165.93 (+0.34%), worst configuration 1031.2 → 1042.0 (+1.05%); a whole group's tiles as the band: gm 1126.59, worst 880 (Turbo bf16 grouped GEMM, gpt-oss; 2026-08-24)
-- E14 [2026-08, gfx950, FlyDSL ?, N=3, tuning run score gm_tf over 24 configurations; the stacked change read three times, each step on the way once] NT band-cyclic XCD remap (8 XCDs, band 32): bench 1110.15 → 1122.92; NN the same: → 1125.74 (+1.4% for the two); wgrad tile decode at GROUP_M 4: → 1139.70; NT GROUP_M 8 → 4: → 1141.61; the stacked change 1138.5 against 1109.3 (+2.63%), reads 1141.5 / 1138.5 / 1138.3, every arm bit-identical; a fast probe of the NT forward at GROUP_M 4 (one reading per point, outputs identical) put band 32 0.4–1.6% above bands of 92 and 96 tiles (one GROUP_M super-tile per run) in all four cells (gate_up and down, balanced and skew 8) (Turbo bf16 grouped GEMM, gpt-oss)
-- E15 [2026-06, gfx950, FlyDSL ?, N=?, ?] group-contiguous dispatch of the masked variable-K wgrad under skew: 2:1 −20%, 4:1 −34%, 32:1 −59%; unverified (Turbo FlyDSL fp8 per-tensor grouped wgrad)
-- E16 [2026-07, gfx950, FlyDSL ?, N=?, ?] band-cyclic group interleave: balanced 2143 (−0.9%), 30:1 skew 1162 → 1592 (−46% → −26%); unverified (Turbo FlyDSL fp8 per-tensor grouped wgrad, `num_xcd=1`)
-- E17 [2026-07, gfx950, FlyDSL ?, N=1, tuning run score: geomean of t_tw / t_mx over 14 configurations, kernel-only] wgrad group-major with identity XCD order instead of band-cyclic interleave plus 8 XCD slices: gm 0.8062 → 0.9864, min 0.4743 → 0.9277, wgrad down heavy 0.474 → 1.005; another note of the tuning run gives balanced 0.955 → 1.001 (Turbo MXFP8 grouped wgrad, gpt-oss)
-- E18 [2026-08, gfx950, FlyDSL ?, N=?, TF/s per configuration] `group_idx = tile % G` against group-major: GateUP balanced 1081 → 833, skew 8 1048 → 482; Down 1026 → 806, 942 → 460 (Turbo bf16 grouped wgrad, gpt-oss; record dated 2026-08-24)
+- E12 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of each arm / time of 8 contiguous XCD slices, arms run 2 M blocks / run 16 / run 32 / identity order: G 32, 16 M blocks per group, N = K = 2048 balanced 1.0432 / 1.0118 / 1.0074 / 1.0476, moderate 1.0116 / 0.9965 / 1.0010 / 0.9849, heavy 1.0122 / 1.0017 / 0.9997 / 1.0068; N = K = 1024 balanced 1.0308 / 1.0002 / 0.9997 / 1.0552, heavy 1.0188 / 1.0023 / 1.0105 / 1.0620; G 8, 64 M blocks per group, N = K = 2048 balanced 0.9977 / 0.9971 / 0.9958 / 0.9981, heavy 1.0189 / 1.0086 / 1.0056 / 1.0195; G 32, 4 M blocks per group balanced 1.0337 / 1.0002 / 1.0212 / 1.0734; time of run 16 / time of run 2 at the same eight places 0.9699, 0.9850, 0.9897, 0.9703, 0.9839, 0.9994, 0.9899, 0.9676 (bf16 M-split grouped GEMM, one 128×128 tile per workgroup, 512–8192 tokens per group) check: checks/moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic/check_1.py
 - E19 [2026-07, gfx950, FlyDSL ?, N=1–3, the tuning run score of E4 over all 14 configurations per point] GROUP_M on `dgrad gate_up heavy` (K=5760): 2/4/8/16 = 1.010 / 1.036–1.041 / 1.045–1.047 / 1.031; a forced global GROUP_M 8: gm 1.10404 (−0.21%), `dgrad gate_up heavy` 1.036 → 1.047, `fwd gate_up balanced` 1.122 → 1.086 (Turbo MXFP8 grouped NT, gpt-oss)
 - E20 [2026-10, gfx950, FlyDSL 0.3.2, N=?, medians of the run's bench harness (warmup 3, 20 iterations), FlyDSL cache cleared before each sweep] on dense bf16 GEMMs, GROUP_M 9 against smaller values: m=2732 1.129–1.133 against 1.173–1.194 ms, m=9397 3.440–3.442 against 3.483–3.538 ms (bf16 dense GEMM N=7168, K=35840)
 - E21 [2026-07, gfx950, FlyDSL ?, N=?, tuning run score] cand[0]'s GROUP_M narrowed 8 → 4 at K < 4096 on the NN dgrad: dgrad down (K=2944) 0.990 → 0.978 (Turbo fp8 per-tensor grouped NN dgrad, gpt-oss)
 - E22 [2026-08, gfx950, FlyDSL ?, N=?, TF/s per projection; run-to-run band about 1%] with the band-cyclic XCD remap over M blocks in place, GROUP_M 1/2/4/8: GateUP 1217 / 1215 / 1230 / 1214, Down 1226 / 1227 / 1226 / 1226 (Turbo bf16 grouped GEMM forward/dgrad, gpt-oss; record dated 2026-08-24)
-- E23 [2026-08, gfx950, FlyDSL ?, N=3+5, tuning run score (geomean of MXFP4 deploy TF/s against a reference), medians of 3 and 5 runs] longest-group-first direction chosen at run time: canon gate_up wgrad 4008 → 4074 TF/s (+1.65%), canon down 3854 → 3942 (+2.3%), the other distributions within noise; an unconditional reverse scored gm 93.04 with canon +3.4% / +6.0% and moderate / heavy −7% / −19.8% (Turbo MXFP4 grouped wgrad, gpt-oss deploy regime, 4096 tokens per expert)
+- E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] 18 rounds (N = K = 1536, 144 tiles per group): time of group-major / time of the half-sum direction choice: balanced 0.9977, 10× linear ascending 1.0895, descending 0.9987, 1.3^i geometric descending 0.9990, ascending 1.2951, 10× shuffled 1.0021; time of the half-sum choice / time of a full descending rank at the same places 1.0011, 1.0009, 1.0008, 1.0001, 1.0003, 1.0259; time of group-major / time of an unconditional reverse 0.9973, 1.0916, 0.9170, 0.7689, 1.2961, 1.0028; 2 rounds (N = K = 512, 16 tiles per group), 10× ascending / descending: group-major / half-sum 1.0023 / 1.0030, half-sum / rank 0.9967 / 0.9938, group-major / reverse 1.0006 / 0.9950 (bf16 variable-K wgrad, one 128×128 tile per workgroup, G = 32, 4096 tokens per group on average) check: checks/moe__grouped_scheduling__05_5_longest_first_inside_a_wave/check_1.py
 - E24 [2026-07, gfx950, FlyDSL ?, N=?, t_mx / t_tw, drift-immune interleaved] grid capped at 2× the CU count against one tile per workgroup: wgrad gate_up heavy 0.76 → 0.96, moderate 0.89 → 0.96, balanced and down configurations flat, byte-exact (Turbo fp8 per-tensor grouped wgrad `kernel_grouped_tn_wgrad_4wave`, gpt-oss; 2026-07-30)
 - E25 [2026-08, gfx950, FlyDSL ?, N=2, production entry with each geometry raced separately; tuning run bench] grid = CU count against one tile per workgroup −0.03% / −0.24%; intermediate grids 512 / 768 / 2304 (down) and 2208 / 2944 / 4416 (gate_up) −1.3 … −4.9% (Turbo fp8 per-tensor grouped wgrad, gpt-oss deploy regime)
 - E26 [2026-07, gfx950, FlyDSL ?, N=?, a probe, single process interleaved, 3 shapes × 2 distributions × 3 configurations] persistent NT with the lane-resident lookup in place: every point 0.70–0.81×, nearly point for point the result of an earlier run (Turbo MXFP8 grouped NT, gpt-oss)
@@ -347,6 +402,13 @@ score; gpt-oss shapes are G=32 experts, 131072 routed tokens, hidden 2880 (padde
 - E37 [2026-08, gfx950, FlyDSL ?, N=8+11, interleaved samples, paired difference of the tuning run score] the WGT = 2 gate opened on gate_up wgrad: canon +1.8–2.3 points, moderate +0.7–1.0, heavy +0.3–0.5; WGT 3 dropped heavy to 0.872 and 4 was worse; the heavy run-to-run spread grew about 3×, and before the half-price M tails and folded `nt` stores the same change lost 0.7–1.2% on heavy (heavy gate_up 3959 → 3911 TF/s) (Turbo MXFP4 grouped wgrad, gpt-oss deploy regime)
 - E38 [2026-09, gfx950, FlyDSL 0.2.4, N=?, four-arm round-robin (wgt1 / wgt2 lgkm fence / wgt2 vmcnt(0) fence / wgt1), same-arm drift 0.22–0.98%] two tiles per workgroup, one emitted body: fc2_fwd@bal +2.04 / +2.70%, fc1_dgrad@bal +2.29 / +1.10%, fc2_fwd@skew +2.65 / +1.71%, fc1_dgrad@skew +3.63 / +3.72% time; instructions 3404 → 3434, `v_mfma` 880, `buffer_load` 202, `buffer_store` 116, `next_free_vgpr` 480 → 512 (Turbo plain MXFP4 grouped NT, gpt-oss)
 - E39 [2026-08, gfx950, FlyDSL ?, N=1, one rocprofv3 pass with 5 counters] one workgroup running two adjacent short-M (`a_halves=1`) tiles: MFMA −3.89%, bit-exact, wall −20%, L2 hit 68.0% → 44.5%, DRAM +70% with requests −1.7%; unverified (Turbo fp8 per-tensor grouped wgrad, gpt-oss with 32 experts at 18 / 34.5 dispatch rounds)
-- E40 [2026-10, gfx950, FlyDSL 0.3.2, N=3, ablation ladder (3 pairs) and own CUDA-graph harness] on a dense bf16 GEMM, a start delay on half of each XCD's workgroups: m=35107 +2.92%, m=104093 +1.06%, m=342073 +0.02% (about 6.5 / 19 / 63 tiles per workgroup) (bf16 dense GEMM N=3072, K=512)
 - E45 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=7 rounds, CUDA graphs without a cache flush, ratio per round against GROUP_M 9; A-vs-A ≤ 0.27% on the cells quoted] bf16 dense NT GEMM, 256 × 256 × 64 tiles, contiguous-slice XCD remap: m = 9397 (N 7168, K 35840) GROUP_M 1–8 0.53–3.83% slower than 9; m = 2732 (same N, K) 4–8 within 0.3% of 9; 8192³ 8 / 4 1.53% / 1.31% faster than 9; 16384 × 7168 × 2048 4 2.66% faster
 - E48 [2026-11, gfx950 (MI355X), HIP 7.15, N=5 launches per pattern, per-wave `s_memrealtime` with the hardware CU and XCC ids, default stream] 2048 workgroups, one per CU, each spinning a set time: XCC = blockIdx % 8 in 25 of 25 launches; inside an XCD the k-th and (k+4)-th workgroups shared a shader engine, and workgroups started in blockIdx order, mostly on the first CU to free inside their shader engine; lengths 20–100 µs at random 620.2–621.4 µs against 571.1 µs for a device-wide list schedule (1.086×); 160 µs on blockIdx % 8 == 0 and 20 µs elsewhere 1282.5 against 422.0 µs (3.04×)
+- E49 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of each arm / time of 8 contiguous XCD slices with GROUP_M 4, arms identity order with GROUP_M 4 / 2 / 1, and time of 8 slices with GROUP_M 1 / time of the identity order with GROUP_M 1: model_dim 4096, inter_dim 4096 at 16384 tokens 0.9294 / 1.0439 / 0.9265 and 1.0749, at 32768 1.0876 / 1.0460 / 0.9308 and 1.1789, at 65536 1.1572 / 1.0360 / 0.9907 and 1.2252; model_dim 2048 at 65536 1.1163 / 1.0373 / 0.9982 and 1.0829; inter_dim 512 (`B[g]` 2 / 1 MiB) at 16384 0.9863 / 1.0208 / 0.9876 and 1.0087, at 65536 1.0285 / 1.0188 / 1.0128 and 0.9741 (MXFP4 fused MoE, top-2 of 257 experts with 32 local, 128-row tiles, time of the whole op, outputs identical across arms) check: checks/moe__grouped_scheduling__02_2_xcd_placement_which_way_the_remap_shou/check_1.py
+- E50 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of each arm / time of the identity order with GROUP_M 2, arms 8 contiguous XCD slices of the launch / identity with GROUP_M 1 / contiguous remap inside each group: G 32, 4096 tokens per group, N = K = 1536 (144 tiles per group, 18 rounds) 0.9922 / 1.0461 / 1.0225; G 32, 512 tokens per group 0.9601 / 1.2372 / 1.0640; G 4, 4096 tokens per group (2.25 rounds) 0.8779 / 1.0818 / 0.9192; G 32, 1024 tokens per group, N = K = 4096 (1024 tiles per group, 128 rounds) 1.0335 / 0.9989 / 1.0351; G 32, 1.3^-i group sizes (largest 30208 tokens) 4.5936 / 1.0474 / 1.0316 (bf16 variable-K wgrad, one 128×128 tile per workgroup) check: checks/moe__grouped_scheduling__02_2_xcd_placement_which_way_the_remap_shou/check_3.py
+- E51 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of each arm / time of a band deal with a run of one tile row (16 tiles), arms identity order / run of a whole group (256 tiles): G 32 balanced 1.0090 / 1.0043, 8:1 1.0159 / 2.1972, 32:1 1.0093 / 4.2602; G 8 balanced 1.0066 / 1.0077, 8:1 1.0037 / 4.2436 (bf16 variable-K wgrad, one 128×128 tile per workgroup, M = N = 2048, 65536 tokens, hot group first) check: checks/moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic/check_3.py
+- E52 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] G 32, M = N = 2048 (256 tiles per group), time of each arm / time of group-major with the identity XCD order, arms band-of-row interleave / per-tile interleave (`group = tile % G`) / interleave plus 8 contiguous XCD slices: balanced 1.0246 / 1.0125 / 0.9982, 2:1 1.0390 / 1.8606 / 0.9885, 4:1 1.1163 / 3.4114 / 0.9939, 8:1 1.2618 / 5.9645 / 0.9893, 32:1 hot first 1.7064 / 14.4530 / 0.9911, 32:1 hot last 1.7515 / 14.5700 / 1.2254; G 8 balanced 1.0128 / 1.0007 / 1.0036, 8:1 1.7249 / 4.2347 / 1.0044; group-major skewed / balanced time 1.0341 (2:1), 1.0248 (4:1), 1.0291 (8:1), 1.0324 (32:1 first), 1.0175 (32:1 last), G 8 1.0019 (8:1) (bf16 variable-K wgrad, one 128×128 tile per workgroup, 65536 tokens) check: checks/moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic/check_2.py
+- E53 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] G 32, M = N = 1024 (64 tiles per group), the arms of E52: balanced 1.0328 / 1.0028 / 0.9906, 8:1 hot first 1.8164 / 5.8265 / 0.9911, 32:1 hot first 1.6421 / 7.8739 / 0.9948, 8:1 hot last 1.3249 / 4.0429 / 0.9919, 32:1 hot last 1.3514 / 6.3079 / 0.9945; group-major skewed / balanced time 1.0542, 1.9117, 1.5160, 2.3681 (bf16 variable-K wgrad, one 128×128 tile per workgroup, 65536 tokens) check: checks/moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic/check_4.py
+- E54 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of a 2D band (6-wide `group_n` column band over a group's 16 M blocks) / time of a 1D band of GROUP_M 2 sweeping all N: 0.9228 (NT, N 5760, K 2944), 0.9405 (NT, N 2944, K 11520), 0.9702 (NN, N 5760, K 2944); / time of a 1D band of GROUP_M 8: 1.0039, 1.0219, 1.0018 (bf16 grouped M-split GEMM, 16 groups × 2048 tokens, 128×128×64 tiles, one tile per workgroup, contiguous XCD slices, outputs bit-identical) check: checks/moe__grouped_scheduling__04_4_band_width_group_m_against_k/check_3.py
+- E55 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] time of no delay / time of the half-XCD delay (odd half of each XCD's workgroups run 3 × `s_sleep 32`) and / time of the 128-rank ramp (`pid < 128` runs `pid` × `s_sleep 2`): M 4096 (1 tile per workgroup) 1.0023 and 0.7769 (19.1 against 24.6 µs), M 16384 (3) 1.0480 and 1.0295, M 35107 (6.5) 1.0380 and 1.0131, M 104093 (19) 1.0116 and 0.9968, M 200000 (37) 0.9986 and 1.0010, M 342073 (63) 0.9974 and 0.9995 (bf16 dense persistent GEMM, N 3072, K 512, 256×256 tiles, outputs bit-identical across arms) check: checks/moe__grouped_scheduling__08_8_launch_skew/check_1.py
+- E56 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] the ratios of E55 at the boundary places: M 8192 (1.5 tiles per workgroup) 1.0155 and 0.8885, M 12288 (2.25) 0.9882 and 0.9770, M 65536 (12) 1.0351 and 1.0105 (bf16 dense persistent GEMM, N 3072, K 512) check: checks/moe__grouped_scheduling__08_8_launch_skew/check_2.py

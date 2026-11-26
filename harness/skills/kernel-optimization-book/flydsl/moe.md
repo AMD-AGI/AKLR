@@ -6,6 +6,7 @@ dtypes: [mxfp4, mxfp8, fp8, bf16]
 regimes: [sorted-token-ids, "few tokens per expert", group-offsets, variable-k]
 gens: [gfx950]
 flydsl: 0.3.2
+basis: "measured N=3 (grouped_sorted_tokens §2 and §4, grouped_measurement §4 and grouped_variable_k §2: paired CUDA-graph replay times with the cache flushed, or output checks, on FlyDSL 0.5.0, run again on a second GPU; the rest is read from FlyDSL, aiter and Primus-Turbo source, and the other numbers are field records, each with its N under Evidence)"
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/moe/
   - ROCm/FlyDSL@dd8373349:python/flydsl/compiler/jit_function.py
@@ -135,12 +136,24 @@ epilogue (`_SUPPORTED` in both host files).
   `mxfp_moe/gemm2.py:230-254`, `:273-289` (stage 2, both paths). aiter's copy keeps the hardware order on its
   non-persistent path (§ grouped_sorted_tokens §1 above).
 
-- **A guard inside a helper needs `@flyc.jit`.** `a16wmix`'s atomic epilogue helper is a `@flyc.jit` function so
-  that `if token_id < M` is rewritten into a device branch. As a plain Python function the `if` runs at trace
-  time: on a `Numeric` value it raises, but on a raw `ArithValue` (e.g. an `llvm.load` result) it is always true,
-  so the guard disappears silently, the atomic scatter fires on padded rows, and stage 2 ran ~13× slower at a
-  very large expert count (`moe_2stage_a16wmix/gemm2.py:39-41`; `Numeric.__bool__`,
-  `python/flydsl/expr/numeric.py:502-505`).
+- **A guard inside a helper needs `@flyc.jit`.** Only the body of a `@flyc.jit` or `@flyc.kernel` function is
+  rewritten, so an `if` in a plain Python helper runs at trace time. On a `Numeric` value (`fx.Int32` arithmetic,
+  as `a16wmix`'s `token_id` is) it raises `cannot evaluate dynamic Boolean as Python bool` (`Numeric.__bool__`,
+  `python/flydsl/expr/numeric.py:502-505`); on a raw `ArithValue` (an `llvm.load` result, or a compare of raw
+  values) it is always true, and the guard disappears with no error. `a16wmix`'s atomic epilogue helper is a
+  `@flyc.jit` function so that `if token_id < M` becomes a device branch (`moe_2stage_a16wmix/gemm2.py:39-41`).
+  With the guard gone the real rows stay correct, because the sort gives padded rows weight 0, so an accuracy test
+  does not catch it; the atomic scatter fires on every padded row instead, all into row M, past the end of an M-row
+  output. To test for the guard, give the padded rows weight 1 and check that row M of a one-row-larger output stays
+  0: 1.18e5 with the guard dropped at 1024 tokens on 896 experts *(field, E7)*.
+- What the dropped guard costs is the padded rows' atomics, all into one row, a time that grows with the padded-row
+  count; so what decides is the padded-row share of the sorted rows (each expert's rows padded up to tile-M)
+  against the guarded kernel's time. On aiter's copy of `a16wmix` stage 2 (FlyDSL 0.5.0, top-8, tile-M 32, model dim 2048, inter 512 unless
+  noted), dropped against guarded *(field, E7)*: bf16 W at 896 experts 5.5× at 128 tokens (95% of rows padded),
+  4.2× at 1024 (71%; 1384.0 against 324.9 µs), 3.5× at 4096 (34%), about 0.9-1.1 ms added; 2.6× at 1024 tokens on
+  256 experts (31%), 1.24× at 4096 on 64 (2.7%), no difference at 16384 on 32 (0.4%); MXFP4 W at 896 experts 27×
+  at 512 tokens with inter 256 (86%; 1486.8 against 55.0 µs) and 10.7× at 128 tokens with model dim 4096 (95%),
+  1.13× at 16384 tokens on 64 (0.8%).
 
 ## grouped_sorted_tokens §3 Grid shape when the tokens fill only a few M-blocks
 
@@ -157,6 +170,15 @@ epilogue (`_SUPPORTED` in both host files).
   `moe_2stage_a16wmix/gemm2.py:517`). aiter's copy has no automatic switch: its host takes the modifier from the
   tuned row's `b_nt` (`_bnt<N>` in the kernel name) and loads B cached when the row gives none
   (`aiter/ops/flydsl/kernels/moe_2stage_a16wmix/__init__.py:228-230`; `aiter/fused_moe.py:1555`).
+- Which of the two `a16wmix` stage-2 defaults is faster depends on the M-blocks each expert gets and the w2 bytes
+  per expert *(field, E9)* (aiter's copy, FlyDSL 0.5.0, bf16 A × MXFP4 W, atomic, top-16, model dim 3584, one
+  32×256 tile per workgroup). Non-temporal B (`b_cache_mod=2`) took 5.7% less time at 112 tokens on 112 local
+  experts, inter 3072 (95 valid M-blocks, under one per expert; 101.6 against 107.8 µs), and 2.4% and 3.0% less
+  at inter 384 with 896 experts, at 16 tokens (223 valid M-blocks) and at 893 tokens (896, one per expert): gains
+  this small can differ by GPU and are to be timed at your own shape. Cached B took 13% less (202.7 against
+  235.5 µs) at 2732 tokens on 112 local experts, inter 3072: 2 M-blocks per expert, each reading the expert's
+  3072 × 3584 MXFP4 w2 again. At 9397 tokens on 896 experts, inter 384 (5.7 M-blocks per expert) there was no
+  difference. A tuned row without `_bnt<N>` runs cached in aiter.
 - **aiter's mixed stage 2 drops `b_nt`.** aiter registers every stage-2 kernel with and without a `_bnt2` suffix
   (`aiter/ops/flydsl/moe_kernels.py:302`, `:316`) and, for fp4 and fp8 weights, passes the row's `b_nt` to
   `compile_mixed_moe_gemm2` as an argument "accepted as ignored" (:747, :768-773). `compile_mixed_moe_gemm2_common`
@@ -197,13 +219,15 @@ epilogue (`_SUPPORTED` in both host files).
 - **Compile once and call the compiled object; compile beta=1 builds on a scratch output.** The object
   `flyc.compile` returns skips the per-call work of a `@flyc.jit` launcher, and compiling runs the kernel once
   (§ grouped_host_autotune §2 below; `attention.md` § measurement §6).
-- In an in-process A/B (`../moe/grouped_measurement.md` §4), load each version as its own module. FlyDSL's cache key
-  hashes the launcher's source, the kernels it reaches and plain helpers from its own directory, not plain helpers
-  read as globals from another directory or non-scalar closure values (`debug-flydsl-kernel.md` § What the cache
-  key sees), but it records the module names of the globals the launcher reads (`jit_function.py:200-291`,
-  `:1326-1351`): two versions that differ only in such a helper share one key and one binary when both load under
-  the same module names, as on a reload or with two processes or worktrees sharing a cache directory *(field, E4)*.
-  Versions that differ only in a non-scalar closure value also get one key.
+- In an in-process A/B (`../moe/grouped_measurement.md` §4), load each version as its own module, and do not
+  rebind a global or change a closure value of a launcher that has already been called. On FlyDSL 0.5.0 the
+  compile cache is keyed on the traced IR (`_artifact_cache_key` in its `jit_function.py`), so versions that differ
+  only in a plain helper read as a global from another directory, or only in a closure dict, each got their own
+  binary on a reload, in a second module and in a second process sharing the cache directory, and FlyDSL's own
+  launcher re-traced after a global was rebound or a closure dict was changed in place: 0 of 2048 elements stale in
+  each of 9 loading forms *(field, E4)*. A host-side launch cache that keys a launcher by its argument signature and
+  does not re-trace keeps the first binary after such a rebinding or in-place change: 2048 of 2048 elements stale
+  *(field, E4)*. Check `flydsl.__version__`: these are 0.5.0's rules.
 
 ## grouped_measurement Verify
 
@@ -282,7 +306,11 @@ body into a body function plus `scf.for` and infers the carried state: every pre
 subscript-assigns (`acc[i] = …`) or calls a method on (`_collect_assigned_vars`,
 `compiler/ast_rewriter.py:156-222`). Each carried name must flatten to IR values, i.e. be a DSL value or a
 list/tuple/dict/SimpleNamespace of them (`compiler/protocol.py:97-108`); a helper object such as a loader raises
-`TypeError: Cannot extract IR values`.
+`TypeError: Cannot extract IR values`. On FlyDSL 0.5.0, with nine body forms traced and run over 5 run-time
+steps, the carried names were the ones these rules give: a loader the body calls a method on was carried and raised,
+the same loader only passed to a plain function was not carried, a name first bound inside the body was not
+carried, and `acc[i] = …` on an `fx.make_rmem_tensor` carried the tensor and gave the right sum. A bare Python
+`int` carried by the loop is promoted to a DSL value and runs *(field, E8)*.
 - Keep the body to calls of plain functions plus rebinding of DSL values. MX8's chunk body is one module-level
   function that returns the eight swapped LDS buffer handles, and the loop carries only those (MX8:1571-1606);
   BF16 hoists its tile bodies into free functions "for the same ast-rewriter reason" (BF16:429).
@@ -315,6 +343,9 @@ list/tuple/dict/SimpleNamespace of them (`compiler/protocol.py:97-108`); a helpe
 - E1 [2026-10, gfx950, FlyDSL 0.3.2, N=? pairs, per-kernel CUDA-graph timer, the kept version beside the one before it, remeasured; a8w4 SiTUv2 fused MoE, 112 of 896 experts local, top-16, model dim 3584, inter 3072, at 8 / 12 / 16 / 24 / 32 tokens; L2 flushed per replay, median] `g2_bf16_lds=False` at BM 32, BK 256, BN 128/256: +0.37% [+0.31, +0.44], 5 of 5 cases up; faster by 0.15–0.8 µs in every interleaved pair
 - E2 [2026-06, gfx950, FlyDSL ?, N=?, eager per-call time] mode split (compiled object in eager, raw `@flyc.jit` under capture): a small shape's eager call 18.4 → 17.2 µs (~7%) (kernel and shape not named; recorded by 2026-06-17)
 - E3 [2026-07, gfx950, FlyDSL ?, N=?, ?] MXFP8 variable-K wgrad with chunk-local SSA accumulators and per-step scale prefetch: 930/1047/530/307 → 851/936/478/274 µs (~9%); SSA accumulators alone 0, scale prefetch alone ≈ all of it (Turbo MXFP8 grouped wgrad, four shapes not named; recorded by 2026-07-05)
-- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, N=1 per loading form, disk cache on] two versions of a plain helper read as a global from another directory, kernel and launcher source byte-identical: under the same kernel and helper module names (two processes sharing a cache directory, or a reload in one process) one key and one cached binary, the second version returning the first's result on 2048 of 2048 elements; under a distinct kernel or helper module name the second compiled its own binary (int32 element-wise `@flyc.jit` kernel)
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, version 2's output compared element by element with version 1's, each loading form in new processes with a new cache directory, run again on a second GPU] two versions of a launcher differing only in a plain helper read as a global from another directory (x+1, x+2) or in a closure dict (d=1, d=2): elements of version 2's call returning version 1's result 0 of 2048 in 9 forms through FlyDSL's own launch path (two processes sharing the cache under the same or distinct kernel and helper module names, a reload in one process, two launchers in one process with a closure dict or int, one launcher whose module global was rebound or whose closure dict was changed in place after its first call); through a host launch cache keyed on the argument signature, 0 of 2048 in the other 7 forms and 2048 of 2048 after the global rebinding and after the in-place closure change (int32 element-wise kernel over 2048 elements) check: checks/flydsl__moe__10_grouped_measurement_4_timing_hygiene/check_1.py
 - E5 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, torch 2.11.0+rocm10.0.0, N=1 per configuration, stderr and an output sentinel] static LDS of 167936–262144 B or `SharedAllocator(static=False)` of 196608 B (limit 163840), through the `@flyc.jit` launcher and the `flyc.compile` object: no Python exception at the call or at `torch.cuda.synchronize()`, a HIP error on stderr only, 0 of 16384 outputs written; the next PyTorch kernel raised `torch.AcceleratorError` in 8 of 8 over-limit runs
 - E6 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, torch 2.11.0+rocm10.0.0, N=8 rounds, median of 20 replays per graph] FlyDSL preshuffle GEMM, bf16, N = K = 4096, captured at M 32 and 128: a `flyc.compile` object built before the capture recorded the same kernel node as the raw `@flyc.jit` closure and replayed at 40.40–40.49 against 40.42–40.46 µs per call; built inside the capture, one call recorded 3 kernel nodes (scratch fill and two GEMM launches) and its graph replayed in 90.21 against 46.05 µs
+- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] epilogue helper under `@flyc.jit` (guarded) against the same helper as plain Python comparing raw values (guard dropped), guarded / dropped pooled over the GPUs' runs, times on the first GPU: bf16 W, 896 experts, 128 / 1024 / 4096 tokens (95 / 71 / 34% padded rows) 0.183 / 0.236 (324.9 against 1384.0 µs) / 0.289; 256 experts, 1024 tokens (31%) 0.391; 64 experts, 4096 tokens (2.7%) 0.809; 32 experts, 16384 tokens (0.4%) 1.001, no difference; MXFP4 W, 896 experts, 512 tokens, inter 256 (86%) 0.037 (55.0 against 1486.8 µs), 128 tokens, model dim 4096 (95%) 0.094; 64 experts, 16384 tokens (0.8%) 0.881; sum of |row M| of a one-row-larger output with padded rows at weight 1: 0 guarded, 1.18e5 dropped (1024 tokens, 896 experts); with `@flyc.jit` removed and the compare on `Numeric` values the build raised at trace; bf16-W outputs at 47.9 dB SNR or more against an fp32 reference (aiter's copy of FlyDSL's bf16-activation MoE stage 2, atomic epilogue, top-8, tile-M 32, model dim 2048, inter 512 unless given) check: checks/flydsl__moe__05_grouped_sorted_tokens_2_how_the_work_is_/check_1.py
+- E8 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, the names the rewriter passes as loop-carried state recorded at trace, and the kernel's result, run again on a second GPU] nine runtime-`range` body forms over 5 steps: a rebound scalar, `acc[i] = …` on a list, a rebound SimpleNamespace and `acc[i] = …` on a register-memory tensor carried and gave 5.0; a loader object with a method called in the body carried and raised `TypeError: Cannot extract IR values`; the loader or a register-memory tensor only passed to a plain function, and a name first bound in the body, not carried; a bare Python `int` carried, promoted and gave 5 (a probe kernel per form) check: checks/flydsl__moe__20_grouped_variable_k_2_a_k_loop_with_a_run/check_1.py
+- E9 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, paired CUDA-graph replay times with the cache flushed before each call, run again on a second GPU] w2 loaded non-temporal (`b_cache_mod=2`) against cached (0), non-temporal / cached pooled over the GPUs' runs, times on the first GPU: inter 384, 896 experts, 16 tokens (223 valid M-blocks) 0.976 (33.70 against 34.59 µs), 893 tokens (896) 0.970 (140.19 against 144.59 µs), 9397 tokens (5143) 1.002, no difference; inter 3072, 112 local experts of 896, 112 tokens (95) 0.943 (101.65 against 107.83 µs), 2732 tokens (225) 1.154 (235.47 against 202.72 µs); the same build twice 1.000-1.0003 (aiter's copy of FlyDSL's bf16-activation × MXFP4-weight MoE stage 2, atomic, top-16, model dim 3584, 32×256 tiles, one per workgroup) check: checks/flydsl__moe__04_grouped_sorted_tokens_1_what_flydsl_v0_3/check_1.py
