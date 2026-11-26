@@ -149,7 +149,7 @@ CHECK_RE = re.compile(r"\bcheck:\s+(checks/[\w./+-]+\.py)\b")
 REQUIRE_CHECKS = False
 # The test cases, and the tools that compute an op's floor and nearest measurements from its schema, run on the host
 # repository's contracts and timer: they import it and name its kernels. Pages do not.
-RUNS_ON_HOST_REPOSITORY = ("checks/", "analysis/roofline.py", "analysis/advise.py")
+RUNS_ON_HOST_REPOSITORY = ("checks/", "analysis/roofline.py", "analysis/advise.py", "maintenance/kb_recheck.py")
 UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
 LOCAL_TRACE_RE = re.compile(r"\blocal:(?=[/~])|(?<![\w$}/.-])/workspace/code/|/shared_nfs\b")
@@ -1032,7 +1032,7 @@ def is_page(path: Path) -> bool:
         return False
     rel = path.relative_to(SKILL_ROOT).as_posix() if path.is_relative_to(SKILL_ROOT) else path.as_posix()
     skipped = any(part in rel for part in SKIP_PARTS) or rel.endswith(".review.md")
-    return not skipped
+    return not skipped and not rel.startswith("checks/")  # the test cases' notes are not pages of the book
 
 
 def knowledge_pages() -> list[Path]:
