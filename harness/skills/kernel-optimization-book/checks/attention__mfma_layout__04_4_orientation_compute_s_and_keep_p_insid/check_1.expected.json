@@ -1,0 +1,241 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=1024 seq_kv=1024 head_dim=64 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 1024,
+    "seq_kv": 1024,
+    "head_dim": 64,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3956469159014369,
+   "ratio_low": 1.394943802345597,
+   "ratio_high": 1.396350383857699,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=4096 seq_kv=4096 head_dim=64 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 4096,
+    "seq_kv": 4096,
+    "head_dim": 64,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5859629248203033,
+   "ratio_low": 1.5832086529578409,
+   "ratio_high": 1.5887219882264942,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=1024 seq_kv=1024 head_dim=128 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 1 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 1024,
+    "seq_kv": 1024,
+    "head_dim": 128,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 1 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0825206926779016,
+   "ratio_low": 1.0804714399888782,
+   "ratio_high": 1.0845738320375284,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=4096 seq_kv=4096 head_dim=128 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 1 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 4096,
+    "seq_kv": 4096,
+    "head_dim": 128,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 1 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5614614312001383,
+   "ratio_low": 1.5592196135758387,
+   "ratio_high": 1.563706472069077,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=64 seq_q=512 seq_kv=512 head_dim=128 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 1 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 64,
+    "seq_q": 512,
+    "seq_kv": 512,
+    "head_dim": 128,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 1 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1363444236293343,
+   "ratio_low": 1.1359766145209602,
+   "ratio_high": 1.1367123518277833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=4 seq_q=8192 seq_kv=8192 head_dim=64 row_stats=none (P = exp2(S)) tile=BM128 BN128 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 4,
+    "seq_q": 8192,
+    "seq_kv": 8192,
+    "head_dim": 64,
+    "row_stats": "none (P = exp2(S))",
+    "tile": "BM128 BN128 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5098568888512969,
+   "ratio_low": 1.5084446152706015,
+   "ratio_high": 1.511270484665932,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=1024 seq_kv=1024 head_dim=128 row_stats=online softmax tile=BM128 BN64 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 1024,
+    "seq_kv": 1024,
+    "head_dim": 128,
+    "row_stats": "online softmax",
+    "tile": "BM128 BN64 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 10.891959283102176,
+   "ratio_low": 10.884456881459032,
+   "ratio_high": 10.899466855975362,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=16 seq_q=4096 seq_kv=4096 head_dim=64 row_stats=online softmax tile=BM128 BN64 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 16,
+    "seq_q": 4096,
+    "seq_kv": 4096,
+    "head_dim": 64,
+    "row_stats": "online softmax",
+    "tile": "BM128 BN64 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 13.342796208026089,
+   "ratio_low": 13.325504492152755,
+   "ratio_high": 13.360110362332282,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=attention_fwd_tile_loop batch_heads=64 seq_q=512 seq_kv=512 head_dim=128 row_stats=online softmax tile=BM128 BN64 4 waves 2 stages compiler=triton\", [\"kv in-lane (P from S's element index, no transpose)\", \"kv on lane (P = trans of S^T, cross-lane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "attention_fwd_tile_loop",
+    "batch_heads": 64,
+    "seq_q": 512,
+    "seq_kv": 512,
+    "head_dim": 128,
+    "row_stats": "online softmax",
+    "tile": "BM128 BN64 4 waves 2 stages",
+    "compiler": "triton"
+   },
+   "labels": [
+    "kv in-lane (P from S's element index, no transpose)",
+    "kv on lane (P = trans of S^T, cross-lane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 9.553231066915178,
+   "ratio_low": 9.54090070482213,
+   "ratio_high": 9.565577364383097,
+   "median": null
+  }
+ ]
+}

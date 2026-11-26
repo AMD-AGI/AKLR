@@ -685,25 +685,31 @@ def _drifted(want: dict, got: dict) -> bool:
     return not swapped and abs(math.log(got["ratio"] / want["ratio"])) <= FLIP_TOLERANCE
 
 
-EXACT_UNITS = frozenset({"", "count", "vgpr", "instructions", "AGPRs", "abs", "dB"})  # read off code or one output
-RATE_UNITS = frozenset({"us", "TB/s", "GB/s", "TF/s", "TFLOP/s", "x"})                # a time or a rate of the GPU
+# How far two GPUs may read the same number apart, for a value no statement claims a number for: (relative,
+# absolute), the larger allowance of the two. A difference of two times, or a gain near zero, moves by a large
+# factor while moving by nothing: the absolute part is the timer's own spread.
+VALUE_ALLOWANCE = {
+    "": (0.02, 0.0), "count": (0.02, 0.0), "vgpr": (0.02, 0.0), "instructions": (0.02, 0.0), "AGPRs": (0.02, 0.0),
+    "abs": (0.02, 0.0), "dB": (0.02, 0.5),                        # read off the code, or one output's accuracy
+    "us": (VALUE_TOLERANCE, 0.3),                                  # a time on the graph timer
+    "TB/s": (VALUE_TOLERANCE, 0.0), "GB/s": (VALUE_TOLERANCE, 0.0), "TF/s": (VALUE_TOLERANCE, 0.0),
+    "TFLOP/s": (VALUE_TOLERANCE, 0.0), "x": (VALUE_TOLERANCE, 0.0),  # a rate of the GPU, a speedup
+    "%": (VALUE_TOLERANCE, 1.0),                                   # a share or a gain in percent: one point
+}
 
 
 def values_agree(unit: str | None, a: float, b: float) -> bool:
-    """Whether two GPUs read the same number for a value no statement claims a number for. A count read off the
-    code or an accuracy is held to 2%, a time or a rate to VALUE_TOLERANCE (10%: two GPUs read 9 in 10 of them
-    within 5%), anything else (a count of rare events, a wall time, a share) only to being zero or not."""
+    """Whether two GPUs read the same number for a value no statement claims a number for. A unit listed in
+    VALUE_ALLOWANCE is held to its allowance (two GPUs read 9 in 10 times within 5%); anything else (a count of
+    rare events, a wall time, a result recorded without a unit) only to being zero or not."""
     if a is None or b is None:
         return a is b
     if math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
         return (math.isnan(a) and math.isnan(b)) or a == b  # a NaN or an infinity is a result of its own
-    if (a == 0) != (b == 0) or a * b < 0:
-        return False
-    if a == 0:
-        return True
-    gap = abs(math.log(b / a))
-    unit = unit or ""
-    return gap <= 0.02 if unit in EXACT_UNITS else gap <= VALUE_TOLERANCE if unit in RATE_UNITS else True
+    if unit not in VALUE_ALLOWANCE:
+        return (a == 0) == (b == 0)
+    relative, absolute = VALUE_ALLOWANCE[unit]
+    return abs(a - b) <= max(relative * max(abs(a), abs(b)), absolute)
 
 
 def places_agree(a: dict, b: dict) -> bool:

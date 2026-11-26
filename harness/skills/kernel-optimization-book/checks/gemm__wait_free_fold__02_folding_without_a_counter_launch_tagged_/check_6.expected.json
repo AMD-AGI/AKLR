@@ -1,7 +1,7 @@
 {
  "check": "check_6.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 6,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -9,7 +9,7 @@
   "triton": "3.8.0+git4cff872c.rocm10.0.0",
   "gpu": "AMD Instinct MI355X",
   "host": "crsuse2-m2m-v3-012",
-  "lane": "n012_g3"
+  "lane": "n012_g1"
  },
  "points": [
   {
@@ -29,10 +29,11 @@
     "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
-   "ratio": 0.6444629821887181,
-   "ratio_low": 0.6428934894656169,
-   "ratio_high": 0.6460363065067075,
+   "ratio": 0.6300719440069001,
+   "ratio_low": 0.6267271790486624,
+   "ratio_high": 0.6334345595594633,
    "median": null
   },
   {
@@ -52,10 +53,11 @@
     "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "b",
-   "ratio": 0.8092012138691238,
-   "ratio_low": 0.80717568306918,
-   "ratio_high": 0.811231827546448,
+   "ratio": 0.8108622266398524,
+   "ratio_low": 0.8103327869060263,
+   "ratio_high": 0.8113920122888831,
    "median": null
   },
   {
@@ -75,10 +77,11 @@
     "planes stored + vmcnt(0) + barrier, no counter"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0955420246700571,
-   "ratio_low": 1.0934009687729553,
-   "ratio_high": 1.0976872731008087,
+   "ratio": 1.0972224481879842,
+   "ratio_low": 1.096680602636261,
+   "ratio_high": 1.0977645614535716,
    "median": null
   },
   {
@@ -98,10 +101,11 @@
     "counter round trip, folder writes its own partial"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0593730716996603,
-   "ratio_low": 1.0570244120898145,
-   "ratio_high": 1.0617269499230972,
+   "ratio": 1.061475101564223,
+   "ratio_low": 1.060422523188817,
+   "ratio_high": 1.0625287247318815,
    "median": null
   },
   {
@@ -121,10 +125,11 @@
     "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.1274801819628997,
-   "ratio_low": 1.1240194786832423,
-   "ratio_high": 1.1309515402778274,
+   "ratio": 1.126168606756821,
+   "ratio_low": 1.125399290514487,
+   "ratio_high": 1.1269384488991496,
    "median": null
   },
   {
@@ -141,11 +146,12 @@
    },
    "labels": null,
    "what": "arrival cost: counter round trip minus store+wait, per round",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.43097500000000055
+   "median": 0.43992499999999923
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", null, \"peer-read cost: full fold minus counter-own, per round\"]",
@@ -161,11 +167,12 @@
    },
    "labels": null,
    "what": "peer-read cost: full fold minus counter-own, per round",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.9799999999999982
+   "median": 0.9800499999999976
   },
   {
    "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 split=4 fold_tiles=32 fold_workgroups=128\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 8 B apart\"], null]",
@@ -184,10 +191,11 @@
     "split 4, tagged counter, fold; counters 8 B apart"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0304804312296423,
-   "ratio_low": 1.0281423267668455,
-   "ratio_high": 1.0328238527894367,
+   "ratio": 1.0315235637083084,
+   "ratio_low": 1.0310307561206438,
+   "ratio_high": 1.0320166068459962,
    "median": null
   },
   {
@@ -207,10 +215,11 @@
     "split 4, tagged counter, fold; counters 64 B apart"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9947649591642401,
-   "ratio_low": 0.9923980568354653,
-   "ratio_high": 0.9971375066336873,
+   "ratio": 0.9930584956507993,
+   "ratio_low": 0.9926063281269859,
+   "ratio_high": 0.9935108691530189,
    "median": null
   },
   {
@@ -230,10 +239,11 @@
     "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.377766396586513,
-   "ratio_low": 1.3718762347500528,
-   "ratio_high": 1.3836818478810022,
+   "ratio": 1.4033309180300975,
+   "ratio_low": 1.3963023596908597,
+   "ratio_high": 1.410394855978906,
    "median": null
   },
   {
@@ -253,10 +263,11 @@
     "planes stored + vmcnt(0) + barrier, no counter"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.1094138973605598,
-   "ratio_low": 1.107131517967451,
-   "ratio_high": 1.111700981936034,
+   "ratio": 1.1076481222201966,
+   "ratio_low": 1.1065938687129169,
+   "ratio_high": 1.108703380116249,
    "median": null
   },
   {
@@ -276,10 +287,11 @@
     "counter round trip, folder writes its own partial"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0719720731776181,
-   "ratio_low": 1.0708191465797392,
-   "ratio_high": 1.0731262411053184,
+   "ratio": 1.0638783933776885,
+   "ratio_low": 1.0621626886477777,
+   "ratio_high": 1.06559686947469,
    "median": null
   },
   {
@@ -299,10 +311,11 @@
     "split 4, tagged counter (CAS reset + add), fold; counters 256 B apart"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.1087061983292503,
-   "ratio_low": 1.107037064043917,
-   "ratio_high": 1.1103778492505236,
+   "ratio": 1.1113885884203138,
+   "ratio_low": 1.1103892778143434,
+   "ratio_high": 1.1123887983700615,
    "median": null
   },
   {
@@ -319,11 +332,12 @@
    },
    "labels": null,
    "what": "arrival cost: counter round trip minus store+wait, per round",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.6278000000000024
+   "median": 0.5351750000000006
   },
   {
    "key": "[\"value\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", null, \"peer-read cost: full fold minus counter-own, per round\"]",
@@ -339,11 +353,12 @@
    },
    "labels": null,
    "what": "peer-read cost: full fold minus counter-own, per round",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.0120999999999993
+   "median": 1.0172499999999998
   },
   {
    "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 split=4 fold_tiles=64 fold_workgroups=256\", [\"split 4, tagged counter (CAS reset + add), fold; counters 256 B apart\", \"split 4, tagged counter, fold; counters 8 B apart\"], null]",
@@ -362,10 +377,11 @@
     "split 4, tagged counter, fold; counters 8 B apart"
    ],
    "what": null,
-   "outcome": "tie",
-   "ratio": 1.0085987474831084,
-   "ratio_low": 1.0072649503041389,
-   "ratio_high": 1.009934310845756,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.016063924350865,
+   "ratio_low": 1.0141959797667504,
+   "ratio_high": 1.0179353093124202,
    "median": null
   },
   {
@@ -385,10 +401,11 @@
     "split 4, tagged counter, fold; counters 64 B apart"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9961461958005309,
-   "ratio_low": 0.9946562189603394,
-   "ratio_high": 0.997638404598802,
+   "ratio": 0.9961614938466812,
+   "ratio_low": 0.9954873100922258,
+   "ratio_high": 0.996836134185294,
    "median": null
   },
   {
@@ -408,10 +425,11 @@
     "unsplit, whole K per workgroup (KW waves split K in the workgroup)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.988334240191456,
-   "ratio_low": 1.9851884132137945,
-   "ratio_high": 1.9914850522009202,
+   "ratio": 1.9596043091226953,
+   "ratio_low": 1.9544895778744908,
+   "ratio_high": 1.9647324251829952,
    "median": null
   }
  ]

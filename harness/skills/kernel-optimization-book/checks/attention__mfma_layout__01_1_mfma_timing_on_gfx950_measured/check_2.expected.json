@@ -1,0 +1,452 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-26",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 streams=mfma x1\", null, \"window cycles per MFMA of one wave (s_memtime)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "streams": "mfma x1"
+   },
+   "labels": null,
+   "what": "window cycles per MFMA of one wave (s_memtime)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.388020833333332
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 streams=mfma x2 two SIMDs\", null, \"window cycles per MFMA of one wave (s_memtime)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "streams": "mfma x2 two SIMDs"
+   },
+   "labels": null,
+   "what": "window cycles per MFMA of one wave (s_memtime)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.389973958333332
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 streams=mfma x2 same SIMD\", null, \"window cycles per MFMA of one wave (s_memtime)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "streams": "mfma x2 same SIMD"
+   },
+   "labels": null,
+   "what": "window cycles per MFMA of one wave (s_memtime)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.372395833333336
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 streams=mfma x4 four SIMDs\", null, \"window cycles per MFMA of one wave (s_memtime)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "streams": "mfma x4 four SIMDs"
+   },
+   "labels": null,
+   "what": "window cycles per MFMA of one wave (s_memtime)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.397623697916664
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 measured_wave=MFMA beside=exp stream, same SIMD\", null, \"cycles per MFMA of the MFMA wave (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "measured_wave": "MFMA",
+    "beside": "exp stream, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per MFMA of the MFMA wave (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.22265625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 measured_wave=MFMA beside=exp stream, other SIMD\", null, \"cycles per MFMA of the MFMA wave (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "measured_wave": "MFMA",
+    "beside": "exp stream, other SIMD"
+   },
+   "labels": null,
+   "what": "cycles per MFMA of the MFMA wave (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.17578125
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 measured_wave=MFMA beside=mul stream, same SIMD\", null, \"cycles per MFMA of the MFMA wave (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "measured_wave": "MFMA",
+    "beside": "mul stream, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per MFMA of the MFMA wave (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.1796875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench atom=16x16x32 measured_wave=MFMA beside=mul stream, other SIMD\", null, \"cycles per MFMA of the MFMA wave (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "measured_wave": "MFMA",
+    "beside": "mul stream, other SIMD"
+   },
+   "labels": null,
+   "what": "cycles per MFMA of the MFMA wave (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.16796875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=nothing\", null, \"cycles per v_exp_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "nothing"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.421875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=16x16x32 MFMA stream, same SIMD\", null, \"cycles per v_exp_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "16x16x32 MFMA stream, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.21875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=16x16x32 MFMA stream, other SIMD\", null, \"cycles per v_exp_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "16x16x32 MFMA stream, other SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=mul beside=nothing\", null, \"cycles per v_mul_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "mul",
+    "beside": "nothing"
+   },
+   "labels": null,
+   "what": "cycles per v_mul_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.5
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=mul beside=16x16x32 MFMA stream, same SIMD\", null, \"cycles per v_mul_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "mul",
+    "beside": "16x16x32 MFMA stream, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_mul_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.296875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=mul beside=16x16x32 MFMA stream, other SIMD\", null, \"cycles per v_mul_f32 (s_memtime slope)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "mul",
+    "beside": "16x16x32 MFMA stream, other SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_mul_f32 (s_memtime slope)",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=16x16x32 MFMA + 1 exp + 0 mul per MFMA, same SIMD\", null, \"cycles per v_exp_f32, whole partner time\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "16x16x32 MFMA + 1 exp + 0 mul per MFMA, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32, whole partner time",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 251.32291666666669
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=mul beside=16x16x32 MFMA + 0 exp + 2 mul per MFMA, same SIMD\", null, \"cycles per v_mul_f32, whole partner time\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "mul",
+    "beside": "16x16x32 MFMA + 0 exp + 2 mul per MFMA, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_mul_f32, whole partner time",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 137.91666666666666
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=32x32x16 MFMA + 0 exp + 0 mul per MFMA, same SIMD\", null, \"cycles per v_exp_f32, whole partner time\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "32x32x16 MFMA + 0 exp + 0 mul per MFMA, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32, whole partner time",
+   "unit": "cycles",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.526041666666668
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench measured_wave=exp beside=32x32x16 MFMA + 3 exp + 0 mul per MFMA, same SIMD\", null, \"cycles per v_exp_f32, whole partner time\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "measured_wave": "exp",
+    "beside": "32x32x16 MFMA + 3 exp + 0 mul per MFMA, same SIMD"
+   },
+   "labels": null,
+   "what": "cycles per v_exp_f32, whole partner time",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 475.5104166666667
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=two MFMA streams\", [\"two MFMA waves, two SIMDs\", \"two MFMA waves, one SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "two MFMA streams"
+   },
+   "labels": [
+    "two MFMA waves, two SIMDs",
+    "two MFMA waves, one SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9340035803668005,
+   "ratio_low": 1.9334152534337463,
+   "ratio_high": 1.9345920863242936,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=MFMA streams on separate SIMDs\", [\"one MFMA wave\", \"four MFMA waves, four SIMDs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "MFMA streams on separate SIMDs"
+   },
+   "labels": [
+    "one MFMA wave",
+    "four MFMA waves, four SIMDs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0012466020191024,
+   "ratio_low": 1.00098825125578,
+   "ratio_high": 1.001505019461646,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=VALU wave twice the shadow\", [\"MFMA wave + exp wave (2/MFMA), other SIMD\", \"MFMA wave + exp wave (2/MFMA), same SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "VALU wave twice the shadow"
+   },
+   "labels": [
+    "MFMA wave + exp wave (2/MFMA), other SIMD",
+    "MFMA wave + exp wave (2/MFMA), same SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.432900376626289,
+   "ratio_low": 1.4325600826155656,
+   "ratio_high": 1.433240751471328,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=VALU wave twice the shadow, mul\", [\"MFMA wave + mul wave (4/MFMA), other SIMD\", \"MFMA wave + mul wave (4/MFMA), same SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "VALU wave twice the shadow, mul"
+   },
+   "labels": [
+    "MFMA wave + mul wave (4/MFMA), other SIMD",
+    "MFMA wave + mul wave (4/MFMA), same SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3960468417226104,
+   "ratio_low": 1.395740559095361,
+   "ratio_high": 1.396353191560809,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=VALU wave = the shadow\", [\"one MFMA wave\", \"MFMA wave + exp wave (1/MFMA), same SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "VALU wave = the shadow"
+   },
+   "labels": [
+    "one MFMA wave",
+    "MFMA wave + exp wave (1/MFMA), same SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017952697403592,
+   "ratio_low": 1.001509874099879,
+   "ratio_high": 1.002080746708716,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench atom=16x16x32 mfma_units_per_wave=6144 case=VALU wave = the shadow, mul\", [\"one MFMA wave\", \"MFMA wave + mul wave (2/MFMA), same SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "atom": "16x16x32",
+    "mfma_units_per_wave": 6144,
+    "case": "VALU wave = the shadow, mul"
+   },
+   "labels": [
+    "one MFMA wave",
+    "MFMA wave + mul wave (2/MFMA), same SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.010994443740883,
+   "ratio_low": 1.0107985418656504,
+   "ratio_high": 1.0111903835836664,
+   "median": null
+  }
+ ]
+}

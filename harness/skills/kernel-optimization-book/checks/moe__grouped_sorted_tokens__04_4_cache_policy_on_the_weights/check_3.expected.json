@@ -1,7 +1,7 @@
 {
  "check": "check_3.py",
  "frozen": "2026-11-26",
- "runs": 4,
+ "runs": 6,
  "stack": {
   "torch": "2.11.0+rocm10.0.0",
   "flydsl": "0.5.0",
@@ -33,10 +33,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.003447021244153,
-   "ratio_low": 1.0027518885850313,
-   "ratio_high": 1.0041426357865995,
+   "ratio": 1.0031331657094578,
+   "ratio_low": 1.0026159172464828,
+   "ratio_high": 1.0036506810203532,
    "median": null
   },
   {
@@ -60,10 +61,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0172512949825323,
-   "ratio_low": 1.0164451484622516,
-   "ratio_high": 1.0180580808606898,
+   "ratio": 1.0169085077231346,
+   "ratio_low": 1.0163320877671111,
+   "ratio_high": 1.0174852545998265,
    "median": null
   },
   {
@@ -87,10 +89,11 @@
     "w2 per-block branch (nothing repeats)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9965648198946475,
-   "ratio_low": 0.9958744548444014,
-   "ratio_high": 0.9972556635231927,
+   "ratio": 0.9968766203565387,
+   "ratio_low": 0.9963625979741858,
+   "ratio_high": 0.9973909079224804,
    "median": null
   },
   {
@@ -114,10 +117,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0038006016212606,
-   "ratio_low": 1.0025934185390124,
-   "ratio_high": 1.0050092382249136,
+   "ratio": 1.0032778216178977,
+   "ratio_low": 1.0022967335021968,
+   "ratio_high": 1.0042598700618712,
    "median": null
   },
   {
@@ -141,10 +145,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0179318721649189,
-   "ratio_low": 1.016832158744256,
-   "ratio_high": 1.019032774935857,
+   "ratio": 1.0179902916819352,
+   "ratio_low": 1.0171186451690122,
+   "ratio_high": 1.01886268517521,
    "median": null
   },
   {
@@ -168,10 +173,11 @@
     "w2 per-block branch (nothing repeats)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9962137882612122,
-   "ratio_low": 0.9950157291750261,
-   "ratio_high": 0.9974132898829602,
+   "ratio": 0.996732887394429,
+   "ratio_low": 0.9957581994572692,
+   "ratio_high": 0.9977085293951107,
    "median": null
   },
   {
@@ -195,10 +201,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0431775430596546,
-   "ratio_low": 1.038138007684884,
-   "ratio_high": 1.0482415423463574,
+   "ratio": 1.042228980927518,
+   "ratio_low": 1.0384785431699066,
+   "ratio_high": 1.0459929632917717,
    "median": null
   },
   {
@@ -222,10 +229,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0059254484422855,
-   "ratio_low": 1.001685568957566,
-   "ratio_high": 1.0101832742552759,
+   "ratio": 1.0064776779453404,
+   "ratio_low": 1.0031934308653478,
+   "ratio_high": 1.0097726769686277,
    "median": null
   },
   {
@@ -246,11 +254,12 @@
    },
    "labels": null,
    "what": "per-block gain over all-nt, us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 7.39415000000001
+   "median": 7.399175000000014
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", null, \"skip-probe bound (all-nt minus probe), us\"]",
@@ -270,11 +279,12 @@
    },
    "labels": null,
    "what": "skip-probe bound (all-nt minus probe), us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 29.818224999999998
+   "median": 29.80227499999998
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=128 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=55 repeated_blocks=44\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
@@ -294,11 +304,12 @@
    },
    "labels": null,
    "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -22.686225000000007
+   "median": -22.25614999999999
   },
   {
    "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
@@ -321,10 +332,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0649905830503015,
-   "ratio_low": 1.053730727100463,
-   "ratio_high": 1.0763707585018403,
+   "ratio": 1.0666137739007953,
+   "ratio_low": 1.0586850917759623,
+   "ratio_high": 1.0746018353450548,
    "median": null
   },
   {
@@ -348,10 +360,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0013628036606297,
-   "ratio_low": 0.9927072218804477,
-   "ratio_high": 1.0100938549189238,
+   "ratio": 0.997545990500466,
+   "ratio_low": 0.990598625408877,
+   "ratio_high": 1.0045420795459126,
    "median": null
   },
   {
@@ -372,11 +385,12 @@
    },
    "labels": null,
    "what": "per-block gain over all-nt, us",
-   "outcome": null,
+   "unit": "us",
+   "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 10.74300000000001
+   "median": 11.241024999999993
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", null, \"skip-probe bound (all-nt minus probe), us\"]",
@@ -396,11 +410,12 @@
    },
    "labels": null,
    "what": "skip-probe bound (all-nt minus probe), us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 65.78440000000002
+   "median": 66.3958
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=256 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=92 repeated_blocks=92\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
@@ -420,11 +435,12 @@
    },
    "labels": null,
    "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -49.721575000000016
+   "median": -50.707425000000015
   },
   {
    "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
@@ -447,10 +463,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0534379410026982,
-   "ratio_low": 1.0522005826526342,
-   "ratio_high": 1.0546767544514493,
+   "ratio": 1.0514075535414606,
+   "ratio_low": 1.0504379184228254,
+   "ratio_high": 1.052378083708006,
    "median": null
   },
   {
@@ -474,10 +491,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.000890133480688,
-   "ratio_low": 0.9999399662872751,
-   "ratio_high": 1.0018412035459991,
+   "ratio": 1.0015016749032957,
+   "ratio_low": 1.0007739332788368,
+   "ratio_high": 1.0022299457260624,
    "median": null
   },
   {
@@ -498,11 +516,12 @@
    },
    "labels": null,
    "what": "per-block gain over all-nt, us",
-   "outcome": null,
+   "unit": "us",
+   "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 31.345199999999977
+   "median": 29.739325000000008
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", null, \"skip-probe bound (all-nt minus probe), us\"]",
@@ -522,11 +541,12 @@
    },
    "labels": null,
    "what": "skip-probe bound (all-nt minus probe), us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 245.78852500000005
+   "median": 243.21499999999992
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=2048 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=64 m_blocks=303 repeated_blocks=303\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
@@ -546,11 +566,12 @@
    },
    "labels": null,
    "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -214.432375
+   "median": -213.30957500000005
   },
   {
    "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=512 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=128 repeated_blocks=0\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
@@ -573,10 +594,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9922329750322955,
-   "ratio_low": 0.9908073890087116,
-   "ratio_high": 0.9936606122068226,
+   "ratio": 0.9915621843500264,
+   "ratio_low": 0.9904430403056059,
+   "ratio_high": 0.9926825929632724,
    "median": null
   },
   {
@@ -600,10 +622,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.0150773979684586,
-   "ratio_low": 1.0138397633861063,
-   "ratio_high": 1.0163165433806431,
+   "ratio": 1.0154864700573758,
+   "ratio_low": 1.0144705807900232,
+   "ratio_high": 1.016503376634666,
    "median": null
   },
   {
@@ -627,10 +650,11 @@
     "w2 per-block branch (nothing repeats)"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0078278238711547,
-   "ratio_low": 1.0063798320224229,
-   "ratio_high": 1.0092778991086102,
+   "ratio": 1.0085096182399338,
+   "ratio_low": 1.007371346177114,
+   "ratio_high": 1.0096491764851467,
    "median": null
   },
   {
@@ -654,10 +678,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0045698971498482,
-   "ratio_low": 1.0022042064439864,
-   "ratio_high": 1.0069411720395318,
+   "ratio": 1.0050185827908844,
+   "ratio_low": 1.0033959464925573,
+   "ratio_high": 1.006643843126677,
    "median": null
   },
   {
@@ -681,10 +706,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 0.9922601968145003,
-   "ratio_low": 0.990133907276603,
-   "ratio_high": 0.9943910525097281,
+   "ratio": 0.9916178014058807,
+   "ratio_low": 0.9901009608491831,
+   "ratio_high": 0.9931369657713268,
    "median": null
   },
   {
@@ -705,11 +731,12 @@
    },
    "labels": null,
    "what": "per-block gain over all-nt, us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 1.2680750000000103
+   "median": 1.2840250000000282
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", null, \"skip-probe bound (all-nt minus probe), us\"]",
@@ -729,11 +756,12 @@
    },
    "labels": null,
    "what": "skip-probe bound (all-nt minus probe), us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 36.27540000000003
+   "median": 36.266675000000006
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=128 topk=4 inter_dim=768 n_tokens=1024 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=190 repeated_blocks=124\", null, \"gain minus bound, us (> 0: the bound underestimates)\"]",
@@ -753,11 +781,12 @@
    },
    "labels": null,
    "what": "gain minus bound, us (> 0: the bound underestimates)",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": -35.138724999999994
+   "median": -35.10657499999998
   },
   {
    "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", [\"w2 cached on repeated blocks, nt elsewhere\", \"w2 nt on every block\"], null]",
@@ -780,10 +809,11 @@
     "w2 nt on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "tie",
-   "ratio": 1.0036965594236145,
-   "ratio_low": 1.0018275781532688,
-   "ratio_high": 1.0055690274126978,
+   "ratio": 1.003258482502445,
+   "ratio_low": 1.0019415767950888,
+   "ratio_high": 1.0045771190898067,
    "median": null
   },
   {
@@ -807,10 +837,11 @@
     "w2 cached on every block"
    ],
    "what": null,
+   "unit": null,
    "outcome": "a",
-   "ratio": 1.016712643184114,
-   "ratio_low": 1.0149694666142426,
-   "ratio_high": 1.018458813602228,
+   "ratio": 1.0162618113263757,
+   "ratio_low": 1.0149408675122737,
+   "ratio_high": 1.0175844743466067,
    "median": null
   },
   {
@@ -831,11 +862,12 @@
    },
    "labels": null,
    "what": "per-block gain over all-nt, us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.4969250000000045
+   "median": 0.45400000000000773
   },
   {
    "key": "[\"value\", \"op=fused_moe model_dim=6144 n_experts=33 topk=9 inter_dim=2048 n_tokens=96 dtype=mxfp4 a4w4 stage=2 stage2_tile_m=32 m_blocks=34 repeated_blocks=2\", null, \"skip-probe bound (all-nt minus probe), us\"]",
@@ -855,6 +887,7 @@
    },
    "labels": null,
    "what": "skip-probe bound (all-nt minus probe), us",
+   "unit": "us",
    "outcome": null,
    "ratio": null,
    "ratio_low": null,
@@ -879,11 +912,12 @@
    },
    "labels": null,
    "what": "gain minus bound, us (> 0: the bound underestimates)",
-   "outcome": null,
+   "unit": "us",
+   "outcome": "unstable",
    "ratio": null,
    "ratio_low": null,
    "ratio_high": null,
-   "median": 0.324025000000006
+   "median": 0.13095000000001278
   }
  ]
 }
