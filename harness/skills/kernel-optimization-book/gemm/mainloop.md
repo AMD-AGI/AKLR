@@ -124,7 +124,7 @@ aiter's 8-wave kernel *(field, E55)*.
 | Occupancy | 2 waves per SIMD | 1 wave per SIMD (the whole 512-register file is one wave's) |
 | K loop | compiler-scheduled, fully unrolled (`K_ITERS-2` iterations) | one inline-asm region with a hardware loop |
 | LDS | 8 buffers: A/B × cur/next × two halves | operand pools of mixed depth (A 2-deep, B 3-deep) |
-| Measured against each other (bf16, 256×256×64, both K loops compiler-scheduled; below) | faster at every place, K 512–16384, 64–1024 tiles | slower at every place (an asm whole loop was not measured) |
+| Measured against each other (one builder, bf16, 256×256×64, both K loops compiler-scheduled; below) | faster than that 4-wave build at every place, K 512–16384, 64–1024 tiles | that build (2 LDS stages) was slower everywhere; the delivered 4-wave ring kernels (§1, first paragraph) and an asm whole loop are other 4-wave designs: race them |
 | Turbo source | FP8 `_compile_dense_nt` (:85) | FP8 `_dense_nt_wave4_asm` (:2187), `_dense_tn_wave4_asm` (:1401); FP4 `MfmaScaleFp4` |
 
 A 4-wave design can also keep a compiled K loop: the same 2×2 wave split (a 128×128 block per wave, quadrants
