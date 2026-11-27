@@ -1,0 +1,396 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=llvm-mc arch=gfx950 offset_written=4095\", null, \"bytes of offset:4095 the encoding drops (field 4095; error reported: False)\"]",
+   "kind": "value",
+   "place": {
+    "op": "llvm-mc",
+    "arch": "gfx950",
+    "offset_written": 4095
+   },
+   "labels": null,
+   "what": "bytes of offset:4095 the encoding drops (field 4095; error reported: False)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=llvm-mc arch=gfx950 offset_written=4096\", null, \"bytes of offset:4096 the encoding drops (field 0; error reported: False)\"]",
+   "kind": "value",
+   "place": {
+    "op": "llvm-mc",
+    "arch": "gfx950",
+    "offset_written": 4096
+   },
+   "labels": null,
+   "what": "bytes of offset:4096 the encoding drops (field 0; error reported: False)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=llvm-mc arch=gfx950 offset_written=8192\", null, \"bytes of offset:8192 the encoding drops (field 0; error reported: False)\"]",
+   "kind": "value",
+   "place": {
+    "op": "llvm-mc",
+    "arch": "gfx950",
+    "offset_written": 8192
+   },
+   "labels": null,
+   "what": "bytes of offset:8192 the encoding drops (field 0; error reported: False)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8192.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=0\", null, \"LDS byte where lane 0's data landed (M0 = 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS byte where lane 0's data landed (M0 = 0)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=0\", null, \"global byte offset lane 0 read (voffset 0): immediate added to memory address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 0
+   },
+   "labels": null,
+   "what": "global byte offset lane 0 read (voffset 0): immediate added to memory address",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=0\", null, \"bytes one wave's DMA wrote to LDS\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 0
+   },
+   "labels": null,
+   "what": "bytes one wave's DMA wrote to LDS",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=1024\", null, \"LDS byte where lane 0's data landed (M0 = 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "LDS byte where lane 0's data landed (M0 = 0)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=1024\", null, \"global byte offset lane 0 read (voffset 0): immediate added to memory address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "global byte offset lane 0 read (voffset 0): immediate added to memory address",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=1024\", null, \"bytes one wave's DMA wrote to LDS\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "bytes one wave's DMA wrote to LDS",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=2048\", null, \"LDS byte where lane 0's data landed (M0 = 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "LDS byte where lane 0's data landed (M0 = 0)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2048.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=2048\", null, \"global byte offset lane 0 read (voffset 0): immediate added to memory address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "global byte offset lane 0 read (voffset 0): immediate added to memory address",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2048.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_probe arch=gfx950 imm=2048\", null, \"bytes one wave's DMA wrote to LDS\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_probe",
+    "arch": "gfx950",
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "bytes one wave's DMA wrote to LDS",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=hbm_1GiB mfma_per_4_steps=0\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "hbm_1GiB",
+    "mfma_per_4_steps": 0
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9962241083508979,
+   "ratio_low": 0.9959436042086233,
+   "ratio_high": 0.9965046914962142,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=l2_2MiB mfma_per_4_steps=0\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "l2_2MiB",
+    "mfma_per_4_steps": 0
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0019859973867773,
+   "ratio_low": 1.0012454209465715,
+   "ratio_high": 1.002727121598241,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=hbm_1GiB mfma_per_4_steps=8\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "hbm_1GiB",
+    "mfma_per_4_steps": 8
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9972506194175411,
+   "ratio_low": 0.9969077055493498,
+   "ratio_high": 0.9975936512404039,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=l2_2MiB mfma_per_4_steps=8\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "l2_2MiB",
+    "mfma_per_4_steps": 8
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030298870454077,
+   "ratio_low": 1.002229020672307,
+   "ratio_high": 1.0038313933789706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=hbm_1GiB mfma_per_4_steps=32\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "hbm_1GiB",
+    "mfma_per_4_steps": 32
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9970246108497907,
+   "ratio_low": 0.9967108237078928,
+   "ratio_high": 0.9973384967789879,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=l2_2MiB mfma_per_4_steps=32\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "l2_2MiB",
+    "mfma_per_4_steps": 32
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0173438311219132,
+   "ratio_low": 1.0169090715386038,
+   "ratio_high": 1.0177787765781787,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=hbm_1GiB mfma_per_4_steps=64\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "hbm_1GiB",
+    "mfma_per_4_steps": 64
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991419384958835,
+   "ratio_low": 0.9988298530566421,
+   "ratio_high": 0.9994541214465491,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_dma_stream arch=gfx950 waves_per_cu=4 data=l2_2MiB mfma_per_4_steps=64\", [\"one M0 per 4 steps, 12-bit immediate\", \"M0 per step (s_add m0 + voffset per DMA)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_dma_stream",
+    "arch": "gfx950",
+    "waves_per_cu": 4,
+    "data": "l2_2MiB",
+    "mfma_per_4_steps": 64
+   },
+   "labels": [
+    "one M0 per 4 steps, 12-bit immediate",
+    "M0 per step (s_add m0 + voffset per DMA)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0333971307990126,
+   "ratio_low": 1.0329704390228596,
+   "ratio_high": 1.0338239988298434,
+   "median": null
+  }
+ ]
+}

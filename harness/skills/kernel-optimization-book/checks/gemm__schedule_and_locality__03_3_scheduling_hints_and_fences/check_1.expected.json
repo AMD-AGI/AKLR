@@ -1,0 +1,263 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=16 loads_per_wave=8 kernel=gemm_n144_k7168 split-K, loads up front\", [\"fence after up-front loads\", \"no fence (loads sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 16,
+    "loads_per_wave": 8,
+    "kernel": "gemm_n144_k7168 split-K, loads up front"
+   },
+   "labels": [
+    "fence after up-front loads",
+    "no fence (loads sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9974974367624165,
+   "ratio_low": 0.9900070108470488,
+   "ratio_high": 1.0050445354889654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=48 loads_per_wave=12 kernel=gemm_n144_k7168 split-K, loads up front\", [\"fence after up-front loads\", \"no fence (loads sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 48,
+    "loads_per_wave": 12,
+    "kernel": "gemm_n144_k7168 split-K, loads up front"
+   },
+   "labels": [
+    "fence after up-front loads",
+    "no fence (loads sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030990211940352,
+   "ratio_low": 0.99782993822724,
+   "ratio_high": 1.008395927775103,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=64 loads_per_wave=12 kernel=gemm_n144_k7168 split-K, loads up front\", [\"fence after up-front loads\", \"no fence (loads sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 64,
+    "loads_per_wave": 12,
+    "kernel": "gemm_n144_k7168 split-K, loads up front"
+   },
+   "labels": [
+    "fence after up-front loads",
+    "no fence (loads sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0128330322375552,
+   "ratio_low": 1.009296855699995,
+   "ratio_high": 1.0163815981375055,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=96 loads_per_wave=16 kernel=gemm_n144_k7168 split-K, loads up front\", [\"fence after up-front loads\", \"no fence (loads sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 96,
+    "loads_per_wave": 16,
+    "kernel": "gemm_n144_k7168 split-K, loads up front"
+   },
+   "labels": [
+    "fence after up-front loads",
+    "no fence (loads sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0216244833383892,
+   "ratio_low": 1.020888066834056,
+   "ratio_high": 1.0223614310559723,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=112 loads_per_wave=24 kernel=gemm_n144_k7168 split-K, loads up front\", [\"fence after up-front loads\", \"no fence (loads sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 112,
+    "loads_per_wave": 24,
+    "kernel": "gemm_n144_k7168 split-K, loads up front"
+   },
+   "labels": [
+    "fence after up-front loads",
+    "no fence (loads sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0219892187252322,
+   "ratio_low": 1.0180606519463429,
+   "ratio_high": 1.025932945344458,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=56 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 56,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9951689482686922,
+   "ratio_low": 0.9928696874298006,
+   "ratio_high": 0.9974735336738104,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=64 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0183710651536058,
+   "ratio_low": 1.0166869097146436,
+   "ratio_high": 1.0200580104185366,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=112 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 112,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.024425974551775,
+   "ratio_low": 1.022846491895268,
+   "ratio_high": 1.026007896250193,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=893 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0295214884622461,
+   "ratio_low": 1.0286665585872827,
+   "ratio_high": 1.0303771288736658,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=2732 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 2732,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0213116913619904,
+   "ratio_low": 1.0205571859816864,
+   "ratio_high": 1.0220667545536322,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=9397 kernel=gemm_n1536_k7168 LDS DMA ring\", [\"fence before inline-asm sync\", \"no fence before sync\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 9397,
+    "kernel": "gemm_n1536_k7168 LDS DMA ring"
+   },
+   "labels": [
+    "fence before inline-asm sync",
+    "no fence before sync"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0405213152745902,
+   "ratio_low": 1.039813064263237,
+   "ratio_high": 1.0412300486990929,
+   "median": null
+  }
+ ]
+}

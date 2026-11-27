@@ -1,0 +1,131 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=768 m=48 tile=48x32 kernel=gemm_n7168_k768 _build_large, fenced K steps\", [\"fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)\", \"each step reads its own fragments (FRAG_PF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 768,
+    "m": 48,
+    "tile": "48x32",
+    "kernel": "gemm_n7168_k768 _build_large, fenced K steps"
+   },
+   "labels": [
+    "fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)",
+    "each step reads its own fragments (FRAG_PF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0097103387229527,
+   "ratio_low": 1.0077988517680023,
+   "ratio_high": 1.0116254511854856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=768 m=96 tile=48x64 kernel=gemm_n7168_k768 _build_large, fenced K steps\", [\"fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)\", \"each step reads its own fragments (FRAG_PF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 768,
+    "m": 96,
+    "tile": "48x64",
+    "kernel": "gemm_n7168_k768 _build_large, fenced K steps"
+   },
+   "labels": [
+    "fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)",
+    "each step reads its own fragments (FRAG_PF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0072830764808431,
+   "ratio_low": 1.0063025571983588,
+   "ratio_high": 1.008264551159949,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=768 m=112 tile=64x64 kernel=gemm_n7168_k768 _build_large, fenced K steps\", [\"fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)\", \"each step reads its own fragments (FRAG_PF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 768,
+    "m": 112,
+    "tile": "64x64",
+    "kernel": "gemm_n7168_k768 _build_large, fenced K steps"
+   },
+   "labels": [
+    "fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)",
+    "each step reads its own fragments (FRAG_PF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0019023421792814,
+   "ratio_low": 1.000984041695055,
+   "ratio_high": 1.0028214851102843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=768 m=893 tile=128x128 kernel=gemm_n7168_k768 _build_large, fenced K steps\", [\"fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)\", \"each step reads its own fragments (FRAG_PF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 768,
+    "m": 893,
+    "tile": "128x128",
+    "kernel": "gemm_n7168_k768 _build_large, fenced K steps"
+   },
+   "labels": [
+    "fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)",
+    "each step reads its own fragments (FRAG_PF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9856250947304889,
+   "ratio_low": 0.9852055301909663,
+   "ratio_high": 0.9860448379478582,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=768 m=2732 tile=160x128 kernel=gemm_n7168_k768 _build_large, fenced K steps\", [\"fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)\", \"each step reads its own fragments (FRAG_PF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 768,
+    "m": 2732,
+    "tile": "160x128",
+    "kernel": "gemm_n7168_k768 _build_large, fenced K steps"
+   },
+   "labels": [
+    "fragments of step kk+1 read before step kk's MFMAs (FRAG_PF=1)",
+    "each step reads its own fragments (FRAG_PF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0054934414410233,
+   "ratio_low": 1.0047697891604175,
+   "ratio_high": 1.0062176149083017,
+   "median": null
+  }
+ ]
+}

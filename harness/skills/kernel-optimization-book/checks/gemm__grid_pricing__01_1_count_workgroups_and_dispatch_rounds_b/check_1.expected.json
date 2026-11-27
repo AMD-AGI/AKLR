@@ -1,0 +1,605 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 2,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=1 arch_vgprs=32 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 1,
+    "arch_vgprs": 32,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=1 arch_vgprs=128 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 1,
+    "arch_vgprs": 128,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=2 arch_vgprs=96 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 2,
+    "arch_vgprs": 96,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=2 arch_vgprs=256 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 2,
+    "arch_vgprs": 256,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=3 arch_vgprs=32 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 3,
+    "arch_vgprs": 32,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=3 arch_vgprs=168 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 3,
+    "arch_vgprs": 168,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=4 arch_vgprs=256 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 4,
+    "arch_vgprs": 256,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=4 arch_vgprs=64 agprs=64 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 4,
+    "arch_vgprs": 64,
+    "agprs": 64,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=4 arch_vgprs=64 agprs=0 lds_bytes=49156\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 4,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 49156
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=1 arch_vgprs=32 agprs=0 lds_bytes=32768\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 1,
+    "arch_vgprs": 32,
+    "agprs": 0,
+    "lds_bytes": 32768
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=5 arch_vgprs=136 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 5,
+    "arch_vgprs": 136,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=5 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 5,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=6 arch_vgprs=80 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 6,
+    "arch_vgprs": 80,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=6 arch_vgprs=32 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 6,
+    "arch_vgprs": 32,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=7 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 7,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=8 arch_vgprs=128 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 8,
+    "arch_vgprs": 128,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=8 arch_vgprs=256 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 8,
+    "arch_vgprs": 256,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=16 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 16,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=16 arch_vgprs=128 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 16,
+    "arch_vgprs": 128,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=5 arch_vgprs=96 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 5,
+    "arch_vgprs": 96,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=5 arch_vgprs=256 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 5,
+    "arch_vgprs": 256,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=6 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 6,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=6 arch_vgprs=128 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 6,
+    "arch_vgprs": 128,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=6 arch_vgprs=168 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 6,
+    "arch_vgprs": 168,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=9 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 9,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=10 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 10,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=12 arch_vgprs=64 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 12,
+    "arch_vgprs": 64,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=12 arch_vgprs=96 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 12,
+    "arch_vgprs": 96,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=3 arch_vgprs=128 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 3,
+    "arch_vgprs": 128,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=2 arch_vgprs=168 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 2,
+    "arch_vgprs": 168,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=occupancy_probe waves_per_wg=7 arch_vgprs=96 agprs=0 lds_bytes=4\", null, \"peak resident workgroups per CU\"]",
+   "kind": "value",
+   "place": {
+    "op": "occupancy_probe",
+    "waves_per_wg": 7,
+    "arch_vgprs": 96,
+    "agprs": 0,
+    "lds_bytes": 4
+   },
+   "labels": null,
+   "what": "peak resident workgroups per CU",
+   "unit": "workgroups/CU",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  }
+ ]
+}

@@ -1,0 +1,488 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=lds_alloc arch=gfx950\", null, \"largest static LDS per workgroup that compiled and ran (of 64, 160, 164 KiB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_alloc",
+    "arch": "gfx950"
+   },
+   "labels": null,
+   "what": "largest static LDS per workgroup that compiled and ran (of 64, 160, 164 KiB)",
+   "unit": "KiB",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 160.0
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1\", [\"ds_read_b32, lane stride 32 dwords\", \"ds_read_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b32, lane stride 32 dwords",
+    "ds_read_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999913030594615,
+   "ratio_low": 0.999843225839558,
+   "ratio_high": 1.0001394022096664,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000984560963189
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1\", [\"ds_read_b32, lanes contiguous\", \"ds_read_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b32, lanes contiguous",
+    "ds_read_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.108846862199641,
+   "ratio_low": 4.107385531906895,
+   "ratio_high": 4.11030871240614,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1\", [\"ds_read_b64, lane stride 32 dwords\", \"ds_read_b64, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b64, lane stride 32 dwords",
+    "ds_read_b64, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6415959688124822,
+   "ratio_low": 1.6409916595822336,
+   "ratio_high": 1.6422005005847793,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4561767995148028
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1\", [\"ds_read_b64, lanes contiguous\", \"ds_read_b64, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b64, lanes contiguous",
+    "ds_read_b64, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.555094167553446,
+   "ratio_low": 3.5534331955199834,
+   "ratio_high": 3.556755915970745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1\", [\"ds_read_b128, lane stride 32 dwords\", \"ds_read_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b128, lane stride 32 dwords",
+    "ds_read_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5513477263217497,
+   "ratio_low": 1.5507612302441343,
+   "ratio_high": 1.5519344442114933,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4268819016179681
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1\", [\"ds_read_b128, lanes contiguous\", \"ds_read_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_read_b128, lanes contiguous",
+    "ds_read_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.632135026022379,
+   "ratio_low": 2.6304576574667426,
+   "ratio_high": 2.633813464188569,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4\", [\"ds_read_b32, lane stride 32 dwords\", \"ds_read_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4
+   },
+   "labels": [
+    "ds_read_b32, lane stride 32 dwords",
+    "ds_read_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002610440811674,
+   "ratio_low": 0.9999396749524861,
+   "ratio_high": 1.0005825164941964,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9997449456798677
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4\", [\"ds_read_b32, lanes contiguous\", \"ds_read_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4
+   },
+   "labels": [
+    "ds_read_b32, lanes contiguous",
+    "ds_read_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 13.429461469964481,
+   "ratio_low": 13.42346242364641,
+   "ratio_high": 13.435463197301473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4\", [\"ds_read_b128, lane stride 32 dwords\", \"ds_read_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4
+   },
+   "labels": [
+    "ds_read_b128, lane stride 32 dwords",
+    "ds_read_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9890336797328294,
+   "ratio_low": 1.988158132186411,
+   "ratio_high": 1.989909612853963,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4244342526038258
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4\", [\"ds_read_b128, lanes contiguous\", \"ds_read_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4
+   },
+   "labels": [
+    "ds_read_b128, lanes contiguous",
+    "ds_read_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 7.330928959863602,
+   "ratio_low": 7.3269884005909836,
+   "ratio_high": 7.334871638425419,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=1\", [\"ds_write_b32, lane stride 32 dwords\", \"ds_write_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b32, lane stride 32 dwords",
+    "ds_write_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000051625602817,
+   "ratio_low": 0.9999115762833957,
+   "ratio_high": 1.0001916945377847,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999897327317946
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=1\", [\"ds_write_b32, lanes contiguous\", \"ds_write_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b32, lanes contiguous",
+    "ds_write_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.987572748752519,
+   "ratio_low": 3.9856699826966393,
+   "ratio_high": 3.989476423192354,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=1\", [\"ds_write_b64, lane stride 32 dwords\", \"ds_write_b64, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b64, lane stride 32 dwords",
+    "ds_write_b64, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001384424987625,
+   "ratio_low": 0.9999313842946611,
+   "ratio_high": 1.0003455435789057,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9997571186564791
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=1\", [\"ds_write_b64, lanes contiguous\", \"ds_write_b64, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b64, lanes contiguous",
+    "ds_write_b64, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.1952783804693636,
+   "ratio_low": 3.1937919543094813,
+   "ratio_high": 3.1967654984284493,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=1\", [\"ds_write_b128, lane stride 32 dwords\", \"ds_write_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b128, lane stride 32 dwords",
+    "ds_write_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000632944855066,
+   "ratio_low": 0.9999260255902385,
+   "ratio_high": 1.0002005822249183,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=1\", null, \"excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 1
+   },
+   "labels": null,
+   "what": "excess ratio (t32 - t_contig)/(t64 - t_contig): 1.0 = 32 banks, 0.5 = 64 banks",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9998068888278675
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=1\", [\"ds_write_b128, lanes contiguous\", \"ds_write_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b128, lanes contiguous",
+    "ds_write_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.067152184769346,
+   "ratio_low": 2.0663018179150616,
+   "ratio_high": 2.0680029015840193,
+   "median": null
+  }
+ ]
+}

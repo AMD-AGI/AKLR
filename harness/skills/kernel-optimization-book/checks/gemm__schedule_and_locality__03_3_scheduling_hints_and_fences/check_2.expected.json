@@ -1,0 +1,324 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=893 tile=64x128 FPF1\", [\"fragment prefetch kk+1 (FPF=1)\", \"no fragment prefetch (FPF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "tile": "64x128 FPF1"
+   },
+   "labels": [
+    "fragment prefetch kk+1 (FPF=1)",
+    "no fragment prefetch (FPF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0029030225417213,
+   "ratio_low": 1.0026184325698768,
+   "ratio_high": 1.003187693293501,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=893 tile=64x128 FPF1\", [\"sched-strategy default\", \"sched-strategy iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 893,
+    "tile": "64x128 FPF1"
+   },
+   "labels": [
+    "sched-strategy default",
+    "sched-strategy iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0050116463436263,
+   "ratio_low": 1.0046959468383767,
+   "ratio_high": 1.0053274450492138,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=2732 tile=144x192 FPF1 DSP1\", [\"fragment prefetch kk+1 (FPF=1)\", \"no fragment prefetch (FPF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "tile": "144x192 FPF1 DSP1"
+   },
+   "labels": [
+    "fragment prefetch kk+1 (FPF=1)",
+    "no fragment prefetch (FPF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0138396566696435,
+   "ratio_low": 1.0134575151896799,
+   "ratio_high": 1.0142219422425844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=2732 tile=144x192 FPF1 DSP1\", [\"fragment prefetch kk+1 (FPF=1)\", \"sched-strategy iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "tile": "144x192 FPF1 DSP1"
+   },
+   "labels": [
+    "fragment prefetch kk+1 (FPF=1)",
+    "sched-strategy iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.022323917703991,
+   "ratio_low": 1.0220241325955013,
+   "ratio_high": 1.0226237907469122,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=2732 tile=144x192 FPF1 DSP1\", [\"FPF=1, no refills in compute (DSP=0)\", \"no fragment prefetch (FPF=0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 2732,
+    "tile": "144x192 FPF1 DSP1"
+   },
+   "labels": [
+    "FPF=1, no refills in compute (DSP=0)",
+    "no fragment prefetch (FPF=0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0006652561566989,
+   "ratio_low": 1.0002586724787663,
+   "ratio_high": 1.0010720051021684,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=6144 tile=448x192 2-stage\", [\"sched-strategy iterative-ilp\", \"sched-strategy default\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 6144,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy iterative-ilp",
+    "sched-strategy default"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0355203578331922,
+   "ratio_low": 1.035101085960289,
+   "ratio_high": 1.0359397995338597,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 tile=448x192 2-stage\", [\"sched-strategy iterative-ilp\", \"sched-strategy default\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy iterative-ilp",
+    "sched-strategy default"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0441426164196441,
+   "ratio_low": 1.0435288713451771,
+   "ratio_high": 1.0447567224644945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 tile=448x192 2-stage\", [\"sched-strategy iterative-ilp\", \"sched-strategy iterative-minreg\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy iterative-ilp",
+    "sched-strategy iterative-minreg"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.088133282832646,
+   "ratio_low": 2.085197086348543,
+   "ratio_high": 2.0910736138179202,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 tile=448x192 2-stage\", [\"sched-strategy iterative-ilp\", \"sched-strategy max-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy iterative-ilp",
+    "sched-strategy max-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0415671183614352,
+   "ratio_low": 1.0410116908392477,
+   "ratio_high": 1.0421228422297013,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 tile=448x192 2-stage\", [\"sched-strategy default\", \"sched-strategy 'iterative_ilp' (misspelled)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy default",
+    "sched-strategy 'iterative_ilp' (misspelled)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000248038048911,
+   "ratio_low": 0.9996030902931645,
+   "ratio_high": 1.000893401927428,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=9397 tile=448x192 2-stage\", [\"sched-strategy iterative-ilp\", \"fragment prefetch kk+1 (FPF=1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 9397,
+    "tile": "448x192 2-stage"
+   },
+   "labels": [
+    "sched-strategy iterative-ilp",
+    "fragment prefetch kk+1 (FPF=1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.8219759233585413,
+   "ratio_low": 3.813881409515627,
+   "ratio_high": 3.830087616853185,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=16384 tile=256x288 persistent\", [\"sched-strategy iterative-minreg\", \"sched-strategy default\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x288 persistent"
+   },
+   "labels": [
+    "sched-strategy iterative-minreg",
+    "sched-strategy default"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0082803778661173,
+   "ratio_low": 1.007564643336271,
+   "ratio_high": 1.0089966208257906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=16384 tile=256x288 persistent\", [\"sched-strategy iterative-minreg\", \"sched-strategy iterative-ilp\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x288 persistent"
+   },
+   "labels": [
+    "sched-strategy iterative-minreg",
+    "sched-strategy iterative-ilp"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.008155958020323,
+   "ratio_low": 1.0073898031445854,
+   "ratio_high": 1.0089226955834094,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2304 k=1536 m=16384 tile=256x288 persistent\", [\"sched-strategy iterative-minreg\", \"fragment prefetch kk+1 (FPF=1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2304,
+    "k": 1536,
+    "m": 16384,
+    "tile": "256x288 persistent"
+   },
+   "labels": [
+    "sched-strategy iterative-minreg",
+    "fragment prefetch kk+1 (FPF=1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.880344675426857,
+   "ratio_low": 1.8765083085679095,
+   "ratio_high": 1.8841888854222348,
+   "median": null
+  }
+ ]
+}

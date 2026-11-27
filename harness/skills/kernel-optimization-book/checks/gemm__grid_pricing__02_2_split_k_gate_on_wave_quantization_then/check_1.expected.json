@@ -1,0 +1,836 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=1300 wg_a=[84, 384] wg_b=[252]\", [\"head+tail (rounds 0.33+1.5)\", \"one 160x256 (rounds 0.98)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 1300,
+    "wg_a": [
+     84,
+     384
+    ],
+    "wg_b": [
+     252
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.33+1.5)",
+    "one 160x256 (rounds 0.98)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6091534022090533,
+   "ratio_low": 0.607930948050295,
+   "ratio_high": 0.6103783145321395,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=1300 wg_a=[84, 384] wg_b=[168]\", [\"head+tail (rounds 0.33+1.5)\", \"one 256x256 (rounds 0.66)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 1300,
+    "wg_a": [
+     84,
+     384
+    ],
+    "wg_b": [
+     168
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.33+1.5)",
+    "one 256x256 (rounds 0.66)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6290251127524134,
+   "ratio_low": 0.6286866493545157,
+   "ratio_high": 0.6293637583674326,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=1300 wg_a=[84, 384] wg_b=[384]\", [\"head+tail (rounds 0.33+1.5)\", \"uniform s2 (rounds 1.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 1300,
+    "wg_a": [
+     84,
+     384
+    ],
+    "wg_b": [
+     384
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.33+1.5)",
+    "uniform s2 (rounds 1.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6615815291508529,
+   "ratio_low": 0.6609571196340688,
+   "ratio_high": 0.6622065285504494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=1300 wg_a=[84, 384] wg_b=[140, 128]\", [\"head+tail (rounds 0.33+1.5)\", \"head256+tail (rounds 0.55+0.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 1300,
+    "wg_a": [
+     84,
+     384
+    ],
+    "wg_b": [
+     140,
+     128
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.33+1.5)",
+    "head256+tail (rounds 0.55+0.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8285744083527783,
+   "ratio_low": 0.8281151336403381,
+   "ratio_high": 0.829033937780116,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=1300 eff_s1_256x224=0.75 eff_s2=0.75 eff_s1_256x256=0.656\", [\"uniform s2 (rounds 1.5)\", \"one 256x256 (rounds 0.66)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 1300,
+    "eff_s1_256x224": 0.75,
+    "eff_s2": 0.75,
+    "eff_s1_256x256": 0.656
+   },
+   "labels": [
+    "uniform s2 (rounds 1.5)",
+    "one 256x256 (rounds 0.66)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9507900160994125,
+   "ratio_low": 0.9500872461841177,
+   "ratio_high": 0.9514933058464972,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2048 wg_a=[168, 256] wg_b=[364]\", [\"head+tail (rounds 0.66+1.0)\", \"one 160x256 (rounds 1.42)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2048,
+    "wg_a": [
+     168,
+     256
+    ],
+    "wg_b": [
+     364
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.66+1.0)",
+    "one 160x256 (rounds 1.42)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.367286285514083,
+   "ratio_low": 1.3661256362558856,
+   "ratio_high": 1.3684479208504745,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2048 wg_a=[168, 256] wg_b=[224]\", [\"head+tail (rounds 0.66+1.0)\", \"one 256x256 (rounds 0.88)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2048,
+    "wg_a": [
+     168,
+     256
+    ],
+    "wg_b": [
+     224
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.66+1.0)",
+    "one 256x256 (rounds 0.88)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8128225293564033,
+   "ratio_low": 0.8115463609242061,
+   "ratio_high": 0.8141007045819839,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2048 wg_a=[168, 256] wg_b=[512]\", [\"head+tail (rounds 0.66+1.0)\", \"uniform s2 (rounds 2.0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2048,
+    "wg_a": [
+     168,
+     256
+    ],
+    "wg_b": [
+     512
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.66+1.0)",
+    "uniform s2 (rounds 2.0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8518158891654138,
+   "ratio_low": 0.8505122091706744,
+   "ratio_high": 0.8531215674636583,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2048 wg_a=[168, 256] wg_b=[224]\", [\"head+tail (rounds 0.66+1.0)\", \"head256+tail (rounds 0.88)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2048,
+    "wg_a": [
+     168,
+     256
+    ],
+    "wg_b": [
+     224
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.66+1.0)",
+    "head256+tail (rounds 0.88)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8131543168607036,
+   "ratio_low": 0.811845416627574,
+   "ratio_high": 0.8144653273722002,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2048 eff_s1_256x224=1.0 eff_s2=1.0 eff_s1_256x256=0.875\", [\"uniform s2 (rounds 2.0)\", \"one 256x256 (rounds 0.88)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2048,
+    "eff_s1_256x224": 1.0,
+    "eff_s2": 1.0,
+    "eff_s1_256x256": 0.875
+   },
+   "labels": [
+    "uniform s2 (rounds 2.0)",
+    "one 256x256 (rounds 0.88)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9542232537512125,
+   "ratio_low": 0.9534197035611827,
+   "ratio_high": 0.9550274811801388,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2600 wg_a=[252, 256] wg_b=[476]\", [\"head+tail (rounds 0.98+1.0)\", \"one 160x256 (rounds 1.86)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2600,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     476
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "one 160x256 (rounds 1.86)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.304200826331965,
+   "ratio_low": 1.3029893843150486,
+   "ratio_high": 1.3054133946756021,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2600 wg_a=[252, 256] wg_b=[308]\", [\"head+tail (rounds 0.98+1.0)\", \"one 256x256 (rounds 1.2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2600,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     308
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "one 256x256 (rounds 1.2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4670739352862983,
+   "ratio_low": 1.4652973103794378,
+   "ratio_high": 1.4688527142925605,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2600 wg_a=[252, 256] wg_b=[704]\", [\"head+tail (rounds 0.98+1.0)\", \"uniform s2 (rounds 2.75)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2600,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     704
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "uniform s2 (rounds 2.75)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1375274139437876,
+   "ratio_low": 1.1363002883472169,
+   "ratio_high": 1.1387558647509963,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2600 wg_a=[252, 256] wg_b=[280, 128]\", [\"head+tail (rounds 0.98+1.0)\", \"head256+tail (rounds 1.09+0.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2600,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     280,
+     128
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "head256+tail (rounds 1.09+0.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.685639272450128,
+   "ratio_low": 1.684121988474321,
+   "ratio_high": 1.6871579233997522,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2600 eff_s1_256x224=0.688 eff_s2=0.917 eff_s1_256x256=0.602\", [\"uniform s2 (rounds 2.75)\", \"one 256x256 (rounds 1.2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2600,
+    "eff_s1_256x224": 0.688,
+    "eff_s2": 0.917,
+    "eff_s1_256x256": 0.602
+   },
+   "labels": [
+    "uniform s2 (rounds 2.75)",
+    "one 256x256 (rounds 1.2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.289704245632181,
+   "ratio_low": 1.2876957425862303,
+   "ratio_high": 1.2917158814713467,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2732 wg_a=[252, 256] wg_b=[504]\", [\"head+tail (rounds 0.98+1.0)\", \"one 160x256 (rounds 1.97)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2732,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     504
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "one 160x256 (rounds 1.97)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.274295639368555,
+   "ratio_low": 1.2726096583554403,
+   "ratio_high": 1.2759838540060633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2732 wg_a=[252, 256] wg_b=[308]\", [\"head+tail (rounds 0.98+1.0)\", \"one 256x256 (rounds 1.2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2732,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     308
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "one 256x256 (rounds 1.2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4784062509719682,
+   "ratio_low": 1.4771700470509876,
+   "ratio_high": 1.4796434894387935,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2732 wg_a=[252, 256] wg_b=[704]\", [\"head+tail (rounds 0.98+1.0)\", \"uniform s2 (rounds 2.75)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2732,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     704
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "uniform s2 (rounds 2.75)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.149845477013711,
+   "ratio_low": 1.1485905166275865,
+   "ratio_high": 1.151101808580903,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2732 wg_a=[252, 256] wg_b=[280, 128]\", [\"head+tail (rounds 0.98+1.0)\", \"head256+tail (rounds 1.09+0.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2732,
+    "wg_a": [
+     252,
+     256
+    ],
+    "wg_b": [
+     280,
+     128
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 0.98+1.0)",
+    "head256+tail (rounds 1.09+0.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6882877253144377,
+   "ratio_low": 1.6867949785935041,
+   "ratio_high": 1.6897817930570727,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=2732 eff_s1_256x224=0.688 eff_s2=0.917 eff_s1_256x256=0.602\", [\"uniform s2 (rounds 2.75)\", \"one 256x256 (rounds 1.2)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 2732,
+    "eff_s1_256x224": 0.688,
+    "eff_s2": 0.917,
+    "eff_s1_256x256": 0.602
+   },
+   "labels": [
+    "uniform s2 (rounds 2.75)",
+    "one 256x256 (rounds 1.2)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2857434155514267,
+   "ratio_low": 1.2838019214434653,
+   "ratio_high": 1.2876878457816263,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=3500 wg_a=[336, 256] wg_b=[616]\", [\"head+tail (rounds 1.31+1.0)\", \"one 160x256 (rounds 2.41)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 3500,
+    "wg_a": [
+     336,
+     256
+    ],
+    "wg_b": [
+     616
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.31+1.0)",
+    "one 160x256 (rounds 2.41)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1380915241883671,
+   "ratio_low": 1.1371399196690337,
+   "ratio_high": 1.1390439250487183,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=3500 wg_a=[336, 256] wg_b=[392]\", [\"head+tail (rounds 1.31+1.0)\", \"one 256x256 (rounds 1.53)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 3500,
+    "wg_a": [
+     336,
+     256
+    ],
+    "wg_b": [
+     392
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.31+1.0)",
+    "one 256x256 (rounds 1.53)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8757553782325337,
+   "ratio_low": 0.8747200309680334,
+   "ratio_high": 0.8767919509679506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=3500 wg_a=[336, 256] wg_b=[896]\", [\"head+tail (rounds 1.31+1.0)\", \"uniform s2 (rounds 3.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 3500,
+    "wg_a": [
+     336,
+     256
+    ],
+    "wg_b": [
+     896
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.31+1.0)",
+    "uniform s2 (rounds 3.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9072257414568343,
+   "ratio_low": 0.906379008180681,
+   "ratio_high": 0.9080732657456153,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=3500 wg_a=[336, 256] wg_b=[364, 128]\", [\"head+tail (rounds 1.31+1.0)\", \"head256+tail (rounds 1.42+0.5)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 3500,
+    "wg_a": [
+     336,
+     256
+    ],
+    "wg_b": [
+     364,
+     128
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.31+1.0)",
+    "head256+tail (rounds 1.42+0.5)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9802229473865964,
+   "ratio_low": 0.9791240071268497,
+   "ratio_high": 0.9813231210648742,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=3500 eff_s1_256x224=0.875 eff_s2=0.875 eff_s1_256x256=0.766\", [\"uniform s2 (rounds 3.5)\", \"one 256x256 (rounds 1.53)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 3500,
+    "eff_s1_256x224": 0.875,
+    "eff_s2": 0.875,
+    "eff_s1_256x256": 0.766
+   },
+   "labels": [
+    "uniform s2 (rounds 3.5)",
+    "one 256x256 (rounds 1.53)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9653114304563657,
+   "ratio_low": 0.9634958557856853,
+   "ratio_high": 0.9671304263263849,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=4096 wg_a=[420, 128] wg_b=[728]\", [\"head+tail (rounds 1.64+0.5)\", \"one 160x256 (rounds 2.84)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 4096,
+    "wg_a": [
+     420,
+     128
+    ],
+    "wg_b": [
+     728
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.64+0.5)",
+    "one 160x256 (rounds 2.84)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1585165966745625,
+   "ratio_low": 1.1568259236391363,
+   "ratio_high": 1.1602097405876328,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=4096 wg_a=[420, 128] wg_b=[448]\", [\"head+tail (rounds 1.64+0.5)\", \"one 256x256 (rounds 1.75)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 4096,
+    "wg_a": [
+     420,
+     128
+    ],
+    "wg_b": [
+     448
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.64+0.5)",
+    "one 256x256 (rounds 1.75)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8968359255805382,
+   "ratio_low": 0.8955792829763121,
+   "ratio_high": 0.8980943314576143,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=4096 wg_a=[420, 128] wg_b=[1024]\", [\"head+tail (rounds 1.64+0.5)\", \"uniform s2 (rounds 4.0)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 4096,
+    "wg_a": [
+     420,
+     128
+    ],
+    "wg_b": [
+     1024
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.64+0.5)",
+    "uniform s2 (rounds 4.0)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9579519018954772,
+   "ratio_low": 0.9567270246291092,
+   "ratio_high": 0.9591783473461641,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=4096 wg_a=[420, 128] wg_b=[448]\", [\"head+tail (rounds 1.64+0.5)\", \"head256+tail (rounds 1.75)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 4096,
+    "wg_a": [
+     420,
+     128
+    ],
+    "wg_b": [
+     448
+    ]
+   },
+   "labels": [
+    "head+tail (rounds 1.64+0.5)",
+    "head256+tail (rounds 1.75)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8967599359617564,
+   "ratio_low": 0.8955400132885202,
+   "ratio_high": 0.8979815204382695,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=7168 k=35840 m=4096 eff_s1_256x224=1.0 eff_s2=1.0 eff_s1_256x256=0.875\", [\"uniform s2 (rounds 4.0)\", \"one 256x256 (rounds 1.75)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 7168,
+    "k": 35840,
+    "m": 4096,
+    "eff_s1_256x224": 1.0,
+    "eff_s2": 1.0,
+    "eff_s1_256x256": 0.875
+   },
+   "labels": [
+    "uniform s2 (rounds 4.0)",
+    "one 256x256 (rounds 1.75)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9362014145031602,
+   "ratio_low": 0.9349238819195431,
+   "ratio_high": 0.9374806927791632,
+   "median": null
+  }
+ ]
+}

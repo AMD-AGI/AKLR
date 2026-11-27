@@ -1,0 +1,361 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=2048 tiles=96 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "tiles": 96,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0136841558773688,
+   "ratio_low": 1.0131442641158623,
+   "ratio_high": 1.014224335340365,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=2048 tiles=96 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier before last groups, refill under them, no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "tiles": 96,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier before last groups, refill under them, no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9826719071446033,
+   "ratio_low": 0.9821566877093574,
+   "ratio_high": 0.9831873968534927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=2048 tiles=96 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, refill under them, no prefetch\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "tiles": 96,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, refill under them, no prefetch",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0315591078846238,
+   "ratio_low": 1.0312019990517702,
+   "ratio_high": 1.031916340385506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=8192 tiles=384 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "tiles": 384,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0388918258761135,
+   "ratio_low": 1.0369969255537803,
+   "ratio_high": 1.0407901887422046,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=8192 tiles=384 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier before last groups, refill under them, no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "tiles": 384,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier before last groups, refill under them, no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0031775060122858,
+   "ratio_low": 1.0025227158799896,
+   "ratio_high": 1.0038327238158062,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=8192 tiles=384 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, refill under them, no prefetch\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "tiles": 384,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, refill under them, no prefetch",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0356011968468024,
+   "ratio_low": 1.033943537345439,
+   "ratio_high": 1.0372615139739674,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=35107 tiles=1656 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "tiles": 1656,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0942402682070222,
+   "ratio_low": 1.0933086923640245,
+   "ratio_high": 1.095172637818109,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=35107 tiles=1656 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier before last groups, refill under them, no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "tiles": 1656,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier before last groups, refill under them, no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991411020519599,
+   "ratio_low": 0.9981827689919829,
+   "ratio_high": 1.0001003551861782,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=35107 tiles=1656 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, refill under them, no prefetch\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "tiles": 1656,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, refill under them, no prefetch",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0951809168492368,
+   "ratio_low": 1.0942633131239008,
+   "ratio_high": 1.0960992900389115,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=104093 tiles=4884 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "tiles": 4884,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0520925544950457,
+   "ratio_low": 1.0508630762187752,
+   "ratio_high": 1.0533234712240185,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=104093 tiles=4884 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier before last groups, refill under them, no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "tiles": 4884,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier before last groups, refill under them, no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993077385657485,
+   "ratio_low": 0.9983476800559904,
+   "ratio_high": 1.0002687203133331,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=104093 tiles=4884 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, refill under them, no prefetch\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "tiles": 4884,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, refill under them, no prefetch",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.052821382135053,
+   "ratio_low": 1.0515668664834463,
+   "ratio_high": 1.054077394419513,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=342073 tiles=16044 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 342073,
+    "tiles": 16044,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0310505862703214,
+   "ratio_low": 1.0298615779008058,
+   "ratio_high": 1.0322409673883044,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=342073 tiles=16044 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, prefetch + refill under them\", \"barrier before last groups, refill under them, no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 342073,
+    "tiles": 16044,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, prefetch + refill under them",
+    "barrier before last groups, refill under them, no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001850807542426,
+   "ratio_low": 1.0007552036764988,
+   "ratio_high": 1.002947610850361,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=342073 tiles=16044 kernel=gemm_n3072_k512 8-wave 2-stage persistent\", [\"barrier before last groups, refill under them, no prefetch\", \"barrier after last group, no prefetch across it\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 342073,
+    "tiles": 16044,
+    "kernel": "gemm_n3072_k512 8-wave 2-stage persistent"
+   },
+   "labels": [
+    "barrier before last groups, refill under them, no prefetch",
+    "barrier after last group, no prefetch across it"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0291458353959144,
+   "ratio_low": 1.0280500173760998,
+   "ratio_high": 1.0302428214689485,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,219 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm m=1280 n=64 k=4096 splits=8 c_dtype=bf16 kernel=aiter flydsl ft atomic split-K tile=64x64 e50_differing_of_120=119\", null, \"calls of 119 whose output differs bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1280,
+    "n": 64,
+    "k": 4096,
+    "splits": 8,
+    "c_dtype": "bf16",
+    "kernel": "aiter flydsl ft atomic split-K",
+    "tile": "64x64",
+    "e50_differing_of_120": 119
+   },
+   "labels": null,
+   "what": "calls of 119 whose output differs bitwise from the first",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 119.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=512 n=2560 k=6144 splits=3 c_dtype=bf16 kernel=aiter flydsl ft atomic split-K tile=64x64 e50_differing_of_120=119\", null, \"calls of 119 whose output differs bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 512,
+    "n": 2560,
+    "k": 6144,
+    "splits": 3,
+    "c_dtype": "bf16",
+    "kernel": "aiter flydsl ft atomic split-K",
+    "tile": "64x64",
+    "e50_differing_of_120": 119
+   },
+   "labels": null,
+   "what": "calls of 119 whose output differs bitwise from the first",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 119.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2048 n=2048 k=2048 splits=4 c_dtype=bf16 kernel=aiter flydsl ft atomic split-K tile=64x64 e50_differing_of_120=0\", null, \"calls of 119 whose output differs bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2048,
+    "n": 2048,
+    "k": 2048,
+    "splits": 4,
+    "c_dtype": "bf16",
+    "kernel": "aiter flydsl ft atomic split-K",
+    "tile": "64x64",
+    "e50_differing_of_120": 0
+   },
+   "labels": null,
+   "what": "calls of 119 whose output differs bitwise from the first",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 119.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1280 n=64 k=4096 splits=2 c_dtype=bf16 kernel=aiter flydsl ft atomic split-K tile=64x64 e50_differing_of_120=None\", null, \"calls of 119 whose output differs bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1280,
+    "n": 64,
+    "k": 4096,
+    "splits": 2,
+    "c_dtype": "bf16",
+    "kernel": "aiter flydsl ft atomic split-K",
+    "tile": "64x64",
+    "e50_differing_of_120": null
+   },
+   "labels": null,
+   "what": "calls of 119 whose output differs bitwise from the first",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1280 n=64 k=4096 splits=8 c_dtype=fp32 kernel=aiter flydsl ft atomic split-K tile=64x64 e50_differing_of_120=115\", null, \"calls of 119 whose output differs bitwise from the first\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1280,
+    "n": 64,
+    "k": 4096,
+    "splits": 8,
+    "c_dtype": "fp32",
+    "kernel": "aiter flydsl ft atomic split-K",
+    "tile": "64x64",
+    "e50_differing_of_120": 115
+   },
+   "labels": null,
+   "what": "calls of 119 whose output differs bitwise from the first",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 119.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=32 splits=4\", [\"bandwidth reduce (fp32 planes, torch sum(0))\", \"atomic-fused (fp32 atomics into a zeroed plane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 32,
+    "splits": 4
+   },
+   "labels": [
+    "bandwidth reduce (fp32 planes, torch sum(0))",
+    "atomic-fused (fp32 atomics into a zeroed plane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0165309578864492,
+   "ratio_low": 1.0149254770964118,
+   "ratio_high": 1.0181389783393737,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=64 splits=4\", [\"bandwidth reduce (fp32 planes, torch sum(0))\", \"atomic-fused (fp32 atomics into a zeroed plane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 64,
+    "splits": 4
+   },
+   "labels": [
+    "bandwidth reduce (fp32 planes, torch sum(0))",
+    "atomic-fused (fp32 atomics into a zeroed plane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0291338182874135,
+   "ratio_low": 1.0275170219147638,
+   "ratio_high": 1.0307531586865413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=128 splits=3\", [\"bandwidth reduce (fp32 planes, torch sum(0))\", \"atomic-fused (fp32 atomics into a zeroed plane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 128,
+    "splits": 3
+   },
+   "labels": [
+    "bandwidth reduce (fp32 planes, torch sum(0))",
+    "atomic-fused (fp32 atomics into a zeroed plane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.197996929295937,
+   "ratio_low": 1.1949074600176135,
+   "ratio_high": 1.201094386490263,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=16384 m=256 splits=3\", [\"bandwidth reduce (fp32 planes, torch sum(0))\", \"atomic-fused (fp32 atomics into a zeroed plane)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "splits": 3
+   },
+   "labels": [
+    "bandwidth reduce (fp32 planes, torch sum(0))",
+    "atomic-fused (fp32 atomics into a zeroed plane)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0950854208095036,
+   "ratio_low": 1.0916228389654137,
+   "ratio_high": 1.0985589858179239,
+   "median": null
+  }
+ ]
+}

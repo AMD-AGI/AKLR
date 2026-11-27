@@ -1,0 +1,502 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=553\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 553
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.161064725664051,
+   "ratio_low": 1.1598935483107293,
+   "ratio_high": 1.1622370855883035,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=553\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 553
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8123776662372915,
+   "ratio_low": 0.8114301271334494,
+   "ratio_high": 0.8133263118200813,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=553\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 553
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9906707755482966,
+   "ratio_low": 0.9899093657320052,
+   "ratio_high": 0.9914327710191222,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32897\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32897
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.030130920766205,
+   "ratio_low": 1.0288302329057042,
+   "ratio_high": 1.0314332530077284,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32897\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32897
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7871140787013544,
+   "ratio_low": 0.7862178994701712,
+   "ratio_high": 0.7880112794524177,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32897\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32897
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9630966939980664,
+   "ratio_low": 0.9618405499680804,
+   "ratio_high": 0.9643544785263909,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15208\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15208
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.03210399275996,
+   "ratio_low": 1.0307016985854014,
+   "ratio_high": 1.0335081947890945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15208\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15208
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7773111635974129,
+   "ratio_low": 0.7763240142718367,
+   "ratio_high": 0.778299568151184,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=4096 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15208\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 4096,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15208
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9716019828571024,
+   "ratio_low": 0.9704015323578101,
+   "ratio_high": 0.9728039183925918,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=558\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 558
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0300662302721064,
+   "ratio_low": 1.0292770684772745,
+   "ratio_high": 1.0308559971288382,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=558\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 558
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.026667706226432,
+   "ratio_low": 1.0260234423194932,
+   "ratio_high": 1.0273123746816146,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=balanced max_local_routes=558\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "balanced",
+    "max_local_routes": 558
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0153669177907827,
+   "ratio_low": 1.0145897185432537,
+   "ratio_high": 1.0161447123909544,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32882\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32882
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0080306208528658,
+   "ratio_low": 1.007474878371239,
+   "ratio_high": 1.008586669892713,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32882\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32882
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0101711506173388,
+   "ratio_low": 1.0092363340177444,
+   "ratio_high": 1.0111068331014097,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=heavy max_local_routes=32882\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "heavy",
+    "max_local_routes": 32882
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.008613732409927,
+   "ratio_low": 1.0079182133410876,
+   "ratio_high": 1.009309731425223,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15214\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15214
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9766713781927682,
+   "ratio_low": 0.9764685743977038,
+   "ratio_high": 0.976874224108368,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15214\", [\"8 contiguous XCD slices, GROUP_M 1\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15214
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 1",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9747572647718152,
+   "ratio_low": 0.9744316575184683,
+   "ratio_high": 0.9750829808271317,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=65536 model_dim=4096 inter_dim=512 n_experts=32 global_experts=257 topk=2 dtype=mxfp4 routing=geo1.3 max_local_routes=15214\", [\"8 contiguous XCD slices, GROUP_M 4 (delivered)\", \"identity XCD order, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 65536,
+    "model_dim": 4096,
+    "inter_dim": 512,
+    "n_experts": 32,
+    "global_experts": 257,
+    "topk": 2,
+    "dtype": "mxfp4",
+    "routing": "geo1.3",
+    "max_local_routes": 15214
+   },
+   "labels": [
+    "8 contiguous XCD slices, GROUP_M 4 (delivered)",
+    "identity XCD order, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9830961263141031,
+   "ratio_low": 0.982802723397711,
+   "ratio_high": 0.9833896168221036,
+   "median": null
+  }
+ ]
+}

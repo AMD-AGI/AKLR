@@ -1,0 +1,951 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=64\", [\"ds_read_b32, lane stride 32 dwords\", \"ds_read_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 64
+   },
+   "labels": [
+    "ds_read_b32, lane stride 32 dwords",
+    "ds_read_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999589846040128,
+   "ratio_low": 0.9996586848070288,
+   "ratio_high": 1.0002593746117552,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=96\", [\"ds_read_b32, lane stride 32 dwords\", \"ds_read_b32, lane stride 96 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 96
+   },
+   "labels": [
+    "ds_read_b32, lane stride 32 dwords",
+    "ds_read_b32, lane stride 96 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000109703080049,
+   "ratio_low": 0.9998842027400667,
+   "ratio_high": 1.0003352542763233,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=128\", [\"ds_read_b32, lane stride 32 dwords\", \"ds_read_b32, lane stride 128 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 128
+   },
+   "labels": [
+    "ds_read_b32, lane stride 32 dwords",
+    "ds_read_b32, lane stride 128 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999477880204228,
+   "ratio_low": 0.9997182771186436,
+   "ratio_high": 1.0001773516123,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=3\", [\"ds_read_b32, lane stride 1 dwords\", \"ds_read_b32, lane stride 3 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 3
+   },
+   "labels": [
+    "ds_read_b32, lane stride 1 dwords",
+    "ds_read_b32, lane stride 3 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000490660663932,
+   "ratio_low": 1.0002093253218132,
+   "ratio_high": 1.0007720751390614,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=2\", [\"ds_read_b32, lane stride 1 dwords\", \"ds_read_b32, lane stride 2 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 2
+   },
+   "labels": [
+    "ds_read_b32, lane stride 1 dwords",
+    "ds_read_b32, lane stride 2 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000332809112026,
+   "ratio_low": 1.0001451883896724,
+   "ratio_high": 1.0005204650308048,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=4\", [\"ds_read_b32, lane stride 2 dwords\", \"ds_read_b32, lane stride 4 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 4
+   },
+   "labels": [
+    "ds_read_b32, lane stride 2 dwords",
+    "ds_read_b32, lane stride 4 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1740896087276893,
+   "ratio_low": 1.1738466390585887,
+   "ratio_high": 1.1743326286880786,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=8\", [\"ds_read_b32, lane stride 4 dwords\", \"ds_read_b32, lane stride 8 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 8
+   },
+   "labels": [
+    "ds_read_b32, lane stride 4 dwords",
+    "ds_read_b32, lane stride 8 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2967289904479187,
+   "ratio_low": 1.2964762173168074,
+   "ratio_high": 1.296981812862044,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=16\", [\"ds_read_b32, lane stride 8 dwords\", \"ds_read_b32, lane stride 16 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 16
+   },
+   "labels": [
+    "ds_read_b32, lane stride 8 dwords",
+    "ds_read_b32, lane stride 16 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.458541108464072,
+   "ratio_low": 1.4582069450203,
+   "ratio_high": 1.4588753484849089,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=32\", [\"ds_read_b32, lane stride 16 dwords\", \"ds_read_b32, lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 32
+   },
+   "labels": [
+    "ds_read_b32, lane stride 16 dwords",
+    "ds_read_b32, lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.630676199928269,
+   "ratio_low": 1.6300545785289158,
+   "ratio_high": 1.6312980583829757,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=2\", null, \"(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 2
+   },
+   "labels": null,
+   "what": "(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31",
+   "unit": "x",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.955685923616442e-05
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=4\", null, \"(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 4
+   },
+   "labels": null,
+   "what": "(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31",
+   "unit": "x",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.066565131305619
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=8\", null, \"(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 8
+   },
+   "labels": null,
+   "what": "(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.19943507806503066
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=16\", null, \"(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 16
+   },
+   "labels": null,
+   "what": "(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.46569315536888795
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=throughput, 8 in flight stride_dw=32\", null, \"(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_dw": 32
+   },
+   "labels": null,
+   "what": "(t_s - t_1)/(t_32 - t_1): gcd(s,32)-way rule predicts (gcd-1)/31",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1 mode=throughput, 8 in flight stride_units=3\", [\"ds_read_b64, lane stride 1 x 8 B\", \"ds_read_b64, lane stride 3 x 8 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 3
+   },
+   "labels": [
+    "ds_read_b64, lane stride 1 x 8 B",
+    "ds_read_b64, lane stride 3 x 8 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000403050407566,
+   "ratio_low": 1.000181698845713,
+   "ratio_high": 1.0006244509570321,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1 mode=throughput, 8 in flight stride_units=2\", [\"ds_read_b64, lane stride 1 x 8 B\", \"ds_read_b64, lane stride 2 x 8 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 2
+   },
+   "labels": [
+    "ds_read_b64, lane stride 1 x 8 B",
+    "ds_read_b64, lane stride 2 x 8 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004169398377902,
+   "ratio_low": 1.0001572323425116,
+   "ratio_high": 1.0006767147704485,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1 mode=throughput, 8 in flight stride_units=4\", [\"ds_read_b64, lane stride 1 x 8 B\", \"ds_read_b64, lane stride 4 x 8 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 4
+   },
+   "labels": [
+    "ds_read_b64, lane stride 1 x 8 B",
+    "ds_read_b64, lane stride 4 x 8 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.14843024697747,
+   "ratio_low": 1.148157669937317,
+   "ratio_high": 1.1487028887284594,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight stride_units=3\", [\"ds_read_b128, lane stride 1 x 16 B\", \"ds_read_b128, lane stride 3 x 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 3
+   },
+   "labels": [
+    "ds_read_b128, lane stride 1 x 16 B",
+    "ds_read_b128, lane stride 3 x 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0006006949187949,
+   "ratio_low": 1.0003577566668054,
+   "ratio_high": 1.0008436921686716,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight stride_units=5\", [\"ds_read_b128, lane stride 1 x 16 B\", \"ds_read_b128, lane stride 5 x 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 5
+   },
+   "labels": [
+    "ds_read_b128, lane stride 1 x 16 B",
+    "ds_read_b128, lane stride 5 x 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001026931234646,
+   "ratio_low": 1.0007667593213394,
+   "ratio_high": 1.0012871707855155,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight stride_units=2\", [\"ds_read_b128, lane stride 1 x 16 B\", \"ds_read_b128, lane stride 2 x 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 2
+   },
+   "labels": [
+    "ds_read_b128, lane stride 1 x 16 B",
+    "ds_read_b128, lane stride 2 x 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0005197002410489,
+   "ratio_low": 1.0002983642031307,
+   "ratio_high": 1.0007410852539966,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight stride_units=4\", [\"ds_read_b128, lane stride 1 x 16 B\", \"ds_read_b128, lane stride 4 x 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_units": 4
+   },
+   "labels": [
+    "ds_read_b128, lane stride 1 x 16 B",
+    "ds_read_b128, lane stride 4 x 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2043839340185583,
+   "ratio_low": 1.2040316343580577,
+   "ratio_high": 1.2047363367619406,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=1 mode=throughput, 8 in flight stride_bytes=128 vs 256\", [\"ds_read_b64, lane stride 16 x 8 B\", \"ds_read_b64, lane stride 32 x 8 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "stride_bytes": "128 vs 256"
+   },
+   "labels": [
+    "ds_read_b64, lane stride 16 x 8 B",
+    "ds_read_b64, lane stride 32 x 8 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.584625606965486,
+   "ratio_low": 1.5839920357414177,
+   "ratio_high": 1.5852594316078086,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight pattern=one 256 B row per lane slots=phase-aware\", [\"ds_read_b128, slot = lane % 16\", \"ds_read_b128, slot = index in claimed phase\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "pattern": "one 256 B row per lane",
+    "slots": "phase-aware"
+   },
+   "labels": [
+    "ds_read_b128, slot = lane % 16",
+    "ds_read_b128, slot = index in claimed phase"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998948132704855,
+   "ratio_low": 0.999602994088566,
+   "ratio_high": 1.0001867176446617,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight pattern=one 256 B row per lane slots=rotated\", [\"ds_read_b128, slot = lane % 16\", \"ds_read_b128, slot = (lane + 4*(lane//16)) % 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "pattern": "one 256 B row per lane",
+    "slots": "rotated"
+   },
+   "labels": [
+    "ds_read_b128, slot = lane % 16",
+    "ds_read_b128, slot = (lane + 4*(lane//16)) % 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000989229718299,
+   "ratio_low": 1.0006874474533412,
+   "ratio_high": 1.0012911029932279,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight pattern=one 256 B row per lane slots=same slot per claimed phase vs per 16 consecutive lanes\", [\"ds_read_b128, slot = lane // 16\", \"ds_read_b128, slot = claimed phase\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "pattern": "one 256 B row per lane",
+    "slots": "same slot per claimed phase vs per 16 consecutive lanes"
+   },
+   "labels": [
+    "ds_read_b128, slot = lane // 16",
+    "ds_read_b128, slot = claimed phase"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5089619907565226,
+   "ratio_low": 1.508488770104336,
+   "ratio_high": 1.509435359860451,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 row_bytes=128\", null, \"lanes of 64 whose ds_read_b128 returned other bytes than lds at its address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "row_bytes": 128
+   },
+   "labels": null,
+   "what": "lanes of 64 whose ds_read_b128 returned other bytes than lds at its address",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 row_bytes=144\", null, \"lanes of 64 whose ds_read_b128 returned other bytes than lds at its address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "row_bytes": 144
+   },
+   "labels": null,
+   "what": "lanes of 64 whose ds_read_b128 returned other bytes than lds at its address",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 row_bytes=130\", null, \"lanes of 64 whose ds_read_b128 returned other bytes than lds at its address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "row_bytes": 130
+   },
+   "labels": null,
+   "what": "lanes of 64 whose ds_read_b128 returned other bytes than lds at its address",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 row_bytes=132\", null, \"lanes of 64 whose ds_read_b128 returned other bytes than lds at its address\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "row_bytes": 132
+   },
+   "labels": null,
+   "what": "lanes of 64 whose ds_read_b128 returned other bytes than lds at its address",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight padding=pad 1 fp16, misaligned\", [\"ds_read_b128, 144 B rows (pad 16 B)\", \"ds_read_b128, 130 B rows (pad 1 fp16, misaligned)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "padding": "pad 1 fp16, misaligned"
+   },
+   "labels": [
+    "ds_read_b128, 144 B rows (pad 16 B)",
+    "ds_read_b128, 130 B rows (pad 1 fp16, misaligned)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4344041322803887,
+   "ratio_low": 2.4334046943247523,
+   "ratio_high": 2.435403980721066,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight padding=pad 1 dword\", [\"ds_read_b128, 144 B rows (pad 16 B)\", \"ds_read_b128, 132 B rows (pad 1 dword)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "padding": "pad 1 dword"
+   },
+   "labels": [
+    "ds_read_b128, 144 B rows (pad 16 B)",
+    "ds_read_b128, 132 B rows (pad 1 dword)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.433818008930295,
+   "ratio_low": 2.432551202188171,
+   "ratio_high": 2.4350854753910394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight padding=16 B vs none\", [\"ds_read_b128, 144 B rows (pad 16 B)\", \"ds_read_b128, 128 B rows (64 fp16, unpadded)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "padding": "16 B vs none"
+   },
+   "labels": [
+    "ds_read_b128, 144 B rows (pad 16 B)",
+    "ds_read_b128, 128 B rows (64 fp16, unpadded)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6113935370429666,
+   "ratio_low": 1.6106719688909372,
+   "ratio_high": 1.6121154284517536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=16 split=ds_read2_b64\", [\"ds_read_b128, 16 B rows\", \"ds_read2_b64, 16 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 16,
+    "split": "ds_read2_b64"
+   },
+   "labels": [
+    "ds_read_b128, 16 B rows",
+    "ds_read2_b64, 16 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.21758131256152,
+   "ratio_low": 1.2173060684460963,
+   "ratio_high": 1.2178566189121736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=16 split=2 x ds_read2_b32\", [\"ds_read_b128, 16 B rows\", \"2 x ds_read2_b32, 16 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 16,
+    "split": "2 x ds_read2_b32"
+   },
+   "labels": [
+    "ds_read_b128, 16 B rows",
+    "2 x ds_read2_b32, 16 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.857572029560919,
+   "ratio_low": 1.8569292622011333,
+   "ratio_high": 1.8582150194116134,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=128 split=ds_read2_b64\", [\"ds_read_b128, 128 B rows (64 fp16, unpadded)\", \"ds_read2_b64, 128 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 128,
+    "split": "ds_read2_b64"
+   },
+   "labels": [
+    "ds_read_b128, 128 B rows (64 fp16, unpadded)",
+    "ds_read2_b64, 128 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.5374799813194224,
+   "ratio_low": 2.536113368269267,
+   "ratio_high": 2.5388473307843027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=128 split=2 x ds_read2_b32\", [\"ds_read_b128, 128 B rows (64 fp16, unpadded)\", \"2 x ds_read2_b32, 128 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 128,
+    "split": "2 x ds_read2_b32"
+   },
+   "labels": [
+    "ds_read_b128, 128 B rows (64 fp16, unpadded)",
+    "2 x ds_read2_b32, 128 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.72526025188703,
+   "ratio_low": 4.723189171166624,
+   "ratio_high": 4.727332240759788,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=144 split=ds_read2_b64\", [\"ds_read_b128, 144 B rows (pad 16 B)\", \"ds_read2_b64, 144 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 144,
+    "split": "ds_read2_b64"
+   },
+   "labels": [
+    "ds_read_b128, 144 B rows (pad 16 B)",
+    "ds_read2_b64, 144 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.217440176187963,
+   "ratio_low": 1.2171326967174179,
+   "ratio_high": 1.2177477333358437,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=1 mode=throughput, 8 in flight row_bytes=144 split=2 x ds_read2_b32\", [\"ds_read_b128, 144 B rows (pad 16 B)\", \"2 x ds_read2_b32, 144 B rows\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 1,
+    "mode": "throughput, 8 in flight",
+    "row_bytes": 144,
+    "split": "2 x ds_read2_b32"
+   },
+   "labels": [
+    "ds_read_b128, 144 B rows (pad 16 B)",
+    "2 x ds_read2_b32, 144 B rows"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8572581200277234,
+   "ratio_low": 1.8565625369068972,
+   "ratio_high": 1.857953963756996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=1\", [\"ds_write_b32, lane stride 32 dwords\", \"ds_write_b32, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b32, lane stride 32 dwords",
+    "ds_write_b32, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000338599261491,
+   "ratio_low": 0.9997778796927607,
+   "ratio_high": 1.0002899056999754,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=1\", [\"ds_write_b128, lane stride 32 dwords\", \"ds_write_b128, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 1
+   },
+   "labels": [
+    "ds_write_b128, lane stride 32 dwords",
+    "ds_write_b128, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999790770303597,
+   "ratio_low": 0.999738208926053,
+   "ratio_high": 1.0002200031673025,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=dependent (wait each read) stride_dw=64\", [\"ds_read_b32 dependent, lane stride 32 dwords\", \"ds_read_b32 dependent, lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "dependent (wait each read)",
+    "stride_dw": 64
+   },
+   "labels": [
+    "ds_read_b32 dependent, lane stride 32 dwords",
+    "ds_read_b32 dependent, lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000581735869587,
+   "ratio_low": 0.9998426062347512,
+   "ratio_high": 1.0002737874157646,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=dependent (wait each read) stride_dw=2\", [\"ds_read_b32 dependent, lane stride 1 dwords\", \"ds_read_b32 dependent, lane stride 2 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "dependent (wait each read)",
+    "stride_dw": 2
+   },
+   "labels": [
+    "ds_read_b32 dependent, lane stride 1 dwords",
+    "ds_read_b32 dependent, lane stride 2 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003334628899108,
+   "ratio_low": 1.0000991921496543,
+   "ratio_high": 1.0005677885075037,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=dependent (wait each read) stride_dw=4\", [\"ds_read_b32 dependent, lane stride 1 dwords\", \"ds_read_b32 dependent, lane stride 4 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "dependent (wait each read)",
+    "stride_dw": 4
+   },
+   "labels": [
+    "ds_read_b32 dependent, lane stride 1 dwords",
+    "ds_read_b32 dependent, lane stride 4 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0655063557619326,
+   "ratio_low": 1.0652661592491404,
+   "ratio_high": 1.0657466064343022,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=1 mode=dependent (wait each read) stride_dw=32\", null, \"time ratio s=32 / s=1, dependent reads (E31: 124.02/60.05 cycles = 2.065)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 1,
+    "mode": "dependent (wait each read)",
+    "stride_dw": 32
+   },
+   "labels": null,
+   "what": "time ratio s=32 / s=1, dependent reads (E31: 124.02/60.05 cycles = 2.065)",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.9819963735439856
+  }
+ ]
+}

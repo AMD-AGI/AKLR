@@ -1,0 +1,484 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-27",
+ "runs": 2,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=16384 tile=256x256 tiles=768 tiles_per_workgroup=3.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 16384,
+    "tile": "256x256",
+    "tiles": 768,
+    "tiles_per_workgroup": 3.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0018480202045545,
+   "ratio_low": 1.000779721295095,
+   "ratio_high": 1.0029174594874004,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=16384 tile=256x256 tiles=768 tiles_per_workgroup=3.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 16384,
+    "tile": "256x256",
+    "tiles": 768,
+    "tiles_per_workgroup": 3.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0257677320007956,
+   "ratio_low": 1.0246451410340829,
+   "ratio_high": 1.026891552866942,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=16384 tile=256x256 tiles=768 tiles_per_workgroup=3.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 16384,
+    "tile": "256x256",
+    "tiles": 768,
+    "tiles_per_workgroup": 3.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0276633714947132,
+   "ratio_low": 1.0266850390115634,
+   "ratio_high": 1.0286426362349927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017168500750737,
+   "ratio_low": 1.0010958195592963,
+   "ratio_high": 1.0023382658475808,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0212646598128068,
+   "ratio_low": 1.0193411547340863,
+   "ratio_high": 1.0231917945613105,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0230180181206767,
+   "ratio_low": 1.0210967461001257,
+   "ratio_high": 1.0249429051622243,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=98304 tile=256x256 tiles=4608 tiles_per_workgroup=18.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 98304,
+    "tile": "256x256",
+    "tiles": 4608,
+    "tiles_per_workgroup": 18.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0191991229959645,
+   "ratio_low": 1.0173822332905598,
+   "ratio_high": 1.0210192573896426,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=98304 tile=256x256 tiles=4608 tiles_per_workgroup=18.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 98304,
+    "tile": "256x256",
+    "tiles": 4608,
+    "tiles_per_workgroup": 18.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0249467155333016,
+   "ratio_low": 1.0229703848294336,
+   "ratio_high": 1.0269268644152019,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=98304 tile=256x256 tiles=4608 tiles_per_workgroup=18.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 98304,
+    "tile": "256x256",
+    "tiles": 4608,
+    "tiles_per_workgroup": 18.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0446247935891353,
+   "ratio_low": 1.0424333676973216,
+   "ratio_high": 1.0468208263436878,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=327680 tile=256x256 tiles=15360 tiles_per_workgroup=60.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 327680,
+    "tile": "256x256",
+    "tiles": 15360,
+    "tiles_per_workgroup": 60.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0174336346968604,
+   "ratio_low": 1.0157346427303124,
+   "ratio_high": 1.0191354685214893,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=327680 tile=256x256 tiles=15360 tiles_per_workgroup=60.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 327680,
+    "tile": "256x256",
+    "tiles": 15360,
+    "tiles_per_workgroup": 60.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0160869350911539,
+   "ratio_low": 1.0130642934864962,
+   "ratio_high": 1.0191185952372102,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=327680 tile=256x256 tiles=15360 tiles_per_workgroup=60.0 k_steps=8 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 327680,
+    "tile": "256x256",
+    "tiles": 15360,
+    "tiles_per_workgroup": 60.0,
+    "k_steps": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0338010235377857,
+   "ratio_low": 1.0313828559557812,
+   "ratio_high": 1.0362248607258158,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=16 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 16,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017966553113342,
+   "ratio_low": 1.000886956073132,
+   "ratio_high": 1.0027071813688881,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=16 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 16,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0095056024135796,
+   "ratio_low": 1.0079449079935472,
+   "ratio_high": 1.011068713401277,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=16 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 16,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0113193360159776,
+   "ratio_low": 1.0097699909326245,
+   "ratio_high": 1.0128710583438607,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=64 dtype=bf16\", [\"persistent 256, next tile's fill after the epilogue (no carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 64,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill after the epilogue (no carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0027802176207192,
+   "ratio_low": 1.0002050363828061,
+   "ratio_high": 1.0053620290576082,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=64 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"persistent 256, next tile's fill after the epilogue (no carry)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 64,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "persistent 256, next tile's fill after the epilogue (no carry)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017884219945843,
+   "ratio_low": 0.9998337321134316,
+   "ratio_high": 1.0037469333236524,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=32768 tile=256x256 tiles=1536 tiles_per_workgroup=6.0 k_steps=64 dtype=bf16\", [\"persistent 256, next tile's fill under this tile's tail (carry)\", \"one tile per workgroup (256x256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 32768,
+    "tile": "256x256",
+    "tiles": 1536,
+    "tiles_per_workgroup": 6.0,
+    "k_steps": 64,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "persistent 256, next tile's fill under this tile's tail (carry)",
+    "one tile per workgroup (256x256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.004573611817646,
+   "ratio_low": 1.0019956279660889,
+   "ratio_high": 1.0071582284334122,
+   "median": null
+  }
+ ]
+}

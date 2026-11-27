@@ -1,0 +1,476 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=8192 m=8192 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 8192,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9649354608125646,
+   "ratio_low": 0.9619297627444756,
+   "ratio_high": 0.9679505506483548,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=8192 m=8192 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 8192,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.05529374587626,
+   "ratio_low": 1.0537024547150442,
+   "ratio_high": 1.0568874401898536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=128 m=8192 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 128,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9047333775112082,
+   "ratio_low": 0.9044527966746081,
+   "ratio_high": 0.9050140453900575,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=128 m=8192 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 128,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.014532030963643,
+   "ratio_low": 1.0142971478909548,
+   "ratio_high": 1.014766968428733,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=512 m=8192 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 512,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8621980557262925,
+   "ratio_low": 0.8609803703443938,
+   "ratio_high": 0.8634174632818206,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=512 m=8192 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 512,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9644744321205825,
+   "ratio_low": 0.9633162082469298,
+   "ratio_high": 0.9656340485614213,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=16384 m=512 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 16384,
+    "m": 512,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3515567724942967,
+   "ratio_low": 1.350410331994887,
+   "ratio_high": 1.3527041862725593,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=16384 m=512 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 16384,
+    "m": 512,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2681813982662822,
+   "ratio_low": 1.267565021738148,
+   "ratio_high": 1.2687980745187049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=4096 m=4096 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 4096,
+    "m": 4096,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9370794805055613,
+   "ratio_low": 0.9362632598884745,
+   "ratio_high": 0.9378964126918448,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=4096 m=4096 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 4096,
+    "m": 4096,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0783256390465021,
+   "ratio_low": 1.0775311257018083,
+   "ratio_high": 1.0791207382224908,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=4096 tile=256x128x64 order=good\", [\"prefetch 1 K tile ahead (2 stages)\", \"no prefetch (1 stage)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 4096,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 1 K tile ahead (2 stages)",
+    "no prefetch (1 stage)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.330261533235533,
+   "ratio_low": 1.3298196862600822,
+   "ratio_high": 1.330703527019421,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=4096 tile=256x128x64 order=good\", [\"prefetch 2 K tiles ahead (3 stages)\", \"prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 4096,
+    "tile": "256x128x64",
+    "order": "good"
+   },
+   "labels": [
+    "prefetch 2 K tiles ahead (3 stages)",
+    "prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1109878996929587,
+   "ratio_low": 1.1105962595266203,
+   "ratio_high": 1.1113796779671097,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=8192 m=8192 tile=256x128x64 order=thrash\", [\"thrash order, prefetch 2 K tiles ahead (3 stages)\", \"thrash order, prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 8192,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "thrash"
+   },
+   "labels": [
+    "thrash order, prefetch 2 K tiles ahead (3 stages)",
+    "thrash order, prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0865784904390516,
+   "ratio_low": 1.0839019484222372,
+   "ratio_high": 1.0892616417964789,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=8192 m=8192 tile=256x128x64 stages=2\", [\"xcd-remap + GROUP_M 4 order\", \"round-robin GROUP_M 1 (thrash) order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 8192,
+    "m": 8192,
+    "tile": "256x128x64",
+    "stages": 2
+   },
+   "labels": [
+    "xcd-remap + GROUP_M 4 order",
+    "round-robin GROUP_M 1 (thrash) order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.04627734927217,
+   "ratio_low": 1.0454252758150373,
+   "ratio_high": 1.0471301172114365,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=4096 m=4096 tile=256x128x64 order=thrash\", [\"thrash order, prefetch 2 K tiles ahead (3 stages)\", \"thrash order, prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 4096,
+    "m": 4096,
+    "tile": "256x128x64",
+    "order": "thrash"
+   },
+   "labels": [
+    "thrash order, prefetch 2 K tiles ahead (3 stages)",
+    "thrash order, prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1175360667792154,
+   "ratio_low": 1.1164775251994543,
+   "ratio_high": 1.118595611971007,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=4096 m=4096 tile=256x128x64 stages=2\", [\"xcd-remap + GROUP_M 4 order\", \"round-robin GROUP_M 1 (thrash) order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 4096,
+    "m": 4096,
+    "tile": "256x128x64",
+    "stages": 2
+   },
+   "labels": [
+    "xcd-remap + GROUP_M 4 order",
+    "round-robin GROUP_M 1 (thrash) order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0350410999797544,
+   "ratio_low": 1.0342244141796377,
+   "ratio_high": 1.0358584306840977,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=512 m=8192 tile=256x128x64 order=thrash\", [\"thrash order, prefetch 2 K tiles ahead (3 stages)\", \"thrash order, prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 512,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "thrash"
+   },
+   "labels": [
+    "thrash order, prefetch 2 K tiles ahead (3 stages)",
+    "thrash order, prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0304192338552338,
+   "ratio_low": 1.029472657952341,
+   "ratio_high": 1.0313666801124124,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=512 m=8192 tile=256x128x64 stages=2\", [\"xcd-remap + GROUP_M 4 order\", \"round-robin GROUP_M 1 (thrash) order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 512,
+    "m": 8192,
+    "tile": "256x128x64",
+    "stages": 2
+   },
+   "labels": [
+    "xcd-remap + GROUP_M 4 order",
+    "round-robin GROUP_M 1 (thrash) order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9478820641344147,
+   "ratio_low": 0.9472021540673083,
+   "ratio_high": 0.9485624622469686,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=128 m=8192 tile=256x128x64 order=thrash\", [\"thrash order, prefetch 2 K tiles ahead (3 stages)\", \"thrash order, prefetch 1 K tile ahead (2 stages)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 128,
+    "m": 8192,
+    "tile": "256x128x64",
+    "order": "thrash"
+   },
+   "labels": [
+    "thrash order, prefetch 2 K tiles ahead (3 stages)",
+    "thrash order, prefetch 1 K tile ahead (2 stages)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0048756728208783,
+   "ratio_low": 1.0046406994860873,
+   "ratio_high": 1.0051107011130964,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=8192 k=128 m=8192 tile=256x128x64 stages=2\", [\"xcd-remap + GROUP_M 4 order\", \"round-robin GROUP_M 1 (thrash) order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 8192,
+    "k": 128,
+    "m": 8192,
+    "tile": "256x128x64",
+    "stages": 2
+   },
+   "labels": [
+    "xcd-remap + GROUP_M 4 order",
+    "round-robin GROUP_M 1 (thrash) order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9966604452642103,
+   "ratio_low": 0.9964521029993422,
+   "ratio_high": 0.9968688310901278,
+   "median": null
+  }
+ ]
+}

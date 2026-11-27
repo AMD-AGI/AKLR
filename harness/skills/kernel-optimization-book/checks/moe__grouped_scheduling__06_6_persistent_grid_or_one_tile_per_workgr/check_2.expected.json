@@ -1,0 +1,712 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-012",
+  "lane": "n012_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7394032286855317,
+   "ratio_low": 0.7391387076969153,
+   "ratio_high": 0.7396678443402137,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7766349636171157,
+   "ratio_low": 0.7761512667887632,
+   "ratio_high": 0.777118961884932,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5795608696116121,
+   "ratio_low": 0.5791688834845466,
+   "ratio_high": 0.57995312103802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=moderate hot_group=first hot_share=0.253 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "moderate",
+    "hot_group": "first",
+    "hot_share": 0.253,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8940273907415796,
+   "ratio_low": 0.893444488078249,
+   "ratio_high": 0.8946106737033163,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=moderate hot_group=first hot_share=0.253 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "moderate",
+    "hot_group": "first",
+    "hot_share": 0.253,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9365859335962505,
+   "ratio_low": 0.9358023665133454,
+   "ratio_high": 0.937370156776421,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=moderate hot_group=first hot_share=0.253 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "moderate",
+    "hot_group": "first",
+    "hot_share": 0.253,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5497101348300076,
+   "ratio_low": 0.5494244431343864,
+   "ratio_high": 0.549995975080623,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9986539882966128,
+   "ratio_low": 0.9982334007679303,
+   "ratio_high": 0.999074753032218,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9716457832731227,
+   "ratio_low": 0.9709515118697383,
+   "ratio_high": 0.9723405511099291,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5406521754039043,
+   "ratio_low": 0.5403480632293406,
+   "ratio_high": 0.5409564587352113,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=last hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "last",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9981036165933284,
+   "ratio_low": 0.9979245115807258,
+   "ratio_high": 0.9982827537512536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=last hot_share=0.605 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "last",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.050352090161003,
+   "ratio_low": 1.0500623027016707,
+   "ratio_high": 1.0506419575934678,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=32768 skew=heavy hot_group=last hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "last",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7918965587091858,
+   "ratio_low": 0.7916227535833249,
+   "ratio_high": 0.7921704585382959,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=4096 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 4096,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9825876580442813,
+   "ratio_low": 0.9822230471790404,
+   "ratio_high": 0.9829524042566649,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=4096 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 4096,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9814937215826408,
+   "ratio_low": 0.9810404198549411,
+   "ratio_high": 0.9819472327639492,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=4096 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 4096,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5827749794866866,
+   "ratio_low": 0.5826110269752858,
+   "ratio_high": 0.5829389781359473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=2048 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 2048,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0016681344549152,
+   "ratio_low": 1.0012217497524438,
+   "ratio_high": 1.002114718173541,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=2048 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 2048,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9982031782230951,
+   "ratio_low": 0.9977253726946427,
+   "ratio_high": 0.9986812125701475,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=2944 n_out=1536 tiles_per_group=276 tiles=8832 tokens=2048 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 2944,
+    "n_out": 1536,
+    "tiles_per_group": 276,
+    "tiles": 8832,
+    "tokens": 2048,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.601267216997944,
+   "ratio_low": 0.6010102746584582,
+   "ratio_high": 0.6015242691847462,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9882257140187924,
+   "ratio_low": 0.9881109395262883,
+   "ratio_high": 0.9883405018429822,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001932450448905,
+   "ratio_low": 1.0017062674786237,
+   "ratio_high": 1.0021586844907806,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=heavy hot_group=first hot_share=0.605 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "heavy",
+    "hot_group": "first",
+    "hot_share": 0.605,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5774758900362493,
+   "ratio_low": 0.577303386934979,
+   "ratio_high": 0.5776484446828954,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent grid-stride, grid 256 (= CUs)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent grid-stride, grid 256 (= CUs)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9908639353274996,
+   "ratio_low": 0.9906598145883284,
+   "ratio_high": 0.9910680981247775,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"grid-stride, grid 512 (2x CU cap)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "grid-stride, grid 512 (2x CU cap)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9846783168666083,
+   "ratio_low": 0.9843666489968887,
+   "ratio_high": 0.984990083415881,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_wgrad_variable_k groups=32 m_out=512 n_out=512 tiles_per_group=16 tiles=512 tokens=32768 skew=balanced hot_group=first hot_share=0.031 dtype=bf16 tile=128x128\", [\"persistent across groups (grid = tiles per group)\", \"one tile per workgroup\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_wgrad_variable_k",
+    "groups": 32,
+    "m_out": 512,
+    "n_out": 512,
+    "tiles_per_group": 16,
+    "tiles": 512,
+    "tokens": 32768,
+    "skew": "balanced",
+    "hot_group": "first",
+    "hot_share": 0.031,
+    "dtype": "bf16",
+    "tile": "128x128"
+   },
+   "labels": [
+    "persistent across groups (grid = tiles per group)",
+    "one tile per workgroup"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.07222090866321307,
+   "ratio_low": 0.07218601214119569,
+   "ratio_high": 0.07225582205508117,
+   "median": null
+  }
+ ]
+}
