@@ -1,0 +1,611 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=8\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=16\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": 16
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=64\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": 64
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=256\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": 256
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=8 vs 16\", [\"8 MFMA per chase step\", \"16 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": "8 vs 16"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "16 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0038689379544505,
+   "ratio_low": 1.0031131243999694,
+   "ratio_high": 1.004625320990195,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=8 vs 64\", [\"8 MFMA per chase step\", \"64 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": "8 vs 64"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "64 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0200870228196262,
+   "ratio_low": 1.0188817477105654,
+   "ratio_high": 1.0212937236958004,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 mfma_per_step=8 vs 256\", [\"8 MFMA per chase step\", \"256 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "mfma_per_step": "8 vs 256"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "256 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.7607474038887334,
+   "ratio_low": 2.7546015736344205,
+   "ratio_high": 2.766906946191234,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 mfma_per_step=8\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 mfma_per_step=16\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "mfma_per_step": 16
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 mfma_per_step=64\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "mfma_per_step": 64
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 mfma_per_step=8 vs 16\", [\"8 MFMA per chase step\", \"16 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "mfma_per_step": "8 vs 16"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "16 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001112981626916,
+   "ratio_low": 0.9998708855961697,
+   "ratio_high": 1.000351768534879,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 mfma_per_step=8 vs 64\", [\"8 MFMA per chase step\", \"64 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "mfma_per_step": "8 vs 64"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "64 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0043721877914737,
+   "ratio_low": 1.0039553328464075,
+   "ratio_high": 1.0047892158199825,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=2 waves_per_simd=2 mfma_per_step=8\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 2,
+    "waves_per_simd": 2,
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=2 waves_per_simd=2 mfma_per_step=16\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 2,
+    "waves_per_simd": 2,
+    "mfma_per_step": 16
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=2 waves_per_simd=2 mfma_per_step=64\", null, \"v_mfma in the ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 2,
+    "waves_per_simd": 2,
+    "mfma_per_step": 64
+   },
+   "labels": null,
+   "what": "v_mfma in the ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=2 waves_per_simd=2 mfma_per_step=8 vs 16\", [\"8 MFMA per chase step\", \"16 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 2,
+    "waves_per_simd": 2,
+    "mfma_per_step": "8 vs 16"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "16 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.097276353548666,
+   "ratio_low": 1.0964458504604448,
+   "ratio_high": 1.098107485701587,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=2 waves_per_simd=2 mfma_per_step=8 vs 64\", [\"8 MFMA per chase step\", \"64 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 2,
+    "waves_per_simd": 2,
+    "mfma_per_step": "8 vs 64"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "64 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.1358718741163907,
+   "ratio_low": 3.105849001422144,
+   "ratio_high": 3.16618496468163,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=1 chains=64 per wave mfma_per_step=8\", null, \"time at 1 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 1,
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 1 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9395819993662023
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 1 chains=64 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"1 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 1",
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "1 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9394187062640599,
+   "ratio_low": 0.9389055511930458,
+   "ratio_high": 0.9399321417979242,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=4 chains=64 per wave mfma_per_step=8\", null, \"time at 4 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 4,
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 4 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0326184535739684
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 4 chains=64 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"4 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 4",
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "4 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0323309145477997,
+   "ratio_low": 1.0317518922085713,
+   "ratio_high": 1.032910261836148,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 chains=64 per wave mfma_per_step=8\", null, \"time at 8 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 8 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0449146925748898
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 8 chains=64 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"8 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 8",
+    "chains": "64 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "8 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0447139745886618,
+   "ratio_low": 1.044252797653466,
+   "ratio_high": 1.0451753551950054,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 chains=1 per wave mfma_per_step=8 vs 16\", [\"8 MFMA per chase step\", \"16 MFMA per chase step\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 2,
+    "chains": "1 per wave",
+    "mfma_per_step": "8 vs 16"
+   },
+   "labels": [
+    "8 MFMA per chase step",
+    "16 MFMA per chase step"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.28021083200931,
+   "ratio_low": 1.2798286121506348,
+   "ratio_high": 1.2805931660176602,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=1 chains=1 per wave mfma_per_step=8\", null, \"time at 1 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 1,
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 1 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.739521411593222
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 1 chains=1 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"1 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 1",
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "1 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7395304109650054,
+   "ratio_low": 1.738998425190448,
+   "ratio_high": 1.7400625594820127,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=4 chains=1 per wave mfma_per_step=8\", null, \"time at 4 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 4,
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 4 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6286866600296197
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 4 chains=1 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"4 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 4",
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "4 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6286919627162003,
+   "ratio_low": 0.6285285235673229,
+   "ratio_high": 0.6288554443649077,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=8 chains=1 per wave mfma_per_step=8\", null, \"time at 8 waves/SIMD over time at 2\"]",
+   "kind": "value",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": 8,
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": null,
+   "what": "time at 8 waves/SIMD over time at 2",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4235720290346957
+  },
+  {
+   "key": "[\"comparison\", \"op=pointer_chase_microbench table_mib=1024 waves_per_simd=2 vs 8 chains=1 per wave mfma_per_step=8\", [\"2 waves per SIMD\", \"8 waves per SIMD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "pointer_chase_microbench",
+    "table_mib": 1024,
+    "waves_per_simd": "2 vs 8",
+    "chains": "1 per wave",
+    "mfma_per_step": 8
+   },
+   "labels": [
+    "2 waves per SIMD",
+    "8 waves per SIMD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4236178800806507,
+   "ratio_low": 0.4235094615834679,
+   "ratio_high": 0.42372632633298796,
+   "median": null
+  }
+ ]
+}

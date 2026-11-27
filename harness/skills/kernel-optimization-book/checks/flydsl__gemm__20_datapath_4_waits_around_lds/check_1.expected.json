@@ -1,0 +1,457 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=4 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 50.7 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 50.7 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.7122756953903
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008588617824832,
+   "ratio_low": 0.9999347439206637,
+   "ratio_high": 1.0017838336938572,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=4 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 4,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9995413962080929,
+   "ratio_low": 0.9984137931118452,
+   "ratio_high": 1.0006702728131316,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 89.0 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 89.0 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 88.95213303324769
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9986681218528424,
+   "ratio_low": 0.9976185322195908,
+   "ratio_high": 0.9997188157542711,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999387833514156,
+   "ratio_low": 0.99824921228766,
+   "ratio_high": 1.000527753472754,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=32 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 86.8 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 86.8 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 86.82840440615973
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=32 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000871676324419,
+   "ratio_low": 0.9988362144610153,
+   "ratio_high": 1.0013396875110165,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=32 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979673038449187,
+   "ratio_low": 0.9965178491716812,
+   "ratio_high": 0.9994188667782857,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=64 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 86.2 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 86.2 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 86.2149867271836
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017857545526254,
+   "ratio_low": 1.0005953254477047,
+   "ratio_high": 1.0029775999358534,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=64 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 64,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001307613728985,
+   "ratio_low": 0.9988586214087612,
+   "ratio_high": 1.0014045215263734,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=1536 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 88.6 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 88.6 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 88.6250637675107
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.006131796988774,
+   "ratio_low": 1.0052584984371224,
+   "ratio_high": 1.0070058542013682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9829692425686211,
+   "ratio_low": 0.9818457972422078,
+   "ratio_high": 0.9840939733610465,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 90.2 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 90.2 dB)",
+   "unit": "dB",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 42.25982272997591
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991279719052809,
+   "ratio_low": 0.9986774725854835,
+   "ratio_high": 0.9995786744434774,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=16 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996651338956277,
+   "ratio_low": 0.9990652199519254,
+   "ratio_high": 1.000265408072809,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", null, \"SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 49.3 dB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": null,
+   "what": "SNR dB vs baseline, bare s_barrier WITHOUT spare slot (fence arm: 49.3 dB)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.30032944863727
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"bare s_barrier loop barrier, one spare ring slot per operand\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "bare s_barrier loop barrier, one spare ring slot per operand",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9967783512734819,
+   "ratio_low": 0.9960601137413425,
+   "ratio_high": 0.9974971067112633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=7168 m=128 kernel=flydsl skinny DMA-ring 2ad128ac\", [\"inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered\", \"gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 128,
+    "kernel": "flydsl skinny DMA-ring 2ad128ac"
+   },
+   "labels": [
+    "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered",
+    "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9970379018328693,
+   "ratio_low": 0.9962987384518863,
+   "ratio_high": 0.9977776136060992,
+   "median": null
+  }
+ ]
+}

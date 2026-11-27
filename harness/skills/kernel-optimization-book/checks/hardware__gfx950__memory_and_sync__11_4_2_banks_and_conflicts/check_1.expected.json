@@ -1,0 +1,940 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=32l pattern_b=64l waves=4096\", [\"ds_read_b32 lane l at dword 32l\", \"ds_read_b32 lane l at dword 64l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "32l",
+    "pattern_b": "64l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword 32l",
+    "ds_read_b32 lane l at dword 64l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000060107284778,
+   "ratio_low": 0.9997812085256655,
+   "ratio_high": 1.0002308634783799,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=32l+(l&31) waves=4096\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 32l+(l&31)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l&31)",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 32l+(l&31)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002437508938767,
+   "ratio_low": 1.0020588437945823,
+   "ratio_high": 1.0028163171756375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=2l waves=4096\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 2l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "2l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 2l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5791124803491239,
+   "ratio_low": 1.578414005829595,
+   "ratio_high": 1.5798112639552757,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=32l+(l>>1) waves=4096\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 32l+(l>>1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l>>1)",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 32l+(l>>1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5865382281349647,
+   "ratio_low": 1.5858722877061229,
+   "ratio_high": 1.5872044482059051,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=32l waves=4096\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 23.33611033040115,
+   "ratio_low": 23.322713774796423,
+   "ratio_high": 23.349514580980994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=2l pattern_b=16l waves=4096\", [\"ds_read_b32 lane l at dword 2l\", \"ds_read_b32 lane l at dword 16l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "2l",
+    "pattern_b": "16l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword 2l",
+    "ds_read_b32 lane l at dword 16l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 7.4072375728953554,
+   "ratio_low": 7.403192653721192,
+   "ratio_high": 7.411284702112115,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 37.892575
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=2l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 2l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "2l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 2l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59.86875
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=16l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 16l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "16l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 16l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 443.63262499999996
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=32l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 32l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "32l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 32l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 885.0676249999999
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=64l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 64l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "64l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 64l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 885.04355
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=32l+(l>>1) waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 32l+(l>>1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "32l+(l>>1)",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 32l+(l>>1)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 60.144675
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b32 pattern=32l+(l&31) waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b32 at dword 32l+(l&31)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern": "32l+(l&31)",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b32 at dword 32l+(l&31)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38.0125
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=32l pattern_b=64l waves=4096\", [\"ds_write_b32 lane l at dword 32l\", \"ds_write_b32 lane l at dword 64l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "32l",
+    "pattern_b": "64l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword 32l",
+    "ds_write_b32 lane l at dword 64l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998941428463242,
+   "ratio_low": 0.9997218527642854,
+   "ratio_high": 1.0000664626204943,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=32l+(l&31) waves=4096\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 32l+(l&31)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l&31)",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 32l+(l&31)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999886962856146,
+   "ratio_low": 0.9996332414198766,
+   "ratio_high": 1.000140748690601,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=2l waves=4096\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 2l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "2l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 2l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9715767988513201,
+   "ratio_low": 0.9712667202870658,
+   "ratio_high": 0.9718869764086873,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=32l+(l>>1) waves=4096\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 32l+(l>>1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l>>1)",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 32l+(l>>1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9764165908870871,
+   "ratio_low": 0.976067340065272,
+   "ratio_high": 0.9767659666758298,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=32l waves=4096\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 13.870345793189273,
+   "ratio_low": 13.866680336410493,
+   "ratio_high": 13.874012218878638,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.7468
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=2l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword 2l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "2l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword 2l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 61.944649999999996
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=32l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword 32l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "32l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword 32l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 883.98125
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=64l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword 64l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "64l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword 64l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 883.998225
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=32l+(l>>1) waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword 32l+(l>>1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "32l+(l>>1)",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword 32l+(l>>1)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 62.23795
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b32 pattern=32l+(l&31) waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b32 at dword 32l+(l&31)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern": "32l+(l&31)",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b32 at dword 32l+(l&31)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.74277500000001
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b64 pattern_a=32l pattern_b=64l waves=4096\", [\"ds_read_b64 lane l at dword 32l\", \"ds_read_b64 lane l at dword 64l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern_a": "32l",
+    "pattern_b": "64l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b64 lane l at dword 32l",
+    "ds_read_b64 lane l at dword 64l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9931315992103456,
+   "ratio_low": 1.992498902530424,
+   "ratio_high": 1.9937644967963195,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b64 pattern_a=2l pattern_b=4l waves=4096\", [\"ds_read_b64 lane l at dword 2l\", \"ds_read_b64 lane l at dword 4l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern_a": "2l",
+    "pattern_b": "4l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b64 lane l at dword 2l",
+    "ds_read_b64 lane l at dword 4l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3955150649422157,
+   "ratio_low": 1.3950424762268294,
+   "ratio_high": 1.3959878137531532,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b64 pattern_a=2l pattern_b=32l waves=4096\", [\"ds_read_b64 lane l at dword 2l\", \"ds_read_b64 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern_a": "2l",
+    "pattern_b": "32l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_read_b64 lane l at dword 2l",
+    "ds_read_b64 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 9.301476430885879,
+   "ratio_low": 9.296206986506323,
+   "ratio_high": 9.30674886218732,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b64 pattern=2l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b64 at dword 2l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern": "2l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b64 at dword 2l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 47.7526
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b64 pattern=4l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b64 at dword 4l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern": "4l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b64 at dword 4l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 66.63672499999998
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b64 pattern=32l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b64 at dword 32l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern": "32l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b64 at dword 32l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 444.351825
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b64 pattern=64l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b64 at dword 64l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern": "64l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b64 at dword 64l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 885.4858750000001
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_read_b64 pattern=l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_read_b64 at dword l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b64",
+    "pattern": "l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_read_b64 at dword l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 885.62655
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b64 pattern_a=32l pattern_b=64l waves=4096\", [\"ds_write_b64 lane l at dword 32l\", \"ds_write_b64 lane l at dword 64l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern_a": "32l",
+    "pattern_b": "64l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b64 lane l at dword 32l",
+    "ds_write_b64 lane l at dword 64l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000044742625215,
+   "ratio_low": 0.9998502642146019,
+   "ratio_high": 1.0002392588633446,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b64 pattern_a=2l pattern_b=4l waves=4096\", [\"ds_write_b64 lane l at dword 2l\", \"ds_write_b64 lane l at dword 4l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern_a": "2l",
+    "pattern_b": "4l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b64 lane l at dword 2l",
+    "ds_write_b64 lane l at dword 4l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2302375458224513,
+   "ratio_low": 1.2298353072095418,
+   "ratio_high": 1.2306399159943595,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b64 pattern_a=2l pattern_b=32l waves=4096\", [\"ds_write_b64 lane l at dword 2l\", \"ds_write_b64 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern_a": "2l",
+    "pattern_b": "32l",
+    "waves": 4096
+   },
+   "labels": [
+    "ds_write_b64 lane l at dword 2l",
+    "ds_write_b64 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 9.587707078429087,
+   "ratio_low": 9.584038078714068,
+   "ratio_high": 9.591377482725225,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b64 pattern=2l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b64 at dword 2l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern": "2l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b64 at dword 2l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 92.225
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b64 pattern=4l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b64 at dword 4l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern": "4l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b64 at dword 4l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 113.4783
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b64 pattern=32l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b64 at dword 32l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern": "32l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b64 at dword 32l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 884.306525
+  },
+  {
+   "key": "[\"value\", \"op=lds_bank_conflict instr=ds_write_b64 pattern=64l waves=4096\", null, \"time of 1024x256 threads x 2048 ds_write_b64 at dword 64l\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b64",
+    "pattern": "64l",
+    "waves": 4096
+   },
+   "labels": null,
+   "what": "time of 1024x256 threads x 2048 ds_write_b64 at dword 64l",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 884.3815999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=32l pattern_b=64l waves=256\", [\"ds_read_b32 lane l at dword 32l\", \"ds_read_b32 lane l at dword 64l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "32l",
+    "pattern_b": "64l",
+    "waves": 256
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword 32l",
+    "ds_read_b32 lane l at dword 64l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0005266939369584,
+   "ratio_low": 1.0002495211567175,
+   "ratio_high": 1.0008039435227847,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=2l waves=256\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 2l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "2l",
+    "waves": 256
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 2l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9983672940871218,
+   "ratio_low": 0.9978136489876361,
+   "ratio_high": 0.9989212463811388,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=32l+(l>>1) waves=256\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 32l+(l>>1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l>>1)",
+    "waves": 256
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 32l+(l>>1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.998242491103419,
+   "ratio_low": 0.9976185005031567,
+   "ratio_high": 0.998866871997435,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_read_b32 pattern_a=l pattern_b=32l waves=256\", [\"ds_read_b32 lane l at dword l\", \"ds_read_b32 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_read_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l",
+    "waves": 256
+   },
+   "labels": [
+    "ds_read_b32 lane l at dword l",
+    "ds_read_b32 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.3442733304054753,
+   "ratio_low": 2.3432154424150395,
+   "ratio_high": 2.345331695999029,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=2l waves=256\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 2l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "2l",
+    "waves": 256
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 2l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9994722988332602,
+   "ratio_low": 0.9988804162028907,
+   "ratio_high": 1.0000645321813357,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=32l+(l>>1) waves=256\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 32l+(l>>1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l+(l>>1)",
+    "waves": 256
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 32l+(l>>1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979824169799989,
+   "ratio_low": 0.9972334022384054,
+   "ratio_high": 0.9987319943011067,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_bank_conflict instr=ds_write_b32 pattern_a=l pattern_b=32l waves=256\", [\"ds_write_b32 lane l at dword l\", \"ds_write_b32 lane l at dword 32l\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_bank_conflict",
+    "instr": "ds_write_b32",
+    "pattern_a": "l",
+    "pattern_b": "32l",
+    "waves": 256
+   },
+   "labels": [
+    "ds_write_b32 lane l at dword l",
+    "ds_write_b32 lane l at dword 32l"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.35273939997681,
+   "ratio_low": 2.351524039168142,
+   "ratio_high": 2.3539553889321057,
+   "median": null
+  }
+ ]
+}

@@ -1,0 +1,377 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32 config=each at own best tile N 8\", [\"skw 2 K-split waves, tile N 8\", \"skw 4 K-split waves, tile N 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "config": "each at own best tile N 8"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 8",
+    "skw 4 K-split waves, tile N 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9440575658849374,
+   "ratio_low": 0.9432948232876344,
+   "ratio_high": 0.9448209252313792,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32 config=pinned tile N 16\", [\"skw 2 K-split waves, tile N 16\", \"skw 4 K-split waves, tile N 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "config": "pinned tile N 16"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 16",
+    "skw 4 K-split waves, tile N 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9450037628259638,
+   "ratio_low": 0.944484873663466,
+   "ratio_high": 0.9455229370602193,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=32\", null, \"aiter bf16 gemm (baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": null,
+   "what": "aiter bf16 gemm (baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.686125
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=32 config=each at own best tile N 16\", [\"skw 2 K-split waves, tile N 16\", \"skw 4 K-split waves, tile N 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 32,
+    "config": "each at own best tile N 16"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 16",
+    "skw 4 K-split waves, tile N 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.049501079245426,
+   "ratio_low": 1.0489316940490911,
+   "ratio_high": 1.0500707735176555,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=32 config=pinned tile N 8\", [\"skw 2 K-split waves, tile N 8\", \"skw 4 K-split waves, tile N 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 32,
+    "config": "pinned tile N 8"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 8",
+    "skw 4 K-split waves, tile N 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9506040789930906,
+   "ratio_low": 0.9493407999252438,
+   "ratio_high": 0.95186903909477,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=32\", null, \"aiter bf16 gemm (baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": null,
+   "what": "aiter bf16 gemm (baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 17.63225
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 config=each at own best tile N 16\", [\"skw 2 K-split waves, tile N 16\", \"skw 4 K-split waves, tile N 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "config": "each at own best tile N 16"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 16",
+    "skw 4 K-split waves, tile N 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9261009477481394,
+   "ratio_low": 0.9253773395493665,
+   "ratio_high": 0.9268251217796843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 config=pinned tile N 4\", [\"skw 2 K-split waves, tile N 4\", \"skw 4 K-split waves, tile N 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "config": "pinned tile N 4"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 4",
+    "skw 4 K-split waves, tile N 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0475767467613626,
+   "ratio_low": 1.0470912384824316,
+   "ratio_high": 1.0480624801575331,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128\", null, \"aiter bf16 gemm (baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": null,
+   "what": "aiter bf16 gemm (baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.7501
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 config=each at own best tile N 4\", [\"skw 2 K-split waves, tile N 4\", \"skw 4 K-split waves, tile N 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "config": "each at own best tile N 4"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 4",
+    "skw 4 K-split waves, tile N 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7744581806979268,
+   "ratio_low": 0.7728611654980745,
+   "ratio_high": 0.7760584959180964,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 config=pinned tile N 16\", [\"skw 2 K-split waves, tile N 16\", \"skw 4 K-split waves, tile N 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "config": "pinned tile N 16"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 16",
+    "skw 4 K-split waves, tile N 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985637673933537,
+   "ratio_low": 0.9980472700360685,
+   "ratio_high": 0.999080532042107,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=8\", null, \"aiter bf16 gemm (baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": null,
+   "what": "aiter bf16 gemm (baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.01215
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=32 config=each at own best tile N 16\", [\"skw 2 K-split waves, tile N 16\", \"skw 4 K-split waves, tile N 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 32,
+    "config": "each at own best tile N 16"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 16",
+    "skw 4 K-split waves, tile N 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0184223800669963,
+   "ratio_low": 1.01695030589504,
+   "ratio_high": 1.0198965851221975,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=32 config=pinned tile N 4\", [\"skw 2 K-split waves, tile N 4\", \"skw 4 K-split waves, tile N 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 32,
+    "config": "pinned tile N 4"
+   },
+   "labels": [
+    "skw 2 K-split waves, tile N 4",
+    "skw 4 K-split waves, tile N 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1496377629911112,
+   "ratio_low": 1.1491011411851972,
+   "ratio_high": 1.1501746353954734,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=2048 m=32\", null, \"aiter bf16 gemm (baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 32
+   },
+   "labels": null,
+   "what": "aiter bf16 gemm (baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.4411249999999995
+  },
+  {
+   "key": "[\"value\", \"op=hbm_stream pattern=copy bytes=2147483648\", null, \"copy TB/s (bytes moved / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hbm_stream",
+    "pattern": "copy",
+    "bytes": 2147483648
+   },
+   "labels": null,
+   "what": "copy TB/s (bytes moved / time)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.1435837817193075
+  },
+  {
+   "key": "[\"value\", \"op=hbm_stream pattern=fill bytes=2147483648\", null, \"fill TB/s (bytes moved / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hbm_stream",
+    "pattern": "fill",
+    "bytes": 2147483648
+   },
+   "labels": null,
+   "what": "fill TB/s (bytes moved / time)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.083385016325087
+  },
+  {
+   "key": "[\"value\", \"op=hbm_stream pattern=read (sum) bytes=2147483648\", null, \"read (sum) TB/s (bytes moved / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "hbm_stream",
+    "pattern": "read (sum)",
+    "bytes": 2147483648
+   },
+   "labels": null,
+   "what": "read (sum) TB/s (bytes moved / time)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.5245221023056
+  }
+ ]
+}

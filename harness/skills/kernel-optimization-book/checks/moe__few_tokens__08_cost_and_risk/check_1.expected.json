@@ -1,0 +1,254 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=144 sort_passes=1.0\", [\"sort head once (delivered)\", \"sort head twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 144,
+    "sort_passes": 1.0
+   },
+   "labels": [
+    "sort head once (delivered)",
+    "sort head twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0066466607794453,
+   "ratio_low": 1.0056333956167753,
+   "ratio_high": 1.0076609468969626,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=144 sort_passes=1.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 144,
+    "sort_passes": 1.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.22812500000000213
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=144 sort_passes=1.0\", [\"delivered fold, 2 nodes\", \"aiter fused_moe\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 144,
+    "sort_passes": 1.0
+   },
+   "labels": [
+    "delivered fold, 2 nodes",
+    "aiter fused_moe"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.129436113767894,
+   "ratio_low": 1.1276976414896616,
+   "ratio_high": 1.1311772660959476,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=288 sort_passes=1.0\", [\"sort head once (delivered)\", \"sort head twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 288,
+    "sort_passes": 1.0
+   },
+   "labels": [
+    "sort head once (delivered)",
+    "sort head twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0040799448377191,
+   "ratio_low": 1.0031323437021809,
+   "ratio_high": 1.0050284411172707,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=288 sort_passes=1.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 288,
+    "sort_passes": 1.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.21697500000000147
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=518 sort_passes=2.0\", [\"sort head once (delivered)\", \"sort head twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 518,
+    "sort_passes": 2.0
+   },
+   "labels": [
+    "sort head once (delivered)",
+    "sort head twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0025817843685212,
+   "ratio_low": 1.0019062639271117,
+   "ratio_high": 1.0032577602695714,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=518 sort_passes=2.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 518,
+    "sort_passes": 2.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.20485000000000042
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=64.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=554 sort_passes=3.0\", [\"sort head once (delivered)\", \"sort head twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 554,
+    "sort_passes": 3.0
+   },
+   "labels": [
+    "sort head once (delivered)",
+    "sort head twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0021297629190868,
+   "ratio_low": 1.0016450237753405,
+   "ratio_high": 1.0026147366489708,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=64.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=554 sort_passes=3.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 554,
+    "sort_passes": 3.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2050750000000079
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=64.0 n_experts=257 topk=9 model_dim=6144 inter_dim=256 stage1_workgroups=554 sort_passes=3.0\", [\"delivered fold, 2 nodes\", \"aiter fused_moe\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64.0,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "stage1_workgroups": 554,
+    "sort_passes": 3.0
+   },
+   "labels": [
+    "delivered fold, 2 nodes",
+    "aiter fused_moe"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1237236594423432,
+   "ratio_low": 1.1206020620073767,
+   "ratio_high": 1.1268539525337575,
+   "median": null
+  }
+ ]
+}

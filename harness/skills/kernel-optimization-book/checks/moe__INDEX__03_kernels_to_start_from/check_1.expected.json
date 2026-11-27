@@ -1,0 +1,76 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256 n_tokens=2\", [\"shuffled_16x16 hidden 6144 257 experts top-9 inter 256, all-m kernel (no sort, two launches at m<=2)\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256",
+    "n_tokens": 2
+   },
+   "labels": [
+    "shuffled_16x16 hidden 6144 257 experts top-9 inter 256, all-m kernel (no sort, two launches at m<=2)",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.991919723978767,
+   "ratio_low": 1.9873580359120255,
+   "ratio_high": 1.9964918827295233,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts256_topk6_inter_dim256 n_tokens=4\", [\"interleave_swiglu hidden 4096 256 experts top-6 inter 256, per-route kernel (one workgroup per route)\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts256_topk6_inter_dim256",
+    "n_tokens": 4
+   },
+   "labels": [
+    "interleave_swiglu hidden 4096 256 experts top-6 inter 256, per-route kernel (one workgroup per route)",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5739440753823992,
+   "ratio_low": 1.5715833225608087,
+   "ratio_high": 1.5763083744072388,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384 n_tokens=4\", [\"interleave_swiglu hidden 7168 384 experts top-6 inter 384, inter-384 kernel (routes one per workgroup row at m<=4)\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384",
+    "n_tokens": 4
+   },
+   "labels": [
+    "interleave_swiglu hidden 7168 384 experts top-6 inter 384, inter-384 kernel (routes one per workgroup row at m<=4)",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.127671108818317,
+   "ratio_low": 2.12429649780624,
+   "ratio_high": 2.131051080663731,
+   "median": null
+  }
+ ]
+}

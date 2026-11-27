@@ -1,0 +1,238 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=graph node work=fill of one int32 (torch)\", null, \"time of one node that does almost no work\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph node",
+    "work": "fill of one int32 (torch)"
+   },
+   "labels": null,
+   "what": "time of one node that does almost no work",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.242100000000001
+  },
+  {
+   "key": "[\"value\", \"op=graph node work=fill of one int32 (torch)\", null, \"time of two such nodes in one call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph node",
+    "work": "fill of one int32 (torch)"
+   },
+   "labels": null,
+   "what": "time of two such nodes in one call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.11205
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=1 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 1,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.32405
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=8 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.35905
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=16 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.553125
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=64 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.5390250000000005
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=256 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 256,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.007075
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=1024 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 1024,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 36.254275
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=4096 n_experts=257 topk=9 model_dim=6144\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 4096,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 135.194325
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=8 n_experts=513 topk=11 model_dim=4096\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 8,
+    "n_experts": 513,
+    "topk": 11,
+    "model_dim": 4096
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.656
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=88 n_experts=513 topk=11 model_dim=4096\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 88,
+    "n_experts": 513,
+    "topk": 11,
+    "model_dim": 4096
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.64805
+  },
+  {
+   "key": "[\"value\", \"op=moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out) n_tokens=320 n_experts=513 topk=11 model_dim=4096\", null, \"sort node alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "moe_sort (aiter mxfp4_moe_sort, BM 16, zeroes out)",
+    "n_tokens": 320,
+    "n_experts": 513,
+    "topk": 11,
+    "model_dim": 4096
+   },
+   "labels": null,
+   "what": "sort node alone",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.718175
+  }
+ ]
+}

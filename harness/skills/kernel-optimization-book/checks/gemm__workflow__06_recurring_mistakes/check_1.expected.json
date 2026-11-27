@@ -1,0 +1,205 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7171384993404166,
+   "ratio_low": 1.7158572177847962,
+   "ratio_high": 1.7184207376670362,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6172642082062159,
+   "ratio_low": 1.615578984076956,
+   "ratio_high": 1.618951190207046,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9224367173137078,
+   "ratio_low": 0.9219218172005982,
+   "ratio_high": 0.9229519050023164,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5188099629308485,
+   "ratio_low": 0.518441181402924,
+   "ratio_high": 0.5191790067832569,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.49167170850349207,
+   "ratio_low": 0.49151544072449277,
+   "ratio_high": 0.49182802596479375,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=16\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6659350450555074,
+   "ratio_low": 0.6650359212486423,
+   "ratio_high": 0.6668353844713256,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=128\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.33269739303318174,
+   "ratio_low": 0.33246829900761543,
+   "ratio_high": 0.33292664492063356,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=2048 m=16\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 16
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9981661237979272,
+   "ratio_low": 0.9960000550380932,
+   "ratio_high": 1.00033690325416,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=2048 m=128\", [\"split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)\", \"split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 2048,
+    "m": 128
+   },
+   "labels": [
+    "split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
+    "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5126981604696272,
+   "ratio_low": 0.5124469261674222,
+   "ratio_high": 0.5129495179429772,
+   "median": null
+  }
+ ]
+}

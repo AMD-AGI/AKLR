@@ -1,0 +1,292 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096 scored=True arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096,
+    "scored": true,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9179037904864293,
+   "ratio_low": 0.9175137812628997,
+   "ratio_high": 0.9182939654918769,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096 scored=True arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096,
+    "scored": true,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000220860443358,
+   "ratio_low": 0.9994501300210673,
+   "ratio_high": 1.0005943693812769,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 scored=True arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "scored": true,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9261661677812513,
+   "ratio_low": 0.925688206851668,
+   "ratio_high": 0.9266443754965757,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192 scored=True arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "scored": true,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9898678114981941,
+   "ratio_low": 0.9884163854213157,
+   "ratio_high": 0.9913213689011896,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=22016 k=4096 m=4096 scored=False arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 22016,
+    "k": 4096,
+    "m": 4096,
+    "scored": false,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9963644409220866,
+   "ratio_low": 0.995382027127122,
+   "ratio_high": 0.9973478243315694,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=22016 k=4096 m=4096 scored=False arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 22016,
+    "k": 4096,
+    "m": 4096,
+    "scored": false,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9990903058257736,
+   "ratio_low": 0.9983636158962633,
+   "ratio_high": 0.9998175246990927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=11008 m=4096 scored=False arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 11008,
+    "m": 4096,
+    "scored": false,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4621699339138443,
+   "ratio_low": 1.460789035186263,
+   "ratio_high": 1.4635521380190333,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=11008 m=4096 scored=False arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 11008,
+    "m": 4096,
+    "scored": false,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999418157433795,
+   "ratio_low": 0.9996166434615865,
+   "ratio_high": 1.0002670938027358,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=8192 m=11008 scored=False arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 8192,
+    "m": 11008,
+    "scored": false,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9994721268795145,
+   "ratio_low": 0.9987793676134512,
+   "ratio_high": 1.0001653666474946,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=4096 k=8192 m=11008 scored=False arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 4096,
+    "k": 8192,
+    "m": 11008,
+    "scored": false,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8950050762105412,
+   "ratio_low": 0.8941148139073826,
+   "ratio_high": 0.8958962249400917,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=1024 k=8192 m=2048 scored=False arm=8-wave 256-row tile, one launch\", [\"8-wave 256-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 1024,
+    "k": 8192,
+    "m": 2048,
+    "scored": false,
+    "arm": "8-wave 256-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 256-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8932689581285649,
+   "ratio_low": 0.8928535786571202,
+   "ratio_high": 0.8936845308456989,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=1024 k=8192 m=2048 scored=False arm=8-wave 208-row tile, one launch\", [\"8-wave 208-row tile, one launch\", \"static plan\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 1024,
+    "k": 8192,
+    "m": 2048,
+    "scored": false,
+    "arm": "8-wave 208-row tile, one launch"
+   },
+   "labels": [
+    "8-wave 208-row tile, one launch",
+    "static plan"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9937478707652018,
+   "ratio_low": 0.9935325745874609,
+   "ratio_high": 0.9939632135971193,
+   "median": null
+  }
+ ]
+}

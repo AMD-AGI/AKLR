@@ -1,0 +1,237 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=16 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", [\"GPU to itself\", \"another process ~90% busy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": [
+    "GPU to itself",
+    "another process ~90% busy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.910608365475841,
+   "ratio_low": 4.193679637077345,
+   "ratio_high": 8.330462570665045,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=16 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", null, \"max/min of the readings with the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": null,
+   "what": "max/min of the readings with the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.741235119574796
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=16 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=none\", null, \"max/min of the readings without the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "none"
+   },
+   "labels": null,
+   "what": "max/min of the readings without the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0189112643056313
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2732 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", [\"GPU to itself\", \"another process ~90% busy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2732,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": [
+    "GPU to itself",
+    "another process ~90% busy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.465491451270358,
+   "ratio_low": 2.4399654471468715,
+   "ratio_high": 2.4912844988830356,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=2732 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", null, \"max/min of the readings with the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2732,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": null,
+   "what": "max/min of the readings with the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0498247937834144
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=2732 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=none\", null, \"max/min of the readings without the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2732,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "none"
+   },
+   "labels": null,
+   "what": "max/min of the readings without the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0053250966264238
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=16384 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", [\"GPU to itself\", \"another process ~90% busy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16384,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": [
+    "GPU to itself",
+    "another process ~90% busy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4546772274147692,
+   "ratio_low": 1.4496712641073668,
+   "ratio_high": 1.459700477171352,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=16384 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=bf16 4096^3 GEMMs ~90% duty\", null, \"max/min of the readings with the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16384,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "bf16 4096^3 GEMMs ~90% duty"
+   },
+   "labels": null,
+   "what": "max/min of the readings with the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0162747740249574
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1280 k=7168 m=16384 kernel=FlyDSL gemm_n1280_k7168 67a621bf tenant=none\", null, \"max/min of the readings without the tenant\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 16384,
+    "kernel": "FlyDSL gemm_n1280_k7168 67a621bf",
+    "tenant": "none"
+   },
+   "labels": null,
+   "what": "max/min of the readings without the tenant",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0067988466504587
+  },
+  {
+   "key": "[\"value\", \"op=rocm-smi --showuse tenant=none, pad stopped\", null, \"GPU use %\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocm-smi --showuse",
+    "tenant": "none, pad stopped"
+   },
+   "labels": null,
+   "what": "GPU use %",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 36.0
+  },
+  {
+   "key": "[\"value\", \"op=rocm-smi --showuse tenant=bf16 GEMMs ~90% duty\", null, \"GPU use %\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocm-smi --showuse",
+    "tenant": "bf16 GEMMs ~90% duty"
+   },
+   "labels": null,
+   "what": "GPU use %",
+   "unit": "%",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 92.0
+  }
+ ]
+}

@@ -1,0 +1,1099 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 ruler=kbcheck graph, flushed, single call\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.061174490551429,
+   "ratio_low": 1.0603794353717437,
+   "ratio_high": 1.0619701418505014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0362039994607408,
+   "ratio_low": 1.033193413959918,
+   "ratio_high": 1.0392233573994587,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0070938023013525,
+   "ratio_low": 1.0068828294032866,
+   "ratio_high": 1.0073048194047247,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2325.299479166667
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1215.6530612244899
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2391.1901041666665
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=512 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 788.125
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=kbcheck graph, flushed, single call\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1131481986467726,
+   "ratio_low": 1.1105752284042747,
+   "ratio_high": 1.1157271299225255,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=kbcheck graph, flushed, single call\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3417753731301478,
+   "ratio_low": 1.326271409718009,
+   "ratio_high": 1.3574605761284857,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=kbcheck graph, flushed, single call\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.011581116297774,
+   "ratio_low": 1.0110709620661529,
+   "ratio_high": 1.0120915279369853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=kbcheck graph, flushed, single call\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4050790181412822,
+   "ratio_low": 1.3873724910886314,
+   "ratio_high": 1.4230115271146357,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2070880126779429,
+   "ratio_low": 1.202371044601886,
+   "ratio_high": 1.21182348568052,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0216129480168896,
+   "ratio_low": 1.0192953273847396,
+   "ratio_high": 1.0239358383341353,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1977003500696608,
+   "ratio_low": 1.1939009111307444,
+   "ratio_high": 1.2015118802433822,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1133539927663032,
+   "ratio_low": 1.1086622737005987,
+   "ratio_high": 1.118065566596,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0182651283750248,
+   "ratio_low": 1.0153608894446278,
+   "ratio_high": 1.021177674306265,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0429064011437892,
+   "ratio_low": 1.0392632092596608,
+   "ratio_high": 1.0465623644288353,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2308855504457143,
+   "ratio_low": 1.2271811283281067,
+   "ratio_high": 1.2346011548924083,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1667412672006023,
+   "ratio_low": 1.1627240370002827,
+   "ratio_high": 1.1707723769957088,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2026.10546875
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1357.8146258503402
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2389.252551020408
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 992.7395833333333
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no A/B DMA, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no A/B DMA, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2180.6692974064626
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no A/B DMA, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no A/B DMA, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1340.1354166666665
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no K-loop waitcnt+barrier, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no K-loop waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1973.5208333333333
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no K-loop waitcnt+barrier, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no K-loop waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1351.7755102040817
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no DMA, no waitcnt+barrier, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no DMA, no waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2132.055989583333
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=2048 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no DMA, no waitcnt+barrier, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no DMA, no waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1335.079506802721
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=kbcheck graph, flushed, single call\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1863083517192412,
+   "ratio_low": 1.1823869480752154,
+   "ratio_high": 1.19024276075593,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=kbcheck graph, flushed, single call\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2088834231949708,
+   "ratio_low": 1.1967583464812177,
+   "ratio_high": 1.2211313463344426,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=kbcheck graph, flushed, single call\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0024206552766728,
+   "ratio_low": 1.0018992038179129,
+   "ratio_high": 1.00294237813162,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=kbcheck graph, flushed, single call\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "kbcheck graph, flushed, single call"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.22605749759068,
+   "ratio_low": 1.21206247420502,
+   "ratio_high": 1.2402141138675757,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.32328983486594,
+   "ratio_low": 1.318421576638564,
+   "ratio_high": 1.3281760690871776,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"full kernel, zero inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "full kernel, zero inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0045200920637536,
+   "ratio_low": 1.0010389700601283,
+   "ratio_high": 1.0080133197003927,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2470418166814368,
+   "ratio_low": 1.2367394312997517,
+   "ratio_high": 1.2574300238149532,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no A/B DMA, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no A/B DMA, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1051436686195932,
+   "ratio_low": 1.101150927768351,
+   "ratio_high": 1.1091508870316336,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0054564481102701,
+   "ratio_low": 1.0037998075741963,
+   "ratio_high": 1.0071158227152741,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no K-loop waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no K-loop waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0254462208126498,
+   "ratio_low": 1.0212133494508944,
+   "ratio_high": 1.0296966371859104,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2054224451397473,
+   "ratio_low": 1.203809631469145,
+   "ratio_high": 1.207037419590483,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins what=cycles per call = wall x clock\", [\"no DMA, no waitcnt+barrier, random inputs\", \"full kernel, random inputs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "what": "cycles per call = wall x clock"
+   },
+   "labels": [
+    "no DMA, no waitcnt+barrier, random inputs",
+    "full kernel, random inputs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1249436885156225,
+   "ratio_low": 1.1213851819505682,
+   "ratio_high": 1.1285134873370553,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1835.1549479166665
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1394.591836734694
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2387.0729166666665
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=full kernel, zero inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "full kernel, zero inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1048.8061224489795
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no A/B DMA, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no A/B DMA, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2045.0425170068029
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no A/B DMA, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no A/B DMA, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1400.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no K-loop waitcnt+barrier, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no K-loop waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1805.959475977891
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no K-loop waitcnt+barrier, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no K-loop waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1395.9270833333333
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no DMA, no waitcnt+barrier, random inputs\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no DMA, no waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1942.2105389030612
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=1024 m=16384 ruler=sustained back-to-back graph, no flush, 1 s bins arm=no DMA, no waitcnt+barrier, random inputs\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 16384,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "no DMA, no waitcnt+barrier, random inputs"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1400.0
+  }
+ ]
+}

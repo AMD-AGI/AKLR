@@ -1,0 +1,436 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=stream torch_op=copy_ buffer_mib=8\", null, \"apparent TB/s of torch copy_ (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "copy_",
+    "buffer_mib": 8
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch copy_ (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.2047863062418336
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add_out buffer_mib=8\", null, \"apparent TB/s of torch add_out (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add_out",
+    "buffer_mib": 8
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch add_out (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.356963988919668
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=sum buffer_mib=8\", null, \"apparent TB/s of torch sum (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "sum",
+    "buffer_mib": 8
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch sum (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.46345196419923107
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=amax buffer_mib=8\", null, \"apparent TB/s of torch amax (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "amax",
+    "buffer_mib": 8
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch amax (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.43827399022100105
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add(x[1:],x[:-1]) counted 3 buffers buffer_mib=8\", null, \"apparent TB/s, half the reads cache-served\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add(x[1:],x[:-1]) counted 3 buffers",
+    "buffer_mib": 8
+   },
+   "labels": null,
+   "what": "apparent TB/s, half the reads cache-served",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.738389735586855
+  },
+  {
+   "key": "[\"comparison\", \"op=stream torch_op=add, cache-served vs distinct buffer_mib=8\", [\"add(x,z) 3 distinct buffers\", \"add(x[1:],x[:-1]) 2 distinct buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream",
+    "torch_op": "add, cache-served vs distinct",
+    "buffer_mib": 8
+   },
+   "labels": [
+    "add(x,z) 3 distinct buffers",
+    "add(x[1:],x[:-1]) 2 distinct buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9153428664179057,
+   "ratio_low": 0.9133452418446278,
+   "ratio_high": 0.9173448600991101,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=copy_ buffer_mib=64\", null, \"apparent TB/s of torch copy_ (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "copy_",
+    "buffer_mib": 64
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch copy_ (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.567311835099269
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add_out buffer_mib=64\", null, \"apparent TB/s of torch add_out (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add_out",
+    "buffer_mib": 64
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch add_out (fp32)",
+   "unit": "TB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.514710072566423
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=sum buffer_mib=64\", null, \"apparent TB/s of torch sum (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "sum",
+    "buffer_mib": 64
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch sum (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.415156397617455
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=amax buffer_mib=64\", null, \"apparent TB/s of torch amax (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "amax",
+    "buffer_mib": 64
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch amax (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.3013757219936313
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add(x[1:],x[:-1]) counted 3 buffers buffer_mib=64\", null, \"apparent TB/s, half the reads cache-served\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add(x[1:],x[:-1]) counted 3 buffers",
+    "buffer_mib": 64
+   },
+   "labels": null,
+   "what": "apparent TB/s, half the reads cache-served",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.88923888461814
+  },
+  {
+   "key": "[\"comparison\", \"op=stream torch_op=add, cache-served vs distinct buffer_mib=64\", [\"add(x,z) 3 distinct buffers\", \"add(x[1:],x[:-1]) 2 distinct buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream",
+    "torch_op": "add, cache-served vs distinct",
+    "buffer_mib": 64
+   },
+   "labels": [
+    "add(x,z) 3 distinct buffers",
+    "add(x[1:],x[:-1]) 2 distinct buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7327176071721403,
+   "ratio_low": 0.7319917485211831,
+   "ratio_high": 0.7334441856000379,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=copy_ buffer_mib=512\", null, \"apparent TB/s of torch copy_ (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "copy_",
+    "buffer_mib": 512
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch copy_ (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.688348816765956
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add_out buffer_mib=512\", null, \"apparent TB/s of torch add_out (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add_out",
+    "buffer_mib": 512
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch add_out (fp32)",
+   "unit": "TB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.2452419135272805
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=sum buffer_mib=512\", null, \"apparent TB/s of torch sum (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "sum",
+    "buffer_mib": 512
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch sum (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.486167996998036
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=amax buffer_mib=512\", null, \"apparent TB/s of torch amax (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "amax",
+    "buffer_mib": 512
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch amax (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.522259800112086
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add(x[1:],x[:-1]) counted 3 buffers buffer_mib=512\", null, \"apparent TB/s, half the reads cache-served\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add(x[1:],x[:-1]) counted 3 buffers",
+    "buffer_mib": 512
+   },
+   "labels": null,
+   "what": "apparent TB/s, half the reads cache-served",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.628722122392897
+  },
+  {
+   "key": "[\"comparison\", \"op=stream torch_op=add, cache-served vs distinct buffer_mib=512\", [\"add(x,z) 3 distinct buffers\", \"add(x[1:],x[:-1]) 2 distinct buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream",
+    "torch_op": "add, cache-served vs distinct",
+    "buffer_mib": 512
+   },
+   "labels": [
+    "add(x,z) 3 distinct buffers",
+    "add(x[1:],x[:-1]) 2 distinct buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6485498596496226,
+   "ratio_low": 0.6474657687695856,
+   "ratio_high": 0.6496357656882252,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=copy_ buffer_mib=2048\", null, \"apparent TB/s of torch copy_ (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "copy_",
+    "buffer_mib": 2048
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch copy_ (fp32)",
+   "unit": "TB/s",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.36253606588833
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add_out buffer_mib=2048\", null, \"apparent TB/s of torch add_out (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add_out",
+    "buffer_mib": 2048
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch add_out (fp32)",
+   "unit": "TB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.069353282799682
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=sum buffer_mib=2048\", null, \"apparent TB/s of torch sum (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "sum",
+    "buffer_mib": 2048
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch sum (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.647378670286091
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=amax buffer_mib=2048\", null, \"apparent TB/s of torch amax (fp32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "amax",
+    "buffer_mib": 2048
+   },
+   "labels": null,
+   "what": "apparent TB/s of torch amax (fp32)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.589952138425042
+  },
+  {
+   "key": "[\"value\", \"op=stream torch_op=add(x[1:],x[:-1]) counted 3 buffers buffer_mib=2048\", null, \"apparent TB/s, half the reads cache-served\"]",
+   "kind": "value",
+   "place": {
+    "op": "stream",
+    "torch_op": "add(x[1:],x[:-1]) counted 3 buffers",
+    "buffer_mib": 2048
+   },
+   "labels": null,
+   "what": "apparent TB/s, half the reads cache-served",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.233306892485299
+  },
+  {
+   "key": "[\"comparison\", \"op=stream torch_op=add, cache-served vs distinct buffer_mib=2048\", [\"add(x,z) 3 distinct buffers\", \"add(x[1:],x[:-1]) 2 distinct buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "stream",
+    "torch_op": "add, cache-served vs distinct",
+    "buffer_mib": 2048
+   },
+   "labels": [
+    "add(x,z) 3 distinct buffers",
+    "add(x[1:],x[:-1]) 2 distinct buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6573843772896233,
+   "ratio_low": 0.6571570773855269,
+   "ratio_high": 0.6576117558130454,
+   "median": null
+  }
+ ]
+}

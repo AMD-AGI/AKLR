@@ -1,0 +1,628 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 99.98694839929601
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.013051600703990522
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_gload waves_per_simd=1\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_gload",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.037288
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 61.294948648974724
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01529055042533775
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38.524301150352564
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.157495122352554
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=att_lds waves_per_simd=1\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "att_lds",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5050795
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.00508657348064
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.99491342651936
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=1\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.162211
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 83.22732527679813
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.771487933243883
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_indep waves_per_simd=4\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 85.1140715
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=1\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 1
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.3718475
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"ATT stall share: vmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: vmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"ATT stall share: lgkmcnt\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: lgkmcnt",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"ATT stall share: mfma\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: mfma",
+   "unit": "%",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.436212365572054
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"ATT stall share: s_nop\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: s_nop",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 76.5603539735508
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"ATT stall share: other\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "ATT stall share: other",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.003815173900482116
+  },
+  {
+   "key": "[\"value\", \"op=att_microbenchmark kernel=mfma16_chain waves_per_simd=4\", null, \"MfmaUtil\"]",
+   "kind": "value",
+   "place": {
+    "op": "att_microbenchmark",
+    "kernel": "mfma16_chain",
+    "waves_per_simd": 4
+   },
+   "labels": null,
+   "what": "MfmaUtil",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 87.6244925
+  }
+ ]
+}

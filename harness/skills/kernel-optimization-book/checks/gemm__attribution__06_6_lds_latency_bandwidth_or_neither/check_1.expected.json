@@ -1,0 +1,1516 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0 probe=halve reads 8->4\", [\"4 ds_read + 2 MFMA (halved reads)\", \"8 ds_read + 2 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0,
+    "probe": "halve reads 8->4"
+   },
+   "labels": [
+    "4 ds_read + 2 MFMA (halved reads)",
+    "8 ds_read + 2 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9202951414349523,
+   "ratio_low": 1.9191890806656013,
+   "ratio_high": 1.9214018396456256,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0 probe=halve reads 2->1\", [\"1 ds_read + 16 MFMA (halved reads)\", \"2 ds_read + 16 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0,
+    "probe": "halve reads 2->1"
+   },
+   "labels": [
+    "1 ds_read + 16 MFMA (halved reads)",
+    "2 ds_read + 16 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0136806220265835,
+   "ratio_low": 1.0133855746073335,
+   "ratio_high": 1.0139757553489506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0 probe=halve reads 2->1\", [\"1 ds_read + 8 MFMA (halved reads)\", \"2 ds_read + 8 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0,
+    "probe": "halve reads 2->1"
+   },
+   "labels": [
+    "1 ds_read + 8 MFMA (halved reads)",
+    "2 ds_read + 8 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9869378696391766,
+   "ratio_low": 0.9866402440628212,
+   "ratio_high": 0.9872355849959603,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0 probe=halve reads 8->4\", [\"4 ds_read + 2 MFMA (halved reads)\", \"8 ds_read + 2 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0,
+    "probe": "halve reads 8->4"
+   },
+   "labels": [
+    "4 ds_read + 2 MFMA (halved reads)",
+    "8 ds_read + 2 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0384299599088456,
+   "ratio_low": 1.0380338398561053,
+   "ratio_high": 1.0388262311234173,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0 probe=halve reads 2->1\", [\"1 ds_read + 16 MFMA (halved reads)\", \"2 ds_read + 16 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0,
+    "probe": "halve reads 2->1"
+   },
+   "labels": [
+    "1 ds_read + 16 MFMA (halved reads)",
+    "2 ds_read + 16 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1684327264478305,
+   "ratio_low": 1.168146456093759,
+   "ratio_high": 1.1687190669563892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0 probe=halve reads 2->1\", [\"1 ds_read + 8 MFMA (halved reads)\", \"2 ds_read + 8 MFMA\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0,
+    "probe": "halve reads 2->1"
+   },
+   "labels": [
+    "1 ds_read + 8 MFMA (halved reads)",
+    "2 ds_read + 8 MFMA"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.256980311935201,
+   "ratio_low": 1.2566370684440809,
+   "ratio_high": 1.2573236491813895,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.495024799434057
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1856162895155566
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0025
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.864045479362901
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9991079909533636
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2900493441990598
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.28380010716533033
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5025
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8163330799183549
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9595275468938274
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=32\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 32
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.018739680944128628
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=32\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 32
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8928382629111901
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=32\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 32
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0025
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=32\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 32
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4019877659415321
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=8 s_sleep=32\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 8,
+    "s_sleep": 32
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.46112486999559843
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0037869547800848894
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10336413175820053
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0315625
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11439126317698442
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.13197832644302754
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0012773249063642703
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10101179881597869
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0159375
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0585676548971695
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.06686301512703807
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.010719049136081057
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.09815638477792493
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0628125
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2259725537475105
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=16 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2605951533347085
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008609722296587987
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1514283292226246
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.063125
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2235976445297085
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2582475468802815
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0024306114786169014
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.14102081655760634
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.031875
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1112431072138696
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=8 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 8,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.12745299512307562
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.002865731495150463
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3245491993993887
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0025
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3842272067227147
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=8 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 8,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4824624502867835
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.00040914126618860097
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.44394496962979535
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5025
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.196555981317202
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=4 mfma_per_loop=2 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 4,
+    "mfma_per_loop": 2,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25053525293194184
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0007775292405337269
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.33147133796991607
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0315625
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.06590467713277524
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.07978389016142484
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.741006352059991e-05
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3395454342063145
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0159375
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03848446384644438
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=16 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 16,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04659978384855107
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0013321428152784584
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3743322620538577
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.063125
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0878885973135555
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=2 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 2,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11175084418468925
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_INST_LDS / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.8724113105539736e-05
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_WAIT_ANY / SQ_WAVE_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_WAIT_ANY / SQ_WAVE_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.38212254387456834
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.031875
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "SQ_LDS_IDX_ACTIVE / (GRBM_GUI_ACTIVE/8 x 256)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05479255002687537
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench lds_reads_per_loop=1 mfma_per_loop=8 waves_per_simd=1 s_sleep=0\", null, \"LDS port load (time of the pure-read loop scaled to these reads / time)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "lds_reads_per_loop": 1,
+    "mfma_per_loop": 8,
+    "waves_per_simd": 1,
+    "s_sleep": 0
+   },
+   "labels": null,
+   "what": "LDS port load (time of the pure-read loop scaled to these reads / time)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0702324927080733
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench variants=14\", null, \"rank correlation of LDS/MFMA ratio with port load\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "variants": 14
+   },
+   "labels": null,
+   "what": "rank correlation of LDS/MFMA ratio with port load",
+   "unit": "ratio",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8153846153846154
+  },
+  {
+   "key": "[\"value\", \"op=lds_microbench variants=14\", null, \"rank correlation of LdsUtil with port load\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_microbench",
+    "variants": 14
+   },
+   "labels": null,
+   "what": "rank correlation of LdsUtil with port load",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9912087912087912
+  }
+ ]
+}

@@ -1,0 +1,986 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU",
+   "unit": "waves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.633417
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU/32 over OccupancyPercent\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU/32 over OccupancyPercent",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000691973662081
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1\", null, \"VmemLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "VmemLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 286.48046899999997
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=1\", null, \"LdsLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "LdsLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4\", null, \"MeanOccupancyPerCU\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU",
+   "unit": "waves",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.005934
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4\", null, \"MeanOccupancyPerCU/32 over OccupancyPercent\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU/32 over OccupancyPercent",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000970192475462
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4\", null, \"VmemLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4
+   },
+   "labels": null,
+   "what": "VmemLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 244.96972649999998
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=mfma16_indep waves_per_simd_arg=4\", null, \"LdsLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "mfma16_indep",
+    "waves_per_simd_arg": 4
+   },
+   "labels": null,
+   "what": "LdsLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16384.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16384.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16384.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU",
+   "unit": "waves",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 26.6004775
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU/32 over OccupancyPercent\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU/32 over OccupancyPercent",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0001363253094833
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1\", null, \"VmemLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "VmemLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2409.2487475
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=stream_read waves_per_simd_arg=1\", null, \"LdsLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "stream_read",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "LdsLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU",
+   "unit": "waves",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9119573425
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU/32 over OccupancyPercent\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU/32 over OccupancyPercent",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000562032816998
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1\", null, \"VmemLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "VmemLatency",
+   "unit": "cycles",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1398.4741095
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_global waves_per_simd_arg=1\", null, \"LdsLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_global",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "LdsLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_LEVEL_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_LEVEL_WAVES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_ACCUM_PREV_HIRES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_ACCUM_PREV_HIRES",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1 pass=SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES\", null, \"SQ_WAVES\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1,
+    "pass": "SQ_LEVEL_WAVES+SQ_ACCUM_PREV_HIRES+SQ_WAVES"
+   },
+   "labels": null,
+   "what": "SQ_WAVES",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU",
+   "unit": "waves",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8756430675
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1\", null, \"MeanOccupancyPerCU/32 over OccupancyPercent\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "MeanOccupancyPerCU/32 over OccupancyPercent",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000811834967447
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1\", null, \"VmemLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "VmemLatency",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 257.90625
+  },
+  {
+   "key": "[\"value\", \"op=counter_microbenchmark kernel=chase_lds waves_per_simd_arg=1\", null, \"LdsLatency\"]",
+   "kind": "value",
+   "place": {
+    "op": "counter_microbenchmark",
+    "kernel": "chase_lds",
+    "waves_per_simd_arg": 1
+   },
+   "labels": null,
+   "what": "LdsLatency",
+   "unit": "cycles",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.592308
+  }
+ ]
+}

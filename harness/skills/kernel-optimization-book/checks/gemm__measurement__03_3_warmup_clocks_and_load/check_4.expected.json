@@ -1,0 +1,190 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=full-card HIP VALU FMA loop check=100 MHz s_memrealtime\", null, \"slowest block's s_memrealtime ms over event-pair ms of the dispatch\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP VALU FMA loop",
+    "check": "100 MHz s_memrealtime"
+   },
+   "labels": null,
+   "what": "slowest block's s_memrealtime ms over event-pair ms of the dispatch",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9765079757966417
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP VALU FMA loop dispatch_ms=10 batch_ms=200 clock=in-kernel s_memtime/s_memrealtime, last dispatch\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP VALU FMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "in-kernel s_memtime/s_memrealtime, last dispatch"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2386.406676863608
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP VALU FMA loop dispatch_ms=10 batch_ms=200 clock=rocm-smi --showclocks 0.1 s after the batch\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP VALU FMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "rocm-smi --showclocks 0.1 s after the batch"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2397.0
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP VALU FMA loop dispatch_ms=10 batch_ms=200 clock=rocm-smi over in-kernel\", null, \"rocm-smi sclk 0.1 s after the batch over in-kernel sclk\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP VALU FMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "rocm-smi over in-kernel"
+   },
+   "labels": null,
+   "what": "rocm-smi sclk 0.1 s after the batch over in-kernel sclk",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0038061875465045
+  },
+  {
+   "key": "[\"value\", \"op=rocm-smi --showclocks state=after 3 s idle, pad stopped probe=full-card HIP VALU FMA loop\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocm-smi --showclocks",
+    "state": "after 3 s idle, pad stopped",
+    "probe": "full-card HIP VALU FMA loop"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2398.0
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP bf16 MFMA loop check=100 MHz s_memrealtime\", null, \"slowest block's s_memrealtime ms over event-pair ms of the dispatch\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP bf16 MFMA loop",
+    "check": "100 MHz s_memrealtime"
+   },
+   "labels": null,
+   "what": "slowest block's s_memrealtime ms over event-pair ms of the dispatch",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9987424691901636
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP bf16 MFMA loop dispatch_ms=10 batch_ms=200 clock=in-kernel s_memtime/s_memrealtime, last dispatch\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP bf16 MFMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "in-kernel s_memtime/s_memrealtime, last dispatch"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2384.9889523053316
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP bf16 MFMA loop dispatch_ms=10 batch_ms=200 clock=rocm-smi --showclocks 0.1 s after the batch\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP bf16 MFMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "rocm-smi --showclocks 0.1 s after the batch"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2394.5
+  },
+  {
+   "key": "[\"value\", \"op=full-card HIP bf16 MFMA loop dispatch_ms=10 batch_ms=200 clock=rocm-smi over in-kernel\", null, \"rocm-smi sclk 0.1 s after the batch over in-kernel sclk\"]",
+   "kind": "value",
+   "place": {
+    "op": "full-card HIP bf16 MFMA loop",
+    "dispatch_ms": 10,
+    "batch_ms": 200,
+    "clock": "rocm-smi over in-kernel"
+   },
+   "labels": null,
+   "what": "rocm-smi sclk 0.1 s after the batch over in-kernel sclk",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0039116518646707
+  },
+  {
+   "key": "[\"value\", \"op=rocm-smi --showclocks state=after 3 s idle, pad stopped probe=full-card HIP bf16 MFMA loop\", null, \"sclk MHz\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocm-smi --showclocks",
+    "state": "after 3 s idle, pad stopped",
+    "probe": "full-card HIP bf16 MFMA loop"
+   },
+   "labels": null,
+   "what": "sclk MHz",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2400.0
+  }
+ ]
+}
