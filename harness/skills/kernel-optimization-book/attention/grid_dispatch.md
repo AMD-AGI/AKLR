@@ -67,7 +67,9 @@ rate can rise sharply and buy nothing.
   with 7,500-30,000 keys per request; batch 12-24 with 7,500) and at 396 MiB with 4 splits per request (batch 12 ×
   60,000 keys); plain order took 3.1% longer at 264 MiB (batch 8), 3.5% at 198 MiB (batch 48) and 5.7% at 396 MiB
   (batch 96, 480 workgroups) *(field, E41)*. The 3.1-3.5% gains are small: they can differ by GPU, so time both
-  orders at your footprint before relying on the remap. A higher L2 hit rate is not the test.
+  orders at your footprint before relying on the remap. A higher L2 hit rate is not the test. This is one kernel,
+  a decode whose grid is one or two rounds of 256 CUs. On a grid many rounds deep, or a backward body whose
+  co-resident workgroups reuse Q, dO or K/V, the remap was not timed below the MALL size: race it there.
 - **Use the remainder-spreading permutation.** `x*(G//8) + min(x, G%8) + bid//8` with `x = bid % 8`
   (`../gemm/schedule_and_locality.md` §2) is a bijection for every grid size `G` from 1 to 32,767, while the plain
   `x*(G//8) + bid//8` fails at exactly the 28,671 sizes with `G % 8 != 0` *(field, E40)*, so the
@@ -244,12 +246,16 @@ Read a pool from two or more points of a curve, never from an end point.
   S 2048, Hq 64 (1024 workgroups) *(field, E54, E55)*. At a 64-workgroup grid (B 1, S 1024, Hq 8, Hkv 1) the
   doubled read took 2.5% less time, a gap small enough to differ by GPU *(field, E55)*. The doubled-read arm also
   adds one VALU operation per extra element, so these are upper bounds of the byte cost.
-- **Two sharers per workgroup did not pay.** Running the same q-tile of two q-heads of one kv-head in an 8-wave
+- **Two sharers per workgroup did not pay on the one Triton forward timed; that does not close the merge.** Running
+  the same q-tile of two q-heads of one kv-head in an 8-wave
   workgroup, sharing one K/V tile, halves the K/V requests; against one head per 4-wave workgroup on the Triton
   forward it took 3.0% longer at B 4, Hq 64, Hkv 8, S 8192, D 64 causal (2 against 3 workgroups per CU), a loss
   small enough to differ by GPU, 12.4% longer at S 4096, D 128 causal (1 against 2 workgroups per CU) and 45%
   longer at a 64-workgroup grid, and made no difference without the mask (S 4096, D 64 and D 128) or at B 1,
-  S 2048 *(field, E54, E55)*. Time a merge against the unmerged kernel at your shape before keeping it.
+  S 2048 *(field, E54, E55)*. Every losing place dropped a workgroup per CU or halved a grid under 256 (next
+  bullet). The merge was not timed on a FlyDSL or assembly forward, with the occupancy kept, or at the power cap;
+  one unverified record has a sharer-merge round ahead by 1.8% on a full-causal D 64 forward and behind by 12%
+  with a window (`measurement.md` E20). Race the merge against the unmerged kernel at your shape and mask.
 - **Precondition: the merge or widening must leave more than one workgroup per CU, and no fewer workgroups than
   CUs** (`../gemm/grid_pricing.md` §4). On the Triton forward at D 128, S 4096 causal, where the merge left one
   workgroup per CU (248 VGPRs) it took 12.4% longer, and widening one head to an 8-wave, 256-row workgroup (no
@@ -258,7 +264,10 @@ Read a pool from two or more points of a curve, never from an end point.
   to 256 rows still took 33% longer at S 8192 causal *(field, E54, E55)*: more than one workgroup per CU is required
   but did not by itself make the change win. Count workgroups per CU (VGPRs, LDS) and workgroups against CUs before
   building it.
-- **A 16-wave workgroup lost at every place measured.** On the Triton forward (one workgroup per CU; 4 spills at
+- **A 16-wave workgroup lost at every place measured, on one Triton forward whose 16-wave builds spilled and ran one
+  workgroup per CU.** The ratios price those builds (the 2.7–3.5× at D 128 is a build with 103 spilled VGPRs),
+  not 16 waves as such; a 16-wave build without spills was not timed. On the Triton forward (one
+  workgroup per CU; 4 spills at
   D 64, 103 at D 128), 4 sharers × 128 rows in 16 waves against 2 sharers in 8 waves took 34.7% longer at B 4,
   S 8192, D 64 causal, 8.7% without the mask at S 4096, 18% at B 1, S 2048, 67% at a 64-workgroup grid, and 2.7×
   and 3.4× at D 128; 8 sharers × 64 rows in 16 waves against 4 in 8 took 8.6-67% longer at D 64 and 3.0× and 3.5×

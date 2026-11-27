@@ -60,7 +60,8 @@ combine → `grid_dispatch.md` §3; GEMM-side split-K → `../gemm/small_m.md` �
   workgroups against the 256 CUs: with 16–128 (row, head) workgroups, 512 lanes splitting the columns took 28–41%
   less time than one wave (two-pass); at 1536 (6 per CU) one wave took 19% less (two-pass) and 36% less (online)
   *(field, E61)*. One wave per workgroup (`../gemm/grid_pricing.md` §2) pays once the (row, head) pairs alone fill
-  the CUs.
+  the CUs. Two-pass against online was timed in that standalone Triton combine only. In a FlyDSL combine behind its
+  producer (next bullet, an online merge) the two were not raced: start two-pass and time both there.
 - On the MLA decode above (online merge, waves splitting the partials), one 64-lane wave per (row, head) made the
   whole call 17% slower than 256 lanes at 32 partials (batch 8, 768 pairs); at 16 and 11 partials the gap was 3.3%
   and 2.3%, a gain this small can differ by GPU and is to be timed at the reader's own shape; at 4 partials (batch

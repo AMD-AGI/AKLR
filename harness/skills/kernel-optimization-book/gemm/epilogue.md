@@ -142,7 +142,8 @@ How to choose:
   epilogue was rebuilt as a row merge *(field, E65)*. Swapping packed bf16 dwords (16 swaps per wave at m=893) or f32
   values (32) showed no difference at any m *(field, E65)*: the store width decides, not the swap count. The packed
   form got 12 `s_nop` against 4, because the compiler waits after the `v_cvt_pk_bf16_f32` that writes the swap's
-  operand.
+  operand. The row merge is the register store to start from there, not the end of the race: on the same GEMM
+  CShuffle beat it from m=2732 (next bullet). Race the two.
 - *(field, E65)* An LDS round trip for a wider store is not a loss by itself; what it races decides. On that GEMM
   CShuffle took 3.9% off the 8 B per-fragment register store at m=256 (small enough to differ by GPU), 8.4% at m=893,
   16% at m=2732 and 27% at m=16384, and took 5.2% (m=2732) and 6.1% (m=16384) off the packed row merge, 2.1% at m=893
@@ -270,11 +271,14 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
   - Narrow N (N=256, K=6144, 96 K steps of 64; m 256–1024): no policy beat the default. On the direct C store at m=256
     `sc1` took 3.0% and `nt` 3.7% longer than the default, gaps small enough to differ by GPU; on the split-K
     last-arrival store at m=512 and 1024 neither differed from it *(field, E77)*. A few KiB of C per tile behind a
-    long K loop leaves the policy nothing to win. N 64–128 were not raced.
-- **Leave sub-line stores of 2–4 B per lane at the default.** On a bf16 GEMM (N=2048, K=2048, m=256, K split over
+    long K loop left the policy nothing to win at N=256. N 64–128 were not raced: race the policy there.
+- **On one GEMM no policy beat the default on sub-line stores of 2–4 B per lane; start there and race it on
+  yours.** On a bf16 GEMM (N=2048, K=2048, m=256, K split over
   4 waves, 1 MiB of C stored 2 B per lane) `sc1` took 4.0% longer than the default, a gap small enough to differ by
   GPU, and `nt` and `sc0` showed no difference *(field, E87)*. At 4 B per lane on the same GEMM no policy beat the
-  default at m 1024–4096 *(field, E86)*.
+  default at m 1024–4096 *(field, E86)*. Other N and K were not timed. An unverified record of a HIP store
+  microbenchmark has `nt` at 4 B per lane from 38% faster to 30% slower (§ Unverified records, §5): at 4 B per
+  lane race `nt` against the default on your kernel.
 - **`sc1` on whole-line C stores is a candidate to race, not one to avoid.** It beat the default at every m of both
   GEMMs above: by 2.4–15.8% at N=1536, K=128 (m 16–16384) and by 3.0–3.6% at N=3072, K=512 (m 35107–342073); the gains
   under 5% can differ by GPU *(field, E21, E22)*. Turbo uses system scope `sc0|sc1|nt` (aux=19; agent scope is `sc1`
@@ -293,8 +297,11 @@ At one wave per SIMD nothing overlaps the epilogue unless you put it inside MFMA
 - **Do not cache split-K partials (aux 0) when one tile's splits can run on different XCDs and fold in the same
   kernel:** the folding workgroup reads stale partials. On a bf16 GEMM (N=144, K=7168, 2–3 splits folded by the
   last-arriving workgroup) aux-0 partials gave wrong output at every m from 40 to 112, SNR 3.7–10.8 dB in every run on
-  both GPUs *(field, E78)*. Store them with `sc1` (aux=16) or `sc0|sc1` (aux=17), which showed no difference there,
-  and do not add `nt`: aux 18 (`sc1|nt`) took 5.4–7.9% longer than aux 17 at m 40–112 *(field, E78)*.
+  both GPUs *(field, E78)*. Store them with `sc1` (aux=16) or `sc0|sc1` (aux=17), which showed no difference there.
+  On that GEMM adding `nt` lost: aux 18 (`sc1|nt`) took 5.4–7.9% longer than aux 17 at m 40–112 *(field, E78)*.
+  This is the spread placement only. With every split of a tile on one XCD the partials can stay XCD-local, and
+  on another kernel that pair was ahead by up to 25% at m ≤ 64 (`small_m.md` §4, Where the fold runs). Race the
+  placement together with the scope, not the scope on one placement.
 
 In FlyDSL: `../flydsl/gemm.md` § epilogue §5.
 

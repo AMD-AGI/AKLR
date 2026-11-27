@@ -298,7 +298,8 @@ against 13.22 µs), where it made 16 tiles. The same code object at one per CU (
 1.82× at N=6144, K=16384, m=1024 (384 tiles, 256 K steps). At 192 tiles (N=6144, K=1536, m=512) and 16 tiles
 (N=128) there was no difference, since one workgroup per CU already holds the whole grid. Compare occupancy on one
 tile; expect nothing from it when the tile count is at most 256; at these shapes build the larger tile at one
-workgroup per CU first.
+workgroup per CU first. Only this one two-per-CU tile (128×128×64, 8 waves) was timed against the tuned kernels.
+Another tile or wave count at two per CU was not: this does not close it.
 
 The compiler's `; Occupancy:` comment in the ISA does **not** apply this quantization. Example:
 `llc -mcpu=gfx950` reports a kernel using 96 VGPRs with `amdgpu-flat-work-group-size=512,512` as
@@ -316,12 +317,15 @@ ceil(K_real / inst_k) < ceil(K_pad / inst_k)
 last iteration's feed bytes. Confirm the granule from counters: `SQ_INSTS_MFMA` should equal
 `M·N·K / (m·n·k of the instruction)`.
 
-A bigger MFMA shape is not a throughput lever. *(field, E60)* On a bf16 FlyDSL GEMM (4-stage pipeline, 2×2 waves),
+A bigger MFMA shape was not a throughput lever on the one loop timed here. *(field, E60)* On a bf16 FlyDSL GEMM
+(4-stage pipeline, 2×2 waves),
 swapping only the main-loop MFMA from 16×16×32 to 32×32×16, on the same tile and pipeline, made no difference at
 any of the six places tried: 128×128 tiles at N=6144, K=1536, m 256–4096 (96–1536 tiles, 24 K steps per tile), at
 N=6144, K=512, m=4096 (8 K steps; 1.0%, the largest gap) and at N=2048, K=7168, m=1024 (128 tiles, 112 K steps),
-and 64×64 tiles at N=6144, K=1536, m=4096. Choose the atom for K granularity (above) or to fit a tile in the
-register file, not for speed.
+and 64×64 tiles at N=6144, K=1536, m=4096. Choose the atom first for K granularity (above) or to fit a tile in the
+register file. That is one 4-wave loop: on an 8-wave 256×256 tile the larger atom took 3–5% longer at 384–1536
+tiles, and one record at the power cap has the smaller atom 10.8% faster on a grouped GEMM (`mainloop.md` §5). On
+another loop, or at the power cap, race the two atoms.
 
 What the larger atom lets you build is a larger tile, and the tile count against the 256 CUs decides whether that
 tile pays. *(field, E61)* At N=6144, K=1536 a 256×384 tile (32×32×16, 2×4 waves, C staged through LDS in two halves)

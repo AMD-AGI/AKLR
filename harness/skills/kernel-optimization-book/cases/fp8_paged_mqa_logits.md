@@ -18,6 +18,14 @@ One FlyDSL kernel for the DeepSeek-V4 indexer's fp8 paged MQA logits, `logits[b,
 k_t) · scale_t`, added for DeepSeek-V4-Flash with one query token per request, as in decode. "batch" is the number of
 requests in a call.
 
+This kernel is one structure of the op, request-major: a workgroup serves one request. All the code on this page is
+for it. The other structure is page-major: a workgroup serves a range of pool pages and every block-table reference
+to them. On 32-head kernels page-major was 1.06–2.42× as fast at batch 4–48 where requests share pages (r of 1.54
+or more, § Mechanism), which this page's sizes reach from batch 32 up; at batch 1 it lost. It is not closed by this
+page and was not built at 64 heads. Two 32-head kernels with a page-major path are
+`../checks/structure__logits_request_or_page_major/p2A/kernel.py` and
+`../checks/structure__logits_request_or_page_major/p2B/kernel.py`.
+
 Floors, measured on 32-head probe kernels and not on this 64-head kernel, at page 64 with a 50,264-page pool and
 4845-page tables: one launch reads each distinct page once, computes every block-table reference and stores its logits.
 That launch takes 9.30 us at batch 1, 57.1 us at batch 12 and 102.6 us at batch 48 *(field, E10)*. The faster of two 32-head
@@ -49,7 +57,8 @@ so a prepass kernel, such as the band path's sort, adds about 3.5 us to a call o
   `KVBlockSize` 64 and the logits' width as `max_model_len`; `ChunkK`, `WavePerEU` and the scheduling arguments stay at
   aiter's defaults. On gfx950 that function takes its Gluon kernel when Triton is 3.5 or later (read from the source;
   the Triton of the measuring image was not checked).
-- This is the one kernel for these operands, with none in another language. DeepSeek-V4-Pro's sizes of the same op, 41
+- This is the only kernel the book has for these 64-head operands, with none in another language. It is not the
+  only structure for them (the paragraph under the title, § Mechanism). DeepSeek-V4-Pro's sizes of the same op, 41
   with pools of 6621–52289 pages, are not among the 61. Two of them, timed in § Result with a 6,621-page pool, split:
   batch 64 runs 1.55× as fast as aiter, batch 1 at 0.910–0.940 of aiter's speed *(field, E16)*.
 
@@ -147,7 +156,11 @@ above 1 because page-major streams its bytes more slowly: at batch 24, r 1.25, i
 rescue request-major: at 161 MiB and r 5.83 it takes 141.0 us against page-major's 58.0. Batch 1 is the exception:
 page-major's fixed cost loses at r 4.11, 9.80 against 8.50 us *(field, E8)*. At this page's sizes r is about 1.01–1.16
 at batch 1–8, 1.13–1.34 at 16, 1.27–1.75 at 32 and 1.58–9.95 at 64–256 over pools of 105,428–262,144 pages (estimated
-from the formula). From batch 32 up, time a page-major grid against this one; it was not measured at 64 heads.
+from the formula). From batch 32 up, time a page-major grid against this one; it was not measured at 64 heads. The
+rest of this section, from **One page, one wave** on, is the request-major kernel's code; none of it is a page-major
+grid. What a first page-major build has to get right, as far as this page measures it: the queries at hand (next
+paragraph), its fixed cost at batch 1, and its slower byte stream, which is why it wins only from r of about 1.5. What
+it costs at 64 heads beyond that is not measured.
 
 A page-major workgroup serves many requests per page, so it needs their queries at hand. In one 32-head page-major
 kernel, staging the queries in LDS was faster than loading each reference's query from global memory at every place

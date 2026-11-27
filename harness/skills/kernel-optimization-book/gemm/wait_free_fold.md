@@ -29,6 +29,13 @@ the others already counted does the whole fold; the others exit. A second form h
 it publishes with the launch and reads its partners' tags back, and whichever split finds them all folds
 (§ Folding without a counter: launch-tagged slots).
 
+This is one way to combine the splits, not the only one this book measures. The others: a bounded-wait fold in
+which every split sums a share of the tile (§ Counter-signals; up to 10.4% ahead of a one-split fold at m 40–240 on
+one GEMM), a separate fold or reduce launch (§ When it applies, § Counter-signals), a tile's splits on one XCD with
+XCD-local partials (`small_m.md` §4, Where the fold runs), and no split across workgroups (the one-launch
+comparisons at the end of § Folding without a counter: launch-tagged slots). None is closed by this page: time them
+at each m you serve.
+
 ## How to write it
 
 Every arrival atomic (add, swap, compare-and-swap, the reset) takes monotonic ordering, and the partial stores and
@@ -43,7 +50,9 @@ m=1024. No shape measured was immune.
 After its main loop, each split of a one-launch split-K kernel (the code is a bf16 GEMM's, linked under the steps):
 
 1. Each split stores its packed partial into its own plane with `sc0 sc1` (aux 17), which bypasses
-   the non-coherent caches so the data meets across XCDs.
+   the non-coherent caches so the data meets across XCDs. That is for a tile's splits spread over the XCDs. With
+   every split of a tile on one XCD the planes can stay XCD-local, and that pair was up to 25% ahead at m ≤ 64 on
+   one kernel (`small_m.md` §4, Where the fold runs): race the placement together with the scope.
 2. `s_waitcnt vmcnt(0)` and a barrier: the stores are acknowledged before the split counts in.
 3. Thread 0 adds 1 to the tile's counter with an agent-scope atomic add that returns the old count, and passes the
    old count to its workgroup through LDS.
@@ -180,10 +189,13 @@ What it costs:
   6.694 / 7.332 / 7.765 / 8.744 µs at m=2048 (128 workgroups) and 7.895 / 8.777 / 9.408 / 10.418 at m=4096 (256).
   Publication 0.64 and 0.88 µs, arrival 0.43 and 0.63, peer reads 0.98 and 1.01, of a 2.05 and 2.52 µs fold. Time
   the same ladder on your fold before deciding which part to remove.
-- **Spacing tiles' counters apart is worth a few percent at most.** *(field, E46)* On the same N=64 fold, counters
+- **Spacing tiles' counters apart was worth 3% or nothing on this fold at m 2048–4096; on another fold at small m
+  it was worth 19–33%. Time it on yours.** *(field, E46)* On the same N=64 fold, counters
   8 B apart (16 tiles to a 128 B line) against 256 B apart: 9.016 against 8.744 µs at m=2048 (128 workgroups, 3.3%
   slower, a gap small enough to differ by GPU: time it at your shape) and 10.500 against 10.418 at m=4096 (256
-  workgroups, no difference); 64 B apart was no different from 256 B at either m (8.680 and 10.391).
+  workgroups, no difference); 64 B apart was no different from 256 B at either m (8.680 and 10.391). On a
+  per-(tile, wave) reset-then-add counter at N=896, K=7168, 8 B apart cost 33% at m=16 and 19% at m=128
+  (`small_m.md` §4, its E159). A plain-add counter was not timed on either.
 
 One launch with this fold against the same kernel's path without a split, where it paid and where it did not:
 

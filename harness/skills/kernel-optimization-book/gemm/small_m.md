@@ -211,10 +211,13 @@ shorter: price it at your shape the same way.
   256 at m=512). A wait on a split that is always dispatched earlier did not break. Make the stream with
   `hipExtStreamCreateWithCUMask` from the `libamdhip64` torch loaded, wrap it in `torch.cuda.ExternalStream`, and run
   without a kernel tracer: a rocprofiler queue intercept drops the CU mask.
-- **Space the tiles' arrival counters at least 64 B apart.** *(field, E159)* On a hand-written FlyDSL split-K kernel
+- **Race the spacing of the tiles' arrival counters; on a reset-then-add counter 64 B apart was enough.**
+  *(field, E159)* On a hand-written FlyDSL split-K kernel
   with one launch-tagged reset-then-add counter per tile and wave (N=896, K=7168), counters 8 B apart cost 1.70 µs
   (33%) at m=16, 1.57 µs (19%) at m=128 and 0.32 µs (2.7%, a small cost that can differ by GPU) at m=256; 64, 128 and
-  256 B read the same, so two counters may share a 128 B line. A plain-add counter was not measured.
+  256 B read the same, so two counters may share a 128 B line. This is one counter form at one N and K: on another
+  reset-then-add fold (N=64, K=4096, m 2048–4096) 8 B apart cost 3% or nothing (`wait_free_fold.md` § Folding
+  without a counter: launch-tagged slots, What it costs). A plain-add counter was not timed: race the spacing on it.
 - **Zero counters in per-call scratch before launching the GEMM.** A kernel that is handed only its operands and
   its output keeps no state between calls. Allocate counters with `torch.zeros` on the input device on every
   call; the partial planes may use `torch.empty` because each is written before it is read. The zeroing adds
@@ -315,7 +318,10 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
     and 24.87 against 37.92 at m=128, and the strip lost to `torch.matmul` too, by 2.8% at m=64 (20.98 µs, a small
     gap) and 29% at m=128 (30.30). At this shape the crossover from the whole-K strip to split-K lies between m=32 and
     m=64.
-- **Split N across a workgroup's waves rather than K: the time is the same and K-waves cost accuracy.** Splitting K
+- **On aiter's HGEMM, split N across a workgroup's waves rather than K: the time was the same and its K-waves cost
+  accuracy.** This was measured with two waves on that kernel only. It does not close a kernel whose waves split
+  the whole K: that structure is raced in the bullet above and in the second bullet below, and won at some shapes.
+  Splitting K
   needs an LDS reduction, splitting N does not; aiter's HGEMM sums its K-wave partials through LDS in the output
   dtype (bf16), and its builder allows at most `block_k / 32` K-waves (32 is the K of the bf16 MFMA atom).
   *(field, E178)* On aiter's HGEMM with only the layout of two waves changed, along N against along K, the time made
@@ -428,9 +434,11 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
     small cost. Default to no bits on C, and race them with C as resident as in deployment.
 
   **Not in the current kernels.**
-- **The order of A's and B's DMA within a stage made no difference.** *(field, E200)* On an `nt`-B LDS-DMA kernel at
-  N=3584, K=7168 (B cold), issuing each stage's B DMA before its A DMA moved the time by under 0.5% at m 7–98. Spend
-  the race elsewhere.
+- **The order of A's and B's DMA within a stage made no difference on the one kernel timed.** *(field, E200)* On an
+  `nt`-B LDS-DMA kernel at
+  N=3584, K=7168 (B cold), issuing each stage's B DMA before its A DMA moved the time by under 0.5% at m 7–98. On
+  that kernel spend the race elsewhere. It was not timed on another ring, at another N or K, or with B reused:
+  race the order there.
 - **Race three K-start forms, none, per block and grouped, per m bucket with B as cold as deployment, and the spacing
   of the starts.** With all blocks starting at k-tile 0, concurrent reads hit the same low address bits. Per block:
   `k_start = (block · R) mod k_iters`. Grouped: one start per group of G blocks, `k_start = ((index >> log2 G) · R)
@@ -466,8 +474,9 @@ In FlyDSL: `../flydsl/gemm.md` § small_m §4.
 - **When the grid leaves CUs idle, workgroups that load later K-tiles of B into L2 (cached, not `nt`) paid at larger m
   and cost heavily at small m.** *(field, E199)* On one GPU, on a band kernel at N=7168, K=1792 (B cold, the grid leaving 32 CUs
   idle), they paid 8.8% at m=64 (7.91 against 8.47 µs) and 6.3% at m=98, and 32 of them starting at K-tile 7 of 14
-  cost 69% at m=14 (9.88 against 5.85 µs). Race the first prefetched tile per m with B as cold as deployment; at small
-  m leave them off unless a race shows otherwise.
+  cost 69% at m=14 (9.88 against 5.85 µs). Race the first prefetched tile per m with B as cold as deployment. The
+  small-m loss is one start tile (7 of 14) on one kernel with B cold; other start tiles and a reused B were not
+  timed: race them at small m before leaving the workgroups off.
 - **XCD placement at small grids.**
   - Workgroups whose indices differ by a multiple of 8 run on the same XCD, so with plain N-fastest order each XCD gets N-tiles 8 apart; which XCD gets workgroup 0 depends on the hardware queue the launch lands on (`schedule_and_locality.md` §2): never key work to an absolute XCD number.
   - A remap that gives each XCD runs of adjacent N tiles gained under 3% where it gained at all: race it per kernel
@@ -609,7 +618,9 @@ act on them without measuring.
   written) read 4.52 against 4.43 µs at m=64 and 5.18 against 4.97 at m=128, while aux 0 or 1 on the read-back loads
   alone, stores kept at `sc0 sc1`, tied (m=64 4.42 against 4.42, m=128 4.95–4.96 against 4.97; aux 0 in another run
   5.28–5.29 against 5.30–5.31). *(field, E54, E55)* Moving a tile's splits onto one XCD to use it gained nothing on
-  one kernel and on another lost 2–6% at M 64–112 (within 0.5% of the canonical kernel at M ≤ 32).
+  one kernel and on another lost 2–6% at M 64–112 (within 0.5% of the canonical kernel at M ≤ 32). These are three
+  kernels at N 128–8448; they do not close the placement. A test case went the other way at N=896, K=7168: a tile's
+  splits on one XCD with XCD-local partials were up to 25% ahead at m ≤ 64 (§4, Where the fold runs).
 - §5, B through LDS against straight to VGPRs: *(field, E68)* on aiter's bf16 HGEMM (N=6144, K=16384, M=8), the
   B-to-registers path (`b_to_lds=False`) read 2.6× slower than the tuned LDS path; that path only builds at 2 stages,
   and 2 stages alone cost the LDS path +55% at the deployed tile. *(field, E122)* At N 2048–6144, K 1536–6144, m

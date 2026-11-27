@@ -142,11 +142,11 @@ K 8192 (1024 tiles) and 0.520 at m = n = 2048, K 8192 (64 tiles on 256 CUs: 139.
 The 8-wave lead grows with K, and is largest when the tiles leave most CUs idle: the second wave per SIMD hides the
 latency there. Do not expect the LDS saving alone to pay for the lost wave.
 
-**Short K, and the race.** At one wave per SIMD nothing overlaps the epilogue. Turbo therefore only
-offers its asm whole loop when `ceil(K/128) >= 16` (`_NT4_MIN_K_ITERS`, FP8:3203). Above that it compiles
-both designs and races them on the first call for each shape (`_autotune_nt_dispatch`, FP8:3210; see
-`autotune.md`). The compiled-loop 4-wave tile above lost at K 512–16384 and 64–1024 tiles, so such a race picks
-the 8-wave loop; race a 4-wave loop only when it is hand-scheduled (§3), at your K, tile count and epilogue.
+**Short K, and the race.** At one wave per SIMD nothing overlaps the epilogue. Turbo therefore only offers its asm whole
+loop when `ceil(K/128) >= 16` (`_NT4_MIN_K_ITERS`, FP8:3203). Above that it compiles both designs and races them on the
+first call for each shape (`_autotune_nt_dispatch`, FP8:3210; see `autotune.md`). The compiled-loop 4-wave tile above
+(one builder, 256×256×64, 2 LDS stages) lost at K 512–16384 and 64–1024 tiles. That closes neither the 4-wave ring
+kernel that led at m 512–2048 (above) nor an asm whole loop (§3, not timed here): race both at your K and tile count.
 
 In FlyDSL: `../flydsl/gemm.md` § mainloop §1.
 
@@ -265,7 +265,7 @@ compiler loop fenced every 2 MFMAs, not one asm region *(field, E68, E69)*:
 | Fills spread by instruction count (MFMAs and `ds_read`s) instead of by MFMA slot | 1.024 / 1.026 at 456 / 1008 tiles (K 7168), small gaps that can differ by GPU; no difference at 120, 240, 1320 and 1536 tiles (K 7168) and at K 2048 (1008 tiles) |
 | Each fragment re-read two MFMAs later (to avoid a read-after-write) | no difference at any place (0.999–1.002) |
 
-Spread the fills by MFMA slot: no place favoured spacing by instruction count. Leave the re-read offsets alone.
+Spread the fills by MFMA slot: no place favoured spacing by instruction count; re-read offsets made no difference here.
 
 *(field, E13)* One perturbation is recorded only on Turbo's 4-wave whole loop of a grouped fp8 GEMM (its
 weight-gradient pass), a kernel no test case here covers:
@@ -518,9 +518,10 @@ changed arm over the kept row's; gaps of 2–5% below can differ by GPU and are 
   tiles): 8 waves at 2 stages 1.074× of 4; m 256: 4 and 8 waves no difference. More waves won where K is long and the
   grid one round: K 16384, m 256 (128 tiles), 16 waves at 2 stages 0.967× of 8, 4 waves 1.119×. Fewer won where the
   grid is four rounds: N 256, K 6144, m 1024 (1024 workgroups), 4 waves 0.897× of 8 *(field, E26)*.
-- **Who folds the partials: no difference.** Wave 0 alone against all 256 threads with packed stores (N 256 kernel,
-  K not split over workgroups): 1.001 / 1.002 at N 256, K 6144 / 8192, m 256, 0.997 at N 128, K 6144, m 256
-  *(field, E31)*; against the waves in turn, N 128, K 6144, m 1024 / 2048: 1.002 / 1.004 *(field, E67)*.
+- **Who folds the partials: no difference at the five places timed.** Wave 0 alone against all 256 threads with
+  packed stores (N 256 kernel, K not split over workgroups): 1.001 / 1.002 at N 256, K 6144 / 8192, m 256, 0.997 at
+  N 128, K 6144, m 256 *(field, E31)*; against the waves in turn, N 128, K 6144, m 1024 / 2048: 1.002 / 1.004
+  *(field, E67)*. N 64, and N 256 above m 256, were not timed: race it there.
 - **Loop order: race it.** Giving wave w the K tiles w, w + KW, … in place of a contiguous slice took 1.056× at
   N 64, K 4096, m 2048 (32×16 tile, 4 waves, BK 64, 4 stages) and 1.040× at N 256, K 6144, m 1024 (16×16, 4 waves);
   at N 64, m 1024 (16×16, 8 waves, 2 stages) the arms were within the run-to-run spread; at m 256 (K 4096 and 16384)

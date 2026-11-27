@@ -136,7 +136,9 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   with 112 of 896 local, made no difference at 16 tokens, and was 1.74× and 1.80× faster at 9397 and 16384 tokens with
   tile 64×128×256 *(field, E50)*: there any M-grouped order beats the hardware one. Under expert parallelism do not use
   its `xcd_swizzle` as it is.
-- **A persistent stage 2 capped at the CU count lost to one tile per workgroup.** `mxfp_moe` (MXFP4-out epilogue
+- **On the one stage 2 timed (aiter's `a16wmix` copy, atomic, a barrier between tiles), the persistent form capped
+  at the CU count lost to one tile per workgroup; a persistent loop without that barrier is open.** `mxfp_moe`
+  (MXFP4-out epilogue
   only, `gemm2.py:105`; aiter's copy also for the plain non-atomic one) and `moe_2stage_a16wmix` (optional) can launch
   `min(work, NUM_CU)` workgroups when the padded upper-bound work exceeds `4 · NUM_CU`, and stride through
   `[0, bound)` by the grid (`mxfp_moe/gemm2.py:315-319`, `a16wmix/gemm2.py:495-505`), with a barrier at the top of the
@@ -145,8 +147,9 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   that form was 2.2–2.4× slower than one tile per workgroup over the padded grid at 16–893 tokens and 1.9× at 9397,
   and 1.3–1.4× slower with 112 of 896 experts local (inter 3072) at 112 and 2732 tokens, where the padded grid held
   12,656–78,316 tiles, most of them empty *(field, E51)*. Workgroups that exit at once cost almost nothing, so the
-  over-launch is not the cost to remove. A persistent loop with no barrier between tiles (`../gemm/grid_pricing.md`
-  §10, a dense GEMM) was not measured on a MoE stage 2.
+  over-launch is not the cost to remove. A persistent loop with no barrier between tiles, which beat one tile per
+  workgroup by 3–5% on a dense GEMM (`../gemm/grid_pricing.md` §10), was not timed on a MoE stage 2, and neither
+  was `mxfp_moe`'s persistent form: race them before ruling persistence out.
 - **The non-persistent atomic stage 2 streams its weights near HBM speed only while routes per expert are few.**
   Counting each touched expert's w2 and scales once, aiter's port of `mxfp_moe`'s fp8 × MXFP4 stage 2 moved 5.6 / 5.9 /
   5.0 TB/s at 16 / 112 / 893 tokens over 896 experts (0.3–16 routes per expert) and 5.9 TB/s at 112 tokens over 112
@@ -186,8 +189,9 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §2.
   waves) against none (2 waves) made no difference to stage 1 or the call at 88–512 tokens (1.9–11 routes per
   expert); at 16 tokens (0.34 routes per expert) it made stage 1 5.3% faster and the call 3.3%, a small gain that can
   differ by GPU *(field, E44)*. A 4-way split (8 waves) was 7.6–10.4% slower than 2-way at every count from 16 to 512
-  *(field, E44)*. Count the waves the stage-1 grid keeps resident: a 2-way split is worth a race only where few live
-  expert blocks leave that count low; do not go deeper. Check its output too: aiter's stage-1 `k_wave` path in the 896-expert builder returned non-finite output at 16 and 2048
+  *(field, E44)*. Count the waves the stage-1 grid keeps resident: a 2-way split is worth a race where few live
+  expert blocks leave that count low. The 4-way split was timed on that one MoE only (16–512 tokens, 32×64 tiles);
+  on another tile or a longer K, time it before ruling it out. Check its output too: aiter's stage-1 `k_wave` path in the 896-expert builder returned non-finite output at 16 and 2048
   tokens and −30.5 dB at 1536, and matched the unsplit kernel only at 2732.
 - **Keep the grid N-fastest, but expect little from it.** N-fastest keeps the N-blocks that share one
   A tile running together, so the A tile stays in L2 and MALL (the last-level Infinity Cache). Both FlyDSL grids are
@@ -254,12 +258,14 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §3.
   difference at any of 6 places, 16–3112 tokens (hidden 6144, 128 experts, top-4, inter 768; 33 experts, top-9, inter
   2048) *(field, E55)*: it costs only where the scale traffic matters. A and its scales stay cached as well — all the
   N-blocks of a row share the A tile.
-- **Dead alternatives.** On aiter's mixed MXFP4 stage 2 with w2 non-temporal (whole call, 512 tokens on 128 experts
+- **Three alternatives that lost or tied on one kernel at three places; they are not closed elsewhere.** On aiter's
+  mixed MXFP4 stage 2 with w2 non-temporal (whole call, 512 tokens on 128 experts
   top-4; 16 and 256 tokens on 33 experts top-9), one workgroup walking two M-blocks of an expert (turning
   cross-workgroup reuse into same-workgroup reuse) was 8.7% slower than one M-block per workgroup at 256 tokens, 3.7%
   at 16 (a small gain that can differ by GPU) and no different at 512; aiter's XCD swizzle with group 1 was 8.2% and
   11.6% slower than the hardware order at 512 and 256 tokens and 2.3% at 16; bypassing L1 (`sc0`/GLC) on cached w2
-  loads made no difference at any of the three: the reuse is across CUs *(field, E55)*.
+  loads made no difference at any of the three: the reuse is across CUs *(field, E55)*. On another stage 2
+  or tile, or with cached w2, time the two-block walk and the swizzle before dropping them.
 
 In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
 
@@ -281,7 +287,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
   change the sort unit with it. On the MoE above, unit and tile-M 64 beat unit and tile-M 32 by 11.8% at 2048 tokens
   and 11.1% at 8192 (36.6 and 146 routes per local expert); at 128 and 512 tokens (2.3 and 9.1) unit 32 was ahead by
   3.6% and 2.5%, small gains that can differ by GPU *(field, E56)*. Size the unit near the routes per local expert.
-- **Skipping the padding rows a capped sort leaves gains little.** On an MXFP8 × MXFP4 SiTUv2 fused MoE (model dim
+- **Skipping the padding rows a capped sort leaves gained little on the one MoE timed, at 8–32 tokens.** On an
+  MXFP8 × MXFP4 SiTUv2 fused MoE (model dim
   3584, inter 384, 896 experts, top-16) whose sort caps each 32-row block at 16 routes, a 16-row stage-2 tile strided
   32 rows made no difference to the whole call against the 32-row tile at 8–32 tokens (0.14–0.57 routes per expert,
   tile-N 128 and 256); skipping stage 1's MFMAs on the padding rows gained 2.5% at 16 tokens, a small gain that can

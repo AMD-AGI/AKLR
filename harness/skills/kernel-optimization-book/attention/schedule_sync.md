@@ -301,17 +301,20 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §8.
   *(field, E43)*. A missing buffer shows as wrong output, not as time.
 - A deeper ring relaxes write-after-read only, never read-after-write.
 - Register prefetch of cold per-head loads (LSE, delta): `grid_dispatch.md` §10.
-- **Non-temporal hints on attention operand streams did not pay.** On the fp8 dense MLA decode producer (256–1024
+- **Non-temporal hints on the operand streams of the one decode producer timed did not pay; other streams are
+  open.** On the fp8 dense MLA decode producer (256–1024
   CTAs), key gathers marked `nt` were 7.3% / 11.3% / 10.8% / 9.9% slower at batch 8 / 32 / 64 / 112, although each
   key is read by one workgroup only: the lanes and successive loads of that workgroup share each 576-byte key row's
   lines. Q loads `nt` were 2.2% slower and partial-output stores `nt` 4.0% slower at batch 8 (a second kernel reads
   them back at once), gaps that can differ by GPU, and both within 2% at batch 32–112 *(field, E39)*. Mark a stream
   `nt` only if no lane, wave, workgroup or later kernel touches its lines again, and measure it. Workspace partials
   are in `gradients.md` §5.
-- **Gather prefetch depth in a split-KV producer (few query rows per head):** keep one step in flight in the steady
-  state. On the fp8 dense MLA decode producer, holding two steps of gathered keys in registers was 2.3–2.9% slower at
+- **Gather prefetch depth in a split-KV producer (few query rows per head):** start with one step in flight in the
+  steady state, and race a second where the registers allow it. On the fp8 dense MLA decode producer, holding two
+  steps of gathered keys in registers was 2.3–2.9% slower at
   all 8 grids (256–2048 CTAs, 1–8 per CU), gaps that can differ by GPU, and took the producer to 256 VGPRs with 4
-  spilled against 242 *(field, E40)*. A prologue depth of 2 against 1 was within 0.9% at all 14 grids of two
+  spilled against 242 *(field, E40)*. That is one producer, and its two-step build spilled: a second step that fits
+  without spills was not timed. A prologue depth of 2 against 1 was within 0.9% at all 14 grids of two
   producers: that decode producer (1–8 CTAs per CU, 1–4 rounds) and a sparse-MLA LDS-DMA ring (0.5–2 workgroups
   per CU, 4–16 chunks per wave) *(field, E40, E41)*. On that sparse-MLA producer, forcing 4 splits at 128 tokens
   (512 workgroups, 2 per CU, one resident) took 55.8 µs against 29.0 µs at its own 2 splits (256 workgroups)

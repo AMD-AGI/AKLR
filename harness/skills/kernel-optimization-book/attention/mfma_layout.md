@@ -148,7 +148,7 @@ the f32 accumulator elements of a lane.
   1.51-1.59× at 32-64 kv steps, at head dim 64 and 128, 128-512 workgroups against 256 CUs *(field, E26)*. With
   online softmax the wrong orientation also puts the row max and row sum on the lanes: 9.6-13.3× *(field, E26)*.
   No measured shape reversed it. The dS orientation of a backward follows the same layout argument; it was not
-  timed.
+  timed: time both orientations there before fixing one.
 - In Triton, write `S = tl.dot(q, tl.trans(k))` and `tl.dot(p, v)`: the AMD backend picks the transposed MFMA
   layout itself and P stays in the lane (4-8 `ds_write` and no `permlane16` between the dots). The Sᵀ form,
   `tl.dot(k, tl.trans(q))` followed by a transpose of Pᵀ, is not rewritten by the compiler *(field, E26)*. Check
