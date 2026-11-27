@@ -64,20 +64,20 @@ Use it like this:
 **While rounds still gain a lot:** start from the book. Port the nearest delivered kernels and time them side by
 side, take the measured winners near the shape, follow the op card's order.
 
-**From the first round that gains under 3% over the best so far, for the rest of the run:** the book no longer
-chooses the route. You do, from your own evidence: the trace, the final ISA, the counters and each workload's floor
-say what the kernel still pays for; design the structure that removes it, with or without a page or code for it.
+**The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
+as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
+is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and route a workload
+to it as soon as it wins there. The loop allows three rounds in a row without a new best before it changes mode.
 
-- The structure the run started from is one candidate, not the default. Ask what a kernel written from scratch for
-  this shape would do differently, and build the largest such difference before tuning the current one further.
+**From the first round that gains under 3% over the best so far, for the rest of the run:** the book no longer
+chooses the route. Design the structure from your own evidence (trace, final ISA, counters, each workload's floor).
+
+- The structure the run started from is one candidate, not the default: what would one written from scratch do?
 - A sentence saying a route lost or gained nothing was measured on another structure, shape or placement: it does
   not close the route here, nor does one lost comparison in an earlier round of this run. Build it and time it.
-- A new structure's first build rarely beats a kernel tuned for rounds. When taking out a cost you can name would
-  put it ahead, the next round continues it; route a workload to it as soon as it wins there.
-- A round that does not beat the best is reverted, its kernel files with it. Before the round ends, save an
-  unfinished structure's sources and a note (its time per workload, the cost it still pays, the next step) under
-  `forge_experiments/wip/<name>/`, which is not reverted. A round in this phase reads that folder first and
-  continues what is there, for up to three rounds a structure.
+- A round that does not beat the best is reverted, its kernel files with it. Before it ends, save an unfinished
+  structure's sources and a note (time per workload, the cost it still pays, the next step) under
+  `forge_experiments/wip/<name>/`, which is not reverted; a later round reads that folder first.
 
 ## How to look things up
 
