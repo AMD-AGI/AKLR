@@ -1,0 +1,456 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=file under tests/ cwd=. args=tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "file under tests/",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=node id under tests/ cwd=. args=tests/kernels/test_a.py::test_a\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "node id under tests/",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py::test_a"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=dir tests/ cwd=. args=tests\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "dir tests/",
+    "cwd": ".",
+    "args": "tests"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=two files under tests/ cwd=. args=tests/unit/test_b.py tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "two files under tests/",
+    "cwd": ".",
+    "args": "tests/unit/test_b.py tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=absolute path under tests/ cwd=. args=<root>/tests/kernels\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "absolute path under tests/",
+    "cwd": ".",
+    "args": "<root>/tests/kernels"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=-c tests/pytest.ini, no path cwd=. args=-c tests/pytest.ini\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "-c tests/pytest.ini, no path",
+    "cwd": ".",
+    "args": "-c tests/pytest.ini"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=bare pytest at root cwd=. args=\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "bare pytest at root",
+    "cwd": ".",
+    "args": ""
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=path . at root cwd=. args=.\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "path . at root",
+    "cwd": ".",
+    "args": "."
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=tests/ file plus scripts/ file cwd=. args=tests/kernels/test_a.py scripts/test_c.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "tests/ file plus scripts/ file",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py scripts/test_c.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered True",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=bare pytest with cwd tests/ cwd=tests args=\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "bare pytest with cwd tests/",
+    "cwd": "tests",
+    "args": ""
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=True invocation=--rootdir=. with file under tests/ cwd=. args=--rootdir=. tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": true,
+    "invocation": "--rootdir=. with file under tests/",
+    "cwd": ".",
+    "args": "--rootdir=. tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=file under tests/ cwd=. args=tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "file under tests/",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=node id under tests/ cwd=. args=tests/kernels/test_a.py::test_a\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "node id under tests/",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py::test_a"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=dir tests/ cwd=. args=tests\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "dir tests/",
+    "cwd": ".",
+    "args": "tests"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=two files under tests/ cwd=. args=tests/unit/test_b.py tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "two files under tests/",
+    "cwd": ".",
+    "args": "tests/unit/test_b.py tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=absolute path under tests/ cwd=. args=<root>/tests/kernels\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "absolute path under tests/",
+    "cwd": ".",
+    "args": "<root>/tests/kernels"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=-c tests/pytest.ini, no path cwd=. args=-c tests/pytest.ini\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "-c tests/pytest.ini, no path",
+    "cwd": ".",
+    "args": "-c tests/pytest.ini"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=bare pytest at root cwd=. args=\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "bare pytest at root",
+    "cwd": ".",
+    "args": ""
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=path . at root cwd=. args=.\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "path . at root",
+    "cwd": ".",
+    "args": "."
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=tests/ file plus scripts/ file cwd=. args=tests/kernels/test_a.py scripts/test_c.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "tests/ file plus scripts/ file",
+    "cwd": ".",
+    "args": "tests/kernels/test_a.py scripts/test_c.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: pyproject.toml, rootdir <root>, ini marker registered False, pyproject marker registered False",
+   "unit": "code",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=bare pytest with cwd tests/ cwd=tests args=\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "bare pytest with cwd tests/",
+    "cwd": "tests",
+    "args": ""
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>/tests, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_config pytest=9.0.3 pyproject_pytest_table=False invocation=--rootdir=. with file under tests/ cwd=. args=--rootdir=. tests/kernels/test_a.py\", null, \"config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>, ini marker registered True, pyproject marker registered False\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_config",
+    "pytest": "9.0.3",
+    "pyproject_pytest_table": false,
+    "invocation": "--rootdir=. with file under tests/",
+    "cwd": ".",
+    "args": "--rootdir=. tests/kernels/test_a.py"
+   },
+   "labels": null,
+   "what": "config file (1 tests/pytest.ini, 2 pyproject.toml, 3 none); read: tests/pytest.ini, rootdir <root>, ini marker registered True, pyproject marker registered False",
+   "unit": "code",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

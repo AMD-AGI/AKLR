@@ -1,0 +1,1563 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw vector<4xf32> (arith.AddFOp result) form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw vector<4xf32> (arith.AddFOp result)",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=init\", null, \"output (carried: 101, not carried: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 101, not carried: 1)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 101.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=range\", null, \"output (carried: 101, not carried: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 101, not carried: 1)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=if\", null, \"output (carried: 101, not carried: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 101, not carried: 1)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=while\", null, \"output (carried: 101, not carried: 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 101, not carried: 1)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=buffer resource !llvm.ptr<8> form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "buffer resource !llvm.ptr<8>",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=fx Vector<4xf32> form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "fx Vector<4xf32>",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=init\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=range\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=if\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32 form=while\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=init\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=range\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=if\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue i32 form=while\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue i32",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=init\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=range\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=if\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw f32 OpResult (not ArithValue) form=while\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw f32 OpResult (not ArithValue)",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=init\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=init\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=init\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=range\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=range\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=if\", null, \"output (carried: 3, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output (carried: 3, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=if\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=if\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=while\", null, \"output (carried: 5, not carried: 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output (carried: 5, not carried: 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=while\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=raw index OpResult form=while\", null, \"an fx Numeric after the region (1=yes, 0=still raw)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "raw index OpResult",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "an fx Numeric after the region (1=yes, 0=still raw)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=ArithValue f32, raw arith.AddFOp on it in the body form=range\", null, \"raises at trace time (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "ArithValue f32, raw arith.AddFOp on it in the body",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises at trace time (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=range\", null, \"output[0] (expect 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output[0] (expect 4)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=range\", null, \"output[1] (expect 5)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output[1] (expect 5)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=range\", null, \"output[2] (expect 6)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output[2] (expect 6)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=if\", null, \"output[0] (expect 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output[0] (expect 2)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=if\", null, \"output[1] (expect 3)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output[1] (expect 3)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=if\", null, \"output[2] (expect 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "if"
+   },
+   "labels": null,
+   "what": "output[2] (expect 4)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=while\", null, \"output[0] (expect 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output[0] (expect 4)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=while\", null, \"output[1] (expect 5)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output[1] (expect 5)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]} form=while\", null, \"output[2] (expect 6)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict{p: (Float32, SimpleNamespace(q=Float32)), l: [Float32]}",
+    "form": "while"
+   },
+   "labels": null,
+   "what": "output[2] (expect 6)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=bare 0, += fx.Int32(2) form=range\", null, \"output[0] (expect 6)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "bare 0, += fx.Int32(2)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output[0] (expect 6)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=bare 0, += fx.Int32(2) form=range\", null, \"result is fx.Int32 after loop (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "bare 0, += fx.Int32(2)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "result is fx.Int32 after loop (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=bare 0.0, += fx.Float32 form=range\", null, \"output[0] (expect 3)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "bare 0.0, += fx.Float32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "output[0] (expect 3)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=bare 0.0, += fx.Float32 form=range\", null, \"result is fx.Float32 after loop (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "bare 0.0, += fx.Float32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "result is fx.Float32 after loop (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=acc = 0 reassigned to Float32 form=range\", null, \"raises TypeError 'does not match the region entry' (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "acc = 0 reassigned to Float32",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError 'does not match the region entry' (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=list length 1 -> 2 form=range\", null, \"raises TypeError 'does not match the region entry' (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "list length 1 -> 2",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError 'does not match the region entry' (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=dict keys {a} -> {b} form=range\", null, \"raises TypeError 'does not match the region entry' (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "dict keys {a} -> {b}",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError 'does not match the region entry' (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=list of 2 Float32 in one init= slot form=init\", null, \"raises at trace time (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "list of 2 Float32 in one init= slot",
+    "form": "init"
+   },
+   "labels": null,
+   "what": "raises at trace time (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_carry value=[raw vector<4xf32>] (list leaf) form=range\", null, \"raises TypeError as_dsl_value cannot wrap (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_carry",
+    "value": "[raw vector<4xf32>] (list leaf)",
+    "form": "range"
+   },
+   "labels": null,
+   "what": "raises TypeError as_dsl_value cannot wrap (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

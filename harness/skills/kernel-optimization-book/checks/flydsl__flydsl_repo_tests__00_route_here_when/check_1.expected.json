@@ -1,0 +1,662 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3859854797342064,
+   "ratio_low": 1.3803317656363148,
+   "ratio_high": 1.3916623509338153,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3563397178663252,
+   "ratio_low": 1.3476106180644172,
+   "ratio_high": 1.3651253601014335,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9768450999246159,
+   "ratio_low": 0.9698582475640228,
+   "ratio_high": 0.9838822855231136,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2898236304739308,
+   "ratio_low": 1.2532428758787537,
+   "ratio_high": 1.327472136286775,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.12907940507942828,
+   "ratio_low": 0.12907940507942828,
+   "ratio_high": 0.12907940507942828,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9063022159210644,
+   "ratio_low": 0.904114129602703,
+   "ratio_high": 0.9084955977232367,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8926414465969162,
+   "ratio_low": 0.8871821130069256,
+   "ratio_high": 0.8981343745558754,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9668921334403474,
+   "ratio_low": 0.9630367169391941,
+   "ratio_high": 0.9707629846971398,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.260120341678051,
+   "ratio_low": 1.2399353399487971,
+   "ratio_high": 1.2806339365860642,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.21201122624541216,
+   "ratio_low": 0.21201122624541216,
+   "ratio_high": 0.21201122624541216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7611459884725543,
+   "ratio_low": 0.7595352839854577,
+   "ratio_high": 0.7627601086916116,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7784056313561755,
+   "ratio_low": 0.7759519539724489,
+   "ratio_high": 0.7808670676387263,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9972730698695986,
+   "ratio_low": 0.9942236340270236,
+   "ratio_high": 1.0003318587979781,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9864038566494195,
+   "ratio_low": 1.912451635994455,
+   "ratio_high": 2.063215721353347,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7365567026591175,
+   "ratio_low": 0.7365567026591175,
+   "ratio_high": 0.7365567026591175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2048\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017143015412413,
+   "ratio_low": 1.0009576735985335,
+   "ratio_high": 1.0024715014220629,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2048\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0077109902079675,
+   "ratio_low": 0.9937125016018442,
+   "ratio_high": 1.0219066763767055,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2048\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9741612642251223,
+   "ratio_low": 0.9725021552982439,
+   "ratio_high": 0.9758232036263769,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2048\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0324594082793352,
+   "ratio_low": 1.0016782182460457,
+   "ratio_high": 1.064186492555513,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2048\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.939805015354683,
+   "ratio_low": 0.939805015354683,
+   "ratio_high": 0.939805015354683,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0074450196990365,
+   "ratio_low": 1.0051565018274569,
+   "ratio_high": 1.0097387480169886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0161391588220512,
+   "ratio_low": 1.012134735713177,
+   "ratio_high": 1.0201594250828985,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9521260068996774,
+   "ratio_low": 0.9501265271628957,
+   "ratio_high": 0.954129694412059,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.410818496690382,
+   "ratio_low": 1.3816658126709027,
+   "ratio_high": 1.4405862925391804,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=1\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.26522856008794,
+   "ratio_low": 0.26522856008794,
+   "ratio_high": 0.26522856008794,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=256\", [\"delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)\", \"aiter baseline, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, AKLR graph ruler (flushed, per call)",
+    "aiter baseline, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.00412872424518,
+   "ratio_low": 1.0018566004322607,
+   "ratio_high": 1.0064060010376965,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "aiter baseline, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0186010218970394,
+   "ratio_low": 1.010888179374414,
+   "ratio_high": 1.0263727116205643,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9756374779796338,
+   "ratio_low": 0.9728696163884877,
+   "ratio_high": 0.9784132142722394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "aiter baseline, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.41832667450378,
+   "ratio_low": 1.4035961396661203,
+   "ratio_high": 1.433211804135819,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=1024 m=256\", [\"delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)\", \"same kernel, AKLR graph ruler (flushed, per call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL GEMM, FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)",
+    "same kernel, AKLR graph ruler (flushed, per call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.37582942517851764,
+   "ratio_low": 0.37582942517851764,
+   "ratio_high": 0.37582942517851764,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=any what=import tests.test_common without a FlyDSL checkout\", null, \"tests.* importable (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "any",
+    "what": "import tests.test_common without a FlyDSL checkout"
+   },
+   "labels": null,
+   "what": "tests.* importable (1) or not (0)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

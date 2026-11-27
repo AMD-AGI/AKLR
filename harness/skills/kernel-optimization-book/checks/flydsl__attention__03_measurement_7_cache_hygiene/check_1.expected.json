@@ -1,0 +1,312 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mla batch=8 n_pages=760149 table_width=112431 arm=first call, no dump (disk cache allowed)\", null, \"host seconds of the first call (compile or disk-cache load + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, no dump (disk cache allowed)"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile or disk-cache load + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3279337204985495
+  },
+  {
+   "key": "[\"value\", \"op=mla batch=8 n_pages=760149 table_width=112431 arm=first call, no dump, empty disk cache\", null, \"host seconds of the first call (compile + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, no dump, empty disk cache"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.614083529499112
+  },
+  {
+   "key": "[\"value\", \"op=mla batch=8 n_pages=760149 table_width=112431 arm=first call, FLYDSL_DUMP_IR=1\", null, \"host seconds of the first call (compile + dump + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, FLYDSL_DUMP_IR=1"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + dump + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2057171479991666
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=760149 table_width=112431\", [\"built without dump\", \"built under FLYDSL_DUMP_IR=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "built without dump",
+    "built under FLYDSL_DUMP_IR=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998830599679348,
+   "ratio_low": 0.998935516267375,
+   "ratio_high": 1.0008315024643126,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla batch=112 n_pages=760149 table_width=112431 arm=first call, no dump (disk cache allowed)\", null, \"host seconds of the first call (compile or disk-cache load + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, no dump (disk cache allowed)"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile or disk-cache load + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.16151991700098733
+  },
+  {
+   "key": "[\"value\", \"op=mla batch=112 n_pages=760149 table_width=112431 arm=first call, no dump, empty disk cache\", null, \"host seconds of the first call (compile + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, no dump, empty disk cache"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6110126104995288
+  },
+  {
+   "key": "[\"value\", \"op=mla batch=112 n_pages=760149 table_width=112431 arm=first call, FLYDSL_DUMP_IR=1\", null, \"host seconds of the first call (compile + dump + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431,
+    "arm": "first call, FLYDSL_DUMP_IR=1"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + dump + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2429038600021158
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=112 n_pages=760149 table_width=112431\", [\"built without dump\", \"built under FLYDSL_DUMP_IR=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 112,
+    "n_pages": 760149,
+    "table_width": 112431
+   },
+   "labels": [
+    "built without dump",
+    "built under FLYDSL_DUMP_IR=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996053601642846,
+   "ratio_low": 0.998260450305499,
+   "ratio_high": 1.0009520819575486,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 arm=first call, no dump (disk cache allowed)\", null, \"host seconds of the first call (compile or disk-cache load + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "arm": "first call, no dump (disk cache allowed)"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile or disk-cache load + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03508114499891235
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 arm=first call, no dump, empty disk cache\", null, \"host seconds of the first call (compile + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "arm": "first call, no dump, empty disk cache"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.07437314600065292
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 arm=first call, FLYDSL_DUMP_IR=1\", null, \"host seconds of the first call (compile + dump + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "arm": "first call, FLYDSL_DUMP_IR=1"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + dump + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.12589317450147064
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=1\", [\"built without dump\", \"built under FLYDSL_DUMP_IR=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 1
+   },
+   "labels": [
+    "built without dump",
+    "built under FLYDSL_DUMP_IR=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999896525588077,
+   "ratio_low": 0.9993092881026667,
+   "ratio_high": 1.0004841081597067,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 arm=first call, no dump (disk cache allowed)\", null, \"host seconds of the first call (compile or disk-cache load + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "arm": "first call, no dump (disk cache allowed)"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile or disk-cache load + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.06203446149993397
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 arm=first call, no dump, empty disk cache\", null, \"host seconds of the first call (compile + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "arm": "first call, no dump, empty disk cache"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1493527330003417
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 arm=first call, FLYDSL_DUMP_IR=1\", null, \"host seconds of the first call (compile + dump + launch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "arm": "first call, FLYDSL_DUMP_IR=1"
+   },
+   "labels": null,
+   "what": "host seconds of the first call (compile + dump + launch)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.29381074299817556
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=128\", [\"built without dump\", \"built under FLYDSL_DUMP_IR=1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 128
+   },
+   "labels": [
+    "built without dump",
+    "built under FLYDSL_DUMP_IR=1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996830097220352,
+   "ratio_low": 0.9991973016328144,
+   "ratio_high": 1.0001689539131224,
+   "median": null
+  }
+ ]
+}

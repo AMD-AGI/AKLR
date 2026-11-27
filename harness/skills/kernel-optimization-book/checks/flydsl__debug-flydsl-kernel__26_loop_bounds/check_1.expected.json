@@ -1,0 +1,928 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=10 stop=2 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 10,
+    "stop": 2,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=10 stop=2 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 10,
+    "stop": 2,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=4 stop=-4 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 4,
+    "stop": -4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=4 stop=-4 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 4,
+    "stop": -4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-4 stop=4 step=1\", null, \"iterations, 5 launches (signed i < stop gives 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -4,
+    "stop": 4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 8)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-4 stop=4 step=1\", null, \"i32 sum of induction variable (expected -4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -4,
+    "stop": 4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected -4)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=5 stop=5 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 5,
+    "stop": 5,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=5 stop=5 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 5,
+    "stop": 5,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-2147483648 stop=-2147483640 step=1\", null, \"iterations, 5 launches (signed i < stop gives 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -2147483648,
+    "stop": -2147483640,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 8)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-2147483648 stop=-2147483640 step=1\", null, \"i32 sum of induction variable (expected 28)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -2147483648,
+    "stop": -2147483640,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 28)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=0 stop=10 step=3\", null, \"iterations, 5 launches (signed i < stop gives 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 0,
+    "stop": 10,
+    "step": 3
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 4)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=0 stop=10 step=3\", null, \"i32 sum of induction variable (expected 18)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 0,
+    "stop": 10,
+    "step": 3
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 18)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 18.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-7 stop=7 step=5\", null, \"iterations, 5 launches (signed i < stop gives 3)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -7,
+    "stop": 7,
+    "step": 5
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 3)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=-7 stop=7 step=5\", null, \"i32 sum of induction variable (expected -6)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": -7,
+    "stop": 7,
+    "step": 5
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected -6)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=0 stop=3 step=100\", null, \"iterations, 5 launches (signed i < stop gives 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 0,
+    "stop": 3,
+    "step": 100
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 1)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=0 stop=3 step=100\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 0,
+    "stop": 3,
+    "step": 100
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=10 stop=2 step=-1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 10,
+    "stop": 2,
+    "step": -1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=10 stop=2 step=-1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 10,
+    "stop": 2,
+    "step": -1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=2147483631 stop=2147483632 step=1073741825\", null, \"iterations, 5 launches (signed i < stop gives 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 2147483631,
+    "stop": 2147483632,
+    "step": 1073741825
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 1)",
+   "unit": "iterations",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=2147483631 stop=2147483632 step=1073741825\", null, \"i32 sum of induction variable (expected 2147483631)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": 2147483631,
+    "stop": 2147483632,
+    "step": 1073741825
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 2147483631)",
+   "unit": "value",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2147483586.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=runtime stop=runtime step=runtime\", null, \"signed loop compare in IR (icmp: [('slt', 'i32')])\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "signed loop compare in IR (icmp: [('slt', 'i32')])",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=runtime stop=runtime step=runtime\", null, \"any unsigned compare in IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "any unsigned compare in IR",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=runtime stop=runtime step=runtime\", null, \"icmp in final LLVM IR (no step guard if 1): [('slt', 'i32')]\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "icmp in final LLVM IR (no step guard if 1): [('slt', 'i32')]",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s) plain start=runtime stop=runtime step=runtime\", null, \"iv add carries nsw (0 = wraps two's complement)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s) plain",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "iv add carries nsw (0 = wraps two's complement)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=10 stop=2 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 10,
+    "stop": 2,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=10 stop=2 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 10,
+    "stop": 2,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=4 stop=-4 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 4,
+    "stop": -4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=4 stop=-4 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 4,
+    "stop": -4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-4 stop=4 step=1\", null, \"iterations, 5 launches (signed i < stop gives 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -4,
+    "stop": 4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 8)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-4 stop=4 step=1\", null, \"i32 sum of induction variable (expected -4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -4,
+    "stop": 4,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected -4)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=5 stop=5 step=1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 5,
+    "stop": 5,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=5 stop=5 step=1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 5,
+    "stop": 5,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-2147483648 stop=-2147483640 step=1\", null, \"iterations, 5 launches (signed i < stop gives 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -2147483648,
+    "stop": -2147483640,
+    "step": 1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 8)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-2147483648 stop=-2147483640 step=1\", null, \"i32 sum of induction variable (expected 28)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -2147483648,
+    "stop": -2147483640,
+    "step": 1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 28)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=0 stop=10 step=3\", null, \"iterations, 5 launches (signed i < stop gives 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 0,
+    "stop": 10,
+    "step": 3
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 4)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=0 stop=10 step=3\", null, \"i32 sum of induction variable (expected 18)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 0,
+    "stop": 10,
+    "step": 3
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 18)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 18.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-7 stop=7 step=5\", null, \"iterations, 5 launches (signed i < stop gives 3)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -7,
+    "stop": 7,
+    "step": 5
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 3)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=-7 stop=7 step=5\", null, \"i32 sum of induction variable (expected -6)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": -7,
+    "stop": 7,
+    "step": 5
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected -6)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=0 stop=3 step=100\", null, \"iterations, 5 launches (signed i < stop gives 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 0,
+    "stop": 3,
+    "step": 100
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 1)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=0 stop=3 step=100\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 0,
+    "stop": 3,
+    "step": 100
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=10 stop=2 step=-1\", null, \"iterations, 5 launches (signed i < stop gives 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 10,
+    "stop": 2,
+    "step": -1
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 0)",
+   "unit": "iterations",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=10 stop=2 step=-1\", null, \"i32 sum of induction variable (expected 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 10,
+    "stop": 2,
+    "step": -1
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 0)",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=2147483631 stop=2147483632 step=1073741825\", null, \"iterations, 5 launches (signed i < stop gives 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 2147483631,
+    "stop": 2147483632,
+    "step": 1073741825
+   },
+   "labels": null,
+   "what": "iterations, 5 launches (signed i < stop gives 1)",
+   "unit": "iterations",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=2147483631 stop=2147483632 step=1073741825\", null, \"i32 sum of induction variable (expected 2147483631)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": 2147483631,
+    "stop": 2147483632,
+    "step": 1073741825
+   },
+   "labels": null,
+   "what": "i32 sum of induction variable (expected 2147483631)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2147483631.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=runtime stop=runtime step=runtime\", null, \"signed loop compare in IR (icmp: [('slt', 'i64')])\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "signed loop compare in IR (icmp: [('slt', 'i64')])",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=runtime stop=runtime step=runtime\", null, \"any unsigned compare in IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "any unsigned compare in IR",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=runtime stop=runtime step=runtime\", null, \"icmp in final LLVM IR (no step guard if 1): [('slt', 'i64')]\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "icmp in final LLVM IR (no step guard if 1): [('slt', 'i64')]",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_bounds form=range(a,b,s,init=[...]) start=runtime stop=runtime step=runtime\", null, \"iv add carries nsw (0 = wraps two's complement)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_bounds",
+    "form": "range(a,b,s,init=[...])",
+    "start": "runtime",
+    "stop": "runtime",
+    "step": "runtime"
+   },
+   "labels": null,
+   "what": "iv add carries nsw (0 = wraps two's complement)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

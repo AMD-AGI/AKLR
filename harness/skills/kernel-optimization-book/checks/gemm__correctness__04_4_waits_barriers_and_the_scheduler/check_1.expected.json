@@ -1,0 +1,1297 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=0 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 134217728 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 0,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 134217728 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=0 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 0 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 0,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 0 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 125829120 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 125829120 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 8388608 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 8388608 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20800.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=2 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 117440512 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 2,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 117440512 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=2 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 16777216 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 2,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 16777216 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40384.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=3 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 109051904 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 3,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 109051904 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=3 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 25165824 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 3,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 25165824 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59816.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=4 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 100663296 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 4,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 100663296 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=4 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 33554432 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 4,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 33554432 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 140632.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=5 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 92274688 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 5,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 92274688 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=5 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 41943040 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 5,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 41943040 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 219568.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=6 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 83886080 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 6,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 83886080 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=6 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 50331648 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 6,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 50331648 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 456240.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=7 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 75497472 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 7,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 75497472 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=7 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 58720256 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 7,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 58720256 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 800248.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 67108864 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 67108864 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 67108864 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 67108864 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1570280.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=9 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 58720256 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 9,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 58720256 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=9 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 75497472 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 9,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 75497472 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2953952.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=10 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 50331648 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 10,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 50331648 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=10 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 83886080 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 10,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 83886080 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4113600.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=11 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 41943040 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 11,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 41943040 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=11 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 92274688 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 11,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 92274688 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4654184.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=12 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 33554432 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 12,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 33554432 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=12 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 100663296 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 12,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 100663296 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6844264.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=13 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 25165824 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 13,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 25165824 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=13 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 109051904 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 13,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 109051904 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7926376.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=14 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 16777216 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 14,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 16777216 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=14 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 117440512 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 14,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 117440512 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9764752.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 8388608 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 8388608 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=oldest load cold, 15 after it hot workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 125829120 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 125829120 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14126344.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 125829120 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 125829120 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 8388608 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 8388608 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41024.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 15728640 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 15728640 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=1 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 1048576 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 1,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 1048576 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2912.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 67108864 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 67108864 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 67108864 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 67108864 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28662464.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 8388608 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 8388608 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 8388608 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 8388608 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 104936.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 8388608 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 8388608 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 125829120 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 125829120 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 74732592.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=counted as landed\", null, \"sentinels in slots counted as landed, of 1048576 reads (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "counted as landed"
+   },
+   "labels": null,
+   "what": "sentinels in slots counted as landed, of 1048576 reads (statement: 0)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=15 cold_slots=oldest load cold, 15 after it hot workgroups=256 waves_per_workgroup=4 slots_read=not counted (sensitivity)\", null, \"sentinels in slots the wait leaves in flight, of 15728640 reads\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 15,
+    "cold_slots": "oldest load cold, 15 after it hot",
+    "workgroups": 256,
+    "waves_per_workgroup": 4,
+    "slots_read": "not counted (sensitivity)"
+   },
+   "labels": null,
+   "what": "sentinels in slots the wait leaves in flight, of 15728640 reads",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1158112.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=pool B stage 0 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(8): both pools' stage 1 counted slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "pool B stage 0 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(8): both pools' stage 1 counted",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=9 cold_slots=pool B stage 0 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(9): one load too many slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 9,
+    "cold_slots": "pool B stage 0 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(9): one load too many",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 470168.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=12 cold_slots=pool B stage 0 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(12): one pool's group counted as slack slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 12,
+    "cold_slots": "pool B stage 0 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(12): one pool's group counted as slack",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7633136.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=stage 0 of both pools cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(8): both pools' stage 1 counted slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "stage 0 of both pools cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(8): both pools' stage 1 counted",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=9 cold_slots=stage 0 of both pools cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(9): one load too many slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 9,
+    "cold_slots": "stage 0 of both pools cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(9): one load too many",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 501904.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=12 cold_slots=stage 0 of both pools cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(12): one pool's group counted as slack slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 12,
+    "cold_slots": "stage 0 of both pools cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(12): one pool's group counted as slack",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8050248.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=8 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(8): both pools' stage 1 counted slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 8,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(8): both pools' stage 1 counted",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=9 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(9): one load too many slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 9,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(9): one load too many",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1403552.0
+  },
+  {
+   "key": "[\"value\", \"op=LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave) loads_after_wait_allowed=12 cold_slots=all 16 cold workgroups=2048 waves_per_workgroup=4 wait=vmcnt(12): one pool's group counted as slack slots_read=stage 0 of both pools (slots 0-7)\", null, \"sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)\"]",
+   "kind": "value",
+   "place": {
+    "op": "LDS-DMA vmcnt probe (global_load_lds_dword x16 a wave)",
+    "loads_after_wait_allowed": 12,
+    "cold_slots": "all 16 cold",
+    "workgroups": 2048,
+    "waves_per_workgroup": 4,
+    "wait": "vmcnt(12): one pool's group counted as slack",
+    "slots_read": "stage 0 of both pools (slots 0-7)"
+   },
+   "labels": null,
+   "what": "sentinels in stage 0, of 67108864 reads (statement: 0 only when every pool is counted)",
+   "unit": "sentinels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11186808.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=True isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"prefetch DMAs below the first drain in the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": true,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "prefetch DMAs below the first drain in the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=True isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"MFMAs (of 16) below the first drain in the final ISA (statement: some can)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": true,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "MFMAs (of 16) below the first drain in the final ISA (statement: some can)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=True\", null, \"prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": true
+   },
+   "labels": null,
+   "what": "prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=False isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"prefetch DMAs below the first drain in the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": false,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "prefetch DMAs below the first drain in the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=False isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"MFMAs (of 16) below the first drain in the final ISA (statement: some can)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": false,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "MFMAs (of 16) below the first drain in the final ISA (statement: some can)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O2 memory_clobber=False\", null, \"prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O2",
+    "memory_clobber": false
+   },
+   "labels": null,
+   "what": "prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=True isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"prefetch DMAs below the first drain in the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": true,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "prefetch DMAs below the first drain in the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=True isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"MFMAs (of 16) below the first drain in the final ISA (statement: some can)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": true,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "MFMAs (of 16) below the first drain in the final ISA (statement: some can)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=True\", null, \"prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": true
+   },
+   "labels": null,
+   "what": "prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=False isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"prefetch DMAs below the first drain in the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": false,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "prefetch DMAs below the first drain in the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=False isa=PPMMMMMMMMMMMPPMBBMMMMB\", null, \"MFMAs (of 16) below the first drain in the final ISA (statement: some can)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": false,
+    "isa": "PPMMMMMMMMMMMPPMBBMMMMB"
+   },
+   "labels": null,
+   "what": "MFMAs (of 16) below the first drain in the final ISA (statement: some can)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue) compiler=hipcc (AMD clang 23) -O3 memory_clobber=False\", null, \"prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "inline-asm drain probe (MFMA x16, LDS-DMA prefetch, 2 drains, LDS epilogue)",
+    "compiler": "hipcc (AMD clang 23) -O3",
+    "memory_clobber": false
+   },
+   "labels": null,
+   "what": "prefetched words in the staged tile over 200 launches x 256 workgroups (statement: 0)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

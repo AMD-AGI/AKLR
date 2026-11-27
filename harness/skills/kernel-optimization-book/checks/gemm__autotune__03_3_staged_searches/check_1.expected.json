@@ -1,0 +1,907 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm kernel=primus_turbo staged autotune\", null, \"Primus-Turbo _autotune_mxfp8 source present (count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "kernel": "primus_turbo staged autotune"
+   },
+   "labels": null,
+   "what": "Primus-Turbo _autotune_mxfp8 source present (count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm kernel=primus_turbo staged autotune\", null, \"Primus-Turbo _autotune_mxfp4_config source present (count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "kernel": "primus_turbo staged autotune"
+   },
+   "labels": null,
+   "what": "Primus-Turbo _autotune_mxfp4_config source present (count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=served\", [\"tuned config, rebuilt by this check\", \"tuned config, served by AKLR\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "served"
+   },
+   "labels": [
+    "tuned config, rebuilt by this check",
+    "tuned config, served by AKLR"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9988196865127976,
+   "ratio_low": 0.9971433236940567,
+   "ratio_high": 1.000498867574647,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=TN4 family=tile\", [\"tile move TN4 (4, 4, 6, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "TN4",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN4 (4, 4, 6, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7280110800492811,
+   "ratio_low": 0.7268551185403734,
+   "ratio_high": 0.7291688799534561,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=TN16 family=tile\", [\"tile move TN16 (4, 16, 6, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "TN16",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN16 (4, 16, 6, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7906888983581963,
+   "ratio_low": 0.7893103645029427,
+   "ratio_high": 0.7920698398285979,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=TM16 full family=tile\", [\"tile move TM16 full (4, 8, 6, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "TM16 full",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TM16 full (4, 8, 6, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.734877236841152,
+   "ratio_low": 0.7338208640085354,
+   "ratio_high": 0.7359351303767306,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=W2 family=splitk\", [\"splitk move W2 (2, 8, 6, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "W2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W2 (2, 8, 6, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8188052416486776,
+   "ratio_low": 0.8170280636764576,
+   "ratio_high": 0.8205862852917175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=W8 family=splitk\", [\"splitk move W8 (8, 8, 6, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "W8",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W8 (8, 8, 6, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9190992591194629,
+   "ratio_low": 0.9174222065518249,
+   "ratio_high": 0.9207793773479216,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=R3 family=ring\", [\"ring move R3 (4, 8, 3, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "R3",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R3 (4, 8, 3, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9128559075804318,
+   "ratio_low": 0.910559157866922,
+   "ratio_high": 0.915158450502654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16 incumbent=(4, 8, 6, 16, 8, 1) arm=R10 family=ring\", [\"ring move R10 (4, 8, 10, 16, 8, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "incumbent": "(4, 8, 6, 16, 8, 1)",
+    "arm": "R10",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R10 (4, 8, 10, 16, 8, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 8, 6, 16, 8, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9688977999371982,
+   "ratio_low": 0.9671250849519654,
+   "ratio_high": 0.970673764262633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=served\", [\"tuned config, rebuilt by this check\", \"tuned config, served by AKLR\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "served"
+   },
+   "labels": [
+    "tuned config, rebuilt by this check",
+    "tuned config, served by AKLR"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008527637443292,
+   "ratio_low": 0.9990128871167119,
+   "ratio_high": 1.0026960288627742,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=TN8 family=tile\", [\"tile move TN8 (4, 8, 6, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "TN8",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN8 (4, 8, 6, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7862283952032068,
+   "ratio_low": 0.7849714049494056,
+   "ratio_high": 0.7874873983003906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=TM32 family=tile\", [\"tile move TM32 (4, 16, 6, 32, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "TM32",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TM32 (4, 16, 6, 32, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7023432788159661,
+   "ratio_low": 0.7015170408974913,
+   "ratio_high": 0.7031704898670352,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=W2 family=splitk\", [\"splitk move W2 (2, 16, 6, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "W2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W2 (2, 16, 6, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9215971587231454,
+   "ratio_low": 0.9203124752187167,
+   "ratio_high": 0.9228836355442473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=W8 R4 family=splitk\", [\"splitk move W8 R4 (8, 16, 4, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "W8 R4",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W8 R4 (8, 16, 4, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9413850666726753,
+   "ratio_low": 0.9401181865885276,
+   "ratio_high": 0.942653653973182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=R3 family=ring\", [\"ring move R3 (4, 16, 3, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "R3",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R3 (4, 16, 3, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0043679367759766,
+   "ratio_low": 1.0032329288948054,
+   "ratio_high": 1.0055042287486615,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 incumbent=(4, 16, 6, 16, None, 1) arm=R10 family=ring\", [\"ring move R10 (4, 16, 10, 16, None, 1)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "incumbent": "(4, 16, 6, 16, None, 1)",
+    "arm": "R10",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R10 (4, 16, 10, 16, None, 1)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 6, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9708964175937469,
+   "ratio_low": 0.9692720713495975,
+   "ratio_high": 0.9725234859845453,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=served\", [\"tuned config, rebuilt by this check\", \"tuned config, served by AKLR\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "served"
+   },
+   "labels": [
+    "tuned config, rebuilt by this check",
+    "tuned config, served by AKLR"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999909956847497,
+   "ratio_low": 0.9991189456318599,
+   "ratio_high": 1.0008638068795417,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=TN8 family=tile\", [\"tile move TN8 (4, 8, 4, 32, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "TN8",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN8 (4, 8, 4, 32, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7185414723033008,
+   "ratio_low": 0.7178957101162842,
+   "ratio_high": 0.7191878153668935,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=TM16 family=tile\", [\"tile move TM16 (4, 16, 4, 16, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "TM16",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TM16 (4, 16, 4, 16, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.876227998663603,
+   "ratio_low": 0.8756795931233264,
+   "ratio_high": 0.8767767476498602,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=W2 family=splitk\", [\"splitk move W2 (2, 16, 4, 32, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "W2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W2 (2, 16, 4, 32, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9228935846690547,
+   "ratio_low": 0.9222792137331208,
+   "ratio_high": 0.9235083648646156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=W8 R3 family=splitk\", [\"splitk move W8 R3 (8, 16, 3, 32, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "W8 R3",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W8 R3 (8, 16, 3, 32, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9369954008596647,
+   "ratio_low": 0.9363803846985368,
+   "ratio_high": 0.9376108209644084,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=R3 family=ring\", [\"ring move R3 (4, 16, 3, 32, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "R3",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R3 (4, 16, 3, 32, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001793460027137,
+   "ratio_low": 0.999543606489999,
+   "ratio_high": 1.0008154898646993,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 incumbent=(4, 16, 4, 32, None, 27) arm=R6 family=ring\", [\"ring move R6 (4, 16, 6, 32, None, 27)\", \"tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 27)",
+    "arm": "R6",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R6 (4, 16, 6, 32, None, 27)",
+    "tuned (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 27)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9897150450492171,
+   "ratio_low": 0.9887828097650878,
+   "ratio_high": 0.9906481592550028,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=TN8 family=tile\", [\"tile move TN8 (4, 8, 4, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "TN8",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN8 (4, 8, 4, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8200395971769353,
+   "ratio_low": 0.8171667206481394,
+   "ratio_high": 0.8229225737493834,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=TM32 family=tile\", [\"tile move TM32 (4, 16, 4, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "TM32",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TM32 (4, 16, 4, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9895059676382812,
+   "ratio_low": 0.9869745279164649,
+   "ratio_high": 0.9920439001184049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=W2 family=splitk\", [\"splitk move W2 (2, 16, 4, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "W2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W2 (2, 16, 4, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9107964494466039,
+   "ratio_low": 0.9087697045891667,
+   "ratio_high": 0.9128277143652803,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=W8 R2 family=splitk\", [\"splitk move W8 R2 (8, 16, 2, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "W8 R2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W8 R2 (8, 16, 2, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9110355283889868,
+   "ratio_low": 0.9088071847195175,
+   "ratio_high": 0.9132693358307422,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=R8 family=ring\", [\"ring move R8 (4, 16, 8, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "R8",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R8 (4, 16, 8, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0113511312606862,
+   "ratio_low": 1.0081573910223496,
+   "ratio_high": 1.0145549889437797,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=R2 family=ring\", [\"ring move R2 (4, 16, 2, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "R2",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R2 (4, 16, 2, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 16, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9269501293208026,
+   "ratio_low": 0.9237085014710179,
+   "ratio_high": 0.9302031332173591,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=16 incumbent=(4, 16, 4, 16, None, 1) arm=baseline\", [\"split-K tile builder, tile-grid winner (4, 16, 4, 16, None, 1)\", \"aiter baseline (torch/hipBLASLt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 16,
+    "incumbent": "(4, 16, 4, 16, None, 1)",
+    "arm": "baseline"
+   },
+   "labels": [
+    "split-K tile builder, tile-grid winner (4, 16, 4, 16, None, 1)",
+    "aiter baseline (torch/hipBLASLt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1304313937256583,
+   "ratio_low": 1.1285124828241233,
+   "ratio_high": 1.1323535675233543,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=TN8 family=tile\", [\"tile move TN8 (4, 8, 4, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "TN8",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TN8 (4, 8, 4, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8517464462715739,
+   "ratio_low": 0.8511498777693991,
+   "ratio_high": 0.852343432906897,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=TM16 family=tile\", [\"tile move TM16 (4, 16, 4, 16, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "TM16",
+    "family": "tile"
+   },
+   "labels": [
+    "tile move TM16 (4, 16, 4, 16, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9842628516134324,
+   "ratio_low": 0.9833791704194884,
+   "ratio_high": 0.9851473268982784,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=W2 family=splitk\", [\"splitk move W2 (2, 16, 4, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "W2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W2 (2, 16, 4, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0698037599178245,
+   "ratio_low": 1.069171024238385,
+   "ratio_high": 1.0704368700503972,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=W8 R2 family=splitk\", [\"splitk move W8 R2 (8, 16, 2, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "W8 R2",
+    "family": "splitk"
+   },
+   "labels": [
+    "splitk move W8 R2 (8, 16, 2, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8873710701276792,
+   "ratio_low": 0.8868214890010369,
+   "ratio_high": 0.8879209918408076,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=R2 family=ring\", [\"ring move R2 (4, 16, 2, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "R2",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R2 (4, 16, 2, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1795040950901643,
+   "ratio_low": 1.1783927420230984,
+   "ratio_high": 1.1806164962845613,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=R3 family=ring\", [\"ring move R3 (4, 16, 3, 32, None, 1)\", \"tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "R3",
+    "family": "ring"
+   },
+   "labels": [
+    "ring move R3 (4, 16, 3, 32, None, 1)",
+    "tile-grid winner (W,TN,R,TM,TME,ROT)=(4, 16, 4, 32, None, 1)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1777261599346232,
+   "ratio_low": 1.1762953759149901,
+   "ratio_high": 1.1791586842849187,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=2048 m=128 incumbent=(4, 16, 4, 32, None, 1) arm=baseline\", [\"split-K tile builder, tile-grid winner (4, 16, 4, 32, None, 1)\", \"aiter baseline (torch/hipBLASLt)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 2048,
+    "m": 128,
+    "incumbent": "(4, 16, 4, 32, None, 1)",
+    "arm": "baseline"
+   },
+   "labels": [
+    "split-K tile builder, tile-grid winner (4, 16, 4, 32, None, 1)",
+    "aiter baseline (torch/hipBLASLt)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6357113908314243,
+   "ratio_low": 0.6342663854320814,
+   "ratio_high": 0.6371596882869948,
+   "median": null
+  }
+ ]
+}

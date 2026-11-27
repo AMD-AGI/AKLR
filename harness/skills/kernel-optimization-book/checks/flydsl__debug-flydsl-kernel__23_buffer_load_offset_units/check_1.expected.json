@@ -1,0 +1,536 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"launches that raised a memory access fault (1 = fault)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "launches that raised a memory access fault (1 = fault)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0 (no fault; memory there was zero)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0 (no fault; memory there was zero)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=4 MiB buffer_bytes=4194304 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "4 MiB",
+    "buffer_bytes": 4194304,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=4 MiB buffer_bytes=4194304 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "4 MiB",
+    "buffer_bytes": 4194304,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=4 MiB buffer_bytes=4194304 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"launches that raised a memory access fault (1 = fault)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "4 MiB",
+    "buffer_bytes": 4194304,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "launches that raised a memory access fault (1 = fault)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=4 MiB buffer_bytes=4194304 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "4 MiB",
+    "buffer_bytes": 4194304,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=4 MiB buffer_bytes=4194304 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0 (no fault; memory there was zero)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "4 MiB",
+    "buffer_bytes": 4194304,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0 (no fault; memory there was zero)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 MiB buffer_bytes=67108864 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 MiB",
+    "buffer_bytes": 67108864,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 MiB buffer_bytes=67108864 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 MiB",
+    "buffer_bytes": 67108864,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 MiB buffer_bytes=67108864 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"launches that raised a memory access fault (1 = fault)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 MiB",
+    "buffer_bytes": 67108864,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "launches that raised a memory access fault (1 = fault)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=256 MiB buffer_bytes=268435456 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "256 MiB",
+    "buffer_bytes": 268435456,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=256 MiB buffer_bytes=268435456 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=alone\", null, \"fraction of past-the-end threads that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "256 MiB",
+    "buffer_bytes": 268435456,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=256 MiB buffer_bytes=268435456 descriptor=max_size=True offset=byte offset (4x off) placement=alone\", null, \"launches that raised a memory access fault (1 = fault)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "256 MiB",
+    "buffer_bytes": 268435456,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "alone"
+   },
+   "labels": null,
+   "what": "launches that raised a memory access fault (1 = fault)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 KiB buffer_bytes=65536 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 KiB",
+    "buffer_bytes": 65536,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 MiB buffer_bytes=67108864 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 MiB",
+    "buffer_bytes": 67108864,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=64 MiB buffer_bytes=67108864 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "64 MiB",
+    "buffer_bytes": 67108864,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads past the first quarter whose 4x offset wrapped at 2^32 back inside the buffer (the page implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads past the first quarter whose 4x offset wrapped at 2^32 back inside the buffer (the page implies 0)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=num_records_bytes=size offset=byte offset (4x off) placement=neighbor\", null, \"fraction of past-the-end threads that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "num_records_bytes=size",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads whose load landed inside the buffer (read the buffer's data at 4x their offset, mod 2^32)",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of threads past the first quarter whose 4x offset wrapped at 2^32 back inside the buffer (the page implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of threads past the first quarter whose 4x offset wrapped at 2^32 back inside the buffer (the page implies 0)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load vec4 i32 over fp8 buffer=1.5 GiB buffer_bytes=1610612736 descriptor=max_size=True offset=byte offset (4x off) placement=neighbor\", null, \"fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load vec4 i32 over fp8",
+    "buffer": "1.5 GiB",
+    "buffer_bytes": 1610612736,
+    "descriptor": "max_size=True",
+    "offset": "byte offset (4x off)",
+    "placement": "neighbor"
+   },
+   "labels": null,
+   "what": "fraction of past-the-end threads that read the neighbouring memory (0x5A5A5A5A)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

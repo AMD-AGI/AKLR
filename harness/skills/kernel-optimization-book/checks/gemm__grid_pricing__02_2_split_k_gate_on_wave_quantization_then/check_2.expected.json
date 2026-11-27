@@ -1,0 +1,390 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 workgroups=64\", [\"fold 64x64 split 4\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "workgroups": 64
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1089904465281382,
+   "ratio_low": 1.107701097702188,
+   "ratio_high": 1.1102812961383688,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 workgroups=64\", [\"fold 32x64 split 2\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "workgroups": 64
+   },
+   "labels": [
+    "fold 32x64 split 2",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9676723885395572,
+   "ratio_low": 0.9660619543369906,
+   "ratio_high": 0.9692855073508168,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 workgroups=64\", [\"fold 128x64 split 8\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "workgroups": 64
+   },
+   "labels": [
+    "fold 128x64 split 8",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6781361578764628,
+   "ratio_low": 0.6772805671628245,
+   "ratio_high": 0.6789928294353295,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=1024 workgroups=64\", [\"fold 64x64 split 4\", \"delivered private-ring row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 1024,
+    "workgroups": 64
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "delivered private-ring row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6331593534393151,
+   "ratio_low": 0.6313145678213712,
+   "ratio_high": 0.635009529767611,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 workgroups=128\", [\"fold 64x64 split 4\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "workgroups": 128
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0975324375853306,
+   "ratio_low": 1.0965082974681883,
+   "ratio_high": 1.0985575342506193,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 workgroups=128\", [\"fold 32x64 split 2\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "workgroups": 128
+   },
+   "labels": [
+    "fold 32x64 split 2",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9648243128771758,
+   "ratio_low": 0.9639460390620312,
+   "ratio_high": 0.9657033869081657,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 workgroups=128\", [\"fold 128x64 split 8\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "workgroups": 128
+   },
+   "labels": [
+    "fold 128x64 split 8",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6767924558058306,
+   "ratio_low": 0.6759170117728865,
+   "ratio_high": 0.6776690337091188,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=2048 workgroups=128\", [\"fold 64x64 split 4\", \"delivered private-ring row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 2048,
+    "workgroups": 128
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "delivered private-ring row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.81399628763641,
+   "ratio_low": 0.8130578683496248,
+   "ratio_high": 0.8149357900327647,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 workgroups=256\", [\"fold 64x64 split 4\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0718111947025317,
+   "ratio_low": 1.0685261888160642,
+   "ratio_high": 1.0751062997927314,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 workgroups=256\", [\"fold 32x64 split 2\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 32x64 split 2",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8957625189776209,
+   "ratio_low": 0.8855983960184648,
+   "ratio_high": 0.9060432968403918,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=4096 workgroups=256\", [\"fold 128x64 split 8\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 128x64 split 8",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6576187675234955,
+   "ratio_low": 0.6564529650971676,
+   "ratio_high": 0.6587866403118592,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=8192 workgroups=512\", [\"fold 64x64 split 4\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 8192,
+    "workgroups": 512
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1911621453375671,
+   "ratio_low": 1.188864231853612,
+   "ratio_high": 1.1934645003769484,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=8192 workgroups=512\", [\"fold 32x64 split 2\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 8192,
+    "workgroups": 512
+   },
+   "labels": [
+    "fold 32x64 split 2",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1839587050090246,
+   "ratio_low": 1.1819797687524856,
+   "ratio_high": 1.1859409545106894,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=4096 m=8192 workgroups=512\", [\"fold 128x64 split 8\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 4096,
+    "m": 8192,
+    "workgroups": 512
+   },
+   "labels": [
+    "fold 128x64 split 8",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8564111237833492,
+   "ratio_low": 0.8549264286422495,
+   "ratio_high": 0.857898397297965,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=4096 workgroups=256\", [\"fold 64x64 split 4\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 64x64 split 4",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3832894983623216,
+   "ratio_low": 1.3823893490399057,
+   "ratio_high": 1.3841902338211995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=4096 workgroups=256\", [\"fold 32x64 split 2\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 32x64 split 2",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.272307516016901,
+   "ratio_low": 1.2681064207808772,
+   "ratio_high": 1.2765225290132116,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=64 k=16384 m=4096 workgroups=256\", [\"fold 128x64 split 8\", \"ring 32x32 whole K\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 64,
+    "k": 16384,
+    "m": 4096,
+    "workgroups": 256
+   },
+   "labels": [
+    "fold 128x64 split 8",
+    "ring 32x32 whole K"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.174866646341661,
+   "ratio_low": 1.1741619549086528,
+   "ratio_high": 1.1755717607061176,
+   "median": null
+  }
+ ]
+}

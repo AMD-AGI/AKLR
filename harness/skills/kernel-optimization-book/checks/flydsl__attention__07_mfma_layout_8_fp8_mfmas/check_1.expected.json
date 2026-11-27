@@ -1,0 +1,320 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale_operand=ir_value word_operand=ir_value\", null, \"raises at trace (1) or builds (0): builds\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale_operand": "ir_value",
+    "word_operand": "ir_value"
+   },
+   "labels": null,
+   "what": "raises at trace (1) or builds (0): builds",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale_operand=python word_operand=ir_value\", null, \"raises at trace (1) or builds (0): raises ValueError\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale_operand": "python",
+    "word_operand": "ir_value"
+   },
+   "labels": null,
+   "what": "raises at trace (1) or builds (0): raises ValueError",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale_operand=fx word_operand=ir_value\", null, \"raises at trace (1) or builds (0): raises ValueError\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale_operand": "fx",
+    "word_operand": "ir_value"
+   },
+   "labels": null,
+   "what": "raises at trace (1) or builds (0): raises ValueError",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale_operand=ir_value word_operand=fx\", null, \"raises at trace (1) or builds (0): raises ValueError\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale_operand": "ir_value",
+    "word_operand": "fx"
+   },
+   "labels": null,
+   "what": "raises at trace (1) or builds (0): raises ValueError",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 codes=254 non-NaN\", null, \"codes not bit-equal to torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not bit-equal to torch",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 codes=2 NaN (0x7F, 0xFF)\", null, \"NaN codes whose bf16 bits differ from torch's 0x7fc0 (GPU wrote ['0xffc0'])\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "codes": "2 NaN (0x7F, 0xFF)"
+   },
+   "labels": null,
+   "what": "NaN codes whose bf16 bits differ from torch's 0x7fc0 (GPU wrote ['0xffc0'])",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 codes=2 NaN (0x7F, 0xFF)\", null, \"codes whose NaN-ness differs from torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "codes": "2 NaN (0x7F, 0xFF)"
+   },
+   "labels": null,
+   "what": "codes whose NaN-ness differs from torch",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=2.0 codes=254 non-NaN\", null, \"codes not equal to x * scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 2.0,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x * scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=2.0 codes=254 non-NaN\", null, \"codes not equal to x / scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 2.0,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x / scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=0.5 codes=254 non-NaN\", null, \"codes not equal to x * scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 0.5,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x * scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=0.5 codes=254 non-NaN\", null, \"codes not equal to x / scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 0.5,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x / scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=4.0 codes=254 non-NaN\", null, \"codes not equal to x * scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 4.0,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x * scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=4.0 codes=254 non-NaN\", null, \"codes not equal to x / scale\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 4.0,
+    "codes": "254 non-NaN"
+   },
+   "labels": null,
+   "what": "codes not equal to x / scale",
+   "unit": "codes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 isa=2 calls (hi=False, hi=True)\", null, \"v_cvt_scalef32_pk_bf16_fp8 emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "isa": "2 calls (hi=False, hi=True)"
+   },
+   "labels": null,
+   "what": "v_cvt_scalef32_pk_bf16_fp8 emitted",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 isa=2 calls (hi=False, hi=True)\", null, \"of them with op_sel:[1,0,0] (the hi=True call)\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "isa": "2 calls (hi=False, hi=True)"
+   },
+   "labels": null,
+   "what": "of them with op_sel:[1,0,0] (the hi=True call)",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=e4m3_to_bf16 intrinsic=rocdl.cvt_scalef32_pk_bf16_fp8 toolchain=FlyDSL 0.3.2 scale=1.0 isa=2 calls (hi=False, hi=True)\", null, \"other v_cvt instructions emitted: []\"]",
+   "kind": "value",
+   "place": {
+    "op": "e4m3_to_bf16",
+    "intrinsic": "rocdl.cvt_scalef32_pk_bf16_fp8",
+    "toolchain": "FlyDSL 0.3.2",
+    "scale": 1.0,
+    "isa": "2 calls (hi=False, hi=True)"
+   },
+   "labels": null,
+   "what": "other v_cvt instructions emitted: []",
+   "unit": "kinds",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

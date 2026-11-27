@@ -1,0 +1,684 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=gpu.barrier() in_flight=16 B/lane LDS DMA (intrinsic)\", null, \"vmcnt(0) before the s_barrier (waits seen: 's_waitcnt vmcnt(0)')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "gpu.barrier()",
+    "in_flight": "16 B/lane LDS DMA (intrinsic)"
+   },
+   "labels": null,
+   "what": "vmcnt(0) before the s_barrier (waits seen: 's_waitcnt vmcnt(0)')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=gpu.barrier() in_flight=ds_write_b128 only\", null, \"lgkmcnt(0) and no vmcnt before the s_barrier (waits seen: 's_waitcnt lgkmcnt(0)')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "gpu.barrier()",
+    "in_flight": "ds_write_b128 only"
+   },
+   "labels": null,
+   "what": "lgkmcnt(0) and no vmcnt before the s_barrier (waits seen: 's_waitcnt lgkmcnt(0)')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=gpu.barrier() in_flight=ordinary buffer_load_dwordx4 to VGPRs\", null, \"vmcnt(0) before the s_barrier (waits seen: '')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "gpu.barrier()",
+    "in_flight": "ordinary buffer_load_dwordx4 to VGPRs"
+   },
+   "labels": null,
+   "what": "vmcnt(0) before the s_barrier (waits seen: '')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier() in_flight=16 B/lane LDS DMA (intrinsic)\", null, \"vmcnt(0) before the s_barrier (waits seen: 's_waitcnt lgkmcnt(0)')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()",
+    "in_flight": "16 B/lane LDS DMA (intrinsic)"
+   },
+   "labels": null,
+   "what": "vmcnt(0) before the s_barrier (waits seen: 's_waitcnt lgkmcnt(0)')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier() in_flight=16 B/lane LDS DMA (intrinsic)\", null, \"vmcnt(0) before the s_barrier (waits seen: 's_waitcnt vmcnt(0) lgkmcnt(0)')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()",
+    "in_flight": "16 B/lane LDS DMA (intrinsic)"
+   },
+   "labels": null,
+   "what": "vmcnt(0) before the s_barrier (waits seen: 's_waitcnt vmcnt(0) lgkmcnt(0)')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync probe=final ISA sync=gpu.barrier() in_flight=16 B/lane LDS DMA (inline asm)\", null, \"vmcnt(0) before the s_barrier (waits seen: '')\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "probe": "final ISA",
+    "sync": "gpu.barrier()",
+    "in_flight": "16 B/lane LDS DMA (inline asm)"
+   },
+   "labels": null,
+   "what": "vmcnt(0) before the s_barrier (waits seen: '')",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 262144 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 262144 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 79528.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 262144 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 262144 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 262144 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41888.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 262144 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 4194304 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 4194304 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1079704.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 4194304 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 4194304 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 4194304 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 549088.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 4194304 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 524288 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 524288 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 189664.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 524288 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 524288 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 524288 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 98200.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=256 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 524288 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 256,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 524288 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 8388608 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 8388608 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2446184.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=cold dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 8388608 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=gpu.barrier()\", null, \"wrong words per launch of 8388608 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 8388608 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2519472.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=8 blocks=4096 src=warm dma=16 B/lane raw_ptr_buffer_load_lds sync=rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()\", null, \"wrong words per launch of 8388608 (0/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 8,
+    "blocks": 4096,
+    "src": "warm",
+    "dma": "16 B/lane raw_ptr_buffer_load_lds",
+    "sync": "rocdl.s_waitcnt(vmcnt=0, lgkmcnt=0) + rocdl.s_barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 8388608 (0/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=cold dma=none: ordinary buffer_load_dwordx4 to VGPRs sync=gpu.barrier()\", null, \"wrong words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "none: ordinary buffer_load_dwordx4 to VGPRs",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=cold dma=none: ordinary buffer_load_dwordx4 to VGPRs sync=gpu.barrier()\", null, \"wrong words per launch of 4194304\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "none: ordinary buffer_load_dwordx4 to VGPRs",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=256 src=cold dma=16 B/lane buffer_load_dwordx4 ... lds as inline asm sync=gpu.barrier()\", null, \"wrong words per launch of 262144 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 256,
+    "src": "cold",
+    "dma": "16 B/lane buffer_load_dwordx4 ... lds as inline asm",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 262144 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_sync waves=4 blocks=4096 src=cold dma=16 B/lane buffer_load_dwordx4 ... lds as inline asm sync=gpu.barrier()\", null, \"wrong words per launch of 4194304 (20/20 launches wrong)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_sync",
+    "waves": 4,
+    "blocks": 4096,
+    "src": "cold",
+    "dma": "16 B/lane buffer_load_dwordx4 ... lds as inline asm",
+    "sync": "gpu.barrier()"
+   },
+   "labels": null,
+   "what": "wrong words per launch of 4194304 (20/20 launches wrong)",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4194304.0
+  }
+ ]
+}

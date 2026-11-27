@@ -1,0 +1,142 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=run_tests.sh step 1 dirs, -m not large_shape args=tests/kernels/ tests/python/examples/ -m not large_shape\", null, \"1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "run_tests.sh step 1 dirs, -m not large_shape",
+    "args": "tests/kernels/ tests/python/examples/ -m not large_shape"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=run_tests.sh step 1 dirs, RUN_TESTS_FULL=1 args=tests/kernels/ tests/python/examples/\", null, \"1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "run_tests.sh step 1 dirs, RUN_TESTS_FULL=1",
+    "args": "tests/kernels/ tests/python/examples/"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=dir tests/python/examples/ args=tests/python/examples/\", null, \"1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "dir tests/python/examples/",
+    "args": "tests/python/examples/"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=dir tests/ args=tests/\", null, \"1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "dir tests/",
+    "args": "tests/"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 1, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=file named explicitly args=tests/python/examples/aot_example.py\", null, \"1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "file named explicitly",
+    "args": "tests/python/examples/aot_example.py"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=node id named explicitly args=tests/python/examples/aot_example.py::test_aot_compile\", null, \"1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "node id named explicitly",
+    "args": "tests/python/examples/aot_example.py::test_aot_compile"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=pytest_collect pytest=9.0.3 invocation=file named explicitly with -m not large_shape args=tests/python/examples/aot_example.py -m not large_shape\", null, \"1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)\"]",
+   "kind": "value",
+   "place": {
+    "op": "pytest_collect",
+    "pytest": "9.0.3",
+    "invocation": "file named explicitly with -m not large_shape",
+    "args": "tests/python/examples/aot_example.py -m not large_shape"
+   },
+   "labels": null,
+   "what": "1 + tests collected from aot_example.py (test_k.py: 0, config pytest.ini)",
+   "unit": "1+tests",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  }
+ ]
+}

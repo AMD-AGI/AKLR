@@ -1,0 +1,2310 @@
+{
+ "check": "check_5.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=2 tiles=10 eff_s1=0.039 eff_s=0.078 gate_pick=8 idle_us=92.6 reduce_us_est=0.5\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 2,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.078,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 0.5
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7680310873018925,
+   "ratio_low": 1.7669709843702028,
+   "ratio_high": 1.7690918262475492,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=2 tiles=10 eff_s1=0.039 eff_s=0.078 gate_pick=8 idle_us=92.6 reduce_us_est=0.5 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 2,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.078,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 0.5,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7680310873018925,
+   "ratio_low": 1.7669709843702028,
+   "ratio_high": 1.7690918262475492,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=4 tiles=10 eff_s1=0.039 eff_s=0.156 gate_pick=8 idle_us=92.6 reduce_us_est=0.9\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 4,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.156,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 0.9
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9840364771173435,
+   "ratio_low": 2.982752993076951,
+   "ratio_high": 2.985320513443254,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=4 tiles=10 eff_s1=0.039 eff_s=0.156 gate_pick=8 idle_us=92.6 reduce_us_est=0.9 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 4,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.156,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 0.9,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9840364771173435,
+   "ratio_low": 2.982752993076951,
+   "ratio_high": 2.985320513443254,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=7 tiles=10 eff_s1=0.039 eff_s=0.273 gate_pick=8 idle_us=92.6 reduce_us_est=1.5\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 7,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.273,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 1.5
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.1613033948144285,
+   "ratio_low": 4.158944070349214,
+   "ratio_high": 4.1636640576991635,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=7 tiles=10 eff_s1=0.039 eff_s=0.273 gate_pick=8 idle_us=92.6 reduce_us_est=1.5 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 7,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.273,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 1.5,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.1613033948144285,
+   "ratio_low": 4.158944070349214,
+   "ratio_high": 4.1636640576991635,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=8 tiles=10 eff_s1=0.039 eff_s=0.312 gate_pick=8 idle_us=92.6 reduce_us_est=1.7\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 8,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.312,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 1.7
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.415876843808744,
+   "ratio_low": 4.4124395726162895,
+   "ratio_high": 4.4193167926204735,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=8 tiles=10 eff_s1=0.039 eff_s=0.312 gate_pick=8 idle_us=92.6 reduce_us_est=1.7 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 8,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.312,
+    "gate_pick": 8,
+    "idle_us": 92.6,
+    "reduce_us_est": 1.7,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.415876843808744,
+   "ratio_low": 4.4124395726162895,
+   "ratio_high": 4.4193167926204735,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=2 tiles=35 eff_s1=0.137 eff_s=0.273 gate_pick=7 idle_us=79.8 reduce_us_est=1.8\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 2,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.273,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 1.8
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7506967115645526,
+   "ratio_low": 1.7499239249863598,
+   "ratio_high": 1.751469839414207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=2 tiles=35 eff_s1=0.137 eff_s=0.273 gate_pick=7 idle_us=79.8 reduce_us_est=1.8 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 2,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.273,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 1.8,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7506967115645526,
+   "ratio_low": 1.7499239249863598,
+   "ratio_high": 1.751469839414207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=4 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 idle_us=79.8 reduce_us_est=3.2\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 4,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 3.2
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.859753381680262,
+   "ratio_low": 2.858654765588778,
+   "ratio_high": 2.8608524199833854,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=4 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 idle_us=79.8 reduce_us_est=3.2 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 4,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 3.2,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.859753381680262,
+   "ratio_low": 2.858654765588778,
+   "ratio_high": 2.8608524199833854,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=7 tiles=35 eff_s1=0.137 eff_s=0.957 gate_pick=7 idle_us=79.8 reduce_us_est=5.3\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 7,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.957,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 5.3
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.4939866963505173,
+   "ratio_low": 3.490262888486572,
+   "ratio_high": 3.4977144771945654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=7 tiles=35 eff_s1=0.137 eff_s=0.957 gate_pick=7 idle_us=79.8 reduce_us_est=5.3 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 7,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.957,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 5.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.4939866963505173,
+   "ratio_low": 3.490262888486572,
+   "ratio_high": 3.4977144771945654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=8 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 idle_us=79.8 reduce_us_est=5.9\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 8,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 5.9
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4481878496712817,
+   "ratio_low": 2.446485320148843,
+   "ratio_high": 2.4498915639982033,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=8 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 idle_us=79.8 reduce_us_est=5.9 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 8,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "idle_us": 79.8,
+    "reduce_us_est": 5.9,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4481878496712817,
+   "ratio_low": 2.446485320148843,
+   "ratio_high": 2.4498915639982033,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.1 reduce_us_est=4.2\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 4.2
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6317499538930813,
+   "ratio_low": 1.6309645534519235,
+   "ratio_high": 1.6325357325483771,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.1 reduce_us_est=4.2 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 4.2,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6317499538930813,
+   "ratio_low": 1.6309645534519235,
+   "ratio_high": 1.6325357325483771,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.1 reduce_us_est=7.3\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 7.3
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5564573230113998,
+   "ratio_low": 1.5550856322056088,
+   "ratio_high": 1.557830223741344,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.1 reduce_us_est=7.3 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 7.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5564573230113998,
+   "ratio_low": 1.5550856322056088,
+   "ratio_high": 1.557830223741344,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 idle_us=63.1 reduce_us_est=12.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 12.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4597192119039326,
+   "ratio_low": 1.458444236053827,
+   "ratio_high": 1.4609953023413345,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 idle_us=63.1 reduce_us_est=12.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 12.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4597192119039326,
+   "ratio_low": 1.458444236053827,
+   "ratio_high": 1.4609953023413345,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 idle_us=63.1 reduce_us_est=13.6\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 13.6
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4394093263656438,
+   "ratio_low": 1.43859812238545,
+   "ratio_high": 1.4402209877716379,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 idle_us=63.1 reduce_us_est=13.6 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 63.1,
+    "reduce_us_est": 13.6,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4394093263656438,
+   "ratio_low": 1.43859812238545,
+   "ratio_high": 1.4402209877716379,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80\", [\"gate's pick: split-K 8\", \"delivered row (128x256, no split, sk_g 256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80
+   },
+   "labels": [
+    "gate's pick: split-K 8",
+    "delivered row (128x256, no split, sk_g 256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8864520545016844,
+   "ratio_low": 0.8847652063090852,
+   "ratio_high": 0.8881421187529673,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 idle_us=35.3 reduce_us_est=8.4\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 8.4
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9313550663882203,
+   "ratio_low": 0.9303009037265623,
+   "ratio_high": 0.9324104235654513,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 idle_us=35.3 reduce_us_est=8.4 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 8.4,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9313550663882203,
+   "ratio_low": 0.9303009037265623,
+   "ratio_high": 0.9324104235654513,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 idle_us=35.3 reduce_us_est=14.7\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 14.7
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0369840787606959,
+   "ratio_low": 1.0356001638648116,
+   "ratio_high": 1.0383698430387125,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 idle_us=35.3 reduce_us_est=14.7 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 14.7,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0369840787606959,
+   "ratio_low": 1.0356001638648116,
+   "ratio_high": 1.0383698430387125,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 idle_us=35.3 reduce_us_est=24.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 24.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.873689432655484,
+   "ratio_low": 0.872769160814094,
+   "ratio_high": 0.8746106748568503,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 idle_us=35.3 reduce_us_est=24.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 24.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.873689432655484,
+   "ratio_low": 0.872769160814094,
+   "ratio_high": 0.8746106748568503,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 idle_us=35.3 reduce_us_est=27.3\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 27.3
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8474585264283045,
+   "ratio_low": 0.8468617399709909,
+   "ratio_high": 0.8480557334431412,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 idle_us=35.3 reduce_us_est=27.3 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "idle_us": 35.3,
+    "reduce_us_est": 27.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8474585264283045,
+   "ratio_low": 0.8468617399709909,
+   "ratio_high": 0.8480557334431412,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160\", [\"gate's pick: split-K 8\", \"delivered row (128x256, no split, sk_g 256)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160
+   },
+   "labels": [
+    "gate's pick: split-K 8",
+    "delivered row (128x256, no split, sk_g 256)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9247652367004913,
+   "ratio_low": 0.9238806880377534,
+   "ratio_high": 0.9256506322543343,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.2 reduce_us_est=4.2\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 4.2
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.632266425108891,
+   "ratio_low": 1.6305773026206647,
+   "ratio_high": 1.6339572973668313,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.2 reduce_us_est=4.2 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 4.2,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.632266425108891,
+   "ratio_low": 1.6305773026206647,
+   "ratio_high": 1.6339572973668313,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.2 reduce_us_est=7.3\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 7.3
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.562698452101868,
+   "ratio_low": 1.560382119676271,
+   "ratio_high": 1.5650182230415564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 idle_us=63.2 reduce_us_est=7.3 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 7.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.562698452101868,
+   "ratio_low": 1.560382119676271,
+   "ratio_high": 1.5650182230415564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 idle_us=63.2 reduce_us_est=12.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 12.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4631906029454567,
+   "ratio_low": 1.4607997144544935,
+   "ratio_high": 1.4655854045996821,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 idle_us=63.2 reduce_us_est=12.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 12.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4631906029454567,
+   "ratio_low": 1.4607997144544935,
+   "ratio_high": 1.4655854045996821,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 idle_us=63.2 reduce_us_est=13.6\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 13.6
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.442497684086204,
+   "ratio_low": 1.4412302678813846,
+   "ratio_high": 1.4437662148553454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 idle_us=63.2 reduce_us_est=13.6 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 63.2,
+    "reduce_us_est": 13.6,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.442497684086204,
+   "ratio_low": 1.4412302678813846,
+   "ratio_high": 1.4437662148553454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 idle_us=35.4 reduce_us_est=8.4\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 8.4
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9310201950622734,
+   "ratio_low": 0.9299810916280666,
+   "ratio_high": 0.9320604595264802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 idle_us=35.4 reduce_us_est=8.4 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 8.4,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9310201950622734,
+   "ratio_low": 0.9299810916280666,
+   "ratio_high": 0.9320604595264802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 idle_us=35.4 reduce_us_est=14.7\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 14.7
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.039189665068584,
+   "ratio_low": 1.037690854891524,
+   "ratio_high": 1.0406906400830191,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 idle_us=35.4 reduce_us_est=14.7 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 14.7,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.039189665068584,
+   "ratio_low": 1.037690854891524,
+   "ratio_high": 1.0406906400830191,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 idle_us=35.4 reduce_us_est=24.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 24.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8755768392145333,
+   "ratio_low": 0.8747923237914028,
+   "ratio_high": 0.8763620581925903,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 idle_us=35.4 reduce_us_est=24.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 24.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8755768392145333,
+   "ratio_low": 0.8747923237914028,
+   "ratio_high": 0.8763620581925903,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 idle_us=35.4 reduce_us_est=27.3\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 27.3
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8491925972112224,
+   "ratio_low": 0.84818842866756,
+   "ratio_high": 0.8501979545879674,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 idle_us=35.4 reduce_us_est=27.3 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "idle_us": 35.4,
+    "reduce_us_est": 27.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8491925972112224,
+   "ratio_low": 0.84818842866756,
+   "ratio_high": 0.8501979545879674,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=2 tiles=10 eff_s1=0.039 eff_s=0.078 gate_pick=8 reduce_us_est=0.5\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 2,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.078,
+    "gate_pick": 8,
+    "reduce_us_est": 0.5
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7727428524503028,
+   "ratio_low": 1.7719524758097196,
+   "ratio_high": 1.7735335816371551,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=2 tiles=10 eff_s1=0.039 eff_s=0.078 gate_pick=8 reduce_us_est=0.5 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 2,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.078,
+    "gate_pick": 8,
+    "reduce_us_est": 0.5,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7727428524503028,
+   "ratio_low": 1.7719524758097196,
+   "ratio_high": 1.7735335816371551,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=4 tiles=10 eff_s1=0.039 eff_s=0.156 gate_pick=8 reduce_us_est=0.9\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 4,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.156,
+    "gate_pick": 8,
+    "reduce_us_est": 0.9
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9931826631372793,
+   "ratio_low": 2.991715302535643,
+   "ratio_high": 2.994650743442135,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=4 tiles=10 eff_s1=0.039 eff_s=0.156 gate_pick=8 reduce_us_est=0.9 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 4,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.156,
+    "gate_pick": 8,
+    "reduce_us_est": 0.9,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9931826631372793,
+   "ratio_low": 2.991715302535643,
+   "ratio_high": 2.994650743442135,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=7 tiles=10 eff_s1=0.039 eff_s=0.273 gate_pick=8 reduce_us_est=1.5\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 7,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.273,
+    "gate_pick": 8,
+    "reduce_us_est": 1.5
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.155873339341789,
+   "ratio_low": 4.154185181571532,
+   "ratio_high": 4.157562183137472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=7 tiles=10 eff_s1=0.039 eff_s=0.273 gate_pick=8 reduce_us_est=1.5 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 7,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.273,
+    "gate_pick": 8,
+    "reduce_us_est": 1.5,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.155873339341789,
+   "ratio_low": 4.154185181571532,
+   "ratio_high": 4.157562183137472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=8 tiles=10 eff_s1=0.039 eff_s=0.312 gate_pick=8 reduce_us_est=1.7\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 8,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.312,
+    "gate_pick": 8,
+    "reduce_us_est": 1.7
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.434067291677922,
+   "ratio_low": 4.432101101861029,
+   "ratio_high": 4.436034353745313,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=256 splits=8 tiles=10 eff_s1=0.039 eff_s=0.312 gate_pick=8 reduce_us_est=1.7 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 256,
+    "splits": 8,
+    "tiles": 10,
+    "eff_s1": 0.039,
+    "eff_s": 0.312,
+    "gate_pick": 8,
+    "reduce_us_est": 1.7,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.434067291677922,
+   "ratio_low": 4.432101101861029,
+   "ratio_high": 4.436034353745313,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=2 tiles=35 eff_s1=0.137 eff_s=0.273 gate_pick=7 reduce_us_est=1.8\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 2,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.273,
+    "gate_pick": 7,
+    "reduce_us_est": 1.8
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.74973996072678,
+   "ratio_low": 1.7491542996282747,
+   "ratio_high": 1.7503258179194336,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=2 tiles=35 eff_s1=0.137 eff_s=0.273 gate_pick=7 reduce_us_est=1.8 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 2,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.273,
+    "gate_pick": 7,
+    "reduce_us_est": 1.8,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.74973996072678,
+   "ratio_low": 1.7491542996282747,
+   "ratio_high": 1.7503258179194336,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=4 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 reduce_us_est=3.2\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 4,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "reduce_us_est": 3.2
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.866820439364146,
+   "ratio_low": 2.8657671391718575,
+   "ratio_high": 2.867874126692319,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=4 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 reduce_us_est=3.2 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 4,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "reduce_us_est": 3.2,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.866820439364146,
+   "ratio_low": 2.8657671391718575,
+   "ratio_high": 2.867874126692319,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=7 tiles=35 eff_s1=0.137 eff_s=0.957 gate_pick=7 reduce_us_est=5.3\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 7,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.957,
+    "gate_pick": 7,
+    "reduce_us_est": 5.3
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.5340641578189866,
+   "ratio_low": 3.530174523525953,
+   "ratio_high": 3.5379580778080486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=7 tiles=35 eff_s1=0.137 eff_s=0.957 gate_pick=7 reduce_us_est=5.3 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 7,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.957,
+    "gate_pick": 7,
+    "reduce_us_est": 5.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.5340641578189866,
+   "ratio_low": 3.530174523525953,
+   "ratio_high": 3.5379580778080486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=8 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 reduce_us_est=5.9\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 8,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "reduce_us_est": 5.9
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4483269928158333,
+   "ratio_low": 2.447108479443801,
+   "ratio_high": 2.4495461129345015,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=893 splits=8 tiles=35 eff_s1=0.137 eff_s=0.547 gate_pick=7 reduce_us_est=5.9 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 893,
+    "splits": 8,
+    "tiles": 35,
+    "eff_s1": 0.137,
+    "eff_s": 0.547,
+    "gate_pick": 7,
+    "reduce_us_est": 5.9,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4483269928158333,
+   "ratio_low": 2.447108479443801,
+   "ratio_high": 2.4495461129345015,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 reduce_us_est=4.2\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 4.2
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6289714618102418,
+   "ratio_low": 1.6284155370108182,
+   "ratio_high": 1.6295275763968395,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=2 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 reduce_us_est=4.2 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 2,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 4.2,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6289714618102418,
+   "ratio_low": 1.6284155370108182,
+   "ratio_high": 1.6295275763968395,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 reduce_us_est=7.3\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 7.3
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.578048980781877,
+   "ratio_low": 1.5770754920499013,
+   "ratio_high": 1.579023070423775,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=4 tiles=80 eff_s1=0.312 eff_s=0.625 gate_pick=8 reduce_us_est=7.3 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 4,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 7.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.578048980781877,
+   "ratio_low": 1.5770754920499013,
+   "ratio_high": 1.579023070423775,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 reduce_us_est=12.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "reduce_us_est": 12.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4925288155141163,
+   "ratio_low": 1.4914803866170891,
+   "ratio_high": 1.4935779813991468,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=7 tiles=80 eff_s1=0.312 eff_s=0.729 gate_pick=8 reduce_us_est=12.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 7,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.729,
+    "gate_pick": 8,
+    "reduce_us_est": 12.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4925288155141163,
+   "ratio_low": 1.4914803866170891,
+   "ratio_high": 1.4935779813991468,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 reduce_us_est=13.6\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "reduce_us_est": 13.6
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4750776155104448,
+   "ratio_low": 1.4741409675425867,
+   "ratio_high": 1.4760148586109496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=2048 splits=8 tiles=80 eff_s1=0.312 eff_s=0.833 gate_pick=8 reduce_us_est=13.6 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 2048,
+    "splits": 8,
+    "tiles": 80,
+    "eff_s1": 0.312,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "reduce_us_est": 13.6,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4750776155104448,
+   "ratio_low": 1.4741409675425867,
+   "ratio_high": 1.4760148586109496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 reduce_us_est=8.4\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 8.4
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9380351965776104,
+   "ratio_low": 0.9373174218743057,
+   "ratio_high": 0.9387535209351867,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=2 tiles=160 eff_s1=0.625 eff_s=0.625 gate_pick=8 reduce_us_est=8.4 model=price\", [\"split-K 2, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 2,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.625,
+    "gate_pick": 8,
+    "reduce_us_est": 8.4,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 2, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9380351965776104,
+   "ratio_low": 0.9373174218743057,
+   "ratio_high": 0.9387535209351867,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 reduce_us_est=14.7\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "reduce_us_est": 14.7
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0500691757961156,
+   "ratio_low": 1.0490210379446716,
+   "ratio_high": 1.0511183609029682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=4 tiles=160 eff_s1=0.625 eff_s=0.833 gate_pick=8 reduce_us_est=14.7 model=price\", [\"split-K 4, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 4,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.833,
+    "gate_pick": 8,
+    "reduce_us_est": 14.7,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 4, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0500691757961156,
+   "ratio_low": 1.0490210379446716,
+   "ratio_high": 1.0511183609029682,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 reduce_us_est=24.1\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "reduce_us_est": 24.1
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8829496435720628,
+   "ratio_low": 0.8821122054745556,
+   "ratio_high": 0.8837878766960563,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=7 tiles=160 eff_s1=0.625 eff_s=0.875 gate_pick=8 reduce_us_est=24.1 model=price\", [\"split-K 7, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 7,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 0.875,
+    "gate_pick": 8,
+    "reduce_us_est": 24.1,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 7, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8829496435720628,
+   "ratio_low": 0.8821122054745556,
+   "ratio_high": 0.8837878766960563,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 reduce_us_est=27.3\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "reduce_us_est": 27.3
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8636449237532519,
+   "ratio_low": 0.8629270194022853,
+   "ratio_high": 0.8643634253582683,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1280 k=7168 m=4096 splits=8 tiles=160 eff_s1=0.625 eff_s=1.0 gate_pick=8 reduce_us_est=27.3 model=price\", [\"split-K 8, reduce in launch\", \"no split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1280,
+    "k": 7168,
+    "m": 4096,
+    "splits": 8,
+    "tiles": 160,
+    "eff_s1": 0.625,
+    "eff_s": 1.0,
+    "gate_pick": 8,
+    "reduce_us_est": 27.3,
+    "model": "price"
+   },
+   "labels": [
+    "split-K 8, reduce in launch",
+    "no split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8636449237532519,
+   "ratio_low": 0.8629270194022853,
+   "ratio_high": 0.8643634253582683,
+   "median": null
+  }
+ ]
+}

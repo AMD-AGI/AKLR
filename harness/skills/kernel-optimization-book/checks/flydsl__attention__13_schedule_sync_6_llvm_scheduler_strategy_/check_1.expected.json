@@ -1,0 +1,336 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=jitfn max-ilp under the launcher's context: llvm_options compiled == the context's dict\", null, \"1 yes / 0 no\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "jitfn max-ilp under the launcher's context: llvm_options compiled == the context's dict"
+   },
+   "labels": null,
+   "what": "1 yes / 0 no",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=jitfn max-ilp under the launcher's context: ISA == delivered\", null, \"ISA identical (1 yes / 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "jitfn max-ilp under the launcher's context: ISA == delivered"
+   },
+   "labels": null,
+   "what": "ISA identical (1 yes / 0 no)",
+   "unit": "bool",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=max-ilp added to the launcher's context dict: ISA == delivered\", null, \"ISA identical (1 yes / 0 no); the page says 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "max-ilp added to the launcher's context dict: ISA == delivered"
+   },
+   "labels": null,
+   "what": "ISA identical (1 yes / 0 no); the page says 0",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=max-ilp alone in the context (pair dropped): ISA == delivered\", null, \"ISA identical (1 yes / 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "max-ilp alone in the context (pair dropped): ISA == delivered"
+   },
+   "labels": null,
+   "what": "ISA identical (1 yes / 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=book pair in the context: ISA == delivered\", null, \"ISA identical (1 yes / 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "book pair in the context: ISA == delivered"
+   },
+   "labels": null,
+   "what": "ISA identical (1 yes / 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=control: warm-up compile of delivered, ISA == a later compile of delivered\", null, \"ISA identical (1 yes / 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "control: warm-up compile of delivered, ISA == a later compile of delivered"
+   },
+   "labels": null,
+   "what": "ISA identical (1 yes / 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=disk-cache entries added by jit_maxilp after delivered (same effective hints)\", null, \"new cache entries (the page implies 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "disk-cache entries added by jit_maxilp after delivered (same effective hints)"
+   },
+   "labels": null,
+   "what": "new cache entries (the page implies 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2 test=disk-cache entries added by ctx_plus_maxilp after delivered (one more llvm option)\", null, \"new cache entries\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2,
+    "test": "disk-cache entries added by ctx_plus_maxilp after delivered (one more llvm option)"
+   },
+   "labels": null,
+   "what": "new cache entries",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"delivered dict (post-misched on, lsr-drop, no machine-sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "delivered dict (post-misched on, lsr-drop, no machine-sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9851216109342656,
+   "ratio_low": 0.9846633679444371,
+   "ratio_high": 0.9855800671813806,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=1024 n_kv=8192 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"max-ilp only (pair dropped)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 1024,
+    "n_kv": 8192,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "max-ilp only (pair dropped)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0332764992490002,
+   "ratio_low": 1.0325835270027008,
+   "ratio_high": 1.0339699365526256,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=4632 n_kv=62932 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"delivered dict (post-misched on, lsr-drop, no machine-sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 4632,
+    "n_kv": 62932,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "delivered dict (post-misched on, lsr-drop, no machine-sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9763246570652825,
+   "ratio_low": 0.975371390761237,
+   "ratio_high": 0.9772788550315186,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=4632 n_kv=62932 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"max-ilp only (pair dropped)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 4632,
+    "n_kv": 62932,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "max-ilp only (pair dropped)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9848496357443283,
+   "ratio_low": 0.9837532698521891,
+   "ratio_high": 0.9859472235060218,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=7680 n_kv=33792 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"delivered dict (post-misched on, lsr-drop, no machine-sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 7680,
+    "n_kv": 33792,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "delivered dict (post-misched on, lsr-drop, no machine-sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9727127116063197,
+   "ratio_low": 0.9716415971236367,
+   "ratio_high": 0.9737850068600178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=7680 n_kv=33792 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"max-ilp only (pair dropped)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 7680,
+    "n_kv": 33792,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "max-ilp only (pair dropped)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9822485381840915,
+   "ratio_low": 0.9812394699569243,
+   "ratio_high": 0.9832586440974895,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=8192 n_kv=8192 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"delivered dict (post-misched on, lsr-drop, no machine-sink)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 8192,
+    "n_kv": 8192,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "delivered dict (post-misched on, lsr-drop, no machine-sink)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9796821376196346,
+   "ratio_low": 0.9784287277179726,
+   "ratio_high": 0.980937153194083,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_prefill n_q=8192 n_kv=8192 n_offsets=2\", [\"book pair (post-misched off, lsr-drop)\", \"max-ilp only (pair dropped)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_prefill",
+    "n_q": 8192,
+    "n_kv": 8192,
+    "n_offsets": 2
+   },
+   "labels": [
+    "book pair (post-misched off, lsr-drop)",
+    "max-ilp only (pair dropped)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998314988947169,
+   "ratio_low": 0.9986630341668075,
+   "ratio_high": 1.001001330760263,
+   "median": null
+  }
+ ]
+}

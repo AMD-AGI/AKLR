@@ -1,0 +1,796 @@
+{
+ "check": "check_7.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 1\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 1",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9219590986645384,
+   "ratio_low": 0.9213302035426981,
+   "ratio_high": 0.9225884230668612,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9375401077847658,
+   "ratio_low": 0.9360219126006349,
+   "ratio_high": 0.9390607654290017,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 4\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 4",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9831479612786584,
+   "ratio_low": 0.9815537012598121,
+   "ratio_high": 0.9847448107279195,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 8\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 8",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 0.9858315345516413,
+   "ratio_low": 0.9834434806395694,
+   "ratio_high": 0.9882253872733034,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004874474452903,
+   "ratio_low": 0.998832613815314,
+   "ratio_high": 1.002145022750203,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9838603144683864,
+   "ratio_low": 0.9832916764141971,
+   "ratio_high": 0.9844292813662388,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9254658049788044,
+   "ratio_low": 0.9248503380015075,
+   "ratio_high": 0.9260816815354512,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9704862883657089,
+   "ratio_low": 0.9701082315406369,
+   "ratio_high": 0.9708644925217266,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9376115446293343,
+   "ratio_low": 0.9370691457371695,
+   "ratio_high": 0.9381542574754475,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=1024 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 1024,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9859066510117476,
+   "ratio_low": 0.9848955451316431,
+   "ratio_high": 0.9869187949055844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 1\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 1",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9839838751771399,
+   "ratio_low": 0.9827362218860485,
+   "ratio_high": 0.9852331124525193,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9493720016441831,
+   "ratio_low": 0.9480050754463863,
+   "ratio_high": 0.9507408988095186,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 4\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 4",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9944929832109662,
+   "ratio_low": 0.9929949576153646,
+   "ratio_high": 0.9959932687180286,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 8\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 8",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9842370030732597,
+   "ratio_low": 0.9829564041830349,
+   "ratio_high": 0.9855192703320008,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9495028878031091,
+   "ratio_low": 0.9478896415076398,
+   "ratio_high": 0.9511188797384672,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9841195331380278,
+   "ratio_low": 0.9833367021954234,
+   "ratio_high": 0.9849029872896341,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9353510701225061,
+   "ratio_low": 0.9344117638149441,
+   "ratio_high": 0.9362913206565575,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9798056762414742,
+   "ratio_low": 0.9778695920507096,
+   "ratio_high": 0.9817455936856953,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9644158805595959,
+   "ratio_low": 0.9628318825722156,
+   "ratio_high": 0.9660024844532299,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=8 tokens_per_group=4096 n=2048 k=2048 tiles_per_group=256 rounds_of_256=8.0 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 8,
+    "tokens_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "tiles_per_group": 256,
+    "rounds_of_256": 8.0,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998333575819872,
+   "ratio_low": 0.9980924195228076,
+   "ratio_high": 1.0015773322991621,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 1\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 1",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8461572001173202,
+   "ratio_low": 0.8427726209435978,
+   "ratio_high": 0.8495553717783856,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8670589021672692,
+   "ratio_low": 0.8644508085146017,
+   "ratio_high": 0.869674864575954,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 4\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 4",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8704022953022524,
+   "ratio_low": 0.8680099789764941,
+   "ratio_high": 0.8728012050745623,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 8\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 8",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8241873177097007,
+   "ratio_low": 0.8209705933946766,
+   "ratio_high": 0.8274166457834977,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.076983502154526,
+   "ratio_low": 1.075141594234784,
+   "ratio_high": 1.0788285655886698,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0510212656577005,
+   "ratio_low": 1.050445547536301,
+   "ratio_high": 1.0515972993131664,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0006780799378308,
+   "ratio_low": 1.0002736958725569,
+   "ratio_high": 1.0010826274848323,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0045367107810521,
+   "ratio_low": 1.0042417301397628,
+   "ratio_high": 1.004831778068391,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"round-robin (identity order), GROUP_M 2\", \"round-robin (identity order), GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "round-robin (identity order), GROUP_M 2",
+    "round-robin (identity order), GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.068319013645827,
+   "ratio_low": 1.0669379643218848,
+   "ratio_high": 1.0697018506062568,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad groups=4 tokens_per_group=4096 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16 kernel=triton wgrad 128x128\", [\"8 contiguous XCD slices of the launch, GROUP_M 2\", \"8 contiguous XCD slices of the launch, GROUP_M 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad",
+    "groups": 4,
+    "tokens_per_group": 4096,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16",
+    "kernel": "triton wgrad 128x128"
+   },
+   "labels": [
+    "8 contiguous XCD slices of the launch, GROUP_M 2",
+    "8 contiguous XCD slices of the launch, GROUP_M 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0154961561598337,
+   "ratio_low": 1.0152567762714289,
+   "ratio_high": 1.0157355924898526,
+   "median": null
+  }
+ ]
+}

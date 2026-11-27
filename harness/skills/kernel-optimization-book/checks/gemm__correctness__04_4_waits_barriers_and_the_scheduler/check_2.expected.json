@@ -1,0 +1,1780 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=every split polls all others (capped, then NaN) stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=16 workgroups=128 design=only the split dispatched last polls stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 16,
+    "workgroups": 128,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=every split polls all others (capped, then NaN) stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=64 workgroups=512 design=only the split dispatched last polls stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 64,
+    "workgroups": 512,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=every split polls all others (capped, then NaN) stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=256 workgroups=2048 design=only the split dispatched last polls stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 256,
+    "workgroups": 2048,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=every split polls all others (capped, then NaN) stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "every split polls all others (capped, then NaN)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=full GPU\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=16 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=32 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "32 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=64 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=128 CUs\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "128 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=full GPU + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=split-K poll probe (fp32, 8 splits) tiles=512 workgroups=4096 design=only the split dispatched last polls stream=16 CUs + second launch beside\", null, \"launches of 5 with NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "split-K poll probe (fp32, 8 splits)",
+    "tiles": 512,
+    "workgroups": 4096,
+    "design": "only the split dispatched last polls",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 with NaN",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=16 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 16,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=64 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 64,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=64 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 64,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=64 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 64,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=64 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 64,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=64 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 64,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=112 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 112,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=112 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 112,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=112 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 112,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=112 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 112,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=112 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 112,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=512 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=512 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=512 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=512 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=512 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=893 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=893 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=893 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=893 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=7168 m=893 design=FlyDSL bf16 split-K GEMM, last split polls the others (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 7168,
+    "m": 893,
+    "design": "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=256 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 256,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=full GPU\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "full GPU"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=16 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "16 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=64 CUs\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "64 CUs"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=full GPU + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "full GPU + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=16384 m=512 design=FlyDSL bf16 split-K GEMM, arrival fold (delivered) stream=16 CUs + second launch beside\", null, \"launches of 5 differing bitwise from the full-GPU output\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 16384,
+    "m": 512,
+    "design": "FlyDSL bf16 split-K GEMM, arrival fold (delivered)",
+    "stream": "16 CUs + second launch beside"
+   },
+   "labels": null,
+   "what": "launches of 5 differing bitwise from the full-GPU output",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

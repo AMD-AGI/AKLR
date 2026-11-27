@@ -1,0 +1,1843 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=statistics design=2 vs 2 two-sample permutation, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "2 vs 2 two-sample permutation, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.16666666666666666
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=2 vs 2 two-sample permutation, two-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "2 vs 2 two-sample permutation, two-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3333333333333333
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=2 paired rounds, sign-flip, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "2 paired rounds, sign-flip, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=3 vs 3 two-sample permutation, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "3 vs 3 two-sample permutation, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=3 vs 3 two-sample permutation, two-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "3 vs 3 two-sample permutation, two-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=3 paired rounds, sign-flip, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "3 paired rounds, sign-flip, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.125
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=4 vs 4 two-sample permutation, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "4 vs 4 two-sample permutation, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.014285714285714285
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=4 vs 4 two-sample permutation, two-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "4 vs 4 two-sample permutation, two-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.02857142857142857
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=4 paired rounds, sign-flip, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "4 paired rounds, sign-flip, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0625
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=5 vs 5 two-sample permutation, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "5 vs 5 two-sample permutation, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.003968253968253968
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=5 vs 5 two-sample permutation, two-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "5 vs 5 two-sample permutation, two-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.007936507936507936
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=5 paired rounds, sign-flip, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "5 paired rounds, sign-flip, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03125
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=6 vs 6 two-sample permutation, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "6 vs 6 two-sample permutation, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0010822510822510823
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=6 vs 6 two-sample permutation, two-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "6 vs 6 two-sample permutation, two-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0021645021645021645
+  },
+  {
+   "key": "[\"value\", \"op=statistics design=6 paired rounds, sign-flip, one-sided\", null, \"smallest attainable p\"]",
+   "kind": "value",
+   "place": {
+    "op": "statistics",
+    "design": "6 paired rounds, sign-flip, one-sided"
+   },
+   "labels": null,
+   "what": "smallest attainable p",
+   "unit": "p",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.015625
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm again trials=9\", null, \"rounds of 9 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm again",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm again trials=11\", null, \"rounds of 11 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm again",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm again trials=16\", null, \"rounds of 16 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm again",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel\", [\"gemm\", \"gemm, other tensors\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel"
+   },
+   "labels": [
+    "gemm",
+    "gemm, other tensors"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999966484024319,
+   "ratio_low": 0.9993570497627617,
+   "ratio_high": 1.0006366563917133,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm, other tensors trials=9\", null, \"rounds of 9 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm, other tensors",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm, other tensors trials=11\", null, \"rounds of 11 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm, other tensors",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm, other tensors trials=16\", null, \"rounds of 16 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm, other tensors",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel\", [\"gemm\", \"gemm + sleep 0.3%\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel"
+   },
+   "labels": [
+    "gemm",
+    "gemm + sleep 0.3%"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0028126241660813,
+   "ratio_low": 1.0022149189479057,
+   "ratio_high": 1.0034106858462504,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 0.3% trials=9\", null, \"rounds of 9 in which gemm + sleep 0.3% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 0.3%",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm + sleep 0.3% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 0.3% trials=11\", null, \"rounds of 11 in which gemm + sleep 0.3% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 0.3%",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm + sleep 0.3% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 0.3% trials=16\", null, \"rounds of 16 in which gemm + sleep 0.3% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 0.3%",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm + sleep 0.3% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel\", [\"gemm\", \"gemm + sleep 1.0%\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel"
+   },
+   "labels": [
+    "gemm",
+    "gemm + sleep 1.0%"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0094476047369458,
+   "ratio_low": 1.0088371344450497,
+   "ratio_high": 1.010058444438298,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 1.0% trials=9\", null, \"rounds of 9 in which gemm + sleep 1.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 1.0%",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm + sleep 1.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 1.0% trials=11\", null, \"rounds of 11 in which gemm + sleep 1.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 1.0%",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm + sleep 1.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 1.0% trials=16\", null, \"rounds of 16 in which gemm + sleep 1.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 1.0%",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm + sleep 1.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel\", [\"gemm\", \"gemm + sleep 3.0%\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel"
+   },
+   "labels": [
+    "gemm",
+    "gemm + sleep 3.0%"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0277310800903126,
+   "ratio_low": 1.0271217691856214,
+   "ratio_high": 1.0283407524514439,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 3.0% trials=9\", null, \"rounds of 9 in which gemm + sleep 3.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 3.0%",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm + sleep 3.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 3.0% trials=11\", null, \"rounds of 11 in which gemm + sleep 3.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 3.0%",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm + sleep 3.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel slower_arm=gemm + sleep 3.0% trials=16\", null, \"rounds of 16 in which gemm + sleep 3.0% read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "slower_arm": "gemm + sleep 3.0%",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm + sleep 3.0% read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel arm_label=gemm estimator=min\", null, \"min of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "arm_label": "gemm",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2959.9413000000004
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel arm_label=gemm estimator=median\", null, \"median of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "arm_label": "gemm",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2972.3994249999996
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel arm_label=gemm + sleep 1.0% estimator=min\", null, \"min of 16 readings of gemm + sleep 1.0% (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "arm_label": "gemm + sleep 1.0%",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm + sleep 1.0% (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2988.546475
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel arm_label=gemm + sleep 1.0% estimator=median\", null, \"median of 16 readings of gemm + sleep 1.0% (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "arm_label": "gemm + sleep 1.0%",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm + sleep 1.0% (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3000.8350124999997
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel estimator=paired ratio arm_label=gemm + sleep 1.0% / gemm\", null, \"paired geometric-mean ratio (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "estimator": "paired ratio",
+    "arm_label": "gemm + sleep 1.0% / gemm"
+   },
+   "labels": null,
+   "what": "paired geometric-mean ratio (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0094371820799908
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=16384 k=16384 m=8192 arms=hipBLASLt bf16 baseline, + sleep kernel estimator=min ratio arm_label=gemm + sleep 1.0% / gemm\", null, \"ratio of the mins (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 16384,
+    "k": 16384,
+    "m": 8192,
+    "arms": "hipBLASLt bf16 baseline, + sleep kernel",
+    "estimator": "min ratio",
+    "arm_label": "gemm + sleep 1.0% / gemm"
+   },
+   "labels": null,
+   "what": "ratio of the mins (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.008763536711371
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=9\", null, \"rounds of 9 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=11\", null, \"rounds of 11 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=16\", null, \"rounds of 16 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm, other tensors\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm, other tensors"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008477919985046,
+   "ratio_low": 1.0004672462356172,
+   "ratio_high": 1.001228482508837,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=9\", null, \"rounds of 9 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=11\", null, \"rounds of 11 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=16\", null, \"rounds of 16 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.984375676519749,
+   "ratio_low": 0.983917821009109,
+   "ratio_high": 0.9848337450884963,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=9\", null, \"rounds of 9 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=11\", null, \"rounds of 11 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=16\", null, \"rounds of 16 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+32\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+32"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9973033039994713,
+   "ratio_low": 0.9968444888486183,
+   "ratio_high": 0.9977623303280405,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+32 trials=9\", null, \"rounds of 9 in which gemm at m+32 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+32",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+32 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+32 trials=11\", null, \"rounds of 11 in which gemm at m+32 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+32",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+32 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+32 trials=16\", null, \"rounds of 16 in which gemm at m+32 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+32",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+32 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9969020555179575,
+   "ratio_low": 0.9964158029804404,
+   "ratio_high": 0.9973885453475062,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=9\", null, \"rounds of 9 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=11\", null, \"rounds of 11 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=16\", null, \"rounds of 16 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm estimator=min\", null, \"min of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.86202499999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm estimator=median\", null, \"median of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.0651125
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm at m+32 estimator=min\", null, \"min of 16 readings of gemm at m+32 (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm at m+32",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm at m+32 (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.5232
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm at m+32 estimator=median\", null, \"median of 16 readings of gemm at m+32 (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm at m+32",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm at m+32 (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.80007499999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows estimator=paired ratio arm_label=gemm at m+32 / gemm\", null, \"paired geometric-mean ratio (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "estimator": "paired ratio",
+    "arm_label": "gemm at m+32 / gemm"
+   },
+   "labels": null,
+   "what": "paired geometric-mean ratio (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9976246427997475
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=4096 k=7168 m=2048 arms=hipBLASLt bf16 baseline, same GEMM at more rows estimator=min ratio arm_label=gemm at m+32 / gemm\", null, \"ratio of the mins (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 4096,
+    "k": 7168,
+    "m": 2048,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "estimator": "min ratio",
+    "arm_label": "gemm at m+32 / gemm"
+   },
+   "labels": null,
+   "what": "ratio of the mins (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9965842291906155
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=9\", null, \"rounds of 9 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=11\", null, \"rounds of 11 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm again trials=16\", null, \"rounds of 16 in which gemm again read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm again",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm again read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm, other tensors\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm, other tensors"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002729039238632,
+   "ratio_low": 1.001629695609883,
+   "ratio_high": 1.003829589457421,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=9\", null, \"rounds of 9 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=11\", null, \"rounds of 11 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm, other tensors trials=16\", null, \"rounds of 16 in which gemm, other tensors read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm, other tensors",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm, other tensors read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.067685874848968,
+   "ratio_low": 1.0664811575323836,
+   "ratio_high": 1.0688919530370522,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=9\", null, \"rounds of 9 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=11\", null, \"rounds of 11 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+8 trials=16\", null, \"rounds of 16 in which gemm at m+8 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+8",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+8 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0758496998204325,
+   "ratio_low": 1.0746581104209003,
+   "ratio_high": 1.077042610463701,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+16 trials=9\", null, \"rounds of 9 in which gemm at m+16 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+16",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+16 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+16 trials=11\", null, \"rounds of 11 in which gemm at m+16 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+16",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+16 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+16 trials=16\", null, \"rounds of 16 in which gemm at m+16 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+16",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+16 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows\", [\"gemm\", \"gemm at m+64\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows"
+   },
+   "labels": [
+    "gemm",
+    "gemm at m+64"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2546699216522355,
+   "ratio_low": 1.2530068338604534,
+   "ratio_high": 1.2563352168230426,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=9\", null, \"rounds of 9 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 9
+   },
+   "labels": null,
+   "what": "rounds of 9 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=11\", null, \"rounds of 11 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 11
+   },
+   "labels": null,
+   "what": "rounds of 11 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows slower_arm=gemm at m+64 trials=16\", null, \"rounds of 16 in which gemm at m+64 read slower than gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "slower_arm": "gemm at m+64",
+    "trials": 16
+   },
+   "labels": null,
+   "what": "rounds of 16 in which gemm at m+64 read slower than gemm (one per run)",
+   "unit": "wins",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm estimator=min\", null, \"min of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.6910750000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm estimator=median\", null, \"median of 16 readings of gemm (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.74905
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm at m+16 estimator=min\", null, \"min of 16 readings of gemm at m+16 (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm at m+16",
+    "estimator": "min"
+   },
+   "labels": null,
+   "what": "min of 16 readings of gemm at m+16 (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.2882
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows arm_label=gemm at m+16 estimator=median\", null, \"median of 16 readings of gemm at m+16 (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "arm_label": "gemm at m+16",
+    "estimator": "median"
+   },
+   "labels": null,
+   "what": "median of 16 readings of gemm at m+16 (one per run)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.3205125
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows estimator=paired ratio arm_label=gemm at m+16 / gemm\", null, \"paired geometric-mean ratio (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "estimator": "paired ratio",
+    "arm_label": "gemm at m+16 / gemm"
+   },
+   "labels": null,
+   "what": "paired geometric-mean ratio (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0766130815382406
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 arms=hipBLASLt bf16 baseline, same GEMM at more rows estimator=min ratio arm_label=gemm at m+16 / gemm\", null, \"ratio of the mins (one per run)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "arms": "hipBLASLt bf16 baseline, same GEMM at more rows",
+    "estimator": "min ratio",
+    "arm_label": "gemm at m+16 / gemm"
+   },
+   "labels": null,
+   "what": "ratio of the mins (one per run)",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0784264855325714
+  }
+ ]
+}

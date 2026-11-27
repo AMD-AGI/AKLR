@@ -1,0 +1,292 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_if rows=8 count=execz\", null, \"execz in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_if",
+    "rows": 8,
+    "count": "execz"
+   },
+   "labels": null,
+   "what": "execz in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_if rows=8 count=stores\", null, \"stores in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_if",
+    "rows": 8,
+    "count": "stores"
+   },
+   "labels": null,
+   "what": "stores in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_if rows=8 count=instructions\", null, \"instructions in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_if",
+    "rows": 8,
+    "count": "instructions"
+   },
+   "labels": null,
+   "what": "instructions in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 86.0
+  },
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_desc rows=8 count=execz\", null, \"execz in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_desc",
+    "rows": 8,
+    "count": "execz"
+   },
+   "labels": null,
+   "what": "execz in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_desc rows=8 count=stores\", null, \"stores in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_desc",
+    "rows": 8,
+    "count": "stores"
+   },
+   "labels": null,
+   "what": "stores in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=store_guard_probe guard=store_desc rows=8 count=instructions\", null, \"instructions in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "store_guard_probe",
+    "guard": "store_desc",
+    "rows": 8,
+    "count": "instructions"
+   },
+   "labels": null,
+   "what": "instructions in final ISA",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 68.0
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=1 valid_rows_of_8=8 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 1,
+    "valid_rows_of_8": 8,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.996319113210412,
+   "ratio_low": 0.9917640462124345,
+   "ratio_high": 1.0008951011476346,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=1 valid_rows_of_8=4 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 1,
+    "valid_rows_of_8": 4,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0017684156479587,
+   "ratio_low": 0.9997948531646756,
+   "ratio_high": 1.0037458738793175,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=64 valid_rows_of_8=8 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 64,
+    "valid_rows_of_8": 8,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001734749417995,
+   "ratio_low": 0.9994724770486815,
+   "ratio_high": 1.0040021423648036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=64 valid_rows_of_8=4 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 64,
+    "valid_rows_of_8": 4,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9992567010592445,
+   "ratio_low": 0.9955047803092261,
+   "ratio_high": 1.0030227622831138,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=256 valid_rows_of_8=8 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 256,
+    "valid_rows_of_8": 8,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0081537866763213,
+   "ratio_low": 1.0066154976244086,
+   "ratio_high": 1.009694426509851,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=256 valid_rows_of_8=4 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 256,
+    "valid_rows_of_8": 4,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0025256007051535,
+   "ratio_low": 1.0006489647743364,
+   "ratio_high": 1.0044057561143698,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=2048 valid_rows_of_8=8 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 2048,
+    "valid_rows_of_8": 8,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9987948842212843,
+   "ratio_low": 0.9982748761158344,
+   "ratio_high": 0.9993151632024582,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=store_guard_probe n_blocks=2048 valid_rows_of_8=4 rows=8\", [\"store dropped by descriptor (offset past bound)\", \"store under if per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "store_guard_probe",
+    "n_blocks": 2048,
+    "valid_rows_of_8": 4,
+    "rows": 8
+   },
+   "labels": [
+    "store dropped by descriptor (offset past bound)",
+    "store under if per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001081991676801,
+   "ratio_low": 1.0003491411420213,
+   "ratio_high": 1.0018153790940392,
+   "median": null
+  }
+ ]
+}

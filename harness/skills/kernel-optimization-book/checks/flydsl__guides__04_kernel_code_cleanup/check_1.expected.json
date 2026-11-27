@@ -1,0 +1,768 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1,init=[acc]) Python-int bounds\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1,init=[acc]) Python-int bounds\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1,init=[acc]) Python-int bounds\", null, \"bounds are arith.constant : index (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "bounds are arith.constant : index (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1,init=[acc]) Python-int bounds\", null, \"s_cbranch in final ISA (0 = LLVM unrolled the loop)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA (0 = LLVM unrolled the loop)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1,init=[acc]) Python-int bounds\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,32,1,init=[acc]) Python-int bounds\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,32,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,32,1,init=[acc]) Python-int bounds\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,32,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,32,1,init=[acc]) Python-int bounds\", null, \"bounds are arith.constant : index (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,32,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "bounds are arith.constant : index (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,32,1,init=[acc]) Python-int bounds\", null, \"s_cbranch in final ISA (0 = LLVM unrolled the loop)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,32,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA (0 = LLVM unrolled the loop)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,32,1,init=[acc]) Python-int bounds\", null, \"output (expect 240)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,32,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "output (expect 240)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 240.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,64,1,init=[acc]) Python-int bounds\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,64,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,64,1,init=[acc]) Python-int bounds\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,64,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,64,1,init=[acc]) Python-int bounds\", null, \"bounds are arith.constant : index (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,64,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "bounds are arith.constant : index (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,64,1,init=[acc]) Python-int bounds\", null, \"s_cbranch in final ISA (0 = LLVM unrolled the loop)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,64,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA (0 = LLVM unrolled the loop)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,64,1,init=[acc]) Python-int bounds\", null, \"output (expect 480)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,64,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "output (expect 480)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 480.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,256,1,init=[acc]) Python-int bounds\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,256,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,256,1,init=[acc]) Python-int bounds\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,256,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,256,1,init=[acc]) Python-int bounds\", null, \"bounds are arith.constant : index (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,256,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "bounds are arith.constant : index (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,256,1,init=[acc]) Python-int bounds\", null, \"s_cbranch in final ISA (0 = LLVM unrolled the loop)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,256,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA (0 = LLVM unrolled the loop)",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,256,1,init=[acc]) Python-int bounds\", null, \"output (expect 1920)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,256,1,init=[acc]) Python-int bounds"
+   },
+   "labels": null,
+   "what": "output (expect 1920)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1920.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1), init=)\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1), init=)"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1), init=)\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1), init=)"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1), init=)\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1), init=)"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1), init=)\", null, \"s_cbranch in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1), init=)"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1), init=)\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1), init=)"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1), init=)\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1), init=)"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1), init=)\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1), init=)"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1), init=)\", null, \"s_cbranch in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1), init=)"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1) plain, Python int\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1) plain, Python int"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1) plain, Python int\", null, \"raised TypeError (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1) plain, Python int"
+   },
+   "labels": null,
+   "what": "raised TypeError (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1) plain, Python int\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1) plain, Python int"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1) plain, Python int\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1) plain, Python int"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0,15,1) plain, Python int\", null, \"s_cbranch in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0,15,1) plain, Python int"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1)) plain\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1)) plain"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1)) plain\", null, \"raised TypeError (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1)) plain"
+   },
+   "labels": null,
+   "what": "raised TypeError (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1)) plain\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1)) plain"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1)) plain\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1)) plain"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int32(0), n:Int32 runtime, Int32(1)) plain\", null, \"s_cbranch in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int32(0), n:Int32 runtime, Int32(1)) plain"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1)) plain\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1)) plain"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Int64(0), Int64(15), Int64(1)) plain\", null, \"raised TypeError (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Int64(0), Int64(15), Int64(1)) plain"
+   },
+   "labels": null,
+   "what": "raised TypeError (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0, Int64(15), 1) plain (Int64 stop only)\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0, Int64(15), 1) plain (Int64 stop only)"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(0, Int64(15), 1) plain (Int64 stop only)\", null, \"raised TypeError (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(0, Int64(15), 1) plain (Int64 stop only)"
+   },
+   "labels": null,
+   "what": "raised TypeError (1=yes)",
+   "unit": "fact",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Index(0), Index(15), Index(1)) plain\", null, \"compiled and ran (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Index(0), Index(15), Index(1)) plain"
+   },
+   "labels": null,
+   "what": "compiled and ran (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Index(0), Index(15), Index(1)) plain\", null, \"raised TypeError (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Index(0), Index(15), Index(1)) plain"
+   },
+   "labels": null,
+   "what": "raised TypeError (1=yes)",
+   "unit": "fact",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Index(0), Index(15), Index(1)) plain\", null, \"output (expect 105)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Index(0), Index(15), Index(1)) plain"
+   },
+   "labels": null,
+   "what": "output (expect 105)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Index(0), Index(15), Index(1)) plain\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Index(0), Index(15), Index(1)) plain"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_loop_form form=range(Index(0), Index(15), Index(1)) plain\", null, \"s_cbranch in final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_loop_form",
+    "form": "range(Index(0), Index(15), Index(1)) plain"
+   },
+   "labels": null,
+   "what": "s_cbranch in final ISA",
+   "unit": "ops",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

@@ -1,0 +1,1056 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008154925458274872
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=256 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.00840913539695555
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008537563274549983
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.007895912166164726
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=4096 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.00823383263009385
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.00833773672512982
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.02057870050695291
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=256 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01480432010857983
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.015522476180791958
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.020701613045040042
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=4096 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.014489390070234755
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.014962924252239277
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05354328309374072
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=256 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.495849609375
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04027408846663335
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=256 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 256,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03817407600527846
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.07501242236083219
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=4096 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25439453125
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05745508569713281
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=4 context=4096 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 4,
+    "context": 4096,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.054746146280643684
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.007859054117824261
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=64 context=1024 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008415888672625266
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=U batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "U",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008538688499150824
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.021225354094014385
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=64 context=1024 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01482898773744463
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01515315064821329
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.06715705230042646
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=64 context=1024 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4275665283203125
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04493294971260469
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N4 batch=64 context=1024 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N4",
+    "batch": 64,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.048077763360580235
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1_outlier_rows batch=4 context=1024 heads=8 head_dim=128\", null, \"rel_l2_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1_outlier_rows",
+    "batch": 4,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0825549966808328
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1_outlier_rows batch=4 context=1024 heads=8 head_dim=128\", null, \"fail_frac_modes\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1_outlier_rows",
+    "batch": 4,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "fail_frac_modes",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05419921875
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1_outlier_rows batch=4 context=1024 heads=8 head_dim=128\", null, \"rel_l2_row_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1_outlier_rows",
+    "batch": 4,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_row_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0847755700795332
+  },
+  {
+   "key": "[\"value\", \"op=attention_fp64_q_quant q=N1_outlier_rows batch=4 context=1024 heads=8 head_dim=128\", null, \"rel_l2_tensor_vs_unq\"]",
+   "kind": "value",
+   "place": {
+    "op": "attention_fp64_q_quant",
+    "q": "N1_outlier_rows",
+    "batch": 4,
+    "context": 1024,
+    "heads": 8,
+    "head_dim": 128
+   },
+   "labels": null,
+   "what": "rel_l2_tensor_vs_unq",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.07265042021349226
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=U head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_rowemu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "U",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_rowemu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.011878804502048658
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=U head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "U",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.02494180042443959
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=U head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_rowemu_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "U",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_rowemu_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.02346660669774796
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_rowemu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_rowemu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.01158990454332493
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04042432640452183
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_rowemu_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_rowemu_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04018868559432194
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N4 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_rowemu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N4",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_rowemu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.008706949228298651
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N4 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N4",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.051921595580528286
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N4 head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_rowemu_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N4",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_rowemu_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.05097890874676754
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1_outlier_rows head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_rowemu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1_outlier_rows",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_rowemu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.002208525094471421
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1_outlier_rows head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_kernel_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1_outlier_rows",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_kernel_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0333928494918795
+  },
+  {
+   "key": "[\"value\", \"op=pa_decode_fp8 q=N1_outlier_rows head_dim=128 group=8 page=64 context=256/1027/4096\", null, \"rel_l2_rowemu_vs_tensoremu\"]",
+   "kind": "value",
+   "place": {
+    "op": "pa_decode_fp8",
+    "q": "N1_outlier_rows",
+    "head_dim": 128,
+    "group": 8,
+    "page": 64,
+    "context": "256/1027/4096"
+   },
+   "labels": null,
+   "what": "rel_l2_rowemu_vs_tensoremu",
+   "unit": "",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.03323796041604544
+  }
+ ]
+}

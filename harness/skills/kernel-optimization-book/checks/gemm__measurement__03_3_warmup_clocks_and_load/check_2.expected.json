@@ -1,0 +1,454 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=1024 cols=8192 input_mib=16 where=isolated\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 1024,
+    "cols": 8192,
+    "input_mib": 16,
+    "where": "isolated"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1821982797014243,
+   "ratio_low": 1.1812341048720556,
+   "ratio_high": 1.1831632415323685,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=1024 cols=8192 input_mib=16 where=in producer->cast->4096^3 GEMM->consumer\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 1024,
+    "cols": 8192,
+    "input_mib": 16,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2074992269098133,
+   "ratio_low": 1.200835886009608,
+   "ratio_high": 1.2141995421480354,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=1024 cols=8192 input_mib=16 where=isolated\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 1024,
+    "cols": 8192,
+    "input_mib": 16,
+    "where": "isolated"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.4597749999999992
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=1024 cols=8192 input_mib=16 where=in producer->cast->4096^3 GEMM->consumer\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 1024,
+    "cols": 8192,
+    "input_mib": 16,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.5699750000000137
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=1024 cols=8192 input_mib=16\", null, \"in-sequence saving over isolated saving\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 1024,
+    "cols": 8192,
+    "input_mib": 16
+   },
+   "labels": null,
+   "what": "in-sequence saving over isolated saving",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0780639058910924
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=8192 cols=8192 input_mib=128 where=isolated\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 8192,
+    "cols": 8192,
+    "input_mib": 128,
+    "where": "isolated"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.27789326032818,
+   "ratio_low": 1.2770040696253206,
+   "ratio_high": 1.278783070183417,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=8192 cols=8192 input_mib=128 where=in producer->cast->4096^3 GEMM->consumer\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 8192,
+    "cols": 8192,
+    "input_mib": 128,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2455693798529017,
+   "ratio_low": 1.2415775037439194,
+   "ratio_high": 1.2495740905008648,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=8192 cols=8192 input_mib=128 where=isolated\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 8192,
+    "cols": 8192,
+    "input_mib": 128,
+    "where": "isolated"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.618124999999996
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=8192 cols=8192 input_mib=128 where=in producer->cast->4096^3 GEMM->consumer\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 8192,
+    "cols": 8192,
+    "input_mib": 128,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.329600000000013
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=8192 cols=8192 input_mib=128\", null, \"in-sequence saving over isolated saving\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 8192,
+    "cols": 8192,
+    "input_mib": 128
+   },
+   "labels": null,
+   "what": "in-sequence saving over isolated saving",
+   "unit": "x",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8702966149054985
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=32768 cols=8192 input_mib=512 where=isolated\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 32768,
+    "cols": 8192,
+    "input_mib": 512,
+    "where": "isolated"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2786330161745696,
+   "ratio_low": 1.2772990218497227,
+   "ratio_high": 1.2799684037055714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fp8 row cast rows=32768 cols=8192 input_mib=512 where=in producer->cast->4096^3 GEMM->consumer\", [\"cast, one read per row\", \"cast, two reads per row\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 32768,
+    "cols": 8192,
+    "input_mib": 512,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": [
+    "cast, one read per row",
+    "cast, two reads per row"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1931197253933548,
+   "ratio_low": 1.1906695263907994,
+   "ratio_high": 1.1955749664961899,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=32768 cols=8192 input_mib=512 where=isolated\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 32768,
+    "cols": 8192,
+    "input_mib": 512,
+    "where": "isolated"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.826424999999986
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=32768 cols=8192 input_mib=512 where=in producer->cast->4096^3 GEMM->consumer\", null, \"saving of the deleted read\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 32768,
+    "cols": 8192,
+    "input_mib": 512,
+    "where": "in producer->cast->4096^3 GEMM->consumer"
+   },
+   "labels": null,
+   "what": "saving of the deleted read",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 26.768300000000067
+  },
+  {
+   "key": "[\"value\", \"op=fp8 row cast rows=32768 cols=8192 input_mib=512\", null, \"in-sequence saving over isolated saving\"]",
+   "kind": "value",
+   "place": {
+    "op": "fp8 row cast",
+    "rows": 32768,
+    "cols": 8192,
+    "input_mib": 512
+   },
+   "labels": null,
+   "what": "in-sequence saving over isolated saving",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7756157438080451
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=128 n=1280 k=32768 dtype=bf16 where=isolated\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 1280,
+    "k": 32768,
+    "dtype": "bf16",
+    "where": "isolated"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.112434052830967,
+   "ratio_low": 1.1116420749582494,
+   "ratio_high": 1.1132265949401101,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=128 n=1280 k=32768 dtype=bf16 where=after an 8192^3 GEMM in the same call\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 1280,
+    "k": 32768,
+    "dtype": "bf16",
+    "where": "after an 8192^3 GEMM in the same call"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.140079589705943,
+   "ratio_low": 1.1106766763148397,
+   "ratio_high": 1.1702608856221508,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=4096 k=16384 dtype=bf16 where=isolated\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 4096,
+    "k": 16384,
+    "dtype": "bf16",
+    "where": "isolated"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0560172491358946,
+   "ratio_low": 1.0518126061411213,
+   "ratio_high": 1.0602387002793918,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=4096 k=16384 dtype=bf16 where=after an 8192^3 GEMM in the same call\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 4096,
+    "k": 16384,
+    "dtype": "bf16",
+    "where": "after an 8192^3 GEMM in the same call"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0895646218432435,
+   "ratio_low": 1.0775631144842976,
+   "ratio_high": 1.1016997976406788,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=2048 n=4096 k=8192 dtype=bf16 where=isolated\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 2048,
+    "n": 4096,
+    "k": 8192,
+    "dtype": "bf16",
+    "where": "isolated"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3694328779644789,
+   "ratio_low": 1.3687351606424476,
+   "ratio_high": 1.3701309509502466,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=2048 n=4096 k=8192 dtype=bf16 where=after an 8192^3 GEMM in the same call\", [\"hipBLASLt own choice\", \"split-K 8 (bmm + sum)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 2048,
+    "n": 4096,
+    "k": 8192,
+    "dtype": "bf16",
+    "where": "after an 8192^3 GEMM in the same call"
+   },
+   "labels": [
+    "hipBLASLt own choice",
+    "split-K 8 (bmm + sum)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3467549485037684,
+   "ratio_low": 1.3361389324801898,
+   "ratio_high": 1.3574553118908383,
+   "median": null
+  }
+ ]
+}

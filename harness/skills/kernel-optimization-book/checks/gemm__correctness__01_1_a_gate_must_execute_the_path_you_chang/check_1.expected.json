@@ -1,0 +1,380 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=128 k_blocks=2 steady_trips=0 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 128,
+    "k_blocks": 2,
+    "steady_trips": 0,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=128 k_blocks=2 steady_trips=0 arm=steady-loop fill bug\", null, \"SNR dB, steady-loop fill bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 128,
+    "k_blocks": 2,
+    "steady_trips": 0,
+    "arm": "steady-loop fill bug"
+   },
+   "labels": null,
+   "what": "SNR dB, steady-loop fill bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=256 k_blocks=4 steady_trips=1 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 256,
+    "k_blocks": 4,
+    "steady_trips": 1,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=256 k_blocks=4 steady_trips=1 arm=steady-loop fill bug\", null, \"SNR dB, steady-loop fill bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 256,
+    "k_blocks": 4,
+    "steady_trips": 1,
+    "arm": "steady-loop fill bug"
+   },
+   "labels": null,
+   "what": "SNR dB, steady-loop fill bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.9971113327596486
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=1024 k_blocks=16 steady_trips=7 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 1024,
+    "k_blocks": 16,
+    "steady_trips": 7,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 88.97316923878958
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=1024 k_blocks=16 steady_trips=7 arm=steady-loop fill bug\", null, \"SNR dB, steady-loop fill bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 1024,
+    "k_blocks": 16,
+    "steady_trips": 7,
+    "arm": "steady-loop fill bug"
+   },
+   "labels": null,
+   "what": "SNR dB, steady-loop fill bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5601794438557413
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=4096 k_blocks=64 steady_trips=31 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 4096,
+    "k_blocks": 64,
+    "steady_trips": 31,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.04331290052084
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=4096 k_blocks=64 steady_trips=31 arm=steady-loop fill bug\", null, \"SNR dB, steady-loop fill bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 4096,
+    "k_blocks": 64,
+    "steady_trips": 31,
+    "arm": "steady-loop fill bug"
+   },
+   "labels": null,
+   "what": "SNR dB, steady-loop fill bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.14191627363289328
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=1024 split_k=4 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 1024,
+    "split_k": 4,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 98.16833324872562
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=1024 split_k=4 arm=split-K fold bug\", null, \"SNR dB, split-K fold bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 1024,
+    "split_k": 4,
+    "arm": "split-K fold bug"
+   },
+   "labels": null,
+   "what": "SNR dB, split-K fold bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.9791767040225725
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=4096 split_k=4 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 4096,
+    "split_k": 4,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.06672441971594
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=4096 split_k=4 arm=split-K fold bug\", null, \"SNR dB, split-K fold bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 4096,
+    "split_k": 4,
+    "arm": "split-K fold bug"
+   },
+   "labels": null,
+   "what": "SNR dB, split-K fold bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.041311463636358
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=4096 split_k=1 arm=clean register pipeline\", null, \"SNR dB, clean register pipeline\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 4096,
+    "split_k": 1,
+    "arm": "clean register pipeline"
+   },
+   "labels": null,
+   "what": "SNR dB, clean register pipeline",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.04582768631751
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=4096 split_k=1 arm=split-K fold bug\", null, \"SNR dB, split-K fold bug\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 4096,
+    "split_k": 1,
+    "arm": "split-K fold bug"
+   },
+   "labels": null,
+   "what": "SNR dB, split-K fold bug",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.04649195398319
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=1024 arm=clean register pipeline, contiguous A\", null, \"SNR dB vs fp32 torch, contiguous A\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 1024,
+    "arm": "clean register pipeline, contiguous A"
+   },
+   "labels": null,
+   "what": "SNR dB vs fp32 torch, contiguous A",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.58157876048811
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=384 n=1024 k=1024 arm=clean register pipeline, row-strided A (ld = k+64)\", null, \"SNR dB vs fp32 torch, row-strided A (ld = k+64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 384,
+    "n": 1024,
+    "k": 1024,
+    "arm": "clean register pipeline, row-strided A (ld = k+64)"
+   },
+   "labels": null,
+   "what": "SNR dB vs fp32 torch, row-strided A (ld = k+64)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -3.0078998368747882
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=1024 arm=clean register pipeline, contiguous A\", null, \"SNR dB vs fp32 torch, contiguous A\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 1024,
+    "arm": "clean register pipeline, contiguous A"
+   },
+   "labels": null,
+   "what": "SNR dB vs fp32 torch, contiguous A",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.56479992936939
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=100 n=1024 k=1024 arm=clean register pipeline, row-strided A (ld = k+64)\", null, \"SNR dB vs fp32 torch, row-strided A (ld = k+64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 100,
+    "n": 1024,
+    "k": 1024,
+    "arm": "clean register pipeline, row-strided A (ld = k+64)"
+   },
+   "labels": null,
+   "what": "SNR dB vs fp32 torch, row-strided A (ld = k+64)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -2.978815911148642
+  }
+ ]
+}

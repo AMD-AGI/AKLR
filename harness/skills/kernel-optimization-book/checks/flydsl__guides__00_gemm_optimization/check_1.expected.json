@@ -1,0 +1,1227 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 64
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.3855
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 64
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 218.0989093840126
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=64\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 64
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.461042263174028
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=128\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 128
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.60352499999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=128\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 412.94263608809365
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=128\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.3269304177019263
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 256
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 58.32675
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 589.0905699797552
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.4449559789198823
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 512
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.84537499999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 709.5793344413648
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.5591342797783896
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=1024\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 143.06725
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=1024\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 960.6597843491973
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=1024\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.172680400816891
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 174.0319
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1579.4685185975004
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1568372938946538
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=8192 k=8192 m=128 m_from=64\", [\"m=64\", \"m=128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 128,
+    "m_from": 64
+   },
+   "labels": [
+    "m=64",
+    "m=128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0555643878258774,
+   "ratio_low": 1.0546751623433455,
+   "ratio_high": 1.0564543630387404,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=8192 k=8192 m=256 m_from=128\", [\"m=128\", \"m=256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 256,
+    "m_from": 128
+   },
+   "labels": [
+    "m=128",
+    "m=256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4038474267922847,
+   "ratio_low": 1.4021038251851126,
+   "ratio_high": 1.4055931966743804,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=8192 k=8192 m=512 m_from=256\", [\"m=256\", \"m=512\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 512,
+    "m_from": 256
+   },
+   "labels": [
+    "m=256",
+    "m=512"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6606179349072192,
+   "ratio_low": 1.6599574757249795,
+   "ratio_high": 1.6612786568710889,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=8192 k=8192 m=1024 m_from=512\", [\"m=512\", \"m=1024\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 1024,
+    "m_from": 512
+   },
+   "labels": [
+    "m=512",
+    "m=1024"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.477440297036675,
+   "ratio_low": 1.476725984975652,
+   "ratio_high": 1.4781549546199717,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=8192 k=8192 m=2048 m_from=1024\", [\"m=1024\", \"m=2048\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 8192,
+    "k": 8192,
+    "m": 2048,
+    "m_from": 1024
+   },
+   "labels": [
+    "m=1024",
+    "m=2048"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.223431670789808,
+   "ratio_low": 1.2189052529379032,
+   "ratio_high": 1.2279748975434062,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=64\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.744149999999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=64\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 121.32049302236723
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=64\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0310350394369516
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=128\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.7721
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=128\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.28704086122738
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=128\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.7168485791181016
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=256\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.184099999999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=256\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 308.4426739767402
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=256\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.5490982509992532
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=512\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 512
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.592175000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=512\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 383.6323822144421
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=512\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.177443137376915
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=1024\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 27.824375000000003
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=1024\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 540.2595938277907
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=1024\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1305655562802541
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=2048\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.5163
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=2048\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 760.8194942353643
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=1024 k=7168 m=2048\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.2206227934858664
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=1024 k=7168 m=128 m_from=64\", [\"m=64\", \"m=128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "m_from": 64
+   },
+   "labels": [
+    "m=64",
+    "m=128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.26286133443452,
+   "ratio_low": 1.2608079717582243,
+   "ratio_high": 1.2649180412348815,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=1024 k=7168 m=256 m_from=128\", [\"m=128\", \"m=256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 256,
+    "m_from": 128
+   },
+   "labels": [
+    "m=128",
+    "m=256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2469063694815838,
+   "ratio_low": 1.246329803323575,
+   "ratio_high": 1.2474832023655698,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=1024 k=7168 m=512 m_from=256\", [\"m=256\", \"m=512\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 512,
+    "m_from": 256
+   },
+   "labels": [
+    "m=256",
+    "m=512"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6110764711550936,
+   "ratio_low": 1.6085430117771757,
+   "ratio_high": 1.6136139207380433,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=1024 k=7168 m=1024 m_from=512\", [\"m=512\", \"m=1024\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 1024,
+    "m_from": 512
+   },
+   "labels": [
+    "m=512",
+    "m=1024"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4223245020348736,
+   "ratio_low": 1.4206209581394669,
+   "ratio_high": 1.424030088742465,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=1024 k=7168 m=2048 m_from=1024\", [\"m=1024\", \"m=2048\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 1024,
+    "k": 7168,
+    "m": 2048,
+    "m_from": 1024
+   },
+   "labels": [
+    "m=1024",
+    "m=2048"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4181352530339204,
+   "ratio_low": 1.4165026702495098,
+   "ratio_high": 1.4197697174431272,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=128\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 128
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 127.916625
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=128\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 537.2208400729642
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=128\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 128
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.262616528899251
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=256\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 256
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 168.30675000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=256\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 816.5979905856925
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=256\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 256
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.2895182726230288
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=512\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 512
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 236.46595000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=512\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1162.4418124095728
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=512\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 512
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.4122938001663496
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=1024\", null, \"baseline GEMM time, bf16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "baseline GEMM time, bf16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 343.90229999999997
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=1024\", null, \"achieved TFLOP/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TFLOP/s",
+   "unit": "TFLOP/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1598.581435813207
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 n=16384 k=16384 m=1024\", null, \"achieved TB/s (min bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 1024
+   },
+   "labels": null,
+   "what": "achieved TB/s (min bytes)",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.7562540188377516
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=16384 k=16384 m=256 m_from=128\", [\"m=128\", \"m=256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 256,
+    "m_from": 128
+   },
+   "labels": [
+    "m=128",
+    "m=256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3087882701152738,
+   "ratio_low": 1.3039302217110382,
+   "ratio_high": 1.3136644181339714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=16384 k=16384 m=512 m_from=256\", [\"m=256\", \"m=512\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 512,
+    "m_from": 256
+   },
+   "labels": [
+    "m=256",
+    "m=512"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3969479803898834,
+   "ratio_low": 1.3909925086843875,
+   "ratio_high": 1.4029289501789517,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm dtype=bf16 n=16384 k=16384 m=1024 m_from=512\", [\"m=512\", \"m=1024\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "n": 16384,
+    "k": 16384,
+    "m": 1024,
+    "m_from": 512
+   },
+   "labels": [
+    "m=512",
+    "m=1024"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.470326065314241,
+   "ratio_low": 1.4587276756544334,
+   "ratio_high": 1.4820166741352712,
+   "median": null
+  }
+ ]
+}

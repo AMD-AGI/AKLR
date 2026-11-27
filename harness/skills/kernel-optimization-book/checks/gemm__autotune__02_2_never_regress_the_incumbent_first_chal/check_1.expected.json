@@ -1,0 +1,829 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle\", [\"head slot of the list\", \"slot 2, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": [
+    "head slot of the list",
+    "slot 2, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001304999144016,
+   "ratio_low": 0.9970158718967213,
+   "ratio_high": 1.003254857875167,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle\", null, \"head-slot discount vs slot 2 (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": null,
+   "what": "head-slot discount vs slot 2 (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.0049416220180009685
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle challengers=1 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 1,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.25
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle challengers=3 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 3,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.625
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=separate windows, base first, after idle\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8780656283381222,
+   "ratio_low": 0.8735864705463054,
+   "ratio_high": 0.8825677522073684,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=separate windows, base first, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -12.05931036007088
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=separate windows, base first, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle\", [\"base, palindrome\", \"candidate, palindrome, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": [
+    "base, palindrome",
+    "candidate, palindrome, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9966427338957832,
+   "ratio_low": 0.9927908966593444,
+   "ratio_high": 1.0005095155179389,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.29285007747065217
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=separate windows, base first, after load\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after load"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985184492117106,
+   "ratio_low": 0.9950141195360417,
+   "ratio_high": 1.0020351207489016,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=4096 n=4096 k=4096 race=separate windows, base first, after load margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after load",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle\", [\"head slot of the list\", \"slot 2, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": [
+    "head slot of the list",
+    "slot 2, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9971311471381404,
+   "ratio_low": 0.9931966309840317,
+   "ratio_high": 1.00108124975004,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle\", null, \"head-slot discount vs slot 2 (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": null,
+   "what": "head-slot discount vs slot 2 (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.1493246261759562
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle challengers=1 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 1,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.375
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=fixed order, min of 8 reps x 20, after idle challengers=3 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 3,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=separate windows, base first, after idle\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9293630274373216,
+   "ratio_low": 0.9266929229986834,
+   "ratio_high": 0.9320408253173752,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=separate windows, base first, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -7.042629290667268
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=separate windows, base first, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle\", [\"base, palindrome\", \"candidate, palindrome, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": [
+    "base, palindrome",
+    "candidate, palindrome, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000017820041521,
+   "ratio_low": 0.9977031811291811,
+   "ratio_high": 1.0023378288408131,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=palindrome (b,c,c,b) x 8, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.023167234261112224
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=separate windows, base first, after load\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after load"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001075989928083,
+   "ratio_low": 0.9974089661395291,
+   "ratio_high": 1.0028135333838961,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=bf16 m=8192 n=4096 k=4096 race=separate windows, base first, after load margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "bf16",
+    "m": 8192,
+    "n": 4096,
+    "k": 4096,
+    "race": "separate windows, base first, after load",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=fixed order, min of 8 reps x 20, after idle\", [\"head slot of the list\", \"slot 2, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": [
+    "head slot of the list",
+    "slot 2, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9974105994693141,
+   "ratio_low": 0.9927049887967556,
+   "ratio_high": 1.002138515632478,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=fixed order, min of 8 reps x 20, after idle\", null, \"head-slot discount vs slot 2 (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "fixed order, min of 8 reps x 20, after idle"
+   },
+   "labels": null,
+   "what": "head-slot discount vs slot 2 (%)",
+   "unit": "%",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.3092915566747345
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=fixed order, min of 8 reps x 20, after idle challengers=1 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 1,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=fixed order, min of 8 reps x 20, after idle challengers=3 margin=1.005\", null, \"share of A-vs-A races a challenger is adopted at 0.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "fixed order, min of 8 reps x 20, after idle",
+    "challengers": 3,
+    "margin": 1.005
+   },
+   "labels": null,
+   "what": "share of A-vs-A races a challenger is adopted at 0.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.75
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=separate windows, base first, after idle\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9524639275218971,
+   "ratio_low": 0.9506026246407153,
+   "ratio_high": 0.9543288748790416,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=separate windows, base first, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "separate windows, base first, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -4.680912821373257
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=separate windows, base first, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "separate windows, base first, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=palindrome (b,c,c,b) x 8, after idle\", [\"base, palindrome\", \"candidate, palindrome, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": [
+    "base, palindrome",
+    "candidate, palindrome, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002349067232394,
+   "ratio_low": 0.9986175476772269,
+   "ratio_high": 1.0018548852408302,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=palindrome (b,c,c,b) x 8, after idle margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "palindrome (b,c,c,b) x 8, after idle",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=palindrome (b,c,c,b) x 8, after idle\", null, \"candidate over base (%)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "palindrome (b,c,c,b) x 8, after idle"
+   },
+   "labels": null,
+   "what": "candidate over base (%)",
+   "unit": "%",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.21800414178421157
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=separate windows, base first, after load\", [\"base, own window, timed first\", \"candidate, own window, same GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "separate windows, base first, after load"
+   },
+   "labels": [
+    "base, own window, timed first",
+    "candidate, own window, same GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002178481366941,
+   "ratio_low": 0.9985857618899243,
+   "ratio_high": 1.0018526018614298,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm lib=hipblaslt dtype=fp8 m=32768 n=2880 k=5120 race=separate windows, base first, after load margin=1.015\", null, \"share of A-vs-A races adopted at 1.5%\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lib": "hipblaslt",
+    "dtype": "fp8",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "race": "separate windows, base first, after load",
+    "margin": 1.015
+   },
+   "labels": null,
+   "what": "share of A-vs-A races adopted at 1.5%",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

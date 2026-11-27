@@ -1,0 +1,1098 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=aklr flydsl=0.5.0 count=first unwritten byte, later shapes\", null, \"first unwritten byte of each later shape\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "first unwritten byte, later shapes"
+   },
+   "labels": null,
+   "what": "first unwritten byte of each later shape",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65536.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=largest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=largest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=smallest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=smallest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=largest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=largest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=smallest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=smallest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "smallest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=largest first launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=largest first launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "largest first",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=mixed 256K,4M,64K,1M launch_path=aklr flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=each shape alone launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 correct when run alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "each shape alone",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 correct when run alone",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=each shape alone launch_path=aklr flydsl=0.5.0\", null, \"shapes of 4 correct when run alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "each shape alone",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 correct when run alone",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=smallest first launch_path=flydsl flydsl=0.5.0 count=first unwritten byte, later shapes\", null, \"first unwritten byte of each later shape\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "first unwritten byte, later shapes"
+   },
+   "labels": null,
+   "what": "first unwritten byte of each later shape",
+   "unit": "bytes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=largest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=largest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=smallest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=smallest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=largest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=largest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=smallest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=smallest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "smallest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=largest first launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=largest first launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "largest first",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 fully written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 fully written",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=traced shape_order=mixed 256K,4M,64K,1M launch_path=flydsl flydsl=0.5.0 count=wrong\", null, \"shapes of 4 with no wrong (written, not X) element\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "traced",
+    "shape_order": "mixed 256K,4M,64K,1M",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0",
+    "count": "wrong"
+   },
+   "labels": null,
+   "what": "shapes of 4 with no wrong (written, not X) element",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=bound_dict shape_order=each shape alone launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 correct when run alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "bound_dict",
+    "shape_order": "each shape alone",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 correct when run alone",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_store2d value_source=stride_dict shape_order=each shape alone launch_path=flydsl flydsl=0.5.0\", null, \"shapes of 4 correct when run alone\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_store2d",
+    "value_source": "stride_dict",
+    "shape_order": "each shape alone",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "shapes of 4 correct when run alone",
+   "unit": "shapes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=same jit object, cfg['w'] 4 -> 8 launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "same jit object, cfg['w'] 4 -> 8",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=second factory call launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "second factory call",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=second process sharing the cache launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "second process sharing the cache",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=closure int change=second factory call launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "closure int",
+    "change": "second factory call",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=closure int change=second process sharing the cache launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "closure int",
+    "change": "second process sharing the cache",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=Constexpr argument change=same jit object, argument 4 -> 8 launch_path=aklr flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "Constexpr argument",
+    "change": "same jit object, argument 4 -> 8",
+    "launch_path": "aklr",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=same jit object, cfg['w'] 4 -> 8 launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "same jit object, cfg['w'] 4 -> 8",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=second factory call launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "second factory call",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=dict change=second process sharing the cache launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "dict",
+    "change": "second process sharing the cache",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=closure int change=second factory call launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "closure int",
+    "change": "second factory call",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=closure int change=second process sharing the cache launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "closure int",
+    "change": "second process sharing the cache",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=Constexpr argument change=same jit object, argument 4 -> 8 launch_path=flydsl flydsl=0.5.0\", null, \"vector width of the binary that ran after 8 was requested (4 = stale)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "Constexpr argument",
+    "change": "same jit object, argument 4 -> 8",
+    "launch_path": "flydsl",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "vector width of the binary that ran after 8 was requested (4 = stale)",
+   "unit": "width",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=Constexpr argument width=4 flydsl=0.5.0\", null, \"buffer_load_dwordx4 in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "Constexpr argument",
+    "width": 4,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "buffer_load_dwordx4 in the final ISA",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_add_width width_source=Constexpr argument width=8 flydsl=0.5.0\", null, \"buffer_load_dwordx4 in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_add_width",
+    "width_source": "Constexpr argument",
+    "width": 8,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "buffer_load_dwordx4 in the final ISA",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  }
+ ]
+}

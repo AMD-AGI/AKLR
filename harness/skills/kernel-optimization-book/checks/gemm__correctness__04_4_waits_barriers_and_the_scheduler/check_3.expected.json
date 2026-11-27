@@ -1,0 +1,537 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=aux 0, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "aux 0, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=aux 0, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "aux 0, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=nt, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "nt, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=nt, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "nt, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc1, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc1, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc1, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc1, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 nt sc1, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 nt sc1, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 nt sc1, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 nt sc1, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=bit 31, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "bit 31, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=bit 31, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "bit 31, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=bit 31 + sc0 sc1, empty body\", null, \"launches of 10 whose poll saw the flag (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "bit 31 + sc0 sc1, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: 0)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=bit 31 + sc0 sc1, empty body\", null, \"loads inside a loop of the final ISA (statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "bit 31 + sc0 sc1, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: 0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_sleep 1 in body\", null, \"launches of 10 whose poll saw the flag (statement: all)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_sleep 1 in body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: all)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_sleep 1 in body\", null, \"loads inside a loop of the final ISA (statement: >0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_sleep 1 in body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: >0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_sleep 0 in body\", null, \"launches of 10 whose poll saw the flag (statement: all)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_sleep 0 in body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: all)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_sleep 0 in body\", null, \"loads inside a loop of the final ISA (statement: >0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_sleep 0 in body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: >0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_waitcnt 0 in body\", null, \"launches of 10 whose poll saw the flag (statement: all)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_waitcnt 0 in body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: all)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=sc0 sc1, s_waitcnt 0 in body\", null, \"loads inside a loop of the final ISA (statement: >0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "sc0 sc1, s_waitcnt 0 in body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: >0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=monotonic agent-scope atomic load, empty body\", null, \"launches of 10 whose poll saw the flag (statement: all)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "monotonic agent-scope atomic load, empty body"
+   },
+   "labels": null,
+   "what": "launches of 10 whose poll saw the flag (statement: all)",
+   "unit": "launches",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flag poll probe (HIP, hipcc -O3) poll=monotonic agent-scope atomic load, empty body\", null, \"loads inside a loop of the final ISA (statement: >0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flag poll probe (HIP, hipcc -O3)",
+    "poll": "monotonic agent-scope atomic load, empty body"
+   },
+   "labels": null,
+   "what": "loads inside a loop of the final ISA (statement: >0)",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=8 straight-line buffer loads (HIP, hipcc -O3) aux=sc0 sc1\", null, \"vmcnt(0) waits between the loads in the final ISA (statement: none needed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "8 straight-line buffer loads (HIP, hipcc -O3)",
+    "aux": "sc0 sc1"
+   },
+   "labels": null,
+   "what": "vmcnt(0) waits between the loads in the final ISA (statement: none needed)",
+   "unit": "waits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=8 straight-line buffer loads (HIP, hipcc -O3) aux=sc0 sc1 + bit 31\", null, \"vmcnt(0) waits between the loads in the final ISA (statement: 7)\"]",
+   "kind": "value",
+   "place": {
+    "op": "8 straight-line buffer loads (HIP, hipcc -O3)",
+    "aux": "sc0 sc1 + bit 31"
+   },
+   "labels": null,
+   "what": "vmcnt(0) waits between the loads in the final ISA (statement: 7)",
+   "unit": "waits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=8\", [\"reducer partial loads sc1 (delivered)\", \"reducer partial loads sc1 + bit 31\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 8
+   },
+   "labels": [
+    "reducer partial loads sc1 (delivered)",
+    "reducer partial loads sc1 + bit 31"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5588440717342351,
+   "ratio_low": 1.5506404705620371,
+   "ratio_high": 1.5670910737291706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=24\", [\"reducer partial loads sc1 (delivered)\", \"reducer partial loads sc1 + bit 31\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 24
+   },
+   "labels": [
+    "reducer partial loads sc1 (delivered)",
+    "reducer partial loads sc1 + bit 31"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5602231260103174,
+   "ratio_low": 1.549723360945048,
+   "ratio_high": 1.5707940296214746,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=64\", [\"reducer partial loads sc1 (delivered)\", \"reducer partial loads sc1 + bit 31\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 64
+   },
+   "labels": [
+    "reducer partial loads sc1 (delivered)",
+    "reducer partial loads sc1 + bit 31"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4511416651722437,
+   "ratio_low": 1.4477339927224624,
+   "ratio_high": 1.4545573585924403,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=112\", [\"reducer partial loads sc1 (delivered)\", \"reducer partial loads sc1 + bit 31\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 112
+   },
+   "labels": [
+    "reducer partial loads sc1 (delivered)",
+    "reducer partial loads sc1 + bit 31"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1566877802311388,
+   "ratio_low": 1.1505617638669892,
+   "ratio_high": 1.1628464137721082,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=144 k=7168 m=893\", [\"reducer partial loads sc1 (delivered)\", \"reducer partial loads sc1 + bit 31\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 144,
+    "k": 7168,
+    "m": 893
+   },
+   "labels": [
+    "reducer partial loads sc1 (delivered)",
+    "reducer partial loads sc1 + bit 31"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1416362590471407,
+   "ratio_low": 1.1413283643352925,
+   "ratio_high": 1.1419442368193566,
+   "median": null
+  }
+ ]
+}

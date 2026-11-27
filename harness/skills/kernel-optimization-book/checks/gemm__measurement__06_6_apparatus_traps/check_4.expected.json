@@ -1,0 +1,831 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm m=512 n=6144 k=16384 kernel=FlyDSL 83ba6c53 ruler=event pair, 1 call, warm\", null, \"first single-call read after the build, over the median of the next 15\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 512,
+    "n": 6144,
+    "k": 16384,
+    "kernel": "FlyDSL 83ba6c53",
+    "ruler": "event pair, 1 call, warm"
+   },
+   "labels": null,
+   "what": "first single-call read after the build, over the median of the next 15",
+   "unit": "%",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 67.24566217107197
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=512 n=6144 k=16384 kernel=FlyDSL 83ba6c53 ruler=event pair, 1 call, warm\", null, \"single-call read, calls 2-16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 512,
+    "n": 6144,
+    "k": 16384,
+    "kernel": "FlyDSL 83ba6c53",
+    "ruler": "event pair, 1 call, warm"
+   },
+   "labels": null,
+   "what": "single-call read, calls 2-16",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 115.08150026202202
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=512 n=6144 k=16384 kernel=FlyDSL 83ba6c53 ruler=AKLR graph timer\", null, \"first AKLR reading in the process, over the median of the next 5\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 512,
+    "n": 6144,
+    "k": 16384,
+    "kernel": "FlyDSL 83ba6c53",
+    "ruler": "AKLR graph timer"
+   },
+   "labels": null,
+   "what": "first AKLR reading in the process, over the median of the next 5",
+   "unit": "%",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.111361865126996
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=0 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 0,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.0763459605807824,
+   "ratio_low": 2.9621719668974444,
+   "ratio_high": 3.1949206781178594,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=0 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 0,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.874455034732819
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=0 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 0,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.1734350323677063
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=1 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 1,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.7273597012229396,
+   "ratio_low": 2.6199736689054163,
+   "ratio_high": 2.8391472128659085,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=1 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 1,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.875659942626953
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=1 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 1,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.008839935064316
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=2 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 2,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.729108809798877,
+   "ratio_low": 1.6882126318300916,
+   "ratio_high": 1.7709956789524812,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=2 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 2,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.891854971647263
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=2 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 2,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.9874200224876404
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=4 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 4,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2453280744036592,
+   "ratio_low": 1.2372353938442253,
+   "ratio_high": 1.253473688688529,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=4 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 4,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.081874966621399
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=4 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 4,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1574001610279083
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=8 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 8,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1322746647429873,
+   "ratio_low": 1.1258087587136931,
+   "ratio_high": 1.1387777066894218,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=8 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 8,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.102310180664062
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=8 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 8,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1554145812988281
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=32 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 32,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0427521444668406,
+   "ratio_low": 1.0426315236346666,
+   "ratio_high": 1.0428727792534989,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=32 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 32,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.402204751968384
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=32 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 32,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.4114141464233398
+  },
+  {
+   "key": "[\"comparison\", \"op=graph_launch spin_us=64 ruler=event pair over graph replays\", [\"100 calls in one graph\", \"one call per graph\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 64,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": [
+    "100 calls in one graph",
+    "one call per graph"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0217398975616399,
+   "ratio_low": 1.0216838835242497,
+   "ratio_high": 1.0217959146700115,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=64 ruler=event pair over graph replays\", null, \"one call per graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 64,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one call per graph, us per call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 66.42117977142334
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=64 ruler=event pair over graph replays\", null, \"one-call-graph minus 100-call-graph, us per call\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 64,
+    "ruler": "event pair over graph replays"
+   },
+   "labels": null,
+   "what": "one-call-graph minus 100-call-graph, us per call",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.4110064506530762
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=0 ruler=AKLR graph timer\", null, \"AKLR ruler reading of a d-us spin kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 0,
+    "ruler": "AKLR graph timer"
+   },
+   "labels": null,
+   "what": "AKLR ruler reading of a d-us spin kernel",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.35305
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=2 ruler=AKLR graph timer\", null, \"AKLR ruler reading of a d-us spin kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 2,
+    "ruler": "AKLR graph timer"
+   },
+   "labels": null,
+   "what": "AKLR ruler reading of a d-us spin kernel",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.350124999999999
+  },
+  {
+   "key": "[\"value\", \"op=graph_launch spin_us=8 ruler=AKLR graph timer\", null, \"AKLR ruler reading of a d-us spin kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_launch",
+    "spin_us": 8,
+    "ruler": "AKLR graph timer"
+   },
+   "labels": null,
+   "what": "AKLR ruler reading of a d-us spin kernel",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.08815
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=stream read inside closure\", null, \"counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "stream read inside closure"
+   },
+   "labels": null,
+   "what": "counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)",
+   "unit": "kernels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=stream read inside closure\", null, \"counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "stream read inside closure"
+   },
+   "labels": null,
+   "what": "counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)",
+   "unit": "kernels",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=stream= passed, launched on it\", null, \"counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "stream= passed, launched on it"
+   },
+   "labels": null,
+   "what": "counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)",
+   "unit": "kernels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=stream= passed, launched on it\", null, \"counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "stream= passed, launched on it"
+   },
+   "labels": null,
+   "what": "counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)",
+   "unit": "kernels",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=default stream read before capture\", null, \"counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "default stream read before capture"
+   },
+   "labels": null,
+   "what": "counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)",
+   "unit": "kernels",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=default stream read before capture\", null, \"counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "default stream read before capture"
+   },
+   "labels": null,
+   "what": "counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)",
+   "unit": "kernels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=side stream read before capture\", null, \"counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "side stream read before capture"
+   },
+   "labels": null,
+   "what": "counter kernels run during capture (of 20; statement: 0 when the stream is read inside or passed, 20 when read before)",
+   "unit": "kernels",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=graph_capture stream=side stream read before capture\", null, \"counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)\"]",
+   "kind": "value",
+   "place": {
+    "op": "graph_capture",
+    "stream": "side stream read before capture"
+   },
+   "labels": null,
+   "what": "counter kernels run per replay (of 20; statement: 20 when the stream is read inside or passed, 0 when read before)",
+   "unit": "kernels",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=256 k=1024 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 256,
+    "k": 1024,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3844943685375393,
+   "ratio_low": 1.353438521853154,
+   "ratio_high": 1.416262819154583,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=256 n=256 k=1024 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", null, \"AKLR graph timer (cold cache)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 256,
+    "k": 1024,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": null,
+   "what": "AKLR graph timer (cold cache)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.183999999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=256 k=1024 kernel=hipBLASLt torch.mm host_us_in_wrapper=300\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 256,
+    "k": 1024,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 300
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0322097991762302,
+   "ratio_low": 1.0298928587831504,
+   "ratio_high": 1.0345319519685798,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=1024 n=4096 k=4096 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 1024,
+    "n": 4096,
+    "k": 4096,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.391534097527907,
+   "ratio_low": 1.3786707108187042,
+   "ratio_high": 1.404517503264374,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1024 n=4096 k=4096 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", null, \"AKLR graph timer (cold cache)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1024,
+    "n": 4096,
+    "k": 4096,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": null,
+   "what": "AKLR graph timer (cold cache)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.252449999999996
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=1024 n=4096 k=4096 kernel=hipBLASLt torch.mm host_us_in_wrapper=300\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 1024,
+    "n": 4096,
+    "k": 4096,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 300
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1263014347170082,
+   "ratio_low": 1.124270163986119,
+   "ratio_high": 1.1283363754383624,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=8192 k=8192 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 8192,
+    "k": 8192,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0108247493938964,
+   "ratio_low": 1.0027178763662494,
+   "ratio_high": 1.0189971656733747,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=4096 n=8192 k=8192 kernel=hipBLASLt torch.mm host_us_in_wrapper=0\", null, \"AKLR graph timer (cold cache)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 8192,
+    "k": 8192,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 0
+   },
+   "labels": null,
+   "what": "AKLR graph timer (cold cache)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 343.20595
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=8192 k=8192 kernel=hipBLASLt torch.mm host_us_in_wrapper=300\", [\"50 calls in one event pair\", \"event pair + synchronize per call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 8192,
+    "k": 8192,
+    "kernel": "hipBLASLt torch.mm",
+    "host_us_in_wrapper": 300
+   },
+   "labels": [
+    "50 calls in one event pair",
+    "event pair + synchronize per call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7822923226150096,
+   "ratio_low": 1.7719790385027885,
+   "ratio_high": 1.7926656321715888,
+   "median": null
+  }
+ ]
+}

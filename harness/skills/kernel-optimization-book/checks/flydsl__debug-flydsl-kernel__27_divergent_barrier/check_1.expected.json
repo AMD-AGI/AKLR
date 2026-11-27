@@ -1,0 +1,3490 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=one unconditional barrier waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "one unconditional barrier",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=only barrier under if lane < split (lanes of every wave diverge) waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=only barrier under if lane < split (lanes of every wave diverge) waves=4\", null, \"barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=only barrier under if wave != 0 (wave 0 skips it) waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=only barrier under if wave != 0 (wave 0 skips it) waves=4\", null, \"barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=only barrier under if wave >= waves/2 (lower half skips) waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4\", null, \"barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "barrier guarded by s_cbranch_execz (runs if any lane of the wave is active)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier probe=final ISA arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4\", null, \"s_barrier instructions in the final ISA\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "probe": "final ISA",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4
+   },
+   "labels": null,
+   "what": "s_barrier instructions in the final ISA",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=one unconditional barrier waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "one unconditional barrier",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if lane < split (lanes of every wave diverge) waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if lane < split (lanes of every wave diverge)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=2 blocks=1024 threads=128 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=8 blocks=1024 threads=512 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=64 threads=256 lanes_taking_if=32\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256,
+    "lanes_taking_if": 32
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=1\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=4 blocks=1024 threads=256 lanes_taking_if=63\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256,
+    "lanes_taking_if": 63
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if lane < split, before the LDS store waves=16 blocks=1024 threads=1024 lanes_taking_if=1\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if lane < split, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024,
+    "lanes_taking_if": 1
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59392.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59392.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 58368.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63104.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2368.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0, before the LDS store waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0, before the LDS store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9184.5
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4768.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12512.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15840.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 384.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave != 0 (wave 0 skips it) waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave != 0 (wave 0 skips it)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14592.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4736.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 44096.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 88032.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 448.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=only barrier under if wave >= waves/2 (lower half skips) waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "only barrier under if wave >= waves/2 (lower half skips)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm (compiler merges them into one) waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm (compiler merges them into one)",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, one barrier per arm, kept in the arms waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, one barrier per arm, kept in the arms",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "wave-uniform if/else, 2 barriers vs 1, mismatch after the only LDS exchange",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=1024 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=1024 threads=256\", null, \"wrong (stale) words per launch of 262144\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 262144",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=1024 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 1024,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=2 blocks=1024 threads=128\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=2 blocks=1024 threads=128\", null, \"wrong (stale) words per launch of 131072\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 131072",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=2 blocks=1024 threads=128\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 2,
+    "blocks": 1024,
+    "threads": 128
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=8 blocks=1024 threads=512\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=8 blocks=1024 threads=512\", null, \"wrong (stale) words per launch of 524288\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 524288",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=8 blocks=1024 threads=512\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 8,
+    "blocks": 1024,
+    "threads": 512
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=16 blocks=1024 threads=1024\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=16 blocks=1024 threads=1024\", null, \"wrong (stale) words per launch of 1048576\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 1048576",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=16 blocks=1024 threads=1024\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 16,
+    "blocks": 1024,
+    "threads": 1024
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=64 threads=256\", null, \"launch completed (no hang)\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch completed (no hang)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=64 threads=256\", null, \"wrong (stale) words per launch of 16384\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "wrong (stale) words per launch of 16384",
+   "unit": "words",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=divergent_barrier arm=unconditional barrier + extra one under if wave == 0 after its last store waves=4 blocks=64 threads=256\", null, \"launch has stale LDS words\"]",
+   "kind": "value",
+   "place": {
+    "op": "divergent_barrier",
+    "arm": "unconditional barrier + extra one under if wave == 0 after its last store",
+    "waves": 4,
+    "blocks": 64,
+    "threads": 256
+   },
+   "labels": null,
+   "what": "launch has stale LDS words",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

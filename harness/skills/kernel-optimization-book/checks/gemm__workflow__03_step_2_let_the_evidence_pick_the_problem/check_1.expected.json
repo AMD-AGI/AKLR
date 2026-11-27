@@ -1,0 +1,341 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 5,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=64 dtype=bf16 arms=zero vs random operands\", [\"same kernel, all-zero A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "arms": "zero vs random operands"
+   },
+   "labels": [
+    "same kernel, all-zero A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998883371586298,
+   "ratio_low": 0.9992256750464507,
+   "ratio_high": 1.0005514387321697,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=64 dtype=bf16 arms=ones vs random operands\", [\"same kernel, all-1.0 A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "arms": "ones vs random operands"
+   },
+   "labels": [
+    "same kernel, all-1.0 A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9982710463274412,
+   "ratio_low": 0.9976405456369968,
+   "ratio_high": 0.9989019454891812,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=7168 m=64 dtype=bf16\", null, \"kernel time, random operands\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "kernel time, random operands",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.782274999999998
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=512 dtype=bf16 arms=zero vs random operands\", [\"same kernel, all-zero A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 512,
+    "dtype": "bf16",
+    "arms": "zero vs random operands"
+   },
+   "labels": [
+    "same kernel, all-zero A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0313529594148747,
+   "ratio_low": 1.0309510961135155,
+   "ratio_high": 1.0317549793619891,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=512 dtype=bf16 arms=ones vs random operands\", [\"same kernel, all-1.0 A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 512,
+    "dtype": "bf16",
+    "arms": "ones vs random operands"
+   },
+   "labels": [
+    "same kernel, all-1.0 A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.018911871727675,
+   "ratio_low": 1.0181834999070731,
+   "ratio_high": 1.0196407645992558,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=7168 m=512 dtype=bf16\", null, \"kernel time, random operands\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 512,
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "kernel time, random operands",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38.954375
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=2048 dtype=bf16 arms=zero vs random operands\", [\"same kernel, all-zero A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16",
+    "arms": "zero vs random operands"
+   },
+   "labels": [
+    "same kernel, all-zero A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0463606823621951,
+   "ratio_low": 1.0445447918534227,
+   "ratio_high": 1.048179729708631,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=2048 dtype=bf16 arms=ones vs random operands\", [\"same kernel, all-1.0 A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16",
+    "arms": "ones vs random operands"
+   },
+   "labels": [
+    "same kernel, all-1.0 A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0483620694497546,
+   "ratio_low": 1.0465136381926432,
+   "ratio_high": 1.0502137655454573,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=7168 m=2048 dtype=bf16\", null, \"kernel time, random operands\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 2048,
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "kernel time, random operands",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 85.58522500000001
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=4096 dtype=bf16 arms=zero vs random operands\", [\"same kernel, all-zero A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "arms": "zero vs random operands"
+   },
+   "labels": [
+    "same kernel, all-zero A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.161139430135999,
+   "ratio_low": 1.1578850652080712,
+   "ratio_high": 1.1644029418189912,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=4096 dtype=bf16 arms=ones vs random operands\", [\"same kernel, all-1.0 A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16",
+    "arms": "ones vs random operands"
+   },
+   "labels": [
+    "same kernel, all-1.0 A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1507862806676885,
+   "ratio_low": 1.1468825290818023,
+   "ratio_high": 1.1547033198188288,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=7168 m=4096 dtype=bf16\", null, \"kernel time, random operands\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 4096,
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "kernel time, random operands",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 141.041775
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=16384 dtype=bf16 arms=zero vs random operands\", [\"same kernel, all-zero A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "arms": "zero vs random operands"
+   },
+   "labels": [
+    "same kernel, all-zero A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1600570851622911,
+   "ratio_low": 1.1570205260526596,
+   "ratio_high": 1.163101613613018,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3584 k=7168 m=16384 dtype=bf16 arms=ones vs random operands\", [\"same kernel, all-1.0 A,B\", \"same kernel, random A,B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16",
+    "arms": "ones vs random operands"
+   },
+   "labels": [
+    "same kernel, all-1.0 A,B",
+    "same kernel, random A,B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.158887549483454,
+   "ratio_low": 1.1554480425506337,
+   "ratio_high": 1.1623372950488269,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3584 k=7168 m=16384 dtype=bf16\", null, \"kernel time, random operands\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3584,
+    "k": 7168,
+    "m": 16384,
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "kernel time, random operands",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 539.8958
+  }
+ ]
+}

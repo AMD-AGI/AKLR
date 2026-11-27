@@ -1,0 +1,815 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=0 imm=0\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 0,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=0 imm=0\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 0,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=0 imm=0\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 0,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=1024 imm=0\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=1024 imm=0\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=1024 imm=0\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=2048\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=2048\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=2048\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 2048
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-16 imm=1024\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -16,
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-16 imm=1024\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -16,
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-16 imm=1024\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -16,
+    "imm": 1024
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-4 imm=4\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -4,
+    "imm": 4
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-4 imm=4\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -4,
+    "imm": 4
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-4 imm=4\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -4,
+    "imm": 4
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=0\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=0\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=-1024 imm=0\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": -1024,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=163328 imm=0\", null, \"LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 163328,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS bytes written anywhere in the 160 KiB (1024 = the whole DMA)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=163328 imm=0\", null, \"LDS byte lane 0 landed at (-1 = nowhere in LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 163328,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "LDS byte lane 0 landed at (-1 = nowhere in LDS)",
+   "unit": "B",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 163328.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=single wave m0=163328 imm=0\", null, \"dwords at LDS M0+imm holding the right source (of those inside LDS)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "single wave",
+    "m0": 163328,
+    "imm": 0
+   },
+   "labels": null,
+   "what": "dwords at LDS M0+imm holding the right source (of those inside LDS)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=0 wave=0\", null, \"dwords of this wave's 1 KiB window right (M0 = -1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 0,
+    "wave": 0
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = -1024)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=0 wave=1\", null, \"dwords of this wave's 1 KiB window right (M0 = 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 0,
+    "wave": 1
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 0)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=0 wave=2\", null, \"dwords of this wave's 1 KiB window right (M0 = 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 0,
+    "wave": 2
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 1024)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=0 wave=3\", null, \"dwords of this wave's 1 KiB window right (M0 = 2048)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 0,
+    "wave": 3
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 2048)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=0 wave=all\", null, \"LDS bytes written outside the four windows (a wrap would show here)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 0,
+    "wave": "all"
+   },
+   "labels": null,
+   "what": "LDS bytes written outside the four windows (a wrap would show here)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=1 wave=0\", null, \"dwords of this wave's 1 KiB window right (M0 = 3072)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 1,
+    "wave": 0
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 3072)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=1 wave=1\", null, \"dwords of this wave's 1 KiB window right (M0 = 4096)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 1,
+    "wave": 1
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 4096)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=1 wave=2\", null, \"dwords of this wave's 1 KiB window right (M0 = 5120)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 1,
+    "wave": 2
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 5120)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=1 wave=3\", null, \"dwords of this wave's 1 KiB window right (M0 = 6144)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 1,
+    "wave": 3
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 6144)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=1024 slot=1 wave=all\", null, \"LDS bytes written outside the four windows (a wrap would show here)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 1024,
+    "slot": 1,
+    "wave": "all"
+   },
+   "labels": null,
+   "what": "LDS bytes written outside the four windows (a wrap would show here)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=0 wave=0\", null, \"dwords of this wave's 1 KiB window right (M0 = -16)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 0,
+    "wave": 0
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = -16)",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=0 wave=1\", null, \"dwords of this wave's 1 KiB window right (M0 = 1008)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 0,
+    "wave": 1
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 1008)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=0 wave=2\", null, \"dwords of this wave's 1 KiB window right (M0 = 2032)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 0,
+    "wave": 2
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 2032)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=0 wave=3\", null, \"dwords of this wave's 1 KiB window right (M0 = 3056)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 0,
+    "wave": 3
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 3056)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=0 wave=all\", null, \"LDS bytes written outside the four windows (a wrap would show here)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 0,
+    "wave": "all"
+   },
+   "labels": null,
+   "what": "LDS bytes written outside the four windows (a wrap would show here)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=1 wave=0\", null, \"dwords of this wave's 1 KiB window right (M0 = 4080)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 1,
+    "wave": 0
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 4080)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=1 wave=1\", null, \"dwords of this wave's 1 KiB window right (M0 = 5104)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 1,
+    "wave": 1
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 5104)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=1 wave=2\", null, \"dwords of this wave's 1 KiB window right (M0 = 6128)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 1,
+    "wave": 2
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 6128)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=1 wave=3\", null, \"dwords of this wave's 1 KiB window right (M0 = 7152)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 1,
+    "wave": 3
+   },
+   "labels": null,
+   "what": "dwords of this wave's 1 KiB window right (M0 = 7152)",
+   "unit": "dwords",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_dma_m0_probe arch=gfx950 kernel=4-wave ring slot skew=16 slot=1 wave=all\", null, \"LDS bytes written outside the four windows (a wrap would show here)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_dma_m0_probe",
+    "arch": "gfx950",
+    "kernel": "4-wave ring slot",
+    "skew": 16,
+    "slot": 1,
+    "wave": "all"
+   },
+   "labels": null,
+   "what": "LDS bytes written outside the four windows (a wrap would show here)",
+   "unit": "B",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

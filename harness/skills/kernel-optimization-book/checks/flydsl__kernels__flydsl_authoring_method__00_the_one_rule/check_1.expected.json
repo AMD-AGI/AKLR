@@ -1,0 +1,324 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1 dtype=bf16\", [\"dot2 GEMV, one column per wave\", \"skw 16x4 tile, 4 waves split K, ring 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "dot2 GEMV, one column per wave",
+    "skw 16x4 tile, 4 waves split K, ring 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.068099401459862,
+   "ratio_low": 1.0623035068271276,
+   "ratio_high": 1.073926918312026,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 8\", \"skw 32x16 tile, 4 waves split K, ring 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 8",
+    "skw 32x16 tile, 4 waves split K, ring 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4257877635258729,
+   "ratio_low": 1.4238369465195404,
+   "ratio_high": 1.4277412533712557,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1 dtype=bf16\", [\"dot2 GEMV, one column per wave\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "dot2 GEMV, one column per wave",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3623239721079883,
+   "ratio_low": 1.3577090220438564,
+   "ratio_high": 1.366954608717432,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2 dtype=bf16\", [\"dot2 GEMV, one column per wave\", \"skw 16x4 tile, 4 waves split K, ring 8\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "dot2 GEMV, one column per wave",
+    "skw 16x4 tile, 4 waves split K, ring 8"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9827991692575568,
+   "ratio_low": 0.9817031717723727,
+   "ratio_high": 0.9838963903411994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 8\", \"skw 32x16 tile, 4 waves split K, ring 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 8",
+    "skw 32x16 tile, 4 waves split K, ring 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4451798424718991,
+   "ratio_low": 1.4430599574719678,
+   "ratio_high": 1.447302841626852,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=2 dtype=bf16\", [\"dot2 GEMV, one column per wave\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 2,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "dot2 GEMV, one column per wave",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.19143965747574,
+   "ratio_low": 1.1881897754473505,
+   "ratio_high": 1.1946984284319897,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=4 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 8\", \"dot2 GEMV, one column per wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 4,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 8",
+    "dot2 GEMV, one column per wave"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4813319403606613,
+   "ratio_low": 1.4790688668074239,
+   "ratio_high": 1.4835984765666679,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=4 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 8\", \"skw 32x16 tile, 4 waves split K, ring 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 4,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 8",
+    "skw 32x16 tile, 4 waves split K, ring 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5079960593304576,
+   "ratio_low": 1.50579167926208,
+   "ratio_high": 1.5102036664663991,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=4 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 8\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 4,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 8",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1837917030723002,
+   "ratio_low": 1.1814448026105437,
+   "ratio_high": 1.186143265573083,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 6\", \"dot2 GEMV, one column per wave\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 6",
+    "dot2 GEMV, one column per wave"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9726045386541593,
+   "ratio_low": 1.9683044258760016,
+   "ratio_high": 1.9769140457971628,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 6\", \"skw 32x16 tile, 4 waves split K, ring 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 6",
+    "skw 32x16 tile, 4 waves split K, ring 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.502463608435311,
+   "ratio_low": 1.4984715478993722,
+   "ratio_high": 1.5064663041730622,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=8 dtype=bf16\", [\"skw 16x4 tile, 4 waves split K, ring 6\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 8,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x4 tile, 4 waves split K, ring 6",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0865171123830681,
+   "ratio_low": 1.082870894933268,
+   "ratio_high": 1.090175607290646,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32 dtype=bf16\", [\"skw 16x8 tile, 4 waves split K, ring 6\", \"skw 32x16 tile, 4 waves split K, ring 4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x8 tile, 4 waves split K, ring 6",
+    "skw 32x16 tile, 4 waves split K, ring 4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8999849069498178,
+   "ratio_low": 1.8966187962237855,
+   "ratio_high": 1.9033569918344118,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32 dtype=bf16\", [\"skw 16x8 tile, 4 waves split K, ring 6\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "skw 16x8 tile, 4 waves split K, ring 6",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9270266975484875,
+   "ratio_low": 0.9246219602110979,
+   "ratio_high": 0.9294376890761417,
+   "median": null
+  }
+ ]
+}

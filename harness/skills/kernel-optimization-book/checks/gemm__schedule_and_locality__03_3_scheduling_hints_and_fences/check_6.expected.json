@@ -1,0 +1,988 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", null, \"ISA identical across the three masks\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": null,
+   "what": "ISA identical across the three masks",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x001 (non-memory incl. VALU may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0006879227245917,
+   "ratio_low": 1.0004047656706898,
+   "ratio_high": 1.0009711599239706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=2048 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 2048,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002780936307019,
+   "ratio_low": 1.0000024737324604,
+   "ratio_high": 1.0005537894950836,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", null, \"ISA identical across the three masks\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": null,
+   "what": "ISA identical across the three masks",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x001 (non-memory incl. VALU may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9994783080623985,
+   "ratio_low": 0.9989809147856732,
+   "ratio_high": 0.9999759489915744,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=8192 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 8192,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000148087781167,
+   "ratio_low": 0.9995071575091549,
+   "ratio_high": 1.0005227178839622,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", null, \"ISA identical across the three masks\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": null,
+   "what": "ISA identical across the three masks",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x001 (non-memory incl. VALU may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991590060222456,
+   "ratio_low": 0.9983470759881863,
+   "ratio_high": 0.999971596378147,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=35107 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 35107,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996558762009126,
+   "ratio_low": 0.9989481126260906,
+   "ratio_high": 1.0003641412324882,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence sched_barrier(0)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence sched_barrier(0)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x001 (non-memory incl. VALU may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 252.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes arm=epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\", null, \"s_nop count\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes",
+    "arm": "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   },
+   "labels": null,
+   "what": "s_nop count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", null, \"ISA identical across the three masks\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": null,
+   "what": "ISA identical across the three masks",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x001 (non-memory incl. VALU may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x001 (non-memory incl. VALU may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0005905589509714,
+   "ratio_low": 0.9998104170867573,
+   "ratio_high": 1.0013713095519199,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=512 m=104093 kernel=gemm_n3072_k512 8-wave, C in LDS passes\", [\"epilogue pass fence sched_barrier(0)\", \"epilogue pass fence 0x08C (SALU, MFMA, DS may cross)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 512,
+    "m": 104093,
+    "kernel": "gemm_n3072_k512 8-wave, C in LDS passes"
+   },
+   "labels": [
+    "epilogue pass fence sched_barrier(0)",
+    "epilogue pass fence 0x08C (SALU, MFMA, DS may cross)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999622921427079,
+   "ratio_low": 0.9987949760859561,
+   "ratio_high": 1.0004515530887226,
+   "median": null
+  }
+ ]
+}

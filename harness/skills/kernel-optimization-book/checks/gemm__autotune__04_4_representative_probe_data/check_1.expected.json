@@ -1,0 +1,514 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=320\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 320
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0142733054146058,
+   "ratio_low": 1.0130844053394819,
+   "ratio_high": 1.015463600717394,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=320\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 320
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000679372356357,
+   "ratio_low": 1.0003464507583801,
+   "ratio_high": 1.0010124047527382,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=2048\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1142879278318023,
+   "ratio_low": 1.1115353261571863,
+   "ratio_high": 1.1170473460382917,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=2048\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004861584233027,
+   "ratio_low": 0.9999552604499249,
+   "ratio_high": 1.001017338261949,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1693832423528978,
+   "ratio_low": 1.1661256626126475,
+   "ratio_high": 1.1726499221636675,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9970840202664178,
+   "ratio_low": 0.9964488243424692,
+   "ratio_high": 0.9977196211021412,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3696169900757285,
+   "ratio_low": 1.345436767626937,
+   "ratio_high": 1.3942317800729482,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192 ruler=sustained back-to-back graph, no flush, 1 s bins arm=real data, other buffers\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "real data, other buffers"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1761.1286139455783
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192 ruler=sustained back-to-back graph, no flush, 1 s bins arm=real data, other buffers\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "real data, other buffers"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1395.6666666666665
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192 ruler=sustained back-to-back graph, no flush, 1 s bins arm=zero A,B\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "zero A,B"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2386.421875
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=8192 ruler=sustained back-to-back graph, no flush, 1 s bins arm=zero A,B\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "zero A,B"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1087.438350340136
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=16\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9834545806176072,
+   "ratio_low": 0.9809132317412397,
+   "ratio_high": 0.9860025136177303,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 fp8 per-token (FlyDSL delivered) n=6288 k=7168 m=16\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8 fp8 per-token (FlyDSL delivered)",
+    "n": 6288,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 1.0197259555653302,
+   "ratio_low": 1.015889384278239,
+   "ratio_high": 1.0235770159094673,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0487136756683437,
+   "ratio_low": 1.044452386000246,
+   "ratio_high": 1.0529923510879404,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0059008037135801,
+   "ratio_low": 1.0049258924213558,
+   "ratio_high": 1.0068766607989568,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768 ruler=sustained back-to-back graph, no flush, 1 s bins\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins"
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.15272827769235,
+   "ratio_low": 1.146219821884,
+   "ratio_high": 1.1592736897600497,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768 ruler=sustained back-to-back graph, no flush, 1 s bins arm=real data, other buffers\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "real data, other buffers"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2010.0651041666667
+  },
+  {
+   "key": "[\"value\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768 ruler=sustained back-to-back graph, no flush, 1 s bins arm=real data, other buffers\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "real data, other buffers"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1400.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768 ruler=sustained back-to-back graph, no flush, 1 s bins arm=zero A,B\", null, \"mean GFX clock under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "zero A,B"
+   },
+   "labels": null,
+   "what": "mean GFX clock under load",
+   "unit": "MHz",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2389.515598426871
+  },
+  {
+   "key": "[\"value\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=32768 ruler=sustained back-to-back graph, no flush, 1 s bins arm=zero A,B\", null, \"mean socket power under load\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 32768,
+    "ruler": "sustained back-to-back graph, no flush, 1 s bins",
+    "arm": "zero A,B"
+   },
+   "labels": null,
+   "what": "mean socket power under load",
+   "unit": "W",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 882.0104166666667
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=4096\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.055223423240167,
+   "ratio_low": 1.0535119346221928,
+   "ratio_high": 1.0569376922664053,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=4096 n=4096 k=4096\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030737922951258,
+   "ratio_low": 1.0023380552963685,
+   "ratio_high": 1.0038100693401562,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=32 n=4096 k=32768\", [\"zero A,B\", \"real data, other buffers\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 32,
+    "n": 4096,
+    "k": 32768
+   },
+   "labels": [
+    "zero A,B",
+    "real data, other buffers"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0068560453982174,
+   "ratio_low": 1.0056070582995642,
+   "ratio_high": 1.008106583767578,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm mxfp4 (aiter Triton gemm_afp4wfp4) m=32 n=4096 k=32768\", [\"real data, other buffers\", \"real data\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm mxfp4 (aiter Triton gemm_afp4wfp4)",
+    "m": 32,
+    "n": 4096,
+    "k": 32768
+   },
+   "labels": [
+    "real data, other buffers",
+    "real data"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979105655554383,
+   "ratio_low": 0.9973307481789396,
+   "ratio_high": 0.9984907200198996,
+   "median": null
+  }
+ ]
+}

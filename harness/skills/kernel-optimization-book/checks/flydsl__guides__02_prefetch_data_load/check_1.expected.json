@@ -1,0 +1,1897 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.76837158203125e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.76837158203125e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=llvm default trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.152557373046875e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=llvm default trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=llvm default trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=load then add unroll=llvm default trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.152557373046875e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dword loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dword",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=llvm default trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=llvm default trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=llvm default trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=load then add unroll=llvm default trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=buffer_load_dwordx4 loop=next round's load issued before the add (1 ahead) unroll=llvm default trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "buffer_load_dwordx4",
+    "loop": "next round's load issued before the add (1 ahead)",
+    "unroll": "llvm default",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=load then add unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=load then add unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=load then add unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=load then add unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dword loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dword",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=load then add unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "load then add",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, init and yield bare ptr_load unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, init and yield bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=1 ahead, prologue load via .select unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "1 ahead, prologue load via .select",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"max abs error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "max abs error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 9.5367431640625e-07
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"N of the vmcnt(N) before the add (-1 = no wait)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "N of the vmcnt(N) before the add (-1 = no wait)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"vmcnt(0) after the add, before the back edge (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "vmcnt(0) after the add, before the back edge (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa load=global_load_dwordx4 loop=2 ahead, bare ptr_load unroll=off trip=runtime\", null, \"the loop's load issued after the add (1=data carried, prefetch kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "load": "global_load_dwordx4",
+    "loop": "2 ahead, bare ptr_load",
+    "unroll": "off",
+    "trip": "runtime"
+   },
+   "labels": null,
+   "what": "the loop's load issued after the add (1=data carried, prefetch kept)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, Python int\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, Python int"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, Python int\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, Python int"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, Python int\", null, \"output, sum x[0:15] (expect 105; -1 = failed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, Python int"
+   },
+   "labels": null,
+   "what": "output, sum x[0:15] (expect 105; -1 = failed)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Index\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Index"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Index\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Index"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Index\", null, \"output, sum x[0:15] (expect 105; -1 = failed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Index"
+   },
+   "labels": null,
+   "what": "output, sum x[0:15] (expect 105; -1 = failed)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int32 runtime\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int32 runtime"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int32 runtime\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int32 runtime"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int32 runtime\", null, \"output, sum x[0:15] (expect 105; -1 = failed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int32 runtime"
+   },
+   "labels": null,
+   "what": "output, sum x[0:15] (expect 105; -1 = failed)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int64\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int64"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int64\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int64"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=init=, fx.Int64\", null, \"output, sum x[0:15] (expect 105; -1 = failed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "init=, fx.Int64"
+   },
+   "labels": null,
+   "what": "output, sum x[0:15] (expect 105; -1 = failed)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=plain range, Int32 runtime\", null, \"scf.for ops in origin MLIR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "plain range, Int32 runtime"
+   },
+   "labels": null,
+   "what": "scf.for ops in origin MLIR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=plain range, Int32 runtime\", null, \"scf.for carries iter_args (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "plain range, Int32 runtime"
+   },
+   "labels": null,
+   "what": "scf.for carries iter_args (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa loop=plain range, Int32 runtime\", null, \"output, sum x[0:15] (expect 105; -1 = failed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "loop": "plain range, Int32 runtime"
+   },
+   "labels": null,
+   "what": "output, sum x[0:15] (expect 105; -1 = failed)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 105.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa knob=autotune.Config(maxnreg=32) flydsl=0.5.0\", null, \"raises (1=yes; v0.5.0 removed the knob)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "knob": "autotune.Config(maxnreg=32)",
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "raises (1=yes; v0.5.0 removed the knob)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=none\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 124.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=none\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=none\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=96\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 124.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=96\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=96\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=64\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 64
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 124.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=64\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 64
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=64\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 64
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=48\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 48
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=48\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 48
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 17.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=48\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 48
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=32\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 32
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=32\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 32
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 56.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=24 live dwordx4 amdgpu-num-vgpr=32\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "24 live dwordx4",
+    "amdgpu-num-vgpr": 32
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=none\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 204.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=none\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=none\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": "none"
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=128\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 128
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 204.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=128\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 128
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=128\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 128
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=96\", null, \"vgpr_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "vgpr_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=96\", null, \"vgpr_spill_count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "vgpr_spill_count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 17.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_isa kernel=48 live dwordx4 amdgpu-num-vgpr=96\", null, \"rel error vs torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_isa",
+    "kernel": "48 live dwordx4",
+    "amdgpu-num-vgpr": 96
+   },
+   "labels": null,
+   "what": "rel error vs torch",
+   "unit": "value",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

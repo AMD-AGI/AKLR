@@ -1,0 +1,316 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=cache_key what=bf16 1024x7168 freed then reallocated trials=50 key=id(tensor)\", null, \"new tensor gets the freed id()\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "bf16 1024x7168 freed then reallocated",
+    "trials": 50,
+    "key": "id(tensor)"
+   },
+   "labels": null,
+   "what": "new tensor gets the freed id()",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key what=bf16 1024x7168 freed then reallocated trials=50 key=data_ptr()\", null, \"new tensor gets the freed data_ptr()\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "bf16 1024x7168 freed then reallocated",
+    "trials": 50,
+    "key": "data_ptr()"
+   },
+   "labels": null,
+   "what": "new tensor gets the freed data_ptr()",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 50.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key what=bf16 1024x7168 freed then reallocated trials=50 key=id(tensor) cache=derived operand (B to K-major)\", null, \"calls returning another tensor's result\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "bf16 1024x7168 freed then reallocated",
+    "trials": 50,
+    "key": "id(tensor)",
+    "cache": "derived operand (B to K-major)"
+   },
+   "labels": null,
+   "what": "calls returning another tensor's result",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 47.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key what=bf16 1024x7168 freed then reallocated trials=50 key=data_ptr() cache=derived operand (B to K-major)\", null, \"calls returning another tensor's result\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "bf16 1024x7168 freed then reallocated",
+    "trials": 50,
+    "key": "data_ptr()",
+    "cache": "derived operand (B to K-major)"
+   },
+   "labels": null,
+   "what": "calls returning another tensor's result",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key what=bf16 1024x7168 freed then reallocated trials=50 key=(shape, stride, dtype) cache=derived operand (B to K-major)\", null, \"calls returning another tensor's result\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "bf16 1024x7168 freed then reallocated",
+    "trials": 50,
+    "key": "(shape, stride, dtype)",
+    "cache": "derived operand (B to K-major)"
+   },
+   "labels": null,
+   "what": "calls returning another tensor's result",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key what=FlyDSL tensor cache_signature of 5 fp32 2-D views views=contiguous, transposed, row pitch 256, other shape, offset 1 element\", null, \"distinct signatures\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "what": "FlyDSL tensor cache_signature of 5 fp32 2-D views",
+    "views": "contiguous, transposed, row pitch 256, other shape, offset 1 element"
+   },
+   "labels": null,
+   "what": "distinct signatures",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=functools cache keyed on n, knob read from a global policy=0\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "functools cache keyed on n, knob read from a global",
+    "policy": 0
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=functools cache keyed on (n, knob) policy=0\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "functools cache keyed on (n, knob)",
+    "policy": 0
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=AKLR launch cache, knob read from a global policy=0\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "AKLR launch cache, knob read from a global",
+    "policy": 0
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=AKLR launch cache, knob a Constexpr argument policy=0\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "AKLR launch cache, knob a Constexpr argument",
+    "policy": 0
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=FlyDSL own path, knob read from a global policy=0\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "FlyDSL own path, knob read from a global",
+    "policy": 0
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=functools cache keyed on n, knob read from a global policy=1\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "functools cache keyed on n, knob read from a global",
+    "policy": 1
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=functools cache keyed on (n, knob) policy=1\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "functools cache keyed on (n, knob)",
+    "policy": 1
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=AKLR launch cache, knob read from a global policy=1\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "AKLR launch cache, knob read from a global",
+    "policy": 1
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4096.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=AKLR launch cache, knob a Constexpr argument policy=1\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "AKLR launch cache, knob a Constexpr argument",
+    "policy": 1
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=cache_key kernel=FlyDSL copy, store policy knob n=4096 path=FlyDSL own path, knob read from a global policy=1\", null, \"wrong output elements (policy switched 0 then 1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "cache_key",
+    "kernel": "FlyDSL copy, store policy knob",
+    "n": 4096,
+    "path": "FlyDSL own path, knob read from a global",
+    "policy": 1
+   },
+   "labels": null,
+   "what": "wrong output elements (policy switched 0 then 1)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

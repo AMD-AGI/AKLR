@@ -1,0 +1,397 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=delivered FlyDSL ring (96 KiB) launched_before=over-limit ring (192 KiB)\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "delivered FlyDSL ring (96 KiB)",
+    "launched_before": "over-limit ring (192 KiB)"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=delivered FlyDSL ring (96 KiB) launched_before=nothing\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "delivered FlyDSL ring (96 KiB)",
+    "launched_before": "nothing"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=torch.matmul (hipBLASLt) launched_before=over-limit ring (192 KiB)\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "torch.matmul (hipBLASLt)",
+    "launched_before": "over-limit ring (192 KiB)"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=torch.matmul (hipBLASLt) launched_before=nothing\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "torch.matmul (hipBLASLt)",
+    "launched_before": "nothing"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=aiter baseline launched_before=over-limit ring (192 KiB)\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "aiter baseline",
+    "launched_before": "over-limit ring (192 KiB)"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=aiter baseline launched_before=nothing\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "aiter baseline",
+    "launched_before": "nothing"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=torch elementwise (out.zero_) launched_before=over-limit ring (192 KiB)\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "torch elementwise (out.zero_)",
+    "launched_before": "over-limit ring (192 KiB)"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=torch elementwise (out.zero_) launched_before=nothing\", null, \"this innocent candidate raised (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "torch elementwise (out.zero_)",
+    "launched_before": "nothing"
+   },
+   "labels": null,
+   "what": "this innocent candidate raised (1/0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 dtype=bf16 candidate=over-limit ring (192 KiB) retries=3\", null, \"retries that failed again (of 3)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "dtype": "bf16",
+    "candidate": "over-limit ring (192 KiB)",
+    "retries": 3
+   },
+   "labels": null,
+   "what": "retries that failed again (of 3)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=16 n=4096 k=4096 dtype=bf16 race=fixed order, no warm-up, min of 8 ruler=event per call, warm cache\", [\"torch.matmul listed first (fixed order, no warm-up, min of 8)\", \"same torch.matmul listed second (fixed order, no warm-up, min of 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 16,
+    "n": 4096,
+    "k": 4096,
+    "dtype": "bf16",
+    "race": "fixed order, no warm-up, min of 8",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (fixed order, no warm-up, min of 8)",
+    "same torch.matmul listed second (fixed order, no warm-up, min of 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0075930053959816,
+   "ratio_low": 0.9847062602604592,
+   "ratio_high": 1.0310116889623209,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=16 n=4096 k=4096 dtype=bf16 race=0.30 s warm-up, order reversed each rep, median of per-rep ratios ruler=event per call, warm cache\", [\"torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\", \"same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 16,
+    "n": 4096,
+    "k": 4096,
+    "dtype": "bf16",
+    "race": "0.30 s warm-up, order reversed each rep, median of per-rep ratios",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)",
+    "same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9862916325698305,
+   "ratio_low": 0.9740021612455158,
+   "ratio_high": 0.998736166286654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=1024 k=7168 dtype=bf16 race=fixed order, no warm-up, min of 8 ruler=event per call, warm cache\", [\"torch.matmul listed first (fixed order, no warm-up, min of 8)\", \"same torch.matmul listed second (fixed order, no warm-up, min of 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 7168,
+    "dtype": "bf16",
+    "race": "fixed order, no warm-up, min of 8",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (fixed order, no warm-up, min of 8)",
+    "same torch.matmul listed second (fixed order, no warm-up, min of 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9811872732117775,
+   "ratio_low": 0.96252707172813,
+   "ratio_high": 1.0002092339951245,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=1024 k=7168 dtype=bf16 race=0.30 s warm-up, order reversed each rep, median of per-rep ratios ruler=event per call, warm cache\", [\"torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\", \"same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 7168,
+    "dtype": "bf16",
+    "race": "0.30 s warm-up, order reversed each rep, median of per-rep ratios",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)",
+    "same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9807070613676077,
+   "ratio_low": 0.9590083315645671,
+   "ratio_high": 1.0028967513214293,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=4096 dtype=bf16 race=fixed order, no warm-up, min of 8 ruler=event per call, warm cache\", [\"torch.matmul listed first (fixed order, no warm-up, min of 8)\", \"same torch.matmul listed second (fixed order, no warm-up, min of 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "dtype": "bf16",
+    "race": "fixed order, no warm-up, min of 8",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (fixed order, no warm-up, min of 8)",
+    "same torch.matmul listed second (fixed order, no warm-up, min of 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0051667133748639,
+   "ratio_low": 0.9996905374553724,
+   "ratio_high": 1.010672887080248,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=4096 n=4096 k=4096 dtype=bf16 race=0.30 s warm-up, order reversed each rep, median of per-rep ratios ruler=event per call, warm cache\", [\"torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\", \"same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "dtype": "bf16",
+    "race": "0.30 s warm-up, order reversed each rep, median of per-rep ratios",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)",
+    "same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9984336229075859,
+   "ratio_low": 0.996902595599078,
+   "ratio_high": 0.9999670015437256,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=32768 n=2880 k=5120 dtype=bf16 race=fixed order, no warm-up, min of 8 ruler=event per call, warm cache\", [\"torch.matmul listed first (fixed order, no warm-up, min of 8)\", \"same torch.matmul listed second (fixed order, no warm-up, min of 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "dtype": "bf16",
+    "race": "fixed order, no warm-up, min of 8",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (fixed order, no warm-up, min of 8)",
+    "same torch.matmul listed second (fixed order, no warm-up, min of 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9982131571399978,
+   "ratio_low": 0.9951686729988184,
+   "ratio_high": 1.0012669551632731,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=32768 n=2880 k=5120 dtype=bf16 race=0.30 s warm-up, order reversed each rep, median of per-rep ratios ruler=event per call, warm cache\", [\"torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\", \"same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 32768,
+    "n": 2880,
+    "k": 5120,
+    "dtype": "bf16",
+    "race": "0.30 s warm-up, order reversed each rep, median of per-rep ratios",
+    "ruler": "event per call, warm cache"
+   },
+   "labels": [
+    "torch.matmul listed first (0.30 s warm-up, order reversed each rep, median of per-rep ratios)",
+    "same torch.matmul listed second (0.30 s warm-up, order reversed each rep, median of per-rep ratios)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985902467878813,
+   "ratio_low": 0.9968190594994114,
+   "ratio_high": 1.0003645811915483,
+   "median": null
+  }
+ ]
+}

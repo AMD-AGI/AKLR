@@ -1,0 +1,406 @@
+{
+ "check": "check_6.py",
+ "frozen": "2026-11-27",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=128 dtype=bf16 tile=192x192 split_k=4 workgroups=44 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, tile-major XCD runs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 128,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 44,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, tile-major XCD runs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0024554016632587,
+   "ratio_low": 1.0018395669293316,
+   "ratio_high": 1.003071614953226,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=128 dtype=bf16 tile=192x192 split_k=4 workgroups=44 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, no remap (round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 128,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 44,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, no remap (round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0022122047932476,
+   "ratio_low": 1.0015927966962745,
+   "ratio_high": 1.0028319959464806,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=128 dtype=bf16 tile=192x192 split_k=4 workgroups=44 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 128,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 44,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.42722700559472643,
+   "ratio_low": 0.4254417131882968,
+   "ratio_high": 0.42901978967129006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=256 dtype=bf16 tile=192x192 split_k=4 workgroups=88 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, tile-major XCD runs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 256,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 88,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, tile-major XCD runs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003368017928609,
+   "ratio_low": 0.999670405445414,
+   "ratio_high": 1.0010036423708155,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=256 dtype=bf16 tile=192x192 split_k=4 workgroups=88 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, no remap (round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 256,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 88,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, no remap (round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001803901589741,
+   "ratio_low": 1.0013326693895426,
+   "ratio_high": 1.002275355554188,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=256 dtype=bf16 tile=192x192 split_k=4 workgroups=88 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 256,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 88,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7076099881132678,
+   "ratio_low": 0.706942375391256,
+   "ratio_high": 0.7082782313063929,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=500 dtype=bf16 tile=192x192 split_k=4 workgroups=132 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, tile-major XCD runs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 500,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 132,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, tile-major XCD runs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0167744936188066,
+   "ratio_low": 1.015625887188194,
+   "ratio_high": 1.0179243990481441,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=500 dtype=bf16 tile=192x192 split_k=4 workgroups=132 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, no remap (round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 500,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 132,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, no remap (round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0298323489791767,
+   "ratio_low": 1.028599904338153,
+   "ratio_high": 1.0310662703068956,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=500 dtype=bf16 tile=192x192 split_k=4 workgroups=132 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 500,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 132,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.054831151031006,
+   "ratio_low": 1.0535160574865405,
+   "ratio_high": 1.0561478861935736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=893 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, tile-major XCD runs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, tile-major XCD runs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0505547689174408,
+   "ratio_low": 1.0495446281672671,
+   "ratio_high": 1.0515658818838571,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=893 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, no remap (round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, no remap (round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.210842137437008,
+   "ratio_low": 1.208852736027577,
+   "ratio_high": 1.2128348127919328,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=893 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 893,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1921926622532042,
+   "ratio_low": 1.1909779884653484,
+   "ratio_high": 1.1934085748821006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=960 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, tile-major XCD runs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 960,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, tile-major XCD runs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0442653336456713,
+   "ratio_low": 1.0435218611177202,
+   "ratio_high": 1.0450093358715815,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=960 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"split 4, distributed fold, no remap (round-robin)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 960,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "split 4, distributed fold, no remap (round-robin)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1946957951867962,
+   "ratio_low": 1.1934670909218417,
+   "ratio_high": 1.195925764433569,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2112 k=7168 m=960 dtype=bf16 tile=192x192 split_k=4 workgroups=220 kernel=flydsl 8fccc9b8902f6794\", [\"split 4, distributed fold, split-major XCD runs (delivered)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2112,
+    "k": 7168,
+    "m": 960,
+    "dtype": "bf16",
+    "tile": "192x192",
+    "split_k": 4,
+    "workgroups": 220,
+    "kernel": "flydsl 8fccc9b8902f6794"
+   },
+   "labels": [
+    "split 4, distributed fold, split-major XCD runs (delivered)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.232800253548247,
+   "ratio_low": 1.2312110125845477,
+   "ratio_high": 1.2343915458961645,
+   "median": null
+  }
+ ]
+}
