@@ -261,14 +261,19 @@ shorter: price it at your shape the same way.
   m=128 (8.20 µs) and by 2.1–2.3% at m=16 and 256 (5.11 and 11.69 µs), and no different at m=64, with the same output
   SNR as fp32 partials (47–50 dB). bf16 partials added into a bf16 C with atomics are not this: they fail the accuracy
   gate (previous bullet).
-- **Store and load the partials at agent scope (`sc1`); `sc0 sc1` cost nothing against it.** On gfx950 `sc0 sc1` is
+- **Race the partials' scope together with where a tile's splits run: neither decides alone.** With every split
+  of a tile on a different XCD the stores and loads need agent scope (`sc1`), and `sc0 sc1` cost nothing against
+  it; with a tile's splits on one XCD they can stay XCD-local, the arm the first bullet of § Where the fold runs
+  measured ahead by up to 25% at m ≤ 64. Time the pair (placement, scope) at each m, not the scope on one
+  placement. On gfx950 `sc0 sc1` is
   system scope, but it does not bypass the MALL: the ISA lists the last-level cache as Hit LRU for system and device
   scope alike (`../hardware/gfx950/cdna4/ch09_vector_memory_operations.md` Table 49). *(field, E177)* On the kernel
   of the previous bullet, every split of a tile on a different XCD, the plane stores and loads at `sc1` against
   `sc0 sc1` made no difference at m=16, 64, 128 and 256 (5.216 against 5.217 µs at m=16, 11.968 against 11.968 at
   m=256), and the outputs at `sc1` were correct (47–50 dB SNR). XCD-local scope is correct only while every split of
   a tile runs on one XCD (workgroup ids `t + s·grid_x` with `grid_x % 8 == 0`), which rests on the dispatcher's
-  round-robin, not on the kernel; no test case times it (§ Unverified records).
+  round-robin, not on the kernel: pad the grid so that it holds, and check the output on a stream limited to a few
+  CUs. This bullet's test case times the scopes on the spread placement only.
 - **Order the hand-off with the scoped stores and `s_waitcnt vmcnt(0)` before the counter atomic, not with fences.**
   *(field, E163)* On a hand-written FlyDSL arrival-counter fold (N=896, K=7168, partials stored at `sc0 sc1`), an
   agent-scope release fence before the counter add (`buffer_wbl2 sc1`) made the call 1.60× slower at m=16 (5.11 →

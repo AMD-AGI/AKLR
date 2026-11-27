@@ -52,6 +52,32 @@ def constant_axes(raw: dict) -> dict:
     return {name: axis["value"] for name, axis in raw.get("axes", {}).items() if axis.get("type") == "const"}
 
 
+def named_axes(raw: dict) -> dict:
+    """The constant axes a schema's name spells out (``inter_dim512``): the independent ones. A schema also carries
+    axes derived from them (``inter_blocks``, ``gate_up_rows``), and a distance over all of them counts one difference
+    several times. Every constant axis when the name spells none."""
+    axes = constant_axes(raw)
+    named = {name: value for name, value in axes.items() if f"{name}{value}" in raw.get("name", "")}
+    return named or axes
+
+
+def variant(raw: dict) -> str:
+    """A schema's name without the axes it spells out: the variant of the op (``fused_moe_shuffled_16x16``)."""
+    name = raw.get("name", "")
+    for axis, value in constant_axes(raw).items():
+        name = name.replace(f"_{axis}{value}", "")
+    return name
+
+
+def traits(raw: dict) -> dict:
+    """What a kernel is written for beyond its axes: the attrs and each operand's dtype."""
+    found = {f"attr {name}": value for name, value in raw.get("attrs", {}).items()}
+    for group in ("inputs", "outputs"):
+        for name, spec in raw.get(group, {}).items():
+            found[f"{name} dtype"] = spec.get("dtype") if isinstance(spec, dict) else None
+    return found
+
+
 def workload_span(raw: dict) -> str:
     varying = [name for name, axis in raw.get("axes", {}).items() if axis.get("type") != "const"]
     if not varying or not raw.get("workloads"):
@@ -62,7 +88,8 @@ def workload_span(raw: dict) -> str:
 
 
 def nearest_kernels(schema: dict, root: Path, top: int) -> list[tuple[float, dict, Path]]:
-    mine = constant_axes(schema)
+    """Delivered kernels of the schema's op, those of its own variant first, then by distance over the named axes."""
+    mine = named_axes(schema)
     found = []
     for path in sorted(root.glob("aklr/**/impls/**/*.json")):
         try:
@@ -73,8 +100,8 @@ def nearest_kernels(schema: dict, root: Path, top: int) -> list[tuple[float, dic
             continue
         if raw.get("name") == schema.get("name"):
             continue
-        found.append((octaves(mine, constant_axes(raw)), raw, path))
-    return sorted(found, key=lambda item: item[0])[:top]
+        found.append((octaves(mine, named_axes(raw)), raw, path))
+    return sorted(found, key=lambda item: (variant(item[1]) != variant(schema), item[0]))[:top]
 
 
 def nearest_points(places: list[dict], op: str) -> list[tuple[float, str, list[tuple[float, dict]]]]:
@@ -135,13 +162,23 @@ def main() -> int:
 
     print("\n## 2. Nearest delivered kernels of this op\n")
     root = repository_root()
-    mine = constant_axes(schema)
+    mine, mine_traits = named_axes(schema), traits(schema)
     for distance, raw, path in nearest_kernels(schema, root, args.top):
-        differs = {name: value for name, value in constant_axes(raw).items() if mine.get(name) != value}
+        differs = {name: value for name, value in named_axes(raw).items() if mine.get(name) != value}
+        theirs = traits(raw)
+        other = {name: theirs.get(name) for name in sorted(set(mine_traits) | set(theirs))
+                 if mine_traits.get(name) != theirs.get(name)}
+        notes = [f"axes: {differs}" if differs else "the same axes"]
+        if variant(raw) != variant(schema):
+            notes.append("another variant of the op")
+        if other:
+            notes.append(f"attrs and dtypes: {other}")
         print(f"- {raw['name']} [{raw['kernel']['language']}], {distance:.1f} octaves away; {workload_span(raw)}; "
-              f"differs in {differs or 'nothing'}\n  {path.relative_to(root)}")
-    print("A kernel that is octaves away was tuned for other bytes and another grid: take its structure as one "
-          "candidate, price it against the bound above, and expect its tables to be wrong here.")
+              f"differs in {'; '.join(notes)}\n  {path.relative_to(root)}")
+    print("Each of these is a starting structure to time, not the answer: port the nearest ones with their constants "
+          "changed and time them side by side in the first round (their launch counts and reductions differ, and one "
+          "launch costs what the floor table says). A kernel that is octaves away was tuned for other bytes and "
+          "another grid: expect its tables to be wrong here.")
 
     print(f"\n## 3. Comparisons measured within {args.within:g} octaves of this shape\n")
     places = [{"op": op, **row["axes"]} for row in rows]
