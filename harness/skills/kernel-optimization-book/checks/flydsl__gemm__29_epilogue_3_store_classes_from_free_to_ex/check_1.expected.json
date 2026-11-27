@@ -1,0 +1,378 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=BufferCopy16b copy atom\", null, \"v_lshrrev_b32 by 16 per high-half store\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "BufferCopy16b copy atom"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16 per high-half store",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=BufferCopy16b copy atom\", null, \"store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "BufferCopy16b copy atom"
+   },
+   "labels": null,
+   "what": "store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=raw_ptr_buffer_store\", null, \"v_lshrrev_b32 by 16 per high-half store\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "raw_ptr_buffer_store"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16 per high-half store",
+   "unit": "instructions",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=raw_ptr_buffer_store\", null, \"store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "raw_ptr_buffer_store"
+   },
+   "labels": null,
+   "what": "store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=UniversalCopy16b global store\", null, \"v_lshrrev_b32 by 16 per high-half store\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "UniversalCopy16b global store"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16 per high-half store",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=bf16_pair_store_probe store=UniversalCopy16b global store\", null, \"store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "store": "UniversalCopy16b global store"
+   },
+   "labels": null,
+   "what": "store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_lshrrev_b32 by 16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=1 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_cvt_pk_bf16_f32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 1,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_cvt_pk_bf16_f32",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=256 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 256,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=256 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_lshrrev_b32 by 16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 256,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=256 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 256,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=256 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_cvt_pk_bf16_f32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 256,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_cvt_pk_bf16_f32",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 80.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=4096 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short_d16_hi emitted\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short_d16_hi emitted",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=4096 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_lshrrev_b32 by 16\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_lshrrev_b32 by 16",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=4096 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"buffer_store_short\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "buffer_store_short",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=6144 k=2048 m=4096 kernel=flydsl 41a72a41 BufferCopy16b epilogue\", null, \"v_cvt_pk_bf16_f32\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 2048,
+    "m": 4096,
+    "kernel": "flydsl 41a72a41 BufferCopy16b epilogue"
+   },
+   "labels": null,
+   "what": "v_cvt_pk_bf16_f32",
+   "unit": "instructions",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 160.0
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_pair_store_probe pairs=65536\", [\"global: cvt_pk + global_store_short + global_store_short_d16_hi\", \"buffer: cvt_pk + v_lshrrev + 2 buffer_store_short\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "pairs": 65536
+   },
+   "labels": [
+    "global: cvt_pk + global_store_short + global_store_short_d16_hi",
+    "buffer: cvt_pk + v_lshrrev + 2 buffer_store_short"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.007853704335325,
+   "ratio_low": 0.9972890682068969,
+   "ratio_high": 1.0185302553940219,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_pair_store_probe pairs=16777216\", [\"global: cvt_pk + global_store_short + global_store_short_d16_hi\", \"buffer: cvt_pk + v_lshrrev + 2 buffer_store_short\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_pair_store_probe",
+    "pairs": 16777216
+   },
+   "labels": [
+    "global: cvt_pk + global_store_short + global_store_short_d16_hi",
+    "buffer: cvt_pk + v_lshrrev + 2 buffer_store_short"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9884744074080818,
+   "ratio_low": 0.9854771593193733,
+   "ratio_high": 0.9914807713814358,
+   "median": null
+  }
+ ]
+}

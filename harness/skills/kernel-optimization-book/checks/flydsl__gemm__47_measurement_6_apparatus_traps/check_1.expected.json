@@ -1,0 +1,501 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1\", [\"built under FLYDSL_DUMP_IR=1\", \"built normally (disk cache)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1
+   },
+   "labels": [
+    "built under FLYDSL_DUMP_IR=1",
+    "built normally (disk cache)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9986501356198219,
+   "ratio_low": 0.9973837244714205,
+   "ratio_high": 0.999918154772402,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=1 arm=dump IR on\", null, \"first graph reading after build / median of 16 rounds (dump IR on)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR on)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8573385721769302
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=1 arm=dump IR off\", null, \"first graph reading after build / median of 16 rounds (dump IR off)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR off)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.992958144431292
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=1 arm=dump IR on\", null, \"host seconds of the build call, dump on\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump on",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2400610432960093
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=1 arm=dump IR off\", null, \"host seconds of the build call, dump off\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump off",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.04127532849088311
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128\", [\"built under FLYDSL_DUMP_IR=1\", \"built normally (disk cache)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "built under FLYDSL_DUMP_IR=1",
+    "built normally (disk cache)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999180024764862,
+   "ratio_low": 0.9994141491438921,
+   "ratio_high": 1.0004221098260773,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128 arm=dump IR on\", null, \"first graph reading after build / median of 16 rounds (dump IR on)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR on)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0061180606406008
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128 arm=dump IR off\", null, \"first graph reading after build / median of 16 rounds (dump IR off)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR off)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.003804820968623
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128 arm=dump IR on\", null, \"host seconds of the build call, dump on\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump on",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2916816398501396
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128 arm=dump IR off\", null, \"host seconds of the build call, dump off\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump off",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.060629868879914284
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=32\", [\"built under FLYDSL_DUMP_IR=1\", \"built normally (disk cache)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32
+   },
+   "labels": [
+    "built under FLYDSL_DUMP_IR=1",
+    "built normally (disk cache)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000649064967382,
+   "ratio_low": 0.9990957218153421,
+   "ratio_high": 1.0010350313472554,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=32 arm=dump IR on\", null, \"first graph reading after build / median of 16 rounds (dump IR on)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR on)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0174189022367082
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=32 arm=dump IR off\", null, \"first graph reading after build / median of 16 rounds (dump IR off)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR off)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0047930487261159
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=32 arm=dump IR on\", null, \"host seconds of the build call, dump on\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump on",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2225828943774104
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=32 arm=dump IR off\", null, \"host seconds of the build call, dump off\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 32,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump off",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.049544103909283876
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_sparse_decode batch=1 n_pages=11167 n_extra_pages=111670\", [\"built under FLYDSL_DUMP_IR=1\", \"built normally (disk cache)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 1,
+    "n_pages": 11167,
+    "n_extra_pages": 111670
+   },
+   "labels": [
+    "built under FLYDSL_DUMP_IR=1",
+    "built normally (disk cache)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998100760932795,
+   "ratio_low": 0.9994142345907755,
+   "ratio_high": 1.0002060743781163,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=1 n_pages=11167 n_extra_pages=111670 arm=dump IR on\", null, \"first graph reading after build / median of 16 rounds (dump IR on)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 1,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR on)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0005504445307554
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=1 n_pages=11167 n_extra_pages=111670 arm=dump IR off\", null, \"first graph reading after build / median of 16 rounds (dump IR off)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 1,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR off)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0002902175843351
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=1 n_pages=11167 n_extra_pages=111670 arm=dump IR on\", null, \"host seconds of the build call, dump on\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 1,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump on",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1245453264564276
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=1 n_pages=11167 n_extra_pages=111670 arm=dump IR off\", null, \"host seconds of the build call, dump off\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 1,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump off",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.23679489688947797
+  },
+  {
+   "key": "[\"comparison\", \"op=mla_sparse_decode batch=64 n_pages=11167 n_extra_pages=111670\", [\"built under FLYDSL_DUMP_IR=1\", \"built normally (disk cache)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 64,
+    "n_pages": 11167,
+    "n_extra_pages": 111670
+   },
+   "labels": [
+    "built under FLYDSL_DUMP_IR=1",
+    "built normally (disk cache)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9907463469328305,
+   "ratio_low": 0.9900801475204402,
+   "ratio_high": 0.9914129946136343,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=64 n_pages=11167 n_extra_pages=111670 arm=dump IR on\", null, \"first graph reading after build / median of 16 rounds (dump IR on)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 64,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR on)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0029838841474152
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=64 n_pages=11167 n_extra_pages=111670 arm=dump IR off\", null, \"first graph reading after build / median of 16 rounds (dump IR off)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 64,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "first graph reading after build / median of 16 rounds (dump IR off)",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0016155337245096
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=64 n_pages=11167 n_extra_pages=111670 arm=dump IR on\", null, \"host seconds of the build call, dump on\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 64,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR on"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump on",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.12591686937958
+  },
+  {
+   "key": "[\"value\", \"op=mla_sparse_decode batch=64 n_pages=11167 n_extra_pages=111670 arm=dump IR off\", null, \"host seconds of the build call, dump off\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla_sparse_decode",
+    "batch": 64,
+    "n_pages": 11167,
+    "n_extra_pages": 111670,
+    "arm": "dump IR off"
+   },
+   "labels": null,
+   "what": "host seconds of the build call, dump off",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.22563193854875863
+  }
+ ]
+}

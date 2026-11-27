@@ -1,0 +1,232 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=0xFFFFFFFF guard=mask -> offset 0x7FFFFFFF\", null, \"bytes written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "0xFFFFFFFF",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "bytes written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=0xFFFFFFFF guard=mask -> offset 0x7FFFFFFF\", null, \"byte at base+0x7FFFFFFF written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "0xFFFFFFFF",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "byte at base+0x7FFFFFFF written",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=0xFFFFFFFF guard=index past bound\", null, \"bytes written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "0xFFFFFFFF",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "bytes written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=0xFFFFFFFF guard=index past bound\", null, \"byte at base+0x7FFFFFFF written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "0xFFFFFFFF",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "byte at base+0x7FFFFFFF written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=64 (view size) guard=mask -> offset 0x7FFFFFFF\", null, \"bytes written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "64 (view size)",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "bytes written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=64 (view size) guard=mask -> offset 0x7FFFFFFF\", null, \"byte at base+0x7FFFFFFF written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "64 (view size)",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "byte at base+0x7FFFFFFF written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=64 (view size) guard=index past bound\", null, \"bytes written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "64 (view size)",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "bytes written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=store num_records=64 (view size) guard=index past bound\", null, \"byte at base+0x7FFFFFFF written\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "store",
+    "num_records": "64 (view size)",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "byte at base+0x7FFFFFFF written",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=load num_records=0xFFFFFFFF guard=mask -> offset 0x7FFFFFFF\", null, \"lanes that read a nonzero byte\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "load",
+    "num_records": "0xFFFFFFFF",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "lanes that read a nonzero byte",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=load num_records=0xFFFFFFFF guard=index past bound\", null, \"lanes that read a nonzero byte\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "load",
+    "num_records": "0xFFFFFFFF",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "lanes that read a nonzero byte",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=load num_records=64 (view size) guard=mask -> offset 0x7FFFFFFF\", null, \"lanes that read a nonzero byte\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "load",
+    "num_records": "64 (view size)",
+    "guard": "mask -> offset 0x7FFFFFFF"
+   },
+   "labels": null,
+   "what": "lanes that read a nonzero byte",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_bound_probe access=load num_records=64 (view size) guard=index past bound\", null, \"lanes that read a nonzero byte\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_bound_probe",
+    "access": "load",
+    "num_records": "64 (view size)",
+    "guard": "index past bound"
+   },
+   "labels": null,
+   "what": "lanes that read a nonzero byte",
+   "unit": null,
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

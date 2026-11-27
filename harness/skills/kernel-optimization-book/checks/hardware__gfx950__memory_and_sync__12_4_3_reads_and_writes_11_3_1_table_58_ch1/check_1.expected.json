@@ -1,0 +1,865 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b64 v[2:3], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b64 v[2:3], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b64 v[1:2], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b64 v[1:2], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b96 v[2:4], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b96 v[2:4], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b96 v[1:3], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b96 v[1:3], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b128 v[4:7], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b128 v[4:7], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b128 v[1:4], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b128 v[1:4], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b64 v0, v[2:3] rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b64 v0, v[2:3]",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b64 v0, v[1:2] rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b64 v0, v[1:2]",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b128 v0, v[4:7] rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b128 v0, v[4:7]",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b128 v0, v[1:4] rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b128 v0, v[1:4]",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write2_b64 v0, v[2:3], v[4:5] rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write2_b64 v0, v[2:3], v[4:5]",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write2_b64 v0, v[1:2], v[4:5] rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write2_b64 v0, v[1:2], v[4:5]",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read2_b32 v[2:3], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read2_b32 v[2:3], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read2_b32 v[1:2], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read2_b32 v[1:2], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read2st64_b32 v[1:2], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read2st64_b32 v[1:2], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read2_b64 v[1:4], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read2_b64 v[1:4], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b64 a[2:3], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b64 a[2:3], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b64 a[1:2], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b64 a[1:2], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b64 v0, a[2:3] rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b64 v0, a[2:3]",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b64 v0, a[1:2] rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b64 v0, a[1:2]",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write_b32 v0, a1 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write_b32 v0, a1",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write2_b32 v0, a1, a2 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write2_b32 v0, a1, a2",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_write2_b32 v0, v1, a2 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_write2_b32 v0, v1, a2",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b96_tr_b6 v[1:3], v0 rule_predicts=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b96_tr_b6 v[1:3], v0",
+    "rule_predicts": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=ds_read_b64_tr_b8 v[1:2], v0 rule_predicts=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "ds_read_b64_tr_b8 v[1:2], v0",
+    "rule_predicts": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b64_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b64_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b64_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b64_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b128_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b128_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b128_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b128_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b64_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b64_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b64_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b64_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b128_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b128_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b128_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b128_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read2_b32_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read2_b32_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read2_b32_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read2_b32_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b96_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b96_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b96_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b96_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b96_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b96_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b96_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b96_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read2_b64_v40 encoded_first_register=40 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read2_b64_v40",
+    "encoded_first_register": 40,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read2_b64_v41 encoded_first_register=41 register_file=vgpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read2_b64_v41",
+    "encoded_first_register": 41,
+    "register_file": "vgpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b64_a40 encoded_first_register=40 register_file=agpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b64_a40",
+    "encoded_first_register": 40,
+    "register_file": "agpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_read_b64_a41 encoded_first_register=41 register_file=agpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_read_b64_a41",
+    "encoded_first_register": 41,
+    "register_file": "agpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b64_acc_data_a40 encoded_first_register=40 register_file=agpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b64_acc_data_a40",
+    "encoded_first_register": 40,
+    "register_file": "agpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b64_acc_data_a41 encoded_first_register=41 register_file=agpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b64_acc_data_a41",
+    "encoded_first_register": 41,
+    "register_file": "agpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU DS register tuple instruction=ds_write_b32_acc_data_a40 encoded_first_register=40 register_file=agpr\", null, \"first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU DS register tuple",
+    "instruction": "ds_write_b32_acc_data_a40",
+    "encoded_first_register": 40,
+    "register_file": "agpr"
+   },
+   "labels": null,
+   "what": "first register of the run holding the data, all 64 lanes (-1: lanes disagree or other registers/LDS touched)",
+   "unit": "register",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.0
+  }
+ ]
+}

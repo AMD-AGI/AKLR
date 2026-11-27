@@ -1,0 +1,416 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=idxen+offen\", null, \"idxen+offen: index in VADDR, offset in VADDR+1 (stride 16, idx 3, off 8, inst 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "idxen+offen"
+   },
+   "labels": null,
+   "what": "idxen+offen: index in VADDR, offset in VADDR+1 (stride 16, idx 3, off 8, inst 4)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=idxen+offen swapped\", null, \"idxen+offen, values swapped (idx 8, off 4, inst 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "idxen+offen swapped"
+   },
+   "labels": null,
+   "what": "idxen+offen, values swapped (idx 8, off 4, inst 4)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=idxen\", null, \"idxen only: VADDR is the index (stride 16, idx 5, inst 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "idxen"
+   },
+   "labels": null,
+   "what": "idxen only: VADDR is the index (stride 16, idx 5, inst 4)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 21.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=offen\", null, \"offen only: VADDR is the byte offset (off 40, inst 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "offen"
+   },
+   "labels": null,
+   "what": "offen only: VADDR is the byte offset (off 40, inst 8)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=no vaddr, inst_offset\", null, \"OFFEN=0: inst_offset 8 still added\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "no vaddr, inst_offset"
+   },
+   "labels": null,
+   "what": "OFFEN=0: inst_offset 8 still added",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=inst_offset 4092\", null, \"inst_offset 4092 (12-bit field max region)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "inst_offset 4092"
+   },
+   "labels": null,
+   "what": "inst_offset 4092 (12-bit field max region)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1023.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=soffset inline 64\", null, \"SOFFSET as inline constant 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "soffset inline 64"
+   },
+   "labels": null,
+   "what": "SOFFSET as inline constant 64",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=soffset m0\", null, \"SOFFSET in M0 = 128\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "soffset m0"
+   },
+   "labels": null,
+   "what": "SOFFSET in M0 = 128",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=voffset 0xfffffffc\", null, \"VGPR offset 0xfffffffc is unsigned: out of range (num_records 256) -> 0, not data[-1]\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "voffset 0xfffffffc"
+   },
+   "labels": null,
+   "what": "VGPR offset 0xfffffffc is unsigned: out of range (num_records 256) -> 0, not data[-1]",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1000.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=soffset 0xfffffffc\", null, \"SGPR offset 0xfffffffc is unsigned: out of range -> 0, not data[-1]\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "soffset 0xfffffffc"
+   },
+   "labels": null,
+   "what": "SGPR offset 0xfffffffc is unsigned: out of range -> 0, not data[-1]",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1000.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=inst_offset 4100 in asm\", null, \"hand-written offset:4100 is encoded as 4100 & 0xfff = 4 by the assembler, no error\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "inst_offset 4100 in asm"
+   },
+   "labels": null,
+   "what": "hand-written offset:4100 is encoded as 4100 & 0xfff = 4 by the assembler, no error",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_address mode=unaligned voffset 6\", null, \"beside the statement (line 84): offen voffset 6 reads bytes 6..9 unaligned (0x03EA0000 - 1000), not data[1] with the 2 LSBs dropped (1)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_address",
+    "mode": "unaligned voffset 6"
+   },
+   "labels": null,
+   "what": "beside the statement (line 84): offen voffset 6 reads bytes 6..9 unaligned (0x03EA0000 - 1000), not data[1] with the 2 LSBs dropped (1)",
+   "unit": "dword",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65666072.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset s5\", null, \"llvm-mc accepts SOFFSET=s5\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset s5"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=s5",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset m0\", null, \"llvm-mc accepts SOFFSET=m0\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset m0"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=m0",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset 64\", null, \"llvm-mc accepts SOFFSET=64\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset 64"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=64",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset -16\", null, \"llvm-mc accepts SOFFSET=-16\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset -16"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=-16",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset 0.5\", null, \"llvm-mc accepts SOFFSET=0.5\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset 0.5"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=0.5",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset 0x1000\", null, \"llvm-mc accepts SOFFSET=0x1000\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset 0x1000"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=0x1000",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=soffset v2\", null, \"llvm-mc accepts SOFFSET=v2\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "soffset v2"
+   },
+   "labels": null,
+   "what": "llvm-mc accepts SOFFSET=v2",
+   "unit": "accepted",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 4092\", null, \"llvm-mc encoded offset field for offset:4092 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 4092"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:4092 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4092.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 4095\", null, \"llvm-mc encoded offset field for offset:4095 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 4095"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:4095 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4095.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 4096\", null, \"llvm-mc encoded offset field for offset:4096 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 4096"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:4096 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 4100\", null, \"llvm-mc encoded offset field for offset:4100 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 4100"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:4100 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 65535\", null, \"llvm-mc encoded offset field for offset:65535 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 65535"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:65535 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4095.0
+  },
+  {
+   "key": "[\"value\", \"op=mubuf_asm operand=offset 65536\", null, \"llvm-mc encoded offset field for offset:65536 (-1: rejected)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mubuf_asm",
+    "operand": "offset 65536"
+   },
+   "labels": null,
+   "what": "llvm-mc encoded offset field for offset:65536 (-1: rejected)",
+   "unit": "bits",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -1.0
+  }
+ ]
+}

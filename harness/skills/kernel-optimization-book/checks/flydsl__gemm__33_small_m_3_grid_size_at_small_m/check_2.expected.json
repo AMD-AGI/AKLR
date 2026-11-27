@@ -1,0 +1,406 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-27",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=6144 k=4096\", [\"ft tile_m 32 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 6144,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 32 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9261380876930343,
+   "ratio_low": 0.9256820466075326,
+   "ratio_high": 0.926594353449061,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=6144 k=4096 grid=equal\", [\"ft tile_m 32 one block, split_k 2\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 6144,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 32 one block, split_k 2",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.380408229005717,
+   "ratio_low": 1.3784282523524165,
+   "ratio_high": 1.3823910497008025,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=6144 k=4096 vs=baseline\", [\"ft tile_m 32 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 6144,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 32 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.47963046864959963,
+   "ratio_low": 0.4784535539024682,
+   "ratio_high": 0.48081027840777396,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=40 n=6144 k=4096\", [\"ft tile_m 48 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 40,
+    "n": 6144,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 48 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7909826684363744,
+   "ratio_low": 0.7904119876715586,
+   "ratio_high": 0.791553761235092,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=40 n=6144 k=4096 grid=equal\", [\"ft tile_m 48 one block, split_k 3\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 40,
+    "n": 6144,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 48 one block, split_k 3",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5345350311250399,
+   "ratio_low": 1.531597189597108,
+   "ratio_high": 1.5374785078897701,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=40 n=6144 k=4096 vs=baseline\", [\"ft tile_m 48 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 40,
+    "n": 6144,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 48 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4435689390141925,
+   "ratio_low": 0.44057436146599804,
+   "ratio_high": 0.4465838706625717,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=6144 k=4096\", [\"ft tile_m 96 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 6144,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 96 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.701047695780046,
+   "ratio_low": 0.7006564459896422,
+   "ratio_high": 0.7014391640461368,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=6144 k=4096 grid=equal\", [\"ft tile_m 96 one block, split_k 5\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 6144,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 96 one block, split_k 5",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.576514557506595,
+   "ratio_low": 1.5714267836695346,
+   "ratio_high": 1.5816188039167884,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=6144 k=4096 vs=baseline\", [\"ft tile_m 96 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 6144,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 96 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.46648825198896937,
+   "ratio_low": 0.46444288653391474,
+   "ratio_high": 0.4685426250528518,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=104 n=6144 k=4096\", [\"ft tile_m 128 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 104,
+    "n": 6144,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 128 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8434114513058578,
+   "ratio_low": 0.8420803104768245,
+   "ratio_high": 0.8447446963711316,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=104 n=6144 k=4096 grid=equal\", [\"ft tile_m 128 one block, split_k 7\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 104,
+    "n": 6144,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 128 one block, split_k 7",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3665229956635863,
+   "ratio_low": 1.363080961178766,
+   "ratio_high": 1.3699737219295494,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=104 n=6144 k=4096 vs=baseline\", [\"ft tile_m 128 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 104,
+    "n": 6144,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 128 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4902890580490768,
+   "ratio_low": 0.4893303394289813,
+   "ratio_high": 0.49124965503500917,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=1024 k=4096\", [\"ft tile_m 32 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 1024,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 32 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9232804709048301,
+   "ratio_low": 0.9225786227250402,
+   "ratio_high": 0.9239828530129545,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=1024 k=4096 grid=equal\", [\"ft tile_m 32 one block, split_k 2\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 1024,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 32 one block, split_k 2",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5346416145166504,
+   "ratio_low": 1.5332483035392703,
+   "ratio_high": 1.5360361916395564,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=24 n=1024 k=4096 vs=baseline\", [\"ft tile_m 32 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 24,
+    "n": 1024,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 32 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.2510469526645528,
+   "ratio_low": 0.24969240559703038,
+   "ratio_high": 0.252408847964208,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=1024 k=4096\", [\"ft tile_m 96 one block\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 1024,
+    "k": 4096
+   },
+   "labels": [
+    "ft tile_m 96 one block",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6711253995100205,
+   "ratio_low": 0.6706285346870356,
+   "ratio_high": 0.6716226324572939,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=1024 k=4096 grid=equal\", [\"ft tile_m 96 one block, split_k 5\", \"ft tile_m 16\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 1024,
+    "k": 4096,
+    "grid": "equal"
+   },
+   "labels": [
+    "ft tile_m 96 one block, split_k 5",
+    "ft tile_m 16"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9801601362246244,
+   "ratio_low": 1.9780817948418234,
+   "ratio_high": 1.9822406612900791,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=72 n=1024 k=4096 vs=baseline\", [\"ft tile_m 96 one block\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 72,
+    "n": 1024,
+    "k": 4096,
+    "vs": "baseline"
+   },
+   "labels": [
+    "ft tile_m 96 one block",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.20155567228790452,
+   "ratio_low": 0.20123343931833032,
+   "ratio_high": 0.20187842124571126,
+   "median": null
+  }
+ ]
+}

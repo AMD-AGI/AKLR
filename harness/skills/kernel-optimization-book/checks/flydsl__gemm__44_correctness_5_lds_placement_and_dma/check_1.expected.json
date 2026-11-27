@@ -1,0 +1,237 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=lds_placement layout=two 4 KiB, declared x,y allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "two 4 KiB, declared x,y",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=two 4 KiB, declared y,x allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "two 4 KiB, declared y,x",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=4/16/8 KiB, declared a4,b16,c8 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "4/16/8 KiB, declared a4,b16,c8",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=4/16/8 KiB, declared c8,b16,a4 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "4/16/8 KiB, declared c8,b16,a4",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=4/16/4 KiB, declared p4,q16,r4 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "4/16/4 KiB, declared p4,q16,r4",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=4/16/4 KiB, declared r4,q16,p4 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "4/16/4 KiB, declared r4,q16,p4",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=12 x 1 KiB, declared f00..f11 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "12 x 1 KiB, declared f00..f11",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=12 x 1 KiB, declared f11..f00 allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "12 x 1 KiB, declared f11..f00",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=a4k,b16k,c8k,d256,e1k static allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "a4k,b16k,c8k,d256,e1k static",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=e1k,d256,c8k,b16k,a4k static allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "e1k,d256,c8k,b16k,a4k static",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=a4k,b16k,c8k,d256,e1k dynamic allocator=dynamic\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "a4k,b16k,c8k,d256,e1k dynamic",
+    "allocator": "dynamic"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=4/16/8 KiB dynamic, declared c8,b16,a4 allocator=dynamic\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "4/16/8 KiB dynamic, declared c8,b16,a4",
+    "allocator": "dynamic"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_placement layout=x1k,y512(align 1024),z2k static allocator=static\", null, \"placement as the statement gives\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_placement",
+    "layout": "x1k,y512(align 1024),z2k static",
+    "allocator": "static"
+   },
+   "labels": null,
+   "what": "placement as the statement gives",
+   "unit": "match",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

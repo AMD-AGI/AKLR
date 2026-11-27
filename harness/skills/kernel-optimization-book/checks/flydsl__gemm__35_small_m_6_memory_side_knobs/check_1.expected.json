@@ -1,0 +1,606 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g2"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=0\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 0
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=0\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 0
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=16\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=16\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=0\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 0
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=0\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 0
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=1\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 1
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=1\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 1
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=2\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 2
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=2\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 2
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=3\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=3\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=16\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=896 k=7168 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=16\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 896,
+    "k": 7168,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=16\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=16\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=16\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=from_torch_tensor(assumed_align=16) preload_count=16\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "from_torch_tensor(assumed_align=16)",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=3\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=2 n=7168 k=512 kernel=dot2 GEMV args=raw torch tensors (dynamic layout) preload_count=3\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 2,
+    "n": 7168,
+    "k": 512,
+    "kernel": "dot2 GEMV",
+    "args": "raw torch tensors (dynamic layout)",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=1\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 1
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=1\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 1
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 288.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=3\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=3\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 3
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 288.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=16\", null, \"kernarg preload length (SGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg preload length (SGPRs)",
+   "unit": "sgpr",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=896 k=7168 kernel=split-K ring (p1A) args=from_c_void_p pointers preload_count=16\", null, \"kernarg segment size (bytes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 896,
+    "k": 7168,
+    "kernel": "split-K ring (p1A)",
+    "args": "from_c_void_p pointers",
+    "preload_count": 16
+   },
+   "labels": null,
+   "what": "kernarg segment size (bytes)",
+   "unit": "bytes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 288.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 kernel=dot2 GEMV\", [\"static layouts, kernarg preload 16\", \"raw tensors, no preload option\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "kernel": "dot2 GEMV"
+   },
+   "labels": [
+    "static layouts, kernarg preload 16",
+    "raw tensors, no preload option"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0007394997208097,
+   "ratio_low": 0.9997197770744306,
+   "ratio_high": 1.0017602624929312,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=2 kernel=dot2 GEMV\", [\"static layouts, kernarg preload 16\", \"raw tensors, no preload option\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 2,
+    "kernel": "dot2 GEMV"
+   },
+   "labels": [
+    "static layouts, kernarg preload 16",
+    "raw tensors, no preload option"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0081981201979613,
+   "ratio_low": 1.0061673728311515,
+   "ratio_high": 1.0102329662216938,
+   "median": null
+  }
+ ]
+}

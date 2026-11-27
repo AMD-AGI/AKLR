@@ -1,0 +1,470 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager grid=64\", null, \"distinct dispatch ids among a launch's workgroups\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager",
+    "grid": 64
+   },
+   "labels": null,
+   "what": "distinct dispatch ids among a launch's workgroups",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager_step grid=64\", null, \"id step between back-to-back eager launches (no other kernel between)\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager_step",
+    "grid": 64
+   },
+   "labels": null,
+   "what": "id step between back-to-back eager launches (no other kernel between)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg grid=64\", null, \"all workgroups: [0] = expected word found, [1] = 1 when it matched\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg",
+    "grid": 64
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = expected word found, [1] = 1 when it matched",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg_fail grid=64\", null, \"all workgroups: [0] = the current word, [1] = 0 when it did not match\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg_fail",
+    "grid": 64
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = the current word, [1] = 0 when it did not match",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=high_word grid=64\", null, \"high 32 bits of the id\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "high_word",
+    "grid": 64
+   },
+   "labels": null,
+   "what": "high 32 bits of the id",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager grid=512\", null, \"distinct dispatch ids among a launch's workgroups\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "distinct dispatch ids among a launch's workgroups",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager_step grid=512\", null, \"id step between back-to-back eager launches (no other kernel between)\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager_step",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "id step between back-to-back eager launches (no other kernel between)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg grid=512\", null, \"all workgroups: [0] = expected word found, [1] = 1 when it matched\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = expected word found, [1] = 1 when it matched",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg_fail grid=512\", null, \"all workgroups: [0] = the current word, [1] = 0 when it did not match\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg_fail",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = the current word, [1] = 0 when it did not match",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=high_word grid=512\", null, \"high 32 bits of the id\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "high_word",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "high 32 bits of the id",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager grid=4096\", null, \"distinct dispatch ids among a launch's workgroups\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager",
+    "grid": 4096
+   },
+   "labels": null,
+   "what": "distinct dispatch ids among a launch's workgroups",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager_step grid=4096\", null, \"id step between back-to-back eager launches (no other kernel between)\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager_step",
+    "grid": 4096
+   },
+   "labels": null,
+   "what": "id step between back-to-back eager launches (no other kernel between)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg grid=4096\", null, \"all workgroups: [0] = expected word found, [1] = 1 when it matched\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg",
+    "grid": 4096
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = expected word found, [1] = 1 when it matched",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=cmpxchg_fail grid=4096\", null, \"all workgroups: [0] = the current word, [1] = 0 when it did not match\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "cmpxchg_fail",
+    "grid": 4096
+   },
+   "labels": null,
+   "what": "all workgroups: [0] = the current word, [1] = 0 when it did not match",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=high_word grid=4096\", null, \"high 32 bits of the id\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "high_word",
+    "grid": 4096
+   },
+   "labels": null,
+   "what": "high 32 bits of the id",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=eager_step_with_allocs grid=512\", null, \"id step between launches with two fill kernels between\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "eager_step_with_allocs",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "id step between launches with two fill kernels between",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=graph grid=512\", null, \"distinct dispatch ids among a replay's workgroups\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "graph",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "distinct dispatch ids among a replay's workgroups",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=graph_step grid=512\", null, \"id step between back-to-back graph replays\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "graph_step",
+    "grid": 512
+   },
+   "labels": null,
+   "what": "id step between back-to-back graph replays",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=second_stream_first_id streams=1\", null, \"dispatch id of the first launch on a new stream\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "second_stream_first_id",
+    "streams": 1
+   },
+   "labels": null,
+   "what": "dispatch id of the first launch on a new stream",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=new_streams_distinct_queues streams=8\", null, \"distinct queue addresses among the main stream and 8 new streams\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "new_streams_distinct_queues",
+    "streams": 8
+   },
+   "labels": null,
+   "what": "distinct queue addresses among the main stream and 8 new streams",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=streams_id_collisions streams=8\", null, \"launches on distinct streams that read an id another stream's launch also read\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "streams_id_collisions",
+    "streams": 8
+   },
+   "labels": null,
+   "what": "launches on distinct streams that read an id another stream's launch also read",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=queue_id_pair_collisions launches=24\", null, \"(queue, id) pairs read twice among all launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "queue_id_pair_collisions",
+    "launches": 24
+   },
+   "labels": null,
+   "what": "(queue, id) pairs read twice among all launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=store_aux_int_raises\", null, \"RawPtrBufferStoreOp(aux=17 as a Python int) raises\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "store_aux_int_raises"
+   },
+   "labels": null,
+   "what": "RawPtrBufferStoreOp(aux=17 as a Python int) raises",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=store_aux_attr_builds\", null, \"RawPtrBufferStoreOp(aux=ir.IntegerAttr.get(T.i32, 17)) builds and stores\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "store_aux_attr_builds"
+   },
+   "labels": null,
+   "what": "RawPtrBufferStoreOp(aux=ir.IntegerAttr.get(T.i32, 17)) builds and stores",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=load_wrapper_aux_int\", null, \"rocdl.raw_ptr_buffer_load(aux=17 as a Python int) builds and loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "load_wrapper_aux_int"
+   },
+   "labels": null,
+   "what": "rocdl.raw_ptr_buffer_load(aux=17 as a Python int) builds and loads",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=isa_store_aux17_sc0sc1\", null, \"aux=17 store assembles to buffer_store ... sc0 sc1\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "isa_store_aux17_sc0sc1"
+   },
+   "labels": null,
+   "what": "aux=17 store assembles to buffer_store ... sc0 sc1",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=probe_dispatch_id mode=isa_store_aux0_plain\", null, \"aux=0 store carries no sc bits\"]",
+   "kind": "value",
+   "place": {
+    "op": "probe_dispatch_id",
+    "mode": "isa_store_aux0_plain"
+   },
+   "labels": null,
+   "what": "aux=0 store carries no sc bits",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

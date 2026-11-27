@@ -1,0 +1,3688 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=all active_lanes=64\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0x1 active_lanes=1\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=low32 active_lanes=32\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=high32 active_lanes=32\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16 exec=0 active_lanes=0\", null, \"lanes v_mov_b32 wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes v_mov_b32 wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x16_bf16 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x16_bf16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_f16 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_f16",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_i32_16x16x64_i8 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_i32_16x16x64_i8",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x128_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x2_f32 exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x2_f32",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 1024)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 1024)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3) exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_32x32x64_f8f6f4 (fp8 e4m3)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 63.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x32_bf16, C from a VGPR exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x32_bf16, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=v_mfma_f32_16x16x4_f32, C from a VGPR exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "v_mfma_f32_16x16x4_f32, C from a VGPR",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=all active_lanes=64\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=all active_lanes=64\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=all active_lanes=64\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "all",
+    "active_lanes": 64
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0x1 active_lanes=1\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0x1 active_lanes=1\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0x1 active_lanes=1\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0x1",
+    "active_lanes": 1
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=low32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=low32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=low32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "low32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=high32 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=high32 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=high32 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "high32",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0xFFFF0000FFFF0000 active_lanes=32\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0xFFFF0000FFFF0000",
+    "active_lanes": 32
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0 active_lanes=0\", null, \"lanes the MFMA wrote (of 64)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "lanes the MFMA wrote (of 64)",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0 active_lanes=0\", null, \"elements equal to the full-K sum (of 256)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "elements equal to the full-K sum (of 256)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_exec insn=HIP builtin bf16 16x16x32 under a divergent if (compiler code) exec=0 active_lanes=0\", null, \"masked-off lanes the MFMA wrote\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_exec",
+    "insn": "HIP builtin bf16 16x16x32 under a divergent if (compiler code)",
+    "exec": "0",
+    "active_lanes": 0
+   },
+   "labels": null,
+   "what": "masked-off lanes the MFMA wrote",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

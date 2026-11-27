@@ -1,0 +1,318 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_DUMP_IR=1 FLYDSL_DUMP_DIR=<d>\", null, \"stage files in <d>/<kernel>/\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_DUMP_IR=1 FLYDSL_DUMP_DIR=<d>"
+   },
+   "labels": null,
+   "what": "stage files in <d>/<kernel>/",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_DUMP_IR=1, no FLYDSL_DUMP_DIR\", null, \"stage files in ~/.flydsl/debug/<kernel>/\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_DUMP_IR=1, no FLYDSL_DUMP_DIR"
+   },
+   "labels": null,
+   "what": "stage files in ~/.flydsl/debug/<kernel>/",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_DUMP_IR=1 after the disk cache is warm\", null, \"stage files written (0 = cache was used)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_DUMP_IR=1 after the disk cache is warm"
+   },
+   "labels": null,
+   "what": "stage files written (0 = cache was used)",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=first call, warm disk cache, dump off\", null, \"first-call wall time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "first call, warm disk cache, dump off"
+   },
+   "labels": null,
+   "what": "first-call wall time",
+   "unit": "ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 176.98269174434245
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=first call, warm disk cache, FLYDSL_DUMP_IR=1\", null, \"first-call wall time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "first call, warm disk cache, FLYDSL_DUMP_IR=1"
+   },
+   "labels": null,
+   "what": "first-call wall time",
+   "unit": "ms",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 332.99583406187594
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=ARCH=gfx950 COMPILE_ONLY=1\", null, \"kernel launched (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "ARCH=gfx950 COMPILE_ONLY=1"
+   },
+   "labels": null,
+   "what": "kernel launched (1) or not (0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=ARCH=gfx950 COMPILE_ONLY=1, artifacts\", null, \"compiled artifacts written to the disk cache\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "ARCH=gfx950 COMPILE_ONLY=1, artifacts"
+   },
+   "labels": null,
+   "what": "compiled artifacts written to the disk cache",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=COMPILE_ONLY=1\", null, \"kernel launched (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "COMPILE_ONLY=1"
+   },
+   "labels": null,
+   "what": "kernel launched (1) or not (0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=COMPILE_ONLY=1, artifacts\", null, \"compiled artifacts written to the disk cache\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "COMPILE_ONLY=1, artifacts"
+   },
+   "labels": null,
+   "what": "compiled artifacts written to the disk cache",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_COMPILE_ONLY=1\", null, \"kernel launched (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_COMPILE_ONLY=1"
+   },
+   "labels": null,
+   "what": "kernel launched (1) or not (0)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_COMPILE_ONLY=1, artifacts\", null, \"compiled artifacts written to the disk cache\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_COMPILE_ONLY=1, artifacts"
+   },
+   "labels": null,
+   "what": "compiled artifacts written to the disk cache",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=16 kernel=flydsl skw_kernel_0 probe=FLYDSL_DUMP_IR=1 set after the first launch in-process\", null, \"stage files written\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_DUMP_IR=1 set after the first launch in-process"
+   },
+   "labels": null,
+   "what": "stage files written",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=16\", [\"built with FLYDSL_DUMP_IR=1\", \"built plain\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 16
+   },
+   "labels": [
+    "built with FLYDSL_DUMP_IR=1",
+    "built plain"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996059382301283,
+   "ratio_low": 0.9988493758559661,
+   "ratio_high": 1.000363073650277,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=128 kernel=flydsl skw_kernel_0 probe=FLYDSL_DUMP_IR=1 set after the first launch in-process\", null, \"stage files written\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "kernel": "flydsl skw_kernel_0",
+    "probe": "FLYDSL_DUMP_IR=1 set after the first launch in-process"
+   },
+   "labels": null,
+   "what": "stage files written",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128\", [\"built with FLYDSL_DUMP_IR=1\", \"built plain\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128
+   },
+   "labels": [
+    "built with FLYDSL_DUMP_IR=1",
+    "built plain"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000085391459723,
+   "ratio_low": 0.9994744690146763,
+   "ratio_high": 1.0005428946581498,
+   "median": null
+  }
+ ]
+}

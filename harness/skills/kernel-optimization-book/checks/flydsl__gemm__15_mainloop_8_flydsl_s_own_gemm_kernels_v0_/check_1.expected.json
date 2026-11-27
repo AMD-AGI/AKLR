@@ -1,0 +1,306 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=16 tile_n=64 tile_k=64 a_tile_bytes=1024\", null, \"PS raised (1) or ran (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 16,
+    "tile_n": 64,
+    "tile_k": 64,
+    "a_tile_bytes": 1024
+   },
+   "labels": null,
+   "what": "PS raised (1) or ran (0)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=16 tile_n=64 tile_k=128 a_tile_bytes=2048\", null, \"PS raised (1) or ran (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 16,
+    "tile_n": 64,
+    "tile_k": 128,
+    "a_tile_bytes": 2048
+   },
+   "labels": null,
+   "what": "PS raised (1) or ran (0)",
+   "unit": "flag",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=16 tile_n=64 tile_k=128 a_tile_bytes=2048\", null, \"PS output rel. Frobenius error vs fp32 torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 16,
+    "tile_n": 64,
+    "tile_k": 128,
+    "a_tile_bytes": 2048
+   },
+   "labels": null,
+   "what": "PS output rel. Frobenius error vs fp32 torch",
+   "unit": "relerr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0016651469049975276
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=16 tile_n=64 tile_k=256 a_tile_bytes=4096\", null, \"PS ran (1) or raised (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 16,
+    "tile_n": 64,
+    "tile_k": 256,
+    "a_tile_bytes": 4096
+   },
+   "labels": null,
+   "what": "PS ran (1) or raised (0)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=16 tile_n=64 tile_k=256 a_tile_bytes=4096\", null, \"PS output rel. Frobenius error vs fp32 torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 16,
+    "tile_n": 64,
+    "tile_k": 256,
+    "a_tile_bytes": 4096
+   },
+   "labels": null,
+   "what": "PS output rel. Frobenius error vs fp32 torch",
+   "unit": "relerr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0016651469049975276
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=32 tile_n=64 tile_k=128 a_tile_bytes=4096\", null, \"PS ran (1) or raised (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 32,
+    "tile_n": 64,
+    "tile_k": 128,
+    "a_tile_bytes": 4096
+   },
+   "labels": null,
+   "what": "PS ran (1) or raised (0)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4096 dtype=fp8 kernel=aiter PS tile_m=32 tile_n=64 tile_k=128 a_tile_bytes=4096\", null, \"PS output rel. Frobenius error vs fp32 torch\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4096,
+    "dtype": "fp8",
+    "kernel": "aiter PS",
+    "tile_m": 32,
+    "tile_n": 64,
+    "tile_k": 128,
+    "a_tile_bytes": 4096
+   },
+   "labels": null,
+   "what": "PS output rel. Frobenius error vs fp32 torch",
+   "unit": "relerr",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0016651469049975276
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4160 kernel=aiter PS tile_k=128\", null, \"K tail rejected (1) or accepted (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4160,
+    "kernel": "aiter PS",
+    "tile_k": 128
+   },
+   "labels": null,
+   "what": "K tail rejected (1) or accepted (0)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=4128 kernel=aiter A16 block_k=64\", null, \"K tail rejected (1) or accepted (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 4128,
+    "kernel": "aiter A16",
+    "block_k": 64
+   },
+   "labels": null,
+   "what": "K tail rejected (1) or accepted (0)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=8192 kernel=aiter A16 split_k=1\", null, \"distinct output bit patterns in 10 calls\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 8192,
+    "kernel": "aiter A16",
+    "split_k": 1
+   },
+   "labels": null,
+   "what": "distinct output bit patterns in 10 calls",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=8192 kernel=aiter A16 split_k=4\", null, \"distinct output bit patterns in 10 calls\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 8192,
+    "kernel": "aiter A16",
+    "split_k": 4
+   },
+   "labels": null,
+   "what": "distinct output bit patterns in 10 calls",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=64 n=1024 k=8192 kernel=aiter A16 split_k=8\", null, \"distinct output bit patterns in 10 calls\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 8192,
+    "kernel": "aiter A16",
+    "split_k": 8
+   },
+   "labels": null,
+   "what": "distinct output bit patterns in 10 calls",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=1024 k=8192 kernel=aiter A16 64x64x64\", [\"A16 no split\", \"A16 split-K 4 atomics\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 1024,
+    "k": 8192,
+    "kernel": "aiter A16 64x64x64"
+   },
+   "labels": [
+    "A16 no split",
+    "A16 split-K 4 atomics"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.3054403238856558,
+   "ratio_low": 0.3051892048589429,
+   "ratio_high": 0.3056916495407964,
+   "median": null
+  }
+ ]
+}

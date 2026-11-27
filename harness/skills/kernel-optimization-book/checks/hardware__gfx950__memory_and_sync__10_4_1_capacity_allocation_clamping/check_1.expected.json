@@ -1,0 +1,4761 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b64 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b64",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read2_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read2_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_u8 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_u8",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b64 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b64",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write2_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write2_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b8 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b8",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x0 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x400 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0xc00-0xfff region=inside the allocation, past M0\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xc00-0xfff",
+    "region": "inside the allocation, past M0"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x0 lds_bytes=4096 addr_bytes=0x0-0x3ff region=add-TID, M0 as base\", null, \"lanes: read M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x0-0x3ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x0 lds_bytes=4096 addr_bytes=0x0-0x3ff region=add-TID, M0 as base\", null, \"lanes: read addr 16*lane+base\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x0-0x3ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read addr 16*lane+base",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x0 lds_bytes=4096 addr_bytes=0x0-0x3ff region=add-TID, M0 as base\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x0-0x3ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x400 lds_bytes=4096 addr_bytes=0x400-0x7ff region=add-TID, M0 as base\", null, \"lanes: read M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x400-0x7ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x400 lds_bytes=4096 addr_bytes=0x400-0x7ff region=add-TID, M0 as base\", null, \"lanes: read addr 16*lane+base\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x400-0x7ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read addr 16*lane+base",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x400 lds_bytes=4096 addr_bytes=0x400-0x7ff region=add-TID, M0 as base\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x400-0x7ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x800-0xbff region=add-TID, M0 as base\", null, \"lanes: read M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x800-0xbff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x800-0xbff region=add-TID, M0 as base\", null, \"lanes: read addr 16*lane+base\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x800-0xbff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: read addr 16*lane+base",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_addtid_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x800-0xbff region=add-TID, M0 as base\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_addtid_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x800-0xbff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_addtid_b32 m0=0x0 lds_bytes=4096 addr_bytes=0x0-0x3ff region=add-TID, M0 as base\", null, \"lanes: wrote M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_addtid_b32",
+    "m0": "0x0",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x0-0x3ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: wrote M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_addtid_b32 m0=0x400 lds_bytes=4096 addr_bytes=0x400-0x7ff region=add-TID, M0 as base\", null, \"lanes: wrote M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_addtid_b32",
+    "m0": "0x400",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x400-0x7ff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: wrote M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_addtid_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x800-0xbff region=add-TID, M0 as base\", null, \"lanes: wrote M0 + 4*lane (M0 as base)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_addtid_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x800-0xbff",
+    "region": "add-TID, M0 as base"
+   },
+   "labels": null,
+   "what": "lanes: wrote M0 + 4*lane (M0 as base)",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1000-0x13ff region=past the 4096 B request, inside its 1280 B-granule round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "past the 4096 B request, inside its 1280 B-granule round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x1400-0x17ff region=past the 5120 B round-up\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "past the 5120 B round-up"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_read_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_read_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: location unchanged\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: location unchanged",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: read back 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: read back 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: write landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: write landed",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned the stored value\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned the stored value",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_add_rtn_u32 m0=0x800 lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation\", null, \"lanes: returned 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_add_rtn_u32",
+    "m0": "0x800",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation"
+   },
+   "labels": null,
+   "what": "lanes: returned 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=none m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=no write: barrier and fill only workgroups=2048\", null, \"workgroups whose own LDS lost its tag\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "none",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "no write: barrier and fill only",
+    "workgroups": 2048
+   },
+   "labels": null,
+   "what": "workgroups whose own LDS lost its tag",
+   "unit": "workgroups",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1000-0x13ff region=own round-up (control that a landed write is counted) workgroups=2048\", null, \"workgroups whose own LDS lost its tag\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1000-0x13ff",
+    "region": "own round-up (control that a landed write is counted)",
+    "workgroups": 2048
+   },
+   "labels": null,
+   "what": "workgroups whose own LDS lost its tag",
+   "unit": "workgroups",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2048.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x1400-0x17ff region=just past the 5120 B round-up workgroups=2048\", null, \"workgroups whose own LDS lost its tag (the statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x1400-0x17ff",
+    "region": "just past the 5120 B round-up",
+    "workgroups": 2048
+   },
+   "labels": null,
+   "what": "workgroups whose own LDS lost its tag (the statement: 0)",
+   "unit": "workgroups",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0x2000-0x23ff region=past the allocation workgroups=2048\", null, \"workgroups whose own LDS lost its tag (the statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0x2000-0x23ff",
+    "region": "past the allocation",
+    "workgroups": 2048
+   },
+   "labels": null,
+   "what": "workgroups whose own LDS lost its tag (the statement: 0)",
+   "unit": "workgroups",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=lds_m0 form=ds_write_b128 m0=0xffffffff lds_bytes=4096 addr_bytes=0xf000-0xf3ff region=60 KiB past the base workgroups=2048\", null, \"workgroups whose own LDS lost its tag (the statement: 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_m0",
+    "form": "ds_write_b128",
+    "m0": "0xffffffff",
+    "lds_bytes": 4096,
+    "addr_bytes": "0xf000-0xf3ff",
+    "region": "60 KiB past the base",
+    "workgroups": 2048
+   },
+   "labels": null,
+   "what": "workgroups whose own LDS lost its tag (the statement: 0)",
+   "unit": "workgroups",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

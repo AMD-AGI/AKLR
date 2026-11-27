@@ -1,0 +1,250 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=all-zero V# word3=0x0 num_records=0\", null, \"lanes of 64 that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "all-zero V#",
+    "word3": "0x0",
+    "num_records": 0
+   },
+   "labels": null,
+   "what": "lanes of 64 that read 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_store_dword vsharp=all-zero V# word3=0x0 num_records=0\", null, \"lanes of 64 whose store was dropped\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_store_dword",
+    "vsharp": "all-zero V#",
+    "word3": "0x0",
+    "num_records": 0
+   },
+   "labels": null,
+   "what": "lanes of 64 whose store was dropped",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=0 (INVALID), NFMT=0 word3=0x0 num_records=256\", null, \"lanes of 64 that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=0 (INVALID), NFMT=0",
+    "word3": "0x0",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_store_dword vsharp=valid base, num_records=256, DFMT=0 (INVALID), NFMT=0 word3=0x0 num_records=256\", null, \"lanes of 64 whose store was dropped\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_store_dword",
+    "vsharp": "valid base, num_records=256, DFMT=0 (INVALID), NFMT=0",
+    "word3": "0x0",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 whose store was dropped",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=0 (INVALID), NFMT=7 word3=0x7000 num_records=256\", null, \"lanes of 64 that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=0 (INVALID), NFMT=7",
+    "word3": "0x7000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=4, NFMT=0 word3=0x20000 num_records=256\", null, \"lanes of 64 that read the stored data\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=4, NFMT=0",
+    "word3": "0x20000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read the stored data",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_store_dword vsharp=valid base, num_records=256, DFMT=4, NFMT=0 word3=0x20000 num_records=256\", null, \"lanes of 64 whose store landed\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_store_dword",
+    "vsharp": "valid base, num_records=256, DFMT=4, NFMT=0",
+    "word3": "0x20000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 whose store landed",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=4, NFMT=7 (FlyDSL) word3=0x27000 num_records=256\", null, \"lanes of 64 that read the stored data\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=4, NFMT=7 (FlyDSL)",
+    "word3": "0x27000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read the stored data",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=1 word3=0x8000 num_records=256\", null, \"lanes of 64 that read the stored data\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=1",
+    "word3": "0x8000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read the stored data",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=14 word3=0x70000 num_records=256\", null, \"lanes of 64 that read the stored data\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=14",
+    "word3": "0x70000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read the stored data",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=256, DFMT=15 word3=0x78000 num_records=256\", null, \"lanes of 64 that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=256, DFMT=15",
+    "word3": "0x78000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 that read 0",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_store_dword vsharp=valid base, num_records=256, DFMT=15 word3=0x78000 num_records=256\", null, \"lanes of 64 whose store was dropped\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_store_dword",
+    "vsharp": "valid base, num_records=256, DFMT=15",
+    "word3": "0x78000",
+    "num_records": 256
+   },
+   "labels": null,
+   "what": "lanes of 64 whose store was dropped",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=buffer_load_dword vsharp=valid base, num_records=0, DFMT=4 word3=0x20000 num_records=0\", null, \"lanes of 64 that read 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "buffer_load_dword",
+    "vsharp": "valid base, num_records=0, DFMT=4",
+    "word3": "0x20000",
+    "num_records": 0
+   },
+   "labels": null,
+   "what": "lanes of 64 that read 0",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  }
+ ]
+}

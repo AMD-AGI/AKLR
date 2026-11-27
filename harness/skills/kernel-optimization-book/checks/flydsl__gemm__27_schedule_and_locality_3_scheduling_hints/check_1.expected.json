@@ -1,0 +1,566 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=128x128x128 copy=sync preload=8,8 clause=one sched_mfma(1) per MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "128x128x128",
+    "copy": "sync",
+    "preload": "8,8",
+    "clause": "one sched_mfma(1) per MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=128x128x128 copy=sync preload=8,8 clause=preload ahead of first MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "128x128x128",
+    "copy": "sync",
+    "preload": "8,8",
+    "clause": "preload ahead of first MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=128x128x128 copy=sync preload=8,8 clause=LDS reads spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "128x128x128",
+    "copy": "sync",
+    "preload": "8,8",
+    "clause": "LDS reads spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=128x128x128 copy=sync preload=8,8 clause=VMEM spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "128x128x128",
+    "copy": "sync",
+    "preload": "8,8",
+    "clause": "VMEM spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=128x128x128 copy=sync preload=8,8 clause=LDS writes at the tail, after the last LDS read\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "128x128x128",
+    "copy": "sync",
+    "preload": "8,8",
+    "clause": "LDS writes at the tail, after the last LDS read"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=sync preload=6,6 clause=one sched_mfma(1) per MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6",
+    "clause": "one sched_mfma(1) per MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=sync preload=6,6 clause=preload ahead of first MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6",
+    "clause": "preload ahead of first MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=sync preload=6,6 clause=LDS reads spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6",
+    "clause": "LDS reads spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=sync preload=6,6 clause=VMEM one after each of the first MFMAs\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6",
+    "clause": "VMEM one after each of the first MFMAs"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=sync preload=6,6 clause=LDS writes at the tail, after the last LDS read\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6",
+    "clause": "LDS writes at the tail, after the last LDS read"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=async preload=6,6 clause=one sched_mfma(1) per MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "async",
+    "preload": "6,6",
+    "clause": "one sched_mfma(1) per MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=async preload=6,6 clause=preload ahead of first MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "async",
+    "preload": "6,6",
+    "clause": "preload ahead of first MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=async preload=6,6 clause=LDS reads spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "async",
+    "preload": "6,6",
+    "clause": "LDS reads spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=async preload=6,6 clause=VMEM one after each of the first MFMAs\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "async",
+    "preload": "6,6",
+    "clause": "VMEM one after each of the first MFMAs"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=256x128x128 copy=async preload=6,6 clause=no LDS writes (async)\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "256x128x128",
+    "copy": "async",
+    "preload": "6,6",
+    "clause": "no LDS writes (async)"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=16x128x256 copy=sync preload=2,2 clause=one sched_mfma(1) per MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "16x128x256",
+    "copy": "sync",
+    "preload": "2,2",
+    "clause": "one sched_mfma(1) per MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=16x128x256 copy=sync preload=2,2 clause=preload ahead of first MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "16x128x256",
+    "copy": "sync",
+    "preload": "2,2",
+    "clause": "preload ahead of first MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=16x128x256 copy=sync preload=2,2 clause=LDS reads spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "16x128x256",
+    "copy": "sync",
+    "preload": "2,2",
+    "clause": "LDS reads spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=16x128x256 copy=sync preload=2,2 clause=VMEM spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "16x128x256",
+    "copy": "sync",
+    "preload": "2,2",
+    "clause": "VMEM spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=fp8 tile=16x128x256 copy=sync preload=2,2 clause=LDS writes at the tail, after the last LDS read\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "fp8",
+    "tile": "16x128x256",
+    "copy": "sync",
+    "preload": "2,2",
+    "clause": "LDS writes at the tail, after the last LDS read"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=bf16 tile=128x128x64 copy=sync preload=0,0 clause=one sched_mfma(1) per MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "bf16",
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0",
+    "clause": "one sched_mfma(1) per MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=bf16 tile=128x128x64 copy=sync preload=0,0 clause=preload ahead of first MFMA\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "bf16",
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0",
+    "clause": "preload ahead of first MFMA"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=bf16 tile=128x128x64 copy=sync preload=0,0 clause=LDS reads spread evenly\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "bf16",
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0",
+    "clause": "LDS reads spread evenly"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=bf16 tile=128x128x64 copy=sync preload=0,0 clause=VMEM one after each of the first MFMAs\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "bf16",
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0",
+    "clause": "VMEM one after each of the first MFMAs"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm_preshuffle_hint_table dtype=bf16 tile=128x128x64 copy=sync preload=0,0 clause=LDS writes at the tail, after the last LDS read\", null, \"clause holds (1/0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_preshuffle_hint_table",
+    "dtype": "bf16",
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0",
+    "clause": "LDS writes at the tail, after the last LDS read"
+   },
+   "labels": null,
+   "what": "clause holds (1/0)",
+   "unit": null,
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_preshuffle dtype=fp8 m=4096 n=4096 k=4096 tile=256x128x128 copy=sync preload=6,6\", [\"hot_loop_scheduler table\", \"no hints (enable_scheduler=False)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_preshuffle",
+    "dtype": "fp8",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "tile": "256x128x128",
+    "copy": "sync",
+    "preload": "6,6"
+   },
+   "labels": [
+    "hot_loop_scheduler table",
+    "no hints (enable_scheduler=False)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2402701103623766,
+   "ratio_low": 1.2388647854505175,
+   "ratio_high": 1.2416770294256971,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_preshuffle dtype=bf16 m=4096 n=4096 k=4096 tile=128x128x64 copy=sync preload=0,0\", [\"hot_loop_scheduler table\", \"no hints (enable_scheduler=False)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_preshuffle",
+    "dtype": "bf16",
+    "m": 4096,
+    "n": 4096,
+    "k": 4096,
+    "tile": "128x128x64",
+    "copy": "sync",
+    "preload": "0,0"
+   },
+   "labels": [
+    "hot_loop_scheduler table",
+    "no hints (enable_scheduler=False)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9207973476832351,
+   "ratio_low": 0.9180388295182772,
+   "ratio_high": 0.9235641546288214,
+   "median": null
+  }
+ ]
+}

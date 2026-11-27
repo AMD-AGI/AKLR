@@ -1,0 +1,466 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_ubyte v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_ubyte v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_sbyte v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_sbyte v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_ushort v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_ushort v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_sshort v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_sshort v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_dword v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_dword v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_dwordx3 v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_dwordx3 v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_dwordx4 v[0:1], off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_dwordx4 v[0:1], off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=global_load_lds_dword v0, s[0:1] page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "global_load_lds_dword v0, s[0:1]",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_ubyte v0, off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_ubyte v0, off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_sbyte v0, off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_sbyte v0, off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_ushort v0, off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_ushort v0, off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_sshort v0, off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_sshort v0, off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_dword v0, off page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_dword v0, off",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_dword off, s0 page_says=1\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_dword off, s0",
+    "page_says": 1
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_dwordx3 v0, off page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_dwordx3 v0, off",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=scratch_load_lds_dwordx4 v0, off page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "scratch_load_lds_dwordx4 v0, off",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=flat_load_lds_dword v[0:1] page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "flat_load_lds_dword v[0:1]",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=flat_load_lds_dwordx4 v[0:1] page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "flat_load_lds_dwordx4 v[0:1]",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=flat_load_lds_ubyte v[0:1] page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "flat_load_lds_ubyte v[0:1]",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 accepts instruction=flat_load_dword v1, v[0:1] lds page_says=0\", null, \"assembles (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 accepts",
+    "instruction": "flat_load_dword v1, v[0:1] lds",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "assembles (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 decodes instruction=global_load_lds_dword with SEG=FLAT page_says=0\", null, \"decodes (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 decodes",
+    "instruction": "global_load_lds_dword with SEG=FLAT",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "decodes (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=llvm-mc gfx950 decodes instruction=global_load_lds_dwordx4 with SEG=FLAT page_says=0\", null, \"decodes (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "llvm-mc gfx950 decodes",
+    "instruction": "global_load_lds_dwordx4 with SEG=FLAT",
+    "page_says": 0
+   },
+   "labels": null,
+   "what": "decodes (1 yes, 0 no)",
+   "unit": "bool",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU writes LDS instruction=global_load_lds_dword lanes=64\", null, \"LDS words differing from source (0 = data landed at M0 + lane*size)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU writes LDS",
+    "instruction": "global_load_lds_dword",
+    "lanes": 64
+   },
+   "labels": null,
+   "what": "LDS words differing from source (0 = data landed at M0 + lane*size)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU writes LDS instruction=global_load_lds_dwordx4 lanes=64\", null, \"LDS words differing from source (0 = data landed at M0 + lane*size)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU writes LDS",
+    "instruction": "global_load_lds_dwordx4",
+    "lanes": 64
+   },
+   "labels": null,
+   "what": "LDS words differing from source (0 = data landed at M0 + lane*size)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa test=gfx950 GPU writes LDS instruction=scratch_load_lds_dword lanes=64\", null, \"LDS words differing from source (0 = data landed at M0 + lane*size)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa",
+    "test": "gfx950 GPU writes LDS",
+    "instruction": "scratch_load_lds_dword",
+    "lanes": 64
+   },
+   "labels": null,
+   "what": "LDS words differing from source (0 = data landed at M0 + lane*size)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

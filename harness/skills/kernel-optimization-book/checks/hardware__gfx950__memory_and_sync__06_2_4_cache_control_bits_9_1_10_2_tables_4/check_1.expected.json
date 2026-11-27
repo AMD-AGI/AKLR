@@ -1,0 +1,2176 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-27",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-074",
+  "lane": "n074_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f32 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f32",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=add_f64 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "add_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=max_f64 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "max_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=coarse form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=fine form=returning, sc0 patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 4 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 4 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 12 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "1024wg_one_addr,4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 12 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=min_f64 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "min_f64",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=coarse form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=fine form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=coarse form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=fine form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_bf16 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_bf16",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=coarse form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=coarse form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=coarse form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=fine form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=fine form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=fine form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=flat memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "flat",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=coarse form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=coarse form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=coarse form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "coarse",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=fine form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=fine form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=fine form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "fine",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=host form=non-returning (none / sc1 / nt) patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "host",
+    "form": "non-returning (none / sc1 / nt)",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=host form=returning, sc0 patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 3 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 3 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=atomic insn=pk_add_f16 segment=global memory=host form=returning, sc0 with sc1 and/or nt patterns=4wg_one_addr,distinct_addr,wave_one_addr\", null, \"wrong returned/final values over 9 cells\"]",
+   "kind": "value",
+   "place": {
+    "op": "atomic",
+    "insn": "pk_add_f16",
+    "segment": "global",
+    "memory": "host",
+    "form": "returning, sc0 with sc1 and/or nt",
+    "patterns": "4wg_one_addr,distinct_addr,wave_one_addr"
+   },
+   "labels": null,
+   "what": "wrong returned/final values over 9 cells",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}
