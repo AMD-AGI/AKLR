@@ -41,6 +41,11 @@ def main(argv: Sequence[str]) -> int:
     )
     parser.add_argument("--exclude", metavar="DIR", help="not the schemas under DIR")
     parser.add_argument(
+        "--requires",
+        metavar="LIB",
+        help="only the schemas whose kernel.requires names LIB, such as sglang (a job of that library's image)",
+    )
+    parser.add_argument(
         "--no-timing",
         action="store_true",
         help="build and check the kernels only, on the workloads not recorded failed: nothing is timed or written back",
@@ -73,6 +78,8 @@ def main(argv: Sequence[str]) -> int:
             scope = scope.under(args.under)
         if args.exclude is not None:
             scope = scope.under(args.exclude, inside=False)
+        if args.requires is not None:
+            scope = scope.requiring(args.requires)
         validators: list[Validator] = []
         for validator_type in validator_types:
             if validator_type is AuditValidator:
