@@ -62,8 +62,8 @@ Use it like this:
 
 ## The book over a run
 
-**While rounds still gain a lot:** start from the book. Port the nearest delivered kernels and time them side by
-side, take the measured winners near the shape, follow the op card's order.
+**While rounds still gain a lot:** start from the book. Port the nearest delivered kernels and the op's fastest
+kernel in the container's aiter (its op card names it), time them side by side, follow the op card's order.
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build

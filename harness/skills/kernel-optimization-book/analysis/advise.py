@@ -179,7 +179,9 @@ def main() -> int:
         print(f"- {raw['name']} [{raw['kernel']['language']}], {distance:.1f} octaves away; {workload_span(raw)}; "
               f"differs in {'; '.join(notes)}\n  {path.relative_to(root)}")
     print("Each of these is a starting structure to time, not the answer: port the nearest ones with their constants "
-          "changed and time them side by side in the first round (their launch counts and reductions differ, and one "
+          "changed, and the op's fastest kernel in the container's aiter (the op card names it; for a bf16 GEMM at "
+          "small m, gemm/small_m.md, scope), and time them side by side in the first round (their launch counts and "
+          "reductions differ, and one "
           "launch costs what the floor table says). A kernel that is octaves away was tuned for other bytes and "
           "another grid: expect its tables to be wrong here.")
 
