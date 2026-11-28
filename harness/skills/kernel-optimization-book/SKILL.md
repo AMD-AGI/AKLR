@@ -41,20 +41,21 @@ Before a plan or a line of kernel code, ask the book about the task's own shapes
 
 It prints, for the op and workloads of the task's schema:
 
-1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels
-   read with the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload
-   is to its floor;
+1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels on
+   the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload is to it;
 2. the delivered kernels of the same op nearest to these shapes, and what differs;
 3. the comparisons measured near these shapes, by the decision they inform, each with the test case that shows
    it (`checks/<...>/check_<k>.py`), and the decisions measured only far from here.
 
 Use it like this:
 
-- Spend the rounds on the workloads farthest from their floor, and stop on one within a few percent of it. A
-  speedup over the baseline says nothing about what is left; the floor does.
+- Spend the rounds on the workloads farthest from their floor; a speedup over the baseline says nothing about what
+  is left. The floor is the probes' time, not a bound (at small m real kernels read under it): stop on a workload
+  only near what you measured at its shape, a kernel that only reads the call's bytes and the op's fastest aiter
+  kernel, on the same ruler.
 - A decision with a measurement near this shape: start from the winner, then confirm it with a paired reading at
-  your own shape. A decision listed as open, or not listed: build both candidates and time them. A sentence of
-  a page about another shape does not decide it.
+  your own shape. One listed as open, or not listed: build both and time them; a page about another shape does
+  not decide it.
 - A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` was measured again on a second
   GPU, and the check can be run again. A marked number without one was not: take it as a hypothesis, as is
   everything under a page's `## Unverified records`.
@@ -86,8 +87,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
 - Pick one page and one section with the tables below, and read that, not the folder.
 - Then note what changed in the plan, and leave one line in the round's notes: `KB: matched <page> §<n>` or
   `KB: no-match <question>`. The no-match lines are what this skill is missing.
-- Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by the total
-  time alone.
+- Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by time alone.
 - Before starting on an op, look in [cases/INDEX.md](cases/INDEX.md) for a case of the same op and
   regime, written with your toolchain or another: it has the kernel's code, with counter-examples. Look in
   [pitfalls/INDEX.md](pitfalls/INDEX.md) for the op's traps.

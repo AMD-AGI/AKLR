@@ -154,11 +154,14 @@ def main() -> int:
         by_cause.setdefault(row["set_by"], []).append(row["workload"].split(",")[0])
     for cause, names in by_cause.items():
         print(f"- the floor is set by {cause} at: {', '.join(names)}")
-    near = [row["workload"].split(",")[0] for row in rows if row["floor_us"] < roofline.KERNEL_US + 1.0]
+    near = [row["workload"].split(",")[0] for row in rows if row["floor_us"] < roofline.KERNEL_US + 2.0]
     if near:
-        print(f"- within 1 us of the timer's cost of one kernel ({roofline.KERNEL_US} us) at: {', '.join(near)}: there "
+        print(f"- within 2 us of the timer's cost of one kernel ({roofline.KERNEL_US} us) at: {', '.join(near)}: there "
               "one launch is the whole budget; a second launch, or anything that delays the first load, costs as "
-              "much as the work itself")
+              "much as the work itself. The floor there is an estimate, not a bound (real kernels have read under "
+              "it): do not stop on a workload for being near it. Time a kernel that only reads the call's bytes at "
+              "your shape, and the fastest public kernel of the op on the same ruler (for a bf16 GEMM at small m, "
+              "aiter's FlyDSL skinny kernel: gemm/small_m.md, scope), and judge against the faster of the two")
 
     print("\n## 2. Nearest delivered kernels of this op\n")
     root = repository_root()

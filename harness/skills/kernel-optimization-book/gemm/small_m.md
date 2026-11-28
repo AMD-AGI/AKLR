@@ -41,7 +41,10 @@ sources:
 > apply to them too. Primus-Turbo's FlyDSL GEMMs (the exemplar elsewhere in this package) do not target small M.
 > "The current kernels" are the baseline aiter's bf16 FlyDSL GEMMs behind `flydsl_hgemm`: the generic split-K
 > kernel `aiter/ops/flydsl/kernels/splitk_hgemm.py` and the small-M kernel `kernels/small_m_hgemm.py`, which no
-> shipped tuned row selects. Their arguments are in `../flydsl/kernels/flydsl_knob_space.md`.
+> shipped tuned row selects. Their arguments are in `../flydsl/kernels/flydsl_knob_space.md`. Newer aiter (from
+> `8f4fe9e50`) also has a FlyDSL skinny kernel for m ≤ its block_m, `aiter/ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py`
+> (full K per workgroup, K split over its waves, a wave-private LDS ring filled by DMA): if the container has it,
+> port it and time it at your shape in the first round, beside the delivered kernels (§ Unverified records, §3).
 >
 > Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end. The
 > mechanisms carry over between kernels; the configurations do not. Each technique marked **Not in the current
@@ -593,6 +596,12 @@ act on them without measuring.
   borrows** (`../patterns/low_cu_utilization.md` § Rule out first). *(field, E14)* Fifty tuned rows whose split-K only
   paid on an idle device made the step 18% slower (5742 vs 4853 µs). Deeper split-K buys parallelism from CUs that
   are idle only in the micro-benchmark.
+- §3: **Start from aiter's skinny kernel, then retune its grid.** *(field, E210)* At N=2560, K=5120, m 1–8, two
+  forge runs without this book each ported `gemm_a16w16_skinny_gfx950.py` in their first round (1.46–1.54× the
+  hipBLASLt baseline at m ≤ 4 as delivered, 160 workgroups), then cut its column slab to 10 for 256 workgroups:
+  5.58–5.81 µs at m 1–4. Two runs with this book ported this book's delivered small-m kernels and kept them: 6.29 and
+  6.70 µs at m=1, 6.40 and 7.31 at m=4; the run that kept 160 workgroups at m ≤ 4 was the slower. The book's floor
+  for that shape then read 6.46 µs, and both runs with the book stopped working on m ≤ 8 as at the floor.
 - §3: **A width that is no multiple of the MFMA N still builds:** compute at a wider multiple, load and store only
   the real columns (dead B rows offset past `num_records`, which reads zero). *(field, E29)* N/256 = 72 of 96: +0.5 to
   +7.1% at M ≥ 24, −1% at M ≤ 16; the readings at M ≤ 16, 24 and 40 sit inside that run's A/A spread.
@@ -742,3 +751,4 @@ point or two.
 - E207 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] (N=6144, K=6144, m=1, B cold) the same strip kernel and cache bits on two allocations of the same inputs in one process 13.740 / 12.877 µs (ratio 0.938, the same sign in every run), on the same tensors 13.740 / 13.730 (1.000) (bf16 GEMM) check: checks/gemm__small_m__06_6_memory_side_knobs/check_1.py
 - E208 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] a GEMV (A and B loaded to registers, one output column per wave, whole K) / a 4-wave kernel splitting K over a 16×4 tile with an LDS ring per wave / a 4-wave LDS-ring kernel without a K split (4×4×128): (1, 1024, 7168) 4.328 / 4.949 / 4.296 µs; (2, 1024, 7168) 5.031 / 4.967 / 4.236; (1, 896, 7168) 4.288 / 4.837 / 4.260; (2, 896, 7168) 4.906 / 4.888 / 4.228; GEMV over the per-wave ring 1.10–1.11 at m=1, 0.993–1.003 at m=2; no-split ring over the GEMV 1.004–1.007 at m=1, 1.125–1.153 at m=2 (FlyDSL bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_4.py
 - E209 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] (N=896, K=7168, B 12.25 MiB) a torch row sum of B with fp32 accumulation 19.12 and 19.13 µs in two readings, against 4.30 µs for the 4-wave LDS-ring kernel at m=1 (E174) (torch row sum; FlyDSL bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_2.py
+- E210 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1 a run, four forge runs of 7–8 h on one node, each run's kept kernels timed beside the baseline in one process, graph timer with the cache flushed, 8 paired rounds; no test case] N=2560 K=5120 bf16, m 1–256: runs without the book, each final kernel 5.63 / 5.58 µs at m=1, 5.81 / 5.78 at m=4 (aiter `gemm_a16w16_skinny_gfx950.py` as ported in round 1, 160 workgroups: 1.53 / 1.54× hipBLASLt at m=1; final table m ≤ 8: block_m 8, 10-column slab, block_k 128, 6–8 stages, 2 K waves); runs with the book 6.29 / 6.70 µs at m=1, 6.40 / 7.31 at m=4; baseline (hipBLASLt) 9.56 at m=1; the book's floor then 6.46 µs at m=1 (2.47 + 0.152 µs/MB) (FlyDSL bf16 GEMM; aiter FlyDSL skinny)

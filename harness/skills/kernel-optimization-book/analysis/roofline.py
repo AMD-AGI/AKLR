@@ -18,7 +18,8 @@ Two numbers per workload:
   (kernel time in a replayed graph, caches flushed before each call, rocprofiler-sdk tracer), fitted over a grid
   of shapes. On that timer a kernel that does nothing reads about 4 us and each further launch adds 3.7 us (on
   the wall clock of a replayed graph the same launch costs 0 to 2 us): a floor on this timer is what a kernel is
-  scored against, not what a model step pays.
+  scored against, not what a model step pays. It is the probes' time, not a bound: within about 2 us of the
+  timer's cost of one kernel, real kernels have read under it.
 
 The measured floor exists for the ops that were probed: bf16 gemm, fused_moe (fp4 experts) and
 fp8_paged_mqa_logits. Each law names the test case that measures it (`checks/`); outside the grid it was fitted
@@ -44,14 +45,19 @@ NODE_US = KERNEL_US
 
 
 def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
-    """bf16 GEMM on AKLR's timer: read and compute overlap only partly at small calls, compute alone sets large
-    ones. Fitted on N 512-7168, K 768-7168, m 1-256 (4-110 MB) and N 2304-6144, K 1024-1536, m 512-16384
-    (5-120 GFLOP); residuals within 0.5 us and 3%."""
-    small = 2.47 + 0.152 * megabytes + 0.094 * gigaflops   # checks/probe__gemm_small_m
+    """bf16 GEMM on AKLR's timer: the call's bytes read once, or its MFMAs, or the timer's cost of one kernel,
+    whichever is largest. Bytes: the read probe's fixed cost (1.20 us, 196-256 workgroups of 4 waves, fitted on
+    51-110 MB) plus the bytes at the highest read rate measured. Compute: fitted on N 2304-6144, K 1024-1536,
+    m 512-16384 (5-120 GFLOP), residuals within 3%.
+
+    Near the timer's cost of one kernel (m up to a few hundred) this is an estimate, not a bound: an empty kernel
+    reads 3.40-4.12 us between processes, a real kernel read under it on one GPU of two, and a probe that reads and
+    multiplies (2.47 us + 0.152 us/MB, the law this replaced) was beaten by 13% at 26 MB."""
+    read = 1.20 + megabytes * 1e12 / HBM_READ               # the read probe of probe__gemm_small_m's law shapes
     large = 1.76 + gigaflops / 1.749                        # checks/probe__gemm_large_m
-    floor = max(KERNEL_US, small, large)
-    return floor, "the timer's cost of one kernel" if floor == KERNEL_US else (
-        "read and compute, partly overlapped" if floor == small else "compute")
+    floor = max(KERNEL_US, read, large)
+    return floor, "the timer's cost of one kernel (an estimate)" if floor == KERNEL_US else (
+        "the bytes, read once (an estimate below ~30 MB)" if floor == read else "compute")
 
 
 def moe_floor(megabytes: float) -> tuple[float, str]:
