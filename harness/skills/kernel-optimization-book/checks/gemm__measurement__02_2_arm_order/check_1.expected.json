@@ -1,0 +1,392 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=2048 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004812652867199,
+   "ratio_low": 1.0000693950687591,
+   "ratio_high": 1.0008933051299858,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=2048 order=fixed C B A\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "order": "fixed C B A"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998777810622366,
+   "ratio_low": 0.9995426324751703,
+   "ratio_high": 1.0002130420252753,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=2048 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 2 of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 2 of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0002880814648745,
+   "ratio_low": 0.9999109245274258,
+   "ratio_high": 1.0006653806623507,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=2048 order=shuffled\", [\"same kernel, arm A, shuffled\", \"same kernel, arm C, shuffled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 2048,
+    "order": "shuffled"
+   },
+   "labels": [
+    "same kernel, arm A, shuffled",
+    "same kernel, arm C, shuffled"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000064244457136,
+   "ratio_low": 0.9996457028485374,
+   "ratio_high": 1.0004829613048996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=1 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 1,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999329975710929,
+   "ratio_low": 0.9994031635391225,
+   "ratio_high": 1.0004631124948111,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=1 order=fixed C B A\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 1,
+    "order": "fixed C B A"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000617811637607,
+   "ratio_low": 0.9994735395679814,
+   "ratio_high": 1.000650368969981,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=1 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 2 of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 1,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 2 of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997181209824518,
+   "ratio_low": 0.9990396749579129,
+   "ratio_high": 1.0003970277384509,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=1 order=shuffled\", [\"same kernel, arm A, shuffled\", \"same kernel, arm C, shuffled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 1,
+    "order": "shuffled"
+   },
+   "labels": [
+    "same kernel, arm A, shuffled",
+    "same kernel, arm C, shuffled"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000261876599013,
+   "ratio_low": 0.9993741626942809,
+   "ratio_high": 1.0006786380283101,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=8192 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 8192,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993281960198264,
+   "ratio_low": 0.9986738801749299,
+   "ratio_high": 0.9999829405624525,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=8192 order=fixed C B A\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 8192,
+    "order": "fixed C B A"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999048983900931,
+   "ratio_low": 0.9982349792592825,
+   "ratio_high": 0.9998636523177131,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=8192 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 2 of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 8192,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 2 of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9984347470895307,
+   "ratio_low": 0.9977949915316132,
+   "ratio_high": 0.9990749128390982,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=8192 order=shuffled\", [\"same kernel, arm A, shuffled\", \"same kernel, arm C, shuffled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 8192,
+    "order": "shuffled"
+   },
+   "labels": [
+    "same kernel, arm A, shuffled",
+    "same kernel, arm C, shuffled"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997485072380337,
+   "ratio_low": 0.9991147124344687,
+   "ratio_high": 1.0003827040933833,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=320 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 320,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999241221571665,
+   "ratio_low": 0.9996094663857488,
+   "ratio_high": 1.00023887697552,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=320 order=fixed C B A\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 3 (last) of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 320,
+    "order": "fixed C B A"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 3 (last) of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999639264368676,
+   "ratio_low": 0.999677983564162,
+   "ratio_high": 1.0002499510992373,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=320 order=fixed A B C\", [\"same kernel, slot 1 of fixed order\", \"same kernel, slot 2 of fixed order\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 320,
+    "order": "fixed A B C"
+   },
+   "labels": [
+    "same kernel, slot 1 of fixed order",
+    "same kernel, slot 2 of fixed order"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999171313040801,
+   "ratio_low": 0.9995859308709811,
+   "ratio_high": 1.0002484414763455,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6288 k=7168 dtype=fp8_per_tensor m=320 order=shuffled\", [\"same kernel, arm A, shuffled\", \"same kernel, arm C, shuffled\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6288,
+    "k": 7168,
+    "dtype": "fp8_per_tensor",
+    "m": 320,
+    "order": "shuffled"
+   },
+   "labels": [
+    "same kernel, arm A, shuffled",
+    "same kernel, arm C, shuffled"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998625956789879,
+   "ratio_low": 0.9994625471630798,
+   "ratio_high": 1.0002628043197708,
+   "median": null
+  }
+ ]
+}
