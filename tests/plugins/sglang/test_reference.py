@@ -11,6 +11,8 @@ from tests.plugins.sglang import cases
 @pytest.mark.parametrize("op_case", OpCase.params(cases.BACKEND_POINTS))
 def test_backend_matches_reference(op_case: OpCase) -> None:
     """``check_backend_matches_reference`` in sglang-test: sglang's call on the aiter its image ships."""
+    if op_case.contract_id in cases.SGLANG_0524_CONTRACT_IDS:
+        pytest.importorskip("sglang.srt.models.kimi_k3_amd.gemm")
     op_case.check_backend_matches_reference()
 
 

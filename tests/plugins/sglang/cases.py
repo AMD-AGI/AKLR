@@ -383,6 +383,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (3, 2, 1, 5, 3, 2, False),
         )
     ),
+    # and with the gate's f_b projection and the gated output norm, from the in-projection rows (two heads: 1040
+    # columns)
+    PointSpec(
+        contract_id="kda_chain_verify_gated@1.0",
+        axes={
+            "n_requests": 4,
+            "n_tokens": 12,
+            "n_verify_tokens": 3,
+            "n_heads": 2,
+            "n_slots": 8,
+            "n_lines": 4,
+            "ring_len": 4,
+        },
+        dtypes={
+            "projected": "bfloat16",
+            "conv_weight": "float32",
+            "conv_state": "bfloat16",
+            "cache_indices": "int32",
+            "conv_window": "bfloat16",
+            "window_indices": "int32",
+            "f_b_weight": "bfloat16",
+            "a_log": "float32",
+            "dt_bias": "float32",
+            "ssm_state": "float32",
+            "ring_v": "bfloat16",
+            "ring_k": "bfloat16",
+            "ring_g": "float32",
+            "ring_beta": "float32",
+            "norm_weight": "bfloat16",
+            "output": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="gdn_prefill_group_fp8_quant@1.0",
         axes={
@@ -909,6 +943,9 @@ BACKEND_POINTS: tuple[PointSpec, ...] = tuple(
     else point
     for point in SMALL_POINTS
 )
+# whose baseline is sglang 0.5.24's own code (Kimi-K3.1-Pro's image): test_backend_matches_reference skips them on
+# another sglang
+SGLANG_0524_CONTRACT_IDS = frozenset({"kda_chain_verify_gated@1.0"})
 # whose baseline runs only on gfx950
 GFX950_CONTRACT_IDS = frozenset(
     {
@@ -945,6 +982,7 @@ GFX950_CONTRACT_IDS = frozenset(
         "gated_attention_prefill@1.0",
         "mla_qkv_a_norm@1.0",
         "kda_chain_verify_ring@1.0",
+        "kda_chain_verify_gated@1.0",
         "deepseek_v4_router@1.0",
     }
 )

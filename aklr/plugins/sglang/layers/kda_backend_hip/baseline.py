@@ -11,9 +11,9 @@ from pathlib import Path
 import torch
 
 from aklr.core.contract.baseline import OpBaseline
-from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM
+from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM, split_projection
 
-__all__ = ["KdaChainVerifyRingBaseline"]
+__all__ = ["KdaChainVerifyGatedBaseline", "KdaChainVerifyRingBaseline"]
 
 _SOURCE = Path(__file__).with_name("_kda_verify_gfx950.hip")
 _LIBRARY = "aklr_baseline_kda_verify_gfx950"
@@ -99,3 +99,66 @@ class KdaChainVerifyRingBaseline(OpBaseline):
             float(softplus_threshold) if softplus_threshold is not None else 20.0,
         )
         return {"output": o}
+
+
+class KdaChainVerifyGatedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        projected,
+        conv_weight,
+        conv_state,
+        cache_indices,
+        conv_window,
+        window_indices,
+        f_b_weight,
+        a_log,
+        dt_bias,
+        ssm_state,
+        ring_v,
+        ring_k,
+        ring_g,
+        ring_beta,
+        norm_weight,
+        scale=HEAD_DIM**-0.5,
+        lower_bound=None,
+        eps=1e-5,
+        output=None,
+    ):
+        """sglang 0.5.24's Kimi-K3.1 target verify of a KDA layer on the in-projection's column slices, three launches:
+        the f_b GEMM on f_a (kda_f_b_gemm_hip), kda_verify_gfx950 in ring mode as kda_chain_verify_gfx950 calls it, and
+        o_norm's gated RMSNorm (FusedRMSNormGated, sigmoid)."""
+        from sglang.kernels.ops.attention.fla.fused_norm_gate import rms_norm_gated
+        from sglang.kernels.ops.attention.linear.kda_verify_gfx950 import kda_verify_gfx950
+        from sglang.srt.models.kimi_k3_amd.gemm import kda_f_b_gemm_hip
+
+        heads = a_log.shape[0]
+        mixed_qkv, gate, f_a, b = split_projection(projected, heads)
+        a = kda_f_b_gemm_hip(f_a, f_b_weight.view(heads * HEAD_DIM, HEAD_DIM))
+        o = kda_verify_gfx950(
+            mixed_qkv=mixed_qkv,
+            conv_weight=conv_weight,
+            conv_state=conv_state.transpose(-1, -2),
+            intermediate_conv_window=conv_window.transpose(-1, -2),
+            intermediate_state_indices=window_indices,
+            a=a,
+            b=b,
+            A_log=a_log,
+            dt_bias=dt_bias.reshape(-1),
+            ssm_states=ssm_state,
+            cache_indices=cache_indices,
+            intermediate_states_buffer=None,
+            scale=scale,
+            T=conv_window.shape[1],
+            num_q_heads=heads,
+            num_v_heads=heads,
+            head_k_dim=HEAD_DIM,
+            head_v_dim=HEAD_DIM,
+            lower_bound=lower_bound,
+            cache_ring=True,
+            replayssm_rawv=ring_v,
+            replayssm_rawk=ring_k,
+            replayssm_g=ring_g,
+            replayssm_beta=ring_beta,
+        )
+        return {"output": rms_norm_gated(o[0], gate, norm_weight, None, "sigmoid", eps=eps)}

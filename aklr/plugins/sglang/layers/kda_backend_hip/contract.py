@@ -16,6 +16,7 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    SqnrBound,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
@@ -29,10 +30,17 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.layers.kda_backend_hip.baseline import KdaChainVerifyRingBaseline
-from aklr.plugins.sglang.layers.kda_backend_hip.reference import HEAD_DIM, KdaChainVerifyRingReference
+from aklr.plugins.sglang.layers.kda_backend_hip.baseline import (
+    KdaChainVerifyGatedBaseline,
+    KdaChainVerifyRingBaseline,
+)
+from aklr.plugins.sglang.layers.kda_backend_hip.reference import (
+    HEAD_DIM,
+    KdaChainVerifyGatedReference,
+    KdaChainVerifyRingReference,
+)
 
-__all__ = ["CONTRACTS", "KDA_CHAIN_VERIFY_RING"]
+__all__ = ["CONTRACTS", "KDA_CHAIN_VERIFY_GATED", "KDA_CHAIN_VERIFY_RING"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
@@ -46,6 +54,12 @@ _CONVOLVED = ToleranceBound(absolute_tolerance=2**-16, relative_tolerance=2**-7 
 # FP32 gates: a + dt_bias rounds to FP32 before exp(a_log) scales it, and exp is a hardware
 # approximation; an FP32 transcription of sglang's kernel stays within 1e-5 of the float64 gates.
 _GATE = ToleranceBound(absolute_tolerance=2**-16, relative_tolerance=2**-16)
+# kda_chain_verify_gated: a = f_a @ f_b^T summed in another order lands, next to a BF16 midpoint, on the other
+# neighbour, which moves that key channel's gate (and decay) by up to a few percent, and the head's outputs after it
+# by up to about 1%: a correct kernel keeps the whole tensors far above these SQNRs (60 dB and more for the outputs
+# at N(0, 1) inputs), a wrong head among a batch's falls below
+_GATED_G = SqnrBound(min_sqnr_db=60.0)
+_GATED_OUTPUT = SqnrBound(min_sqnr_db=40.0)
 
 
 def _tensor(
@@ -226,4 +240,101 @@ KDA_CHAIN_VERIFY_RING = OpContract(
     baseline=KdaChainVerifyRingBaseline(),
 )
 
-CONTRACTS = (KDA_CHAIN_VERIFY_RING,)
+_RING_INPUTS = {
+    n: KDA_CHAIN_VERIFY_RING.inputs[n]
+    for n in (
+        "conv_weight",
+        "conv_state",
+        "cache_indices",
+        "conv_window",
+        "window_indices",
+        "a_log",
+        "dt_bias",
+        "ssm_state",
+        "ring_v",
+        "ring_k",
+        "ring_g",
+        "ring_beta",
+        "scale",
+        "lower_bound",
+    )
+}
+
+KDA_CHAIN_VERIFY_GATED = OpContract(
+    contract_id="kda_chain_verify_gated@1.0",
+    op_type="kda_backend_hip",
+    description=(
+        "Kimi-K3.1's KDA layer between its in-projection and o_proj in a speculative chain verify, ReplaySSM ring "
+        "mode: kda_chain_verify_ring@1.0 with the gate's input and the output's gated norm. Token t's in-projection "
+        "row holds, in order, its convolution input (mixed_qkv: every query head's channels, then every key "
+        "head's, then every value head's), the output gate (n_heads * 128), the gate's low-rank input f_a (128) "
+        "and beta's input b (n_heads), then padding to a multiple of 8. The gate's input of head h is a = f_a @ "
+        "f_b_weight[h]^T rounded to BF16; with it the chain verify runs as kda_chain_verify_ring@1.0 with a lower "
+        "bound: its convolution windows and rings, and its output o rounded to BF16. Each token's head output is "
+        "then o * rsqrt(mean(o**2) + eps) * norm_weight * sigmoid(gate), rounded to BF16; a padding request's "
+        "is zero. ssm_state, conv_state, the other ring rows, unindexed slots and lines and all other inputs are "
+        "preserved."
+    ),
+    axes={
+        "n_requests": KDA_CHAIN_VERIFY_RING.axes["n_requests"],
+        "n_verify_tokens": KDA_CHAIN_VERIFY_RING.axes["n_verify_tokens"],
+        "n_tokens": KDA_CHAIN_VERIFY_RING.axes["n_tokens"],
+        "n_heads": KDA_CHAIN_VERIFY_RING.axes["n_heads"],
+        "conv_dim": KDA_CHAIN_VERIFY_RING.axes["conv_dim"],
+        "projection_dim": derived_axis(
+            "In-projection columns: the convolution input, the output gate, f_a and b, padded to a multiple of 8.",
+            f"(4 * n_heads * {HEAD_DIM} + {HEAD_DIM} + n_heads + 7) // 8 * 8",
+        ),
+        "n_slots": KDA_CHAIN_VERIFY_RING.axes["n_slots"],
+        "n_lines": KDA_CHAIN_VERIFY_RING.axes["n_lines"],
+        "ring_len": KDA_CHAIN_VERIFY_RING.axes["ring_len"],
+    },
+    constraints=KDA_CHAIN_VERIFY_RING.constraints,
+    inputs={
+        "projected": _tensor(
+            "Each token's in-projection row; a request's tokens are consecutive rows, in chain order.",
+            ("n_tokens", "projection_dim"),
+            _BF16,
+        ),
+        **{
+            n: _RING_INPUTS[n]
+            for n in ("conv_weight", "conv_state", "cache_indices", "conv_window", "window_indices")
+        },
+        "f_b_weight": _tensor(
+            "The gate's up-projection: head h's key channel k is row k of f_b_weight[h] dotted with f_a.",
+            ("n_heads", HEAD_DIM, HEAD_DIM),
+            _BF16,
+            lifetime="weight",
+        ),
+        **{n: _RING_INPUTS[n] for n in ("a_log", "dt_bias", "ssm_state", "ring_v", "ring_k")},
+        "ring_g": _ring("gates (log decays)", ("n_slots", "n_heads", "ring_len", HEAD_DIM), _FP32, _GATED_G),
+        "ring_beta": _RING_INPUTS["ring_beta"],
+        "norm_weight": _tensor("The output norm's weight.", (HEAD_DIM,), _BF16, lifetime="weight"),
+        "scale": _RING_INPUTS["scale"],
+        "lower_bound": ScalarSpec(
+            description="The gate's lower bound (Kimi-K3.1's checkpoint: gate_lower_bound).",
+            dtype=DType.FLOAT32,
+            values=(-5.0,),
+        ),
+        "eps": ScalarSpec(
+            description="The output norm's epsilon (Kimi-K3.1's checkpoint: rms_norm_eps, 1e-5).",
+            dtype=DType.FLOAT32,
+            interval=(2.0**-126, 1.0),
+            default=1e-5,
+        ),
+    },
+    outputs={
+        "output": TensorSpec(
+            description="Each token's normalized and gated head outputs, o_proj's input; zero for a padding request's.",
+            shape=("n_tokens", "n_heads", HEAD_DIM),
+            dtype=_BF16,
+            error_bounds=_GATED_OUTPUT,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=KdaChainVerifyGatedReference(),
+    baseline=KdaChainVerifyGatedBaseline(),
+)
+
+CONTRACTS = (KDA_CHAIN_VERIFY_RING, KDA_CHAIN_VERIFY_GATED)
