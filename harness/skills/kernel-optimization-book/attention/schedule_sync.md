@@ -21,9 +21,9 @@ sources:
 > single `vmcnt` and LDS-DMA waits are in `../gemm/schedule_and_locality.md` §3–§4 and
 > `../gemm/datapath.md` §4; how to rank scheduling arms is in `attribution.md` §2
 > and §5. This card adds what attention adds. Regime first: when co-resident waves already fill the
-> MFMA shadow (no bare VALU between MFMAs), reordering rarely pays; where bare VALU remains it still can, and it
-> paid more at 2 waves/SIMD than at 3 (§4). At one workgroup per CU, interleaving inside the workgroup is the only
-> cover (`registers_occupancy.md` §8).
+> MFMA shadow (no bare VALU between MFMAs), reordering rarely pays; where bare VALU remains it still can, and in
+> the one loop timed for it the gain shrank as waves per SIMD grew (§9). At one workgroup per CU, interleaving
+> inside the workgroup is the only cover (`registers_occupancy.md` §8).
 >
 > Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
 > Use them for direction and order of magnitude, not as targets.
@@ -120,20 +120,20 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §2.
 - **A register fence inside a compute cluster: price each site, do not relax it by default.** On a FlyDSL fp8 dense
   MLA decode (96 heads, one query row, page size 1), relaxing the `sched_barrier(0)` after each logits MFMA to
   `0x008` let LLVM sink the LDS reads it kept in flight (the wait before the logits MFMAs went from `lgkmcnt(2)` to
-  mostly `lgkmcnt(1)`) and was 2.2% / 3.2% / 2.8% slower at batch 8 / 32 / 112, gaps that can differ by GPU and are
-  to be timed at your shape, and within 2% at batch 2; relaxing the fence after each P·V MFMA was within 0.7% at
-  every batch *(field, E12)*. A fence beside a source-level read prefetch stays mask 0 (below); elsewhere count
+  mostly `lgkmcnt(1)`) and was 2.3% / 3.2% slower at batch 8 / 32, gaps that can differ by GPU and are to be timed
+  at your shape, and no different (within 2%) at batch 2 and 112; relaxing the fence after each P·V MFMA was within
+  2% at every batch *(field, E12)*. A fence beside a source-level read prefetch stays mask 0 (below); elsewhere count
   `naked_work` (VALU and TRANS between adjacent MFMAs) and the `lgkmcnt` depth in the ISA before timing it.
 - On the same decode the fences at the compute/memory cluster boundaries were scheduling no-ops: relaxed to `0x008`
-  the ISA was byte-identical, deleted 2 instructions moved, and neither was more than 0.2% from the deployed kernel
-  at batch 2–112 *(field, E65)*. One kernel's fences differ by an order of magnitude in value: diff the ISA per site
-  first, and time only the sites where something moves.
+  the ISA was byte-identical, deleted 2 instructions moved, and neither was more than 0.1% from the deployed kernel
+  at batch 2–32 or more than 2% at batch 112 *(field, E65)*. One kernel's fences differ by an order of magnitude
+  in value: diff the ISA per site first, and time only the sites where something moves.
 - An MFMA-only fence makes MFMAs close ranks on both sides, leaving the fenced block with no cover.
 - **A source-level LDS read prefetch can collapse; count the reads in flight in the ISA.** LLVM sinks each read
   beside its MFMA. On the fp8 dense MLA decode, a `sched_barrier(0)` after each logits MFMA keeps the 3-deep source
   prefetch at 2 reads in flight (`lgkmcnt(2)` against 0 or 1 without), same VGPRs, and was worth 4.0% / 6.3% / 6.1% /
   5.3% at batch 8 / 32 / 64 / 112 (the 4.0% can differ by GPU) and within 2% at batch 2 *(field, E44)*
-  (`../gemm/schedule_and_locality.md` §3). Relaxing that fence to `0x008` already loses 2–3% (above).
+  (`../gemm/schedule_and_locality.md` §3). Relaxing that fence to `0x008` already loses 2.3–3.2% at batch 8–32 (above).
 
 ## 5. `s_setprio`
 - Only bits [1:0] count: priorities 0–3. When every wave of a workgroup runs the same stream, the level does not
@@ -263,13 +263,15 @@ In FlyDSL: `../flydsl/attention.md` § schedule_sync §8.
 - **Dose: start at the target body's ring depth and time one step below and above it.** In the same loop, MFMAs past
   the ring depth bought no further cover, and what an over-dose cost depended on occupancy: at 2 waves per SIMD with
   ring depth 2, dose 8 was 4.5% slower than dose 2; at 1 wave with depth 2, dose 4 was 2.3% faster than dose 2; every
-  other dose pair at 1, 2 and 4 waves was within 2% *(field, E32)*. Gaps this small can differ by GPU.
+  other dose pair at 1, 2 and 4 waves was within 2% *(field, E32)*. Gaps this small can differ by GPU and are to be
+  timed at your occupancy.
 - **Place the hand-off right after the reads it covers.** Placed after the next GEMM, the same 8 MFMAs cover nothing
   in that loop: 7.8–8.7% slower than right after the burst at 1 wave per SIMD, 3.4–4.8% at 2 (a gap that can differ
   by GPU), within 2% at 4 *(field, E61)*.
 - Ask who covers the wait left behind. If the moved MFMAs hid a drain before a barrier (`lgkmcnt(0)` and `s_barrier`
   after LDS writes), moving them exposes it: in the same loop with such a drain, the 8-MFMA hand-off was 4.4% slower
-  at 1 wave per SIMD, 9.7% at 2 and 6.0% at 4 *(field, E62)*, where without the drain it gained (first bullet).
+  at 1 wave per SIMD (a gap that can differ by GPU), 9.7% at 2 and 6.0% at 4 *(field, E62)*, where without the drain
+  it gained (first bullet).
 - Deepen the read ring first, then hand MFMAs into what is still exposed. In the same loop, grouping all 8 reads in
   the burst was 20.5% faster than a 2-deep ring with the hand-off at 1 wave per SIMD, 8.3% at 2 and 5.3% at 4, and
   within 2% of a 4-deep ring with the hand-off at every occupancy; a 4-deep ring with 4 MFMAs handed was 6.4% faster
@@ -383,7 +385,7 @@ Wall and throughput percentages are signed
 - E9 [2026-09, gfx950, FlyDSL ?, N=?, lab A/B with a same-binary null control] deleting the `_sched_barrier(0)` at the head of the memory cluster: −1.5%, spill 31 → 35 and two scratch ops in the fast loop; a half-open mask `0x100` (DS reads only): flat (FlyDSL dualwave_swp attention forward, d64 B4 Hq64 Hkv8 S8192 causal)
 - E10 [2026-08, gfx950, FlyDSL ?, N=2, two readings against the batch's controls, palindromic] `SBSM=0`, dropping only the `_sched_barrier(0)` inside `softmax_half` (before its row-sum MFMAs): spill 4, 246 instructions, 1.8961/1.8718 ms, −2.5% (gpt-oss D=64 attention forward, dual-wave, B=4)
 - E11 [2026-09, gfx950, FlyDSL ?, N=5, 5–6 palindromic passes per arm] partial `sched_barrier` masks, the fences they were applied to not named in the record: `0x008` −0.15%, `0x002` −0.20%, an added fence after the row-sum MFMAs −0.12% (step 17); `0x8`/`0xA` on the 6 folded cluster syncs −0.21%, `0x40A` −0.50%, the same masks on the 4 cluster-head fences −0.29% (step 18) (gpt-oss D=64 attention forward, dual-wave, B=4)
-- E12 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; ISA read per arm] the `sched_barrier(0)` after each logits MFMA relaxed to `0x008`, time ratio deployed / relaxed: batch 2 0.997, 8 0.978, 32 0.968, 112 0.972; the wait before the logits MFMAs `lgkmcnt(2)` (36 MFMAs) → mostly `lgkmcnt(1)` (30); the fence after each P·V MFMA relaxed: 0.9996, 1.005, 1.006, 1.005 (FlyDSL fp8 dense MLA decode over paged fp8 KV, 96 heads, query length 1, page size 1, 112431-entry page table) check: checks/attention__schedule_sync__04_4_sched_barrier_fences_price_each_site/check_3.py
+- E12 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; ISA read per arm] the `sched_barrier(0)` after each logits MFMA relaxed to `0x008`, time ratio deployed / relaxed: batch 2 0.997, 8 0.977, 32 0.968, 112 0.981 (0.957–1.007 across the runs, no difference); the wait before the logits MFMAs `lgkmcnt(2)` (36 MFMAs) → mostly `lgkmcnt(1)` (30); the fence after each P·V MFMA relaxed: 1.000, 1.005, 1.006, 1.020 (0.990–1.051 across the runs) (FlyDSL fp8 dense MLA decode over paged fp8 KV, 96 heads, query length 1, page size 1, 112431-entry page table) check: checks/attention__schedule_sync__04_4_sched_barrier_fences_price_each_site/check_3.py
 - E13 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; final ISA of each arm read] `s_setprio` level 2 and 3 over QK and P·V against the deployed level 1: time ratio 0.9998–1.0000 at n_q × n_kv 1024², 4096², 256 × 8192; the ISA differs only in the immediates (FlyDSL fp8 MLA prefill, 12 heads, D_qk 192, D_v 128, not causal, plain launch) check: checks/attention__schedule_sync__05_5_s_setprio/check_1.py
 - E14 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] `s_setprio` kept with immediate 0 against the deployed level-1 windows over QK and P·V, ratio 1.000 / 1.006 / 1.006 at n_q × n_kv 1024² (48 workgroups) / 4096² (192) / 256 × 8192 (split-K 8, 96) (FlyDSL fp8 MLA prefill, 12 heads, D_qk 192, D_v 128, not causal) check: checks/attention__schedule_sync__05_5_s_setprio/check_1.py
 - E15 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] P·V window released before its phase barrier against after it (deployed): ratio 0.9996 / 0.9993 / 0.9998 at 1024² / 4096² / 256 × 8192 (FlyDSL fp8 MLA prefill, 12 heads, D_qk 192, D_v 128, not causal) check: checks/attention__schedule_sync__05_5_s_setprio/check_3.py
@@ -426,4 +428,4 @@ Wall and throughput percentages are signed
 - E62 [2026-11, gfx950 (MI355X), hipcc (HIP 7.15; no FlyDSL kernel), N=3, graph timer with the cache flushed, run again on a second GPU] loop with LDS writes drained (`lgkmcnt(0)` + `s_barrier`) before the burst, ring depth 2: 8 MFMAs handed over no hand-off 1.044 / 1.097 / 1.060 at 1 / 2 / 4 waves per SIMD (the HIP hand-off loop of E31) check: checks/attention__schedule_sync__09_9_moving_work_into_exposed_segments/check_1.py
 - E63 [2026-11, gfx950 (MI355X), hipcc (HIP 7.15; no FlyDSL kernel), N=3, graph timer with the cache flushed, run again on a second GPU] all 8 reads grouped in the burst with 8 MFMAs handed over ring 2 with 8 handed: 0.795 / 0.917 / 0.947 at 1 / 2 / 4 waves per SIMD; over ring 4 with 8 handed: 1.019 / 1.003 / 0.998; grouped without hand-off over ring 4 with 4 handed: 1.064 / 1.036 / 1.007 (the HIP hand-off loop of E31) check: checks/attention__schedule_sync__09_9_moving_work_into_exposed_segments/check_1.py
 - E64 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; `vmcnt(0)` counted in the final ISA] DMA to an LDS pointer taken off the ring allocation over the deployed pointer built by `inttoptr`: 1.186 (64 tokens, 128 workgroups, 8 chunks per wave), 1.046 (128 tokens, 256, 8), 1.061 (136 tokens, 136, 16), 1.024 (256 tokens, 256, 16), 1.031 (128 tokens, 512 forced, 4), 1.027 (256 tokens, 512 forced, 8); `vmcnt(0)` in the ISA 1 → 5 at 256 tokens, 10 → 14 at 64; the deployed hand wait `vmcnt(N)` replaced by `vmcnt(0)`: 1.164, 1.054, 1.034, 1.009, 1.033, 1.026 (same order); outputs equal to the deployed kernel's (FlyDSL sparse-MLA decode producer with a 2-slot LDS-DMA ring, 16 heads, top-k 2048) check: checks/attention__schedule_sync__10_10_pipelining_and_dma/check_3.py
-- E65 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; ISA read per arm] the compute/memory cluster-boundary fences deleted, or relaxed to `0x008`: ISA with `0x008` byte-identical, deletion moved 2 instructions; ratio arm / deployed 0.999–1.002 at batch 2, 8, 32, 112 (FlyDSL fp8 dense MLA decode over paged fp8 KV, 96 heads, query length 1, page size 1) check: checks/attention__schedule_sync__04_4_sched_barrier_fences_price_each_site/check_3.py
+- E65 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU; ISA read per arm] the compute/memory cluster-boundary fences deleted, or relaxed to `0x008`: ISA with `0x008` byte-identical, deletion moved 2 instructions; ratio arm / deployed 0.999–1.000 at batch 2, 8, 32; at batch 112 0.986 deleted and 1.014 relaxed (0.954–1.034 across the runs, no difference) (FlyDSL fp8 dense MLA decode over paged fp8 KV, 96 heads, query length 1, page size 1) check: checks/attention__schedule_sync__04_4_sched_barrier_fences_price_each_site/check_3.py

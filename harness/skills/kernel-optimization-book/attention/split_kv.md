@@ -7,7 +7,7 @@ gens: [gfx950]
 dtypes: [bf16, fp8]
 regimes: [few query rows, long KV, split-kv, mla, sparse, paged]
 flydsl: 0.3.2
-basis: measured N=3 (graph timer with the cache flushed, every check run again on a second GPU; E61 N=2); §2 column length, §4 attribution at fixed work, §6 gather bound, partial write and compute probe, §7, §8 and Unverified records rest on field records, each with its N under Evidence
+basis: measured N=3 (graph timer with the cache flushed, every check run again on a second GPU; E61 N=2); §2 column length, §6 gather bound, §7, §8 and Unverified records rest on field records, each with its N under Evidence
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_gfx950.py:1010
   - ROCm/FlyDSL@dd8373349:kernels/attention/mla_fwd_decode.py:63
@@ -65,16 +65,18 @@ combine → `grid_dispatch.md` §3; GEMM-side split-K → `../gemm/small_m.md` �
 - On the MLA decode above (online merge, waves splitting the partials), one 64-lane wave per (row, head) made the
   whole call 17% slower than 256 lanes at 32 partials (batch 8, 768 pairs); at 16 and 11 partials the gap was 3.3%
   and 2.3%, a gain this small can differ by GPU and is to be timed at the reader's own shape; at 4 partials (batch
-  60) one wave was level with 256 lanes and 5.7% faster than 512. 256 lanes beat 512 by 2.2–4.2% at batch 16–60,
-  level at 8 *(field, E60)*.
+  60) one wave made no difference against 256 lanes and was 5.7% faster than 512. 256 lanes beat 512 by 2.2–4.2% at
+  batch 16–60 and made no difference at 8 *(field, E60)*: small gains, which can differ by GPU and are to be timed at
+  the reader's own shape before they are relied on.
 - Too few combine workgroups: split the value dimension into disjoint column slices, each its own workgroup
   (bit-identical). Each slice recomputes the split weights from the LSE column. In a standalone Triton combine
   (D 512, two-pass, one wave per workgroup) with 16 partials, 2–8 slices took 19–29% off at 96–512 unsliced
   workgroups and 2–4 slices 12–20% at 1536; with 32 partials at 224, 4 and 8 slices took 37–39% off and 2 slices
   3.4% (small: time it at your shape). The gain reverses as the total grid grows: 8 slices of 1536 (12288
   workgroups, 48 per CU) cost 19–27% more, and at 6144 unsliced workgroups 2 / 4 / 8 slices cost 4% / 11% / 47%
-  more. With 4 partials slicing made no difference (224 workgroups) *(field, E61)*. Keep unsliced × slices at or
-  under about 6000 workgroups (24 per CU) on 256 CUs, and re-measure behind your producer.
+  more (the 4% is small enough to differ by GPU). With 4 partials slicing made no difference (224 workgroups)
+  *(field, E61)*. Keep unsliced × slices at or under 6144 workgroups (24 per CU on 256 CUs), the largest total
+  that gained; every arm at 12288 lost. Re-measure behind your producer.
 
 ## 2. Merging producer and combine: a persistent, cooperative rendezvous
 The merged form that paid has every producer workgroup of a row publish, wait at a rendezvous and then merge its
@@ -118,15 +120,16 @@ rendezvous as existing kernels write it.
   That kernel's tag, `dispatch.id` xor `queue.ptr`, can repeat; do not copy it (§3 gives one whose kept bits depend
   on every low bit of both inputs).
 
-Against two kernels the merge saved 3.1–5.9% at 30–120 rows × 2–8 splits *(field, E62)*. Its outputs equalled the
+Against two kernels the merge saved 3.1–5.9% at 30–120 rows × 2–8 splits *(field, E62)*, small enough to differ by
+GPU and to be timed at the reader's own shape. Its outputs equalled the
 two-launch path bit for bit at 2–6 splits, and 70 elements (1 bf16 ulp) apart at 8 splits *(field, E64)*: the
 merge's reduction order can differ from the combine's, so compare bitwise only where both merge in the same order,
 and otherwise hold the merged form to the combine's SNR.
 
 The poll: make the polled load atomic or volatile; a plain load in a store-free loop is loop-invariant to LLVM
-and gets hoisted. In a bounded wait that polls with an atomic, a sleep in the loop made no difference: `s_sleep(8)`
-and `s_sleep(2)` against no sleep were within 0.5% on the MLA decode at 30 rows × 8 splits and 120 rows × 2
-*(field, E65)*.
+and gets hoisted. In a bounded wait that polls with an atomic, a sleep in the loop made no difference: neither
+`s_sleep(8)` nor `s_sleep(2)` changed the time against no sleep on the MLA decode at 30 rows × 8 splits and
+120 rows × 2 *(field, E65)*.
 
 **Bounded wait.** Each split publishes its partial, waits `vmcnt(0)`, and sets its bit in an arrival word tagged
 with the launch (§3's word and tag). The split whose bit completes the mask merges its own share of the output;
@@ -139,16 +142,17 @@ each share is merged by exactly one split, in split order, so the output bits do
 MLA decode the outputs were the same bits whether each split or the completer merged the shares, at 30–120 rows ×
 2–8 splits *(field, E64)*.
 - Each split merging its own 1/S slice of the 512 output columns, against the last split to arrive merging all of
-  them: on the MLA decode, 10.3% faster at 30 rows × 8 splits and level (under 1%) at 2–6 splits (40–120 rows), all
-  at 240 CTAs *(field, E62)*; past the CUs the last-arrival merge was faster, by 3.4% at 270 CTAs and 14% at 300
-  *(field, E63)*. At 8 splits that kernel also switches to every thread publishing the whole partial, so the split
-  count and the publish scheme change together there. Merge per-split slices at 8 or more splits a row with the row
-  resident; below that the simpler last-arrival merge costs nothing. The 16-head DSA decode does the same; its case
+  them: on the MLA decode, 10.3% faster at 30 rows × 8 splits and no difference at 2–6 splits (40–120 rows), all
+  at 240 CTAs *(field, E62)*; past the CUs the last-arrival merge was faster, by 14% at 300 CTAs and by 3.4% at 270,
+  a gap small enough to differ by GPU *(field, E63)*. At 8 splits that kernel also switches to every thread
+  publishing the whole partial, so the split count and the publish scheme change together there. Merge per-split
+  slices at 8 splits a row with the row resident, the one such place measured; at 2–6 splits the simpler
+  last-arrival merge costs nothing. The 16-head DSA decode does the same; its case
   is [dsa_sparse_mla_16_heads.md](../cases/dsa_sparse_mla_16_heads.md).
 - A 64-head DSA decode merges each split's share in the producer launch the same way, wave 0 polling per-split
-  flags by ballot with the same bound; its tag is weaker than §3's. On the MLA decode this form beat the two-launch
-  one at every resident place, speedup 1.03–1.06 at 30–120 rows × 2–8 splits, not shrinking with rows
-  *(field, E62)*.
+  flags by ballot with the same bound; its tag is weaker than §3's. On the MLA decode the two-launch form took
+  3.1–5.9% more time than the in-launch merge at 30–120 rows × 2–8 splits (240 CTAs on 256 CUs) *(field, E62)*:
+  a gain this small can differ by GPU, so time it at your shape before relying on it.
 - **A waiter reads its partners' maxima, sums and partials after its wait, never before.** A load issued ahead of
   the wait returns the partner's stale words: on the MLA decode a merge that read them without waiting returned
   0.20–1.56 million wrong elements over 4 calls at every split count tested (2–8 splits, 30–120 rows)
@@ -161,17 +165,18 @@ MLA decode the outputs were the same bits whether each split or the completer me
   ticket fold's tail over the split launch alone was 36.2 µs at 64 splits a row (about 0.56 µs per split), 9.0 at
   16, 5.2 at 8, 5.8 at 4 and 4.8 at 2, against 4.3–4.8 µs for the separate reduce launch it replaced. The fold took
   3.71× the time of split + reduce at 64 splits (1 token, 64 CTAs) and 1.30× at 16 (8 tokens), 3.4% and 3.6% more
-  at 8 and 4 splits (32 and 128 tokens; small, can differ by GPU), and was level at 2 (256 tokens)
+  at 8 and 4 splits (32 and 128 tokens; small, can differ by GPU), and made no difference at 2 (256 tokens)
   *(field, E66)*. On the FlyDSL MLA decode of §2 (5 query rows × 128 heads, D 512) the last arrival merging the
-  whole row took 10.5% more time than a combine launch at 15 splits and 5.0% at 8, and 3.3% and 5.2% less at 4 and
-  2, all at 10–120 rows on 256 CUs *(field, E68)*. What decides is the splits per row times the round trip, not
-  rows against CUs: above 8 splits a row keep a separate reduce or let every split merge a slice (§2); at 2–4 the
-  fold tied or won; at 4–8 time both on your kernel.
+  whole row took 10.5% more time than a combine launch at 15 splits and 5.0% at 8, 3.2% less at 4 (small, can differ
+  by GPU) and 5.2% less at 2, all at 10–120 rows on 256 CUs *(field, E68)*. What decides is the splits per row
+  times the round trip, not rows against CUs: at 15–64 splits a row keep a separate reduce or let every split
+  merge a slice (§2); at 8 the fold lost 3.4–5.0% on both kernels; at 4 the two kernels moved in opposite
+  directions by small gaps, so time both on yours; at 2 the fold tied or won.
 - **The producer pays for the reduce.** The reduce's live registers sit on the whole producer, and the
   tail that the next launch used to overlap is now exposed. On the Triton split-K DSA decode, the fold made the
   producer kernel 9.5% slower at 2 splits a row and 5.87× slower at 64 (7.46 → 43.6 µs), and its VGPRs grew
   291 → 324, 369 → 438–440 and 458 → 512 with 6–8 spills *(field, E66)*. Compare the fold with the producer plus
-  the separate reduce, not with the producer alone: at 2 splits those were level.
+  the separate reduce, not with the producer alone: at 2 splits those made no difference.
 - **No agent-scope fence in the epilogue; its price grows with the workgroups that fence at once.** On the Triton
   ticket fold an agent-scope release cost 0.4 µs at 64 CTAs (no difference), 0.8 µs at 128, 1.1 µs at 256 and
   3.5–8.5 µs at 512; with the acquire as well the fold took 5–20% more time at 128–512 CTAs *(field, E66)*. In a
@@ -224,9 +229,9 @@ MLA decode the outputs were the same bits whether each split or the completer me
   equal share `[i·B/NCTA, (i+1)·B/NCTA)`. On a FlyDSL dense fp8 MLA decode (96 heads, one query, page size 1,
   lengths uniform in 1–112431, one resident CTA per CU on 256 CUs), one chunk size took 9–25% off per-row chunk
   sizes on the same grid at batch 8–112, and 10–52% off a 2048-CTA grid of per-row chunks *(field, E70)*. The CTA
-  count is a separate choice: one round (256 CTAs) took 21% less time than two (512) at batch 8 and 6.5% less at
-  batch 32, was level at batch 64–96, and took 2.8% more at batch 112, a gap small enough to differ by GPU
-  *(field, E70)*. Above about 64 rows, race one round against two on your kernel.
+  count is a separate choice: two rounds (512 CTAs) took 21% more time than one (256) at batch 8 and 6.5% more at
+  batch 32, made no difference at batch 64–96, and took 2.8% less at batch 112, a gap small enough to differ by GPU
+  *(field, E70)*. From 64 rows up, race one round against two on your kernel.
 - **One workgroup per CU is a cliff.** A grid just above a whole round (`num_cu` × resident CTAs per CU) puts a
   second, nearly empty round on the wall. On that MLA decode (one resident CTA per CU), 279 and 320 CTAs (1.09 and
   1.25 per CU) took 1.46–1.83× the time of 256 at batch 8, 32 and 112, and 1.60–1.75× the time of 241 (0.94 per CU)
@@ -238,10 +243,15 @@ MLA decode the outputs were the same bits whether each split or the completer me
   where the common chunk size left fewer than 512 chunks and the CTAs past the chunk count exit at once, it made no
   difference *(field, E71)*. Count the CTAs that carry work, and read the kernel's residency (LDS, VGPRs) before
   choosing the grid.
-- **Attribute grid shape only at fixed total work.** *(field, E19)* A sequence-length sweep priced half-filled
-  rounds at +11.6%; *(field, E20)* at fixed total work, 1.5 → 3.0 CTA/CU bought 0.4% while the combine got
-  32% slower.
-  The objective is producer plus combine.
+- **Attribute grid shape only at fixed total work, and judge it on producer plus combine.** A sweep over sequence
+  length mixes partly filled rounds into the comparison; hold the batch and inputs fixed and change only the CTAs.
+  More CTAs mean more partials, and the combine grows about linearly with them: on the dense fp8 MLA decode above
+  (one resident CTA per CU, 256 CUs) it took 7.3 / 12.9 / 19.1 / 24.2 µs for 256 / 512 / 768 / 1024 partials at
+  batch 8, 1.43–1.96× per doubling of the partials at batch 8 and 32 *(field, E76)*. The producer is not free
+  either: two rounds cost it 17% at batch 8 and 5.5% at batch 32, four rounds another 29% and 10%, and the call
+  (producer plus combine) 21% / 35% and 6.4% / 13%. At batch 112 two rounds took 2.7% less time than one, for the
+  producer and for the call, a gap small enough to differ by GPU, and four rounds made no difference against two
+  *(field, E76)*. Measure both parts at your batch.
 
 ## 5. Split rules
 - **The fastest split size depends on the batch, and not monotonically.** On a Triton paged GQA decode (16 query /
@@ -299,13 +309,17 @@ MLA decode the outputs were the same bits whether each split or the completer me
     billed at 5 lines per 576 B row, random gathers whose rows repeat across tokens read 7.0–7.2 TB/s, above the
     5.72 TB/s of a contiguous read with the same code *(field, E75)*, so a "bandwidth" from such a fit is not HBM
     bandwidth.
-- **Price the partial write by skipping it.** *(field, E44)* On an fp8 MLA decode, skipping it took 4.5% off the
-  call. Staging the bf16 partials in LDS and storing them 16 B per lane, contiguous across lanes, in place of 8 B per
-  lane into head rows 1 KB apart, took 0.8–3.4% off, every shape faster (§7's rule for gathers, applied to stores).
-- Before compute-side work, run the compute-additivity probe on the producer (`attribution.md` §9).
-  *(field, E29)* Four times the P·V MFMAs cost +7%. *(field, E30)* Waves spent
-  ~54% of their cycles in `SQ_WAIT_ANY` and ~20% issuing; *(field, E31)* deeper steady-state gather prefetch
-  lost 4.6–18%: more random 128 B requests in flight only queued.
+- **Price the partial write by skipping it** before reworking its layout: a layout change cannot buy more than the
+  skip shows. On the 16-head DSA decode above, whose bf16 partials are already stored 16 B per lane, contiguous
+  across the lanes of a head, skipping the partial stores (outputs wrong) made no difference at 8, 18, 78 and
+  128 tokens (16 / 8 / 2 / 2 splits) and took 2.1% off at 48 tokens (4 splits), a gap small enough to differ by
+  GPU *(field, E77)*. Splitting each 16 B store into two 8 B stores made no difference at 8–128 tokens
+  *(field, E78)*.
+- Before compute-side work, run the compute-additivity probe on the producer (`attribution.md` §9) at each split
+  count you serve. On that DSA decode, issuing every P·V MFMA four times into the same accumulator (16 → 64 per
+  wave per chunk, no extra traffic) cost 11–15% at 18–78 tokens (8–2 splits), 5.9% at 8 tokens (16 splits),
+  5.4% at 128 (2 splits) and 3.8% at 256 (1 split; small, can differ by GPU) *(field, E77)*: where the probe
+  costs this much, compute is not hidden under the gathers and compute-side work can pay.
 
 ## 7. Gathers: unique lines and the index distribution
 - **Under uniform random indices the currency is unique 128 B lines per row (L2 misses).** *(field, E32)* On a
@@ -371,6 +385,15 @@ act on them without measuring.
 - §5, on a Triton split-K decode: **pin every other launch parameter when sweeping splits.** *(field, E23)* A
   launcher heuristic dropped `num_warps` when the split count rose: +21.8%; with `num_warps` pinned the same split
   read −0.4%.
+- §4, on a decode producer with two resident CTAs per CU: *(field, E19)* a sequence-length sweep put half-filled
+  last rounds up to 11.6% above the line through whole rounds; *(field, E20)* at fixed total work, 1.5 → 3.0 CTA/CU
+  bought the producer 0.4% while the combine got 32% slower.
+- §6, on a dense fp8 MLA decode: *(field, E44)* skipping the partial write took 4.5% off the call, and staging the
+  bf16 partials in LDS to store them 16 B per lane, contiguous across lanes, in place of 8 B per lane into head rows
+  1 KB apart, took 0.8–3.4% off.
+- §6, on a gather-bound sparse-MLA decode producer: *(field, E30)* waves spent ~54% of their cycles in
+  `SQ_WAIT_ANY` and ~20% issuing; *(field, E31)* deeper steady-state gather prefetch lost 4.6–18%: more random
+  128 B requests in flight only queued.
 
 ## Evidence
 
@@ -392,7 +415,6 @@ language, or bare graph nodes. "Decode-step score" is that tuning run's ruler: t
 - E23 [2026-09, gfx950, Triton (split-K decode in sglang), N=?, isolated graph race] seq=12, `kv_splits` 16 → 32: 11.7527 → 14.3177 µs (+21.8%); the −0.41% with `num_warps` forced to 4 and the attribution to the launcher dropping `num_warps` are unverified
 - E27 [2026-09, gfx950, Triton (a plain gather), N=?, ?] random rows from a 576 MB pool: 512 B rows 33% faster than 576 B rows; aligning the 576 B rows to a 640 B stride +0.9%, reading 5 whole lines +0.4% (GLM-5.2 sparse-MLA decode pattern, seq 48 × topk 2048 by the probe's defaults; a pre-tuning run finding, unverified)
 - E28 [2026-09, gfx950, FlyDSL ?, N=?, ?] the FlyDSL decode producer 5.9–9.5% faster than a plain Triton gather on the same pool with the same instrument (GLM-5.2 sparse-MLA decode; a pre-tuning run finding, unverified)
-- E29 [2026-09, gfx950, FlyDSL 0.3.2, N=?, in-process ABBA additive probe] P·V MFMAs ×4 (16 → 64 `mfma32` per wave per tile, no extra memory traffic): producer +7.03/+7.75/+6.79% (three decode shapes, not named in the line; that step's barrier probe used seq 48/72/96)
 - E30 [2026-09, gfx950, FlyDSL 0.3.2, N=?, rocprofv3 --pmc SQ_* counters, ~13 s per profile] wave cycles: `SQ_WAIT_ANY` 54.5% (seq48/60), 53.6% (seq84), 70.0% (seq8); ACTIVE_INST 15.6–20.2%
 - E31 [2026-09, gfx950, FlyDSL 0.3.2, N=?, ?] steady-state gather prefetch depth 1 → 2: seq48/60/84 +4.56/+6.01/+6.55%; depth 3 +11.98/+12.58/+18.05%; outputs bitwise identical
 - E32 [2026-09, gfx950, FlyDSL 0.3.2, N=?, same-session probe, 0.39% spread; alias arms with an identical instruction stream] FlyDSL sparse-MLA prefill (T=4096, topk 2048, uniform random rows of a 576 MB pool), against 739.7 µs: all rows L2-resident (1.15 MB) 348.1 µs (−52.9%), MALL-resident (37 MB) 660.8 (−10.7%), unique lines per row 5 → 3 537.4 (−27.3%); row-aligned gather with TCP requests 7 → 5 per row 748.6 against 741.9 (+0.9%)
@@ -422,3 +444,6 @@ language, or bare graph nodes. "Decode-step score" is that tuning run's ruler: t
 - E73 [2026-11, gfx950 (MI355X), Triton 3.8.0 (Gluon), N=3, graph timer with the cache flushed, run again on a second GPU] 32 splits × `BLOCK_K` 64: 2048 keys over 2053 / 2112 keys (1 → 2 tiles a split) 1.246 / 1.261 at 1 query, 1.260 / 1.263 at 2, 1.276 / 1.287 at 32; 8 splits, 4 → 5 tiles: 1.142 / 1.142; 2047 against 2048 and 2049 / 2111 against 2112: 0.994–1.007 (no difference); control 1.0054 (the kernel of E72) check: checks/attention__split_kv__05_5_split_rules/check_2.py
 - E74 [2026-11, gfx950 (MI355X), Triton 3.8.0 (Gluon), N=3, graph timer with the cache flushed, run again on a second GPU] KV split with disjoint columns over no split, outputs bit-identical: 33 rows × 156001 keys at 8 / 16 / 32 / 48 splits (1.03 / 2.06 / 4.12 / 6.19 workgroups a CU) 7.56 / 13.23 / 14.67 / 16.05× (882 → 60 / 55 µs at 32 / 48); 1 row at 32 / 256 / 1024 splits 28.8 / 119.0 / 132.2× (7.4 µs at 1024); 4 rows at 32 / 256 27.4 / 57.9×; 33 rows × 16384 keys at 8 / 32 6.2 / 8.8×; 256 rows × 65536 keys at 4 2.8×; one split per 16384 keys: 1 row × 156001 keys 10 splits 100.6 µs, 4 rows 92.1 µs against 15.3 at 256, 33 rows 99.0 against 55.0 at 48, 33 rows × 16384 keys 1 split 96.4 against 11.0 at 32, 256 rows × 65536 keys 4 splits 143.7 µs (its best); control 0.9998 (aiter's Gluon fp8 MQA logits, 32 heads × 128, 2 waves a workgroup) check: checks/attention__split_kv__05_5_split_rules/check_3.py
 - E75 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] call time against bytes billed at 5 × 128 B per 576 B row, over 18 / 30 / 48 / 64 / 78 tokens (8 / 8 / 4 / 4 / 2 splits): 6.067 µs + bytes / 7.173 TB/s; a plain Triton gather of the same rows 1.917 µs + bytes / 6.997 TB/s; a contiguous read of 576 B rows with the same code 5.716 TB/s; calls 9.32 / 10.77 / 12.28 / 15.36 / 18.71 / 22.06 / 28.89 / 49.46 µs at 8 / 18 / 30 / 48 / 64 / 78 / 128 / 256 tokens; real-chunk sweeps with the grid fixed (the rest out of range): no-real-chunk intercepts 8.92 / 9.10 / 12.77 / 13.14 µs and slopes 1.47 / 1.63 / 0.86 / 1.28 ns per tile at 18 / 30 / 48 / 64 tokens, 18 tokens 9.509 / 9.494 µs and 30 tokens 10.17 / 10.20 µs at 1/4 and 2/4 real chunks; bytes / 8 TB/s (data-sheet HBM peak) under the call by 13% (256 tokens) to 80% (8 tokens); control 1.0002 (FlyDSL 16-head DSA sparse-MLA decode, top-k 2048, fp8 KV, merge in the launch) check: checks/attention__split_kv__06_6_price_the_producer/check_1.py
+- E76 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] one chunk size, total work fixed, 256 / 512 / 768 / 1024 CTAs (1 / 2 / 3 / 4 a CU, one resident): combine (call − producer) 7.29 / 12.94 / 19.07 / 24.19 µs at batch 8 and 7.66 / 10.73 / 14.90 / 20.45 µs at batch 32; combine of 512 over 256 partials 1.765 / 1.433 and of 1024 over 512 1.887 / 1.959 at batch 8 / 32; producer 512 over 256 CTAs 1.167 / 1.056 / 0.973 and 1024 over 512 1.292 / 1.099 / 1.015 (no difference) at batch 8 / 32 / 112; producer + combine 512 over 256 1.207 / 1.064 / 0.973 and 1024 over 512 1.351 / 1.125 / 1.016 (no difference); producer 101.3 / 118.3 / 152.8 µs at batch 8 for 256 / 512 / 1024 CTAs; control 1.0005 (the kernel of E70) check: checks/attention__split_kv__04_4_grid_size_fill_the_cus_once_with_fat_w/check_3.py
+- E77 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] call with its bf16 partial stores over the same call with them skipped (outputs wrong): 1.008 / 1.011 / 1.021 / 1.007 / 1.008 at 8 / 18 / 48 / 78 / 128 tokens (16 / 8 / 4 / 2 / 2 splits; all but 48 tokens no difference); every P·V MFMA issued four times into the same accumulator (16 → 64 per wave per chunk, no extra traffic, output 4× the delivered one) over once: 1.059 / 1.114 / 1.136 / 1.149 / 1.054 / 1.038 at 8 / 18 / 48 / 78 / 128 / 256 tokens (256 tokens: 1 split); calls 9.37 / 10.78 / 15.35 / 21.78 / 28.91 / 49.43 µs; control 0.9995 (the kernel of E75) check: checks/attention__split_kv__06_6_price_the_producer/check_3.py
+- E78 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] bf16 partials stored as two 8 B stores per lane over one 16 B store per lane, contiguous across the 16 lanes of a head, same addresses: 0.994 / 0.997 / 0.998 / 0.997 / 0.999 at 8 / 18 / 48 / 78 / 128 tokens (all no difference); control 1.0005 (the kernel of E75) check: checks/attention__split_kv__06_6_price_the_producer/check_4.py

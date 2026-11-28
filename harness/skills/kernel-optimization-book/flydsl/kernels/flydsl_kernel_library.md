@@ -7,6 +7,7 @@ dtypes: [any]
 regimes: [any]
 gens: [gfx950]
 flydsl: 0.3.2
+basis: measured N=3 for the statements whose Evidence lines end with a check, each run again on a second GPU (on aiter 0.1.30 or 285579b62 with FlyDSL 0.5.0, as each sentence says); the rest is source-semantics, read from aiter dbd8bf5; the Unverified record rests on a field record
 sources:
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/gemm_kernels.py
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/hgemm_dispatch.py
@@ -47,13 +48,28 @@ that directory (MoE, linear attention, MLA reduce, EP dispatch/combine and small
 § Other FlyDSL families below.
 
 ## Route here when
-- You are about to write a FlyDSL GEMM and should first check whether aiter has one for the dtype.
+- You are about to write a FlyDSL GEMM and should first check what aiter's tuned table runs at your (m, n, k):
+  where a row names FlyDSL, that HGEMM is the baseline you race.
 - You need to know which aiter FlyDSL GEMM a tuned row runs, and how its split-K reduces.
 - You need to find the FlyDSL kernel behind a non-GEMM aiter op, what selects it, and whether it is
   reproducible run to run.
 
 **Go to `flydsl_authoring_method.md`** once you have established that nothing here fits, and to
 `../../gemm/INDEX.md` for writing a dense GEMM.
+
+What decides is whether a bf16 row names `flydsl` at your M or a padded M (§ How the bf16 path is reached, step 2;
+`get_GEMM_A16W16_config(M, N, K, bias, dtype, otype)` returns its `libtype`), not whether aiter has a FlyDSL
+kernel for the dtype. Where one does, aiter's `flydsl_hgemm` called with that row's configuration took the
+baseline's time within 2% at N 1024 × K 7168 m 1, 16 and 128, N 4096 × K 4096 m 1 and N 7168 × K 2048 m 1, and
+2.6% less at N 4096 × K 4096 m 128, a gain this small can differ by GPU and is to be timed at your own shape
+*(field, E2)*: reusing it gains nothing, your kernel races it. A deterministic GEMV / wave-split-K FlyDSL kernel
+written for N 1024 × K 7168 (not in aiter) took 0.74x the HGEMM's time at m 1, 0.96x at m 16 (a gap this small
+can differ by GPU: time it at your shape) and 1.17x at m 128 *(field, E2)*. Where no row names FlyDSL, the HGEMM
+at the nearest row's configuration is far behind: at N 7168 × K 2048 m 4096 the baseline, a non-FlyDSL kernel,
+took 0.55x its time *(field, E2)*; at N 1024 × K 7168 m 512, where the baseline is an asm kernel, the HGEMM at the
+m 256 row's configuration was within 2% of it *(field, E2)*. Read aiter's kernel there as code, and tune its configuration at your shape
+before you race against it. Measured on aiter 0.1.30 with FlyDSL 0.5.0, whose gfx950 HGEMM body is
+`kernels/gemm_a16w16_gfx950.py`, not the files of the table below.
 
 ## Dense GEMM families (gfx950)
 
@@ -80,28 +96,45 @@ enumerated M ≤ 16.
    only the name failed (`tuned_gemm.py:163-175`).
 4. Without a tuned row the default is hipBLASLt, asm, skinny, Triton or torch, never FlyDSL: **a FlyDSL GEMM
    runs only where a tuned row names it.**
-5. `flydsl_gemm` fuses a bias only when the output dtype is the input dtype and the bias has that dtype, and
-   otherwise adds it after the GEMM (`tuned_gemm.py:493-524`). The kernel's output is always the input dtype;
-   a row with an fp32 `outdtype` runs the bf16 GEMM and casts the result (`tuned_gemm.py:526`).
+5. In aiter 0.1.30 `flydsl_gemm` (`tuned_gemm.py:713` there) hands the bias to the kernel only when the row's
+   policy is not skinny (`sk`), the output dtype is the input dtype and the bias has that dtype; otherwise it
+   adds the bias after the GEMM as `result.to(bias.dtype) + bias` *(field, E3)*. On gfx950 a row with an fp32
+   `outdtype` (all 55 shipped fp32 rows are `ft`) writes fp32 from the kernel: at m 1, N 6144, K 2048 every
+   output element was off the bf16 grid and the relative error against an fp32 reference was 3.1e-7, against
+   about 4e-3 for a bf16 output *(field, E3)*. Moving a shape from a bf16 row to an fp32 row so changes precision
+   and doubles the output bytes. With an fp32 output and a bf16 bias the add after the GEMM rounds the result to
+   bf16 first: no output element kept fp32 precision *(field, E3)*; no shipped row has that combination. Only the
+   skinny policy writes the input dtype and casts it; it never fuses a bias, and `get_flydsl_hgemm_kernel_params`
+   rejects `sk` names with `bias1` or a non-bf16 output (`gemm_kernels.py:134-144` there).
 
 ## Split-K: how each family reduces
 
 | Family | Reduction | Run to run |
 |---|---|---|
-| HGEMM | split 0 writes zero (or the bias) into C with `sc0 sc1` stores and raises a per-tile signal; the other splits spin on it; every split rounds its partial to the output dtype and adds it into C with a bf16x2/f16x2 `atomicrmw fadd` at agent scope; the last arrival resets the tile's counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. | **not bitwise reproducible** at split-K ≥ 3, or at split-K 2 with a bias. Measured at M × N × K = 16 × 2048 × 6144: 400 of 400 repeats differed from the first at split-K 2 with a bias and at 3, 4 and 8; none at split-K 1, or 2 without a bias *(field, E1)*. At other shapes such cells differed in 323–400 of 400 and one in none, so a clean run proves nothing. |
-| small-M HGEMM | the first split to arrive at a tile zeroes C and publishes it; partials are added with the same atomic (`small_m_hgemm.py:674-730, 1010-1017`). | the same, measured the same way *(field, E1)*. |
+| HGEMM | split 0 writes zero (or the bias) into C with `sc0 sc1` stores and raises a per-tile signal; the other splits spin on it; every split rounds its partial to the output dtype and adds it into C with a bf16x2/f16x2 `atomicrmw fadd` at agent scope; the last arrival resets the tile's counter and signal (`splitk_hgemm.py:401-504, 1015, 1059-1066`). No workspace. aiter 0.1.30's gfx950 HGEMM differs: it adds the bias into the first K slice's fp32 accumulator, and its semaphore is a ticket that advances by split-K per launch and is never reset *(field, E5)*. | **not bitwise reproducible** once an output element receives 3 or more adds; a bias preloaded into C counts as one. On aiter dbd8bf5's `splitk_hgemm.py`, bf16, K 6144, m 1–64, N 512–16384: 399 of 400 launches differed from the first at split-K 2 with a bias and at 3, 4 and 8, at all 13 places; none at split-K 1, or 2 without a bias (16 × 2048) *(field, E4)*. On aiter 0.1.30's HGEMM split-K 2 with a bias differed in none of 400 (16 × 2048), split-K 3, 4 and 8 in 345–399 *(field, E4)*. Count distinct outputs: at 16 × 16384, split-K 3, 400 launches gave only 2, so a short run can look reproducible. Each split rounds its partial to bf16: SNR against fp32 is 55.6, 52.2, 50.9, 50.0 and 47.9 dB at split-K 1, 2, 3, 4 and 8 (16 × 2048 × 6144) *(field, E4)*. For identical bytes use split-K ≤ 2 with no bias preloaded into C, or a fixed-order fold (the preshuffle row). |
 | fp8 8-wave | no split-K: its kernel names carry only the tile, `waves_per_eu` and `xcd_swizzle` (`gemm_a8w8_bpreshuffle_8wave.py:247-262`). | — |
 | fp8/int8 preshuffle | each split writes its own fp32 plane; the last split to arrive at a tile sums the planes in a fixed pairwise order and resets the tile's counter (`splitk_epilogue.py:29-161`). Workspace and counters are a persistent per-stream buffer (`gemm_kernels.py:989-1003`). | bitwise reproducible. Measured: no difference in 400 repeats at split-K 2, 4, 8 and 16. |
 
 ## Before you reuse one
-- **It is dispatched only through a tuned row.** A shape without one never runs FlyDSL (step 4 above).
+- **It is dispatched only through a tuned row, at M or at a padded M.** On aiter 0.1.30, of bf16 calls through
+  `gemm_a16w16`, 24 of 24 shapes with a FlyDSL row at their M ran FlyDSL, and so did 12 of 12 with a row only at a
+  padded M (M 38 at N 12 × K 7168, M 75 at N 12 × K 2560); 0 of 18 with no row at M or at either padded M did
+  (12 ran torch, 6 skinny) *(field, E5)*. Read `libtype` from `get_GEMM_A16W16_config` at your shape rather than
+  looking for your M in the CSV.
 - **Copy, do not import.** For a kernel that carries its own code, copy what you reuse into its sources and
   import it relatively.
-- **Persistent buffers are an aiter choice.** Both split-K schemes keep their counters (and the preshuffle
-  family its workspace) alive across calls in an `lru_cache`. A kernel that allocates scratch per call, or once
-  per shape in its compile function and rewritten whole before it is read, must have its counters
-  zeroed on every call, or compared against a value only that call writes, such as the per-dispatch tag of
-  the N 1536 × K 7168 kernel below.
+- **Persistent buffers are an aiter choice.** aiter keeps its split-K scratch alive across calls: in aiter 0.1.30
+  the HGEMM semaphore and signal and the preshuffle semaphore are cached per CUDA-graph capture
+  (`capture_scoped_cache`) and the preshuffle workspace in a `functools.cache`; both builders returned the same
+  buffers on the second call *(field, E5)*. Correctness there comes from the protocol, not from zeroing: the
+  preshuffle reduce hands its semaphore back zeroed, and the HGEMM semaphore advances by split-K per launch (48
+  words nonzero after 3 launches at m 32, N 1024, K 4096, split-K 2) *(field, E5)*. A kernel that allocates
+  scratch per call, or reuses it across calls or graph replays, must zero its flags on every call or compare
+  them against a value only that launch writes, such as the per-dispatch tag of the N 1536 × K 7168 kernel
+  below. With that tag replaced by a constant, that kernel gave wrong outputs (SNR under 30 dB) in 22–29 of 80
+  calls at m 16 and 3–5 of 80 at m 120 (eager only) with the input alternating between calls, and none at m 1 or
+  384; with the tag, none at any of the four *(field, E5)*. A clean run proves nothing: test such a scheme with
+  inputs that change between calls, eagerly and in graph replay, at every m path the kernel has.
 - **Re-measure on your hardware and your shapes.** A tuned row was chosen on one machine's timing, and its lookup
   key (step 2 above) holds nothing of the build (`tuned_gemm.py:147-159`).
 
@@ -139,6 +172,11 @@ excerpts. The case pages: `../../cases/k3_bf16_splitk_narrow_n.md` (K 7168 with 
 | N 2304 × K 1536 | a per-row LLVM scheduler strategy (`amdgpu-sched-strategy`); two tiles per persistent workgroup, the second walking K in reverse | [k3_bf16_short_k_large_m.md](../../cases/k3_bf16_short_k_large_m.md) § Mechanism |
 | N 3072 × K 512 | a persistent grid with no barrier between tiles: the K-block barrier mid-block, C staged per wave, the ragged last round as smaller tail items; half of each XCD's workgroups start late | [k3_bf16_short_k_large_m.md](../../cases/k3_bf16_short_k_large_m.md) § Mechanism |
 
+Three of these designs timed against aiter v0.1.29's tuned bf16 GEMM, as aiter's time over the kernel's: N 768 ×
+K 7168 (split-K 16 with appended reducers) 0.85, 0.89 and 0.80 at m 7, 56 and 98, so aiter is faster there; N
+18432 × K 1536 (72-column band) within 2% at m 8, 64 and 112; N 20480 × K 7168 (80-column band) within 2% at m 7
+and 112 and 1.13 at m 56 *(field, E6)*.
+
 ## FlyDSL MoE kernels described in the case pages
 
 FlyDSL fused-MoE kernels of `../../cases/fused_moe_interleave_swiglu.md` (clamped SwiGLU on gate/up-interleaved
@@ -165,6 +203,14 @@ one to use (aiter or another kernel is faster there); the rows give the token co
 | the same layer (257 experts, inter dim 256), the kernel for 1–2 tokens | `ds_bpermute` gathering packed MXFP4 activations into MFMA lane order (m 1, 2) | [fused_moe_shuffled_16x16.md](../../cases/fused_moe_shuffled_16x16.md) § Mechanism, 1–2 tokens (the 257/256 all-m kernel) |
 | hidden 6144, top-9, 33 experts, inter dim 2048 | one XCD remap for every GEMM, with several row tiles grouped inside an expert (m ≥ 512); one aligned scale dword reused across column halves and K slices; stage-2 route rows stored as fp8 and summed in a fixed order (m 16, 32, 64 and m ≥ 128) | [fused_moe_shuffled_16x16.md](../../cases/fused_moe_shuffled_16x16.md) § Mechanism, the 33-expert kernel's table |
 | hidden 6144, top-9, 65 experts, inter dim 2048 (the kernel built for every m) | at m = 1, split-K over the waves of one workgroup with SiLU and requantization after the LDS sum; the whole stage-2 K panel in LDS so the MFMA loop needs no cross-wave barrier (m 512, 1024) | [fused_moe_shuffled_16x16.md](../../cases/fused_moe_shuffled_16x16.md) § Mechanism, 1–2 tokens and 256–4096 tokens (the 65-expert all-m kernel) |
+
+On the 257-expert layer (hidden 6144, top-9, inter dim 256), as aiter's fused-MoE time over the kernel's: the
+8–64-token kernel 1.13, 1.11, 1.03 and 1.11 at 8, 16, 32 and 64 tokens (the 3% at 32 tokens can differ by GPU: time
+it at your count); the all-m kernel 2.46 and 2.00 at 1 and 2 tokens, but 0.93, 0.18, 0.75, 0.82, 0.31 and 0.85 at
+8, 16, 32, 64, 128 and 256 tokens, its configurations at 16 and 128 tokens being far off *(field, E7)*
+*(field, E8)*. Removing the 8–64-token kernel's stage-2 kernel-argument preload makes no difference (under 1% at
+8–64 tokens) *(field, E7)*. The all-m kernel matches aiter's output only to 19.9 dB SNR at 1 token (27–30 dB at
+2–256) *(field, E8)*.
 
 ## Other FlyDSL families in the baseline aiter
 
@@ -202,9 +248,9 @@ default `1`, admits activations other than SwiGLU/SiTUv2), and for int4 weights 
 
 | Family | Main knobs | Run to run |
 |---|---|---|
-| 2-stage, stage 1 | name `flydsl_moe1_a{A}_w{W}_{out}_t{M}x{N}x{K}` plus `_w{n}` waves per EU, which only pads LDS to 160 KiB / (n + 1) + 1 bytes so that at most n workgroups share a CU (`mixed_moe_gemm_2stage_common.py:341-348`): it caps no registers. The `rocdl.waves_per_eu` attribute is set only on heterogeneous-B (FHMoE) builds (`:158, 3307-3311`), and there by a walk before `.launch()`, which FlyDSL v0.3.2 loses (`../language/limits.md`, Unclassified), `_kb{n}` split-K, `_bnt{n}` B cache mode, `_go` mock gate-only, `_gui` interleaved gate/up (fp8 A), `_xcd{n}` XCD swizzle, `_kw{n}` intra-block K waves, `_fp4`/`_fp8` fused output quant, `_sbm{n}` sort block (`moe_kernels.py:59-76, 162-284`). With fp8 activations × fp4 weights, a row's `tile_n` 256 runs as 128 when `inter_dim % 256 != 0` (`:140-159, 1569-1570`). With fp8 activations `tile_k` 128 does not build: `pack_K` is fixed at 2 (`mixed_moe_gemm_2stage_common.py:190`), so one 128-byte K step leaves no MFMA in the phase plan (`:371, 394`) and the plan divides by its zero phase count (`ZeroDivisionError`, `:405`); stage 2 takes `pack_K = min(2, tile_k // 128)` (`:3498`) | `_kb` > 1 adds partials into a zeroed bf16/f16 buffer with `atomicrmw fadd` (`mixed_moe_gemm_2stage_common.py:2733-2747`, buffer `moe_kernels.py:1601-1605`): arrival order is not fixed, so not bitwise reproducible once three or more partials meet. Without split-K: plain stores. |
+| 2-stage, stage 1 | name `flydsl_moe1_a{A}_w{W}_{out}_t{M}x{N}x{K}` plus `_w{n}` waves per EU, which pads stage-1 LDS to 160 KiB / (n + 1) + 1 bytes, unless the tile's own LDS is larger, so that at most n workgroups share a CU (`mixed_moe_gemm_2stage_common.py:341-348`). It caps no registers, but the compiler sizes VGPRs for the occupancy the LDS allows: on FlyDSL 0.5.0, 144, 136, 132 and 132 VGPRs at n 1, 2, 4 and 8 for a 32×128×256 tile (LDS 82048, 55424, 33792 and 25600 B), 172, 158 and 158 at n 1, 3 and 8 for 64×128×256 *(field, E9)*; read `.vgpr_count` in the ISA (`FLYDSL_DEBUG_DUMP_ASM=1`) to change occupancy by registers. n is a timing choice: on a fused MoE of 896 experts, top-16, model dim 3584, inter dim 384 (a kernel with its own copy of this builder), n 4 took 0.86x the time of n 1 at 128 tokens and n 3 0.90x at 2732 tokens *(field, E9)*. The `rocdl.waves_per_eu` attribute is set only on heterogeneous-B (FHMoE) builds (`:158, 3307-3311`), and there by a walk before `.launch()`, which FlyDSL v0.3.2 loses (`../language/limits.md`, Unclassified), `_kb{n}` split-K, `_bnt{n}` B cache mode, `_go` mock gate-only, `_gui` interleaved gate/up (fp8 A), `_xcd{n}` XCD swizzle, `_kw{n}` intra-block K waves, `_fp4`/`_fp8` fused output quant, `_sbm{n}` sort block (`moe_kernels.py:59-76, 162-284`). With fp8 activations × fp4 weights, a row's `tile_n` 256 runs as 128 when `inter_dim % 256 != 0` (`:140-159, 1569-1570`). With fp8 activations `tile_k` 128 does not build: `pack_K` is fixed at 2 (`mixed_moe_gemm_2stage_common.py:190`), so one 128-byte K step leaves no MFMA in the phase plan (`:371, 394`) and the plan divides by its zero phase count (`ZeroDivisionError`, `:405`); stage 2 takes `pack_K = min(2, tile_k // 128)` (`:3498`) | `_kb` > 1 adds partials into a zeroed bf16/f16 buffer with `atomicrmw fadd` (`mixed_moe_gemm_2stage_common.py:2733-2747`, buffer `moe_kernels.py:1601-1605`): arrival order is not fixed, so not bitwise reproducible once three or more partials meet. Without split-K: plain stores. |
 | 2-stage, stage 2 | tiles; `atomic` or `reduce`; `_persist`, `_bnt{n}`, `_xcd{n}` (`moe_kernels.py:287-338`). `tile_k` 256 runs as 128 when `inter_dim % 256 != 0` (`:119-137, 2099`). `AITER_FLYDSL_FORCE_REDUCE=1` forces `reduce`, and so does an output above 4 GiB (`:2084-2092`) | `atomic`: every (token, slot) row is added into the output with a bf16/f16 atomic fadd (`mixed_moe_gemm_2stage_common.py:5210, 5348-5374`), so a token's top-k contributions meet in no fixed order: not bitwise reproducible at top-k ≥ 3. `reduce`: per-slot rows, then `moe_reduce` sums the slots in index order (`moe_reduce.py:165-181`). |
-| a16w4 / a16wi4 stage 2 | `TILE_N`, `TILE_K`, `xcd_swizzle`, `b_cache_mod`, `waves_per_eu` (`moe_2stage_a16wmix/gemm2.py:304-317`) | always the atomic scatter (`moe_2stage_a16wmix/gemm2.py:37, 273`); the name's `atomic`/`reduce` token is not read on this path (`moe_kernels.py:2018-2075`) |
+| a16w4 / a16wi4 stage 2 | `TILE_N`, `TILE_K`, `xcd_swizzle`, `b_cache_mod` (`moe_2stage_a16wmix/gemm2.py:446` in aiter 285579b62); `persist` only when `flydsl_a16w4_gemm2` is called directly. `waves_per_eu` is passed as a `rocdl.waves_per_eu` attribute and changes nothing on FlyDSL 0.5.0: with 8 the ISA is byte-identical to the one without (110 VGPRs with int4 weights, 154 with fp4) *(field, E10)* | with fp4 weights (a16w4), always the bf16 atomic scatter, the name's `reduce` ignored; with int4 weights (a16wi4) the name's `reduce` reaches the builder (`moe_kernels.py:793, 2082-2127` there): per-(token, slot) rows stored with no atomic instruction (0 in the ISA against 16 in the `atomic` build), then `moe_reduce` in slot order *(field, E10)*. Read `epilog` in the builder of your aiter version. |
 | mxmoe gemm1 | `BM` with `nt` and `f16in` (inline activation quant) from the legal set (`mxfp4_gemm1_kernels.py:11-17`); `xcd{n}` (`mxfp4_kname.py:53-63`) | no atomics in `kernels/mxfp4_gemm1.py` |
 | mxmoe gemm2 | `BM`; `atomic` (else non-atomic), `nt`, `f4out`, `cshuffle` (`mxfp4_kname.py:66-87`; legal set `mxfp4_gemm2_kernels.py:11-23`) | `atomic`: bf16 `atomicrmw fadd` (`kernels/mxfp4_gemm2.py:787-866`), order not fixed; non-atomic: per-sorted-row output, then the HIP op `aiter.mxfp4_moe_scatter_reduce` (`fused_moe.py:1799`) |
 | v2 stage 2 | tiles; `atomic` or `reduce`; `_persist`, `_nt`, `_sbm{n}`, `_bf16lds`, `_sp{n}` (`mxfp4_kname.py:19-24`) | `atomic`: packed bf16 buffer atomic add (`kernels/mxmoe_gemm_v2.py:888, 967`); `reduce`: `moe_reduce` as above |
@@ -246,6 +292,24 @@ Ahead-of-time compilation for the GEMM, MoE, mxmoe, FHMoE and GDN prefill kernel
 `../../moe/grouped_sorted_tokens.md` (MoE expert GEMMs: mapping, cache policy, stage 2) ·
 `../moe.md` (the FlyDSL side of the MoE cards)
 
+## Unverified records
+
+These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
+act on them without measuring.
+
+- **small-M HGEMM split-K** (aiter dbd8bf5, `small_m_hgemm.py:674-730, 1010-1017`): the first split to arrive at a
+  tile zeroes C and publishes it; partials are added with the HGEMM's bf16x2 atomic. Not bitwise reproducible at
+  split-K ≥ 3 or at split-K 2 with a bias, measured as for the HGEMM *(field, E1)*.
+
 ## Evidence
 
 - E1 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=400 repeats per cell, eager, each output compared bitwise with the first call's] aiter's `flydsl_hgemm` (HGEMM and small-M), bf16, K=6144: split-K 1, and 2 without a bias, 0 of 400 differed at every shape; split-K 2 with a bias and 3, 4 and 8, 400 of 400 at 16×2048, and 323–400 of 400 at 1×2048, 16×512 and 16×16384 except the HGEMM at 16×16384, split-K 3 without a bias, 0 of 400
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter 0.1.30, N=3, CUDA-graph replay time with the cache flushed, paired rounds, run again on a second GPU] baseline `gemm_a16w16` through the tuned table over aiter's `flydsl_hgemm` called with the configuration of aiter's gfx950 tuned row for the shape (nearest m not above): 1.010, 1.004 and 1.001 at N 1024 × K 7168 m 1, 16 and 128, and 1.009 at m 512 (asm baseline, the m 256 row's configuration); 0.997 and 1.026 at N 4096 × K 4096 m 1 and 128; 0.997 at N 7168 × K 2048 m 1 and 0.545 at m 4096, where no row names FlyDSL and the baseline runs another kernel; a deterministic GEMV / wave-split-K FlyDSL kernel for N 1024 × K 7168 over the HGEMM 0.745, 0.957 and 1.175 at m 1, 16 and 128; control 1.000 (bf16, every arm ≥ 40 dB SNR against the baseline) check: checks/flydsl__kernels__flydsl_kernel_library__00_route_here_when/check_1.py
+- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter 0.1.30, N=3, `flydsl_gemm` called through tuned rows with the kernel's arguments recorded, outputs checked against an fp32 reference, run again on a second GPU] bias passed to the kernel at bf16 output with a bf16 bias (m 1, N 128, K 2880), not with an fp32 bias, not at fp32 output with a bf16 bias (m 1, N 6144, K 2048); share of outputs off the bf16 grid 1 at fp32 output without a bias (relative error 3.1e-7), 0 at fp32 output with a bf16 bias and at every bf16 output (m 1–128, N 128–7168, K 2048–12288); control of the timed fp32 row 1.001 check: checks/flydsl__kernels__flydsl_kernel_library__02_how_the_bf16_path_is_reached/check_1.py
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3 processes of 400 launches per cell, each output compared bitwise with the first launch's and distinct outputs counted, every cell ≥ 30 dB SNR against fp32, run again on a second GPU] bf16, K 6144: aiter dbd8bf5's `splitk_hgemm.py` 0 of 400 launches differing at split-K 1 and 2 without a bias (16 × 2048), 399 of 400 at split-K 2 with a bias and 3, 4 and 8 at 13 places (m 1–64, N 512–16384), with 2 (16 × 16384, split-K 3) to 400 distinct outputs; aiter 0.1.30's gfx950 `flydsl_hgemm` 0 of 400 at split-K 1, 2 and 2 with a bias (16 × 2048), 345–399 of 400 at 3, 4 and 8 (m 1–16, N 2048–16384); SNR 55.6, 52.2, 50.9, 50.0 and 47.9 dB at split-K 1, 2, 3, 4 and 8 (16 × 2048) check: checks/flydsl__kernels__flydsl_kernel_library__03_split_k_how_each_family_reduces/check_1.py
+- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter 0.1.30, N=3, dispatch recorded at `solMap['flydsl']`, buffers compared by identity, outputs checked at 30 dB SNR over 80 calls with the input alternating (40 eager, 40 graph replays), run again on a second GPU] bf16 `gemm_a16w16`: FlyDSL ran at 24 of 24 shapes with a row at M, 12 of 12 with a row only at a padded M, 0 of 18 with neither; split-K buffer builders returned the same buffers on the second call (2 of 2); HGEMM semaphore 48 words nonzero after 3 launches (m 32, N 1024, K 4096, split-K 2); a bf16 N 1536 × K 7168 kernel with flags compared against a per-dispatch tag 0 wrong of 80 at m 1, 16, 120 and 384; the same kernel with a constant tag 22–29 wrong at m 16, 3–5 at m 120 (eager only), 0 at m 1 and 384; timing control 1.000 (m 16, 7.08 µs) check: checks/flydsl__kernels__flydsl_kernel_library__04_before_you_reuse_one/check_1.py
+- E6 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replay time with the cache flushed, paired rounds, run again on a second GPU] aiter v0.1.29's tuned bf16 GEMM over three bf16 FlyDSL kernels of the case pages: N 768 × K 7168 (split-K 16, appended reducers) 0.850, 0.892 and 0.803 at m 7, 56 and 98; N 18432 × K 1536 (72-column band) 1.007, 0.996 and 0.994 at m 8, 64 and 112; N 20480 × K 7168 (80-column band) 0.999, 1.128 and 0.997 at m 7, 56 and 112; control 1.000 check: checks/flydsl__kernels__flydsl_kernel_library__05_bf16_gemm_kernels_described_in_the_case_/check_3.py
+- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replay time with the cache flushed, paired rounds, outputs > 20 dB SNR against aiter, run again on a second GPU] fused MoE, MXFP4 weights, 257 experts, hidden 6144, top-9, inter dim 256, at 8, 16, 32 and 64 tokens: aiter over the 8–64-token kernel (routing sort folded into stage 1, bf16x2 atomic stage 2) 1.132, 1.113, 1.030 and 1.106; aiter over the all-m kernel 0.927, 0.183, 0.755 and 0.823; the 8–64-token kernel without its stage-2 kernel-argument preload over it 1.008, 1.006, 1.004 and 1.003; control 1.000 check: checks/flydsl__kernels__flydsl_kernel_library__06_flydsl_moe_kernels_described_in_the_case/check_1.py
+- E8 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, CUDA-graph replay time with the cache flushed, paired rounds, outputs > 15 dB SNR against aiter, run again on a second GPU] the same layer, aiter over the all-m kernel (`ds_bpermute` activation gather at m 1–2): 2.464, 2.004, 0.309 and 0.846 at 1, 2, 128 and 256 tokens; its SNR against aiter 19.9 dB at 1 token, 27–30 dB at 2–256; control 1.000 check: checks/flydsl__kernels__flydsl_kernel_library__06_flydsl_moe_kernels_described_in_the_case/check_2.py
+- E9 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter 285579b62, N=3, CUDA-graph replay time of the whole fused MoE with the cache flushed, paired rounds, ISA read from the compiled code, arms ≥ 40 dB SNR, run again on a second GPU] fused MoE stage 1, 896 experts, top-16, model dim 3584, inter dim 384: tile 32×128×256 at `_w` 1, 2, 4, 8 LDS 82048, 55424, 33792, 25600 B and 144, 136, 132, 132 VGPRs; tile 64×128×256 at `_w` 1, 3, 8 LDS 8.218e4, 5.018e4, 5.018e4 B and 172, 158, 158 VGPRs; `_w4` over `_w1` 0.859 (291.7 against 339.6 µs, 128 tokens), `_w3` over `_w1` 0.901 (469.4 against 520.7 µs, 2732 tokens); controls 1.000 check: checks/flydsl__kernels__flydsl_kernel_library__08_moe_grouped_gemm/check_1.py
+- E10 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter 285579b62, N=3, the builder's arguments recorded and the ISA read from the compiled code, run again on a second GPU] a16wmix MoE stage 2, model dim 2048, inter dim 512, 16 experts, top-4, 64 tokens, tile 32×256×256: name `reduce` reaches the builder as `epilog='reduce'` with int4 weights, as `atomic` with fp4; atomic instructions 0 in the int4 `reduce` build, 16 in each `atomic` build; VGPRs 110 (int4 atomic), 116 (int4 reduce), 154 (fp4), the same with `waves_per_eu` 8, byte-identical ISA check: checks/flydsl__kernels__flydsl_kernel_library__08_moe_grouped_gemm/check_2.py

@@ -7,7 +7,7 @@ gens: [gfx950]
 dtypes: [bf16]
 regimes: [many query rows, dQ dK dV, split-kv combine, causal, sliding-window, rectangular, gqa]
 flydsl: 0.3.2
-basis: measured N=3 (§2-§9, paired CUDA-graph replay times with the cache flushed, run again on a second GPU; the opening paragraph and the unverified records rest on field records, each with its N under Evidence)
+basis: measured N=3 (Route here and §2-§9, paired CUDA-graph replay times with the cache flushed, run again on a second GPU; the opening paragraph and the unverified records rest on field records, each with its N under Evidence)
 sources:
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:1000
   - ROCm/FlyDSL@dd8373349:kernels/attention/flash_attn_utils.py:4418
@@ -60,16 +60,17 @@ rate can rise sharply and buy nothing.
   co-located work to `i % 8` as a group, not to an absolute XCD number, and read `XCC_ID` in a probe on a new stack
   or launcher. Each XCD has its own 4 MB L2 (`../gemm/schedule_and_locality.md` §2).
   FlyDSL's launcher states the same mapping for its forward grid (`flash_attn_interface.py:1075`).
-- **Give each XCD a whole block of the workgroups that read the same K/V when the shared bytes outgrow the 256 MiB
-  MALL.** Below that, sharers on different XCDs meet in the MALL. On a FlyDSL MLA decode whose 5 workgroups per
-  chunk read the same keys (5 query rows × 128 heads per request, 240 workgroups), the remainder-spreading
-  contiguous per-XCD remap against plain block order made no difference at 33-132 MiB of keys per call (batch 8
-  with 7,500-30,000 keys per request; batch 12-24 with 7,500) and at 396 MiB with 4 splits per request (batch 12 ×
-  60,000 keys); plain order took 3.1% longer at 264 MiB (batch 8), 3.5% at 198 MiB (batch 48) and 5.7% at 396 MiB
-  (batch 96, 480 workgroups) *(field, E41)*. The 3.1-3.5% gains are small: they can differ by GPU, so time both
-  orders at your footprint before relying on the remap. A higher L2 hit rate is not the test. This is one kernel,
-  a decode whose grid is one or two rounds of 256 CUs. On a grid many rounds deep, or a backward body whose
-  co-resident workgroups reuse Q, dO or K/V, the remap was not timed below the MALL size: race it there.
+- **Give each XCD a whole block of the workgroups that read the same K/V only once the keys read per call approach
+  the 256 MiB MALL.** Compute that footprint first: below it, the remap bought nothing on the one kernel timed. On a
+  FlyDSL MLA decode whose 5 workgroups per chunk read the same keys (5 query rows × 128 heads per request, 240
+  workgroups), the remainder-spreading contiguous per-XCD remap against plain block order made no difference at
+  33-132 MiB of keys per call (batch 8 with 7,500-30,000 keys per request; batch 12-24 with 7,500) and at 396 MiB
+  with 4 splits per request (batch 12 × 60,000 keys); plain order took 3.5% longer at 198 MiB (batch 48, 1 split),
+  3.1% at 264 MiB (batch 8, 6 splits) and 5.7% at 396 MiB (batch 96, 1 split, 480 workgroups) *(field, E41)*. The
+  boundary lies between 132 and 198 MiB on this kernel. The 3.1-3.5% gains are small: they can differ by GPU, so
+  time both orders at your footprint before relying on the remap. This is one kernel, a decode whose grid is one or
+  two rounds of 256 CUs. On a grid many rounds deep, or a backward body whose co-resident workgroups reuse Q, dO or
+  K/V, the remap was not timed: race it there.
 - **Use the remainder-spreading permutation.** `x*(G//8) + min(x, G%8) + bid//8` with `x = bid % 8`
   (`../gemm/schedule_and_locality.md` §2) is a bijection for every grid size `G` from 1 to 32,767, while the plain
   `x*(G//8) + bid//8` fails at exactly the 28,671 sizes with `G % 8 != 0` *(field, E40)*, so the
@@ -111,8 +112,9 @@ measured on the whole call (producer and combine). With 256 KiB of partial slots
 3.4%, 2.9%, 4.1% and 2.1% longer at 32, 64, 128 and 256 rows, and made no difference at 8, 14 and 60 rows
 *(field, E44)*. These gains are all under 5%: they can differ by GPU, so time the order at your shape before
 relying on it. With more partial bytes per row the sign turns: at 1.25 MiB of partial slots per row and 64 rows the
-row-fast order took 3.0% longer, at 8.5 MiB per row and 8 rows 3.9% longer, and at 8.5 MiB and 64 rows the two
-GPUs disagreed, the two orders within the run-to-run spread *(field, E44)*. What decides is the partial bytes per
+row-fast order took 3.0% longer, at 8.5 MiB per row and 8 rows 3.9% longer (gaps as small, and as GPU-dependent),
+at 1.25 MiB and 8 rows the two made no difference, and at 8.5 MiB and 64 rows the two GPUs disagreed, the two orders
+within the run-to-run spread *(field, E44)*. What decides is the partial bytes per
 row: match the producer's low 3 bits when they are small, and time both orders when each row's partials run to a
 megabyte or more, where the head-fast order reads them contiguously across concurrent blocks. Before splitting any
 grid finer, check that the low 3 bits of the flat id did not change with it. The grid-size cliff of a split-KV grid
@@ -144,7 +146,8 @@ is in `split_kv.md` §4.
   counts) → middle-out (`i → mid ± i/2`, O(1) index math, bit-identical) is the list-schedule order, and descending
   took 3.5-10.6% longer than it at 384-1536 workgroups; but ascending, the mirror image of descending on the same
   tent, took 4.5-7.5% less time than middle-out at 384-1536 workgroups with tents 16-32 tiles high, and made no
-  difference at a 64-tile tent *(field, E46)*. The direction the order walks through memory moves time as well as
+  difference at a 64-tile tent *(field, E46)*. The gaps under 5% among these (descending 3.5% and 4.3%, ascending
+  4.5% and 4.6%) can differ by GPU; time them at your own shape. The direction the order walks through memory moves time as well as
   the profile: time ascending, descending and middle-out. Constant → nothing to win (every order is the same
   schedule).
 - **Do not make q-blocks the fastest axis of a causal grid more than one round deep**; it clusters unequal work. On

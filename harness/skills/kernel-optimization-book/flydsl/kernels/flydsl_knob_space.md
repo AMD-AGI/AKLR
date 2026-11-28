@@ -7,6 +7,7 @@ dtypes: [bf16, fp8]
 regimes: [any]
 gens: [gfx950]
 flydsl: 0.3.2
+basis: measured N=3 (E1–E5, graph timer with the cache flushed, raise-or-run probes, bitwise repeats and source reads by the test case, every check run again on a second GPU); the rest is read from aiter dbd8bf5, FlyDSL v0.3.2 and aiter 0.1.30.dev236 source
 sources:
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/gemm_kernels.py
   - ROCm/aiter@dbd8bf5:aiter/ops/flydsl/kernels/hgemm_dispatch.py
@@ -34,13 +35,26 @@ specification; nothing else is.
 
 ## bf16/fp16 HGEMM: `flydsl_hgemm` (`aiter/ops/flydsl/gemm_kernels.py:859`)
 
+This section describes aiter dbd8bf5's builder (`kernels/splitk_hgemm.py`). aiter 0.1.30.dev236 (FlyDSL 0.5.0)
+has another `flydsl_hgemm`: `block_m`, `block_n`, `block_k`, `m_waves`, `n_waves`, `k_waves` and `policy`
+(`ft`, `ht`, `sk`, `bs`, …), dispatching to `kernels/gemm_a16w16_gfx950.py`, with no `b_to_lds`, no
+`splitk_hgemm.py` and no `hgemm_dispatch.py`. On that build read the signature there; Failure modes below gives
+what was checked on it.
+
+**On the dbd8bf5 builder set `b_to_lds=True`.** At the same tile and 2 stages, B through LDS took 21% less time
+than B straight to registers at N=K=4096, M 32 (16.4 against 20.8 µs, tile 32×32×256), 16% less at N 3584,
+K 512, M 128 (tile 32×64×128), 10% less at N=K=8192, M 64 (41.7 against 46.3 µs, tile 32×32×256) and half the
+time at N=K=4096, M 2048 (69.2 against 140.8 µs, tile 128×128×64) *(field, E1)*. It was never slower. The two
+made no difference only at N 3584, K 512, M 32–64 (tile 32×32×256, 2 K steps per tile, about 4.4 µs), where
+the call is launch-bound *(field, E1)*.
+
 | Argument | Default | What it is |
 |---|---|---|
 | `tile_m`, `tile_n`, `tile_k` | 128, 128, 64 | output tile and K step |
 | `stages` | 2 | LDS pipeline depth |
 | `split_k` | 1 | K partitions across workgroups, added into C by atomics |
 | `block_m_warps`, `block_n_warps`, `block_k_warps` | 2, 2, 1 | waves along M, N and K; `block_k_warps > 1` reduces through LDS inside the workgroup |
-| `b_to_lds` | False | B through LDS; False loads B straight into registers and allows only 2 stages (`kernels/splitk_hgemm.py:949`). The catalog always sets True. |
+| `b_to_lds` | False | B through LDS; False loads B straight into registers and allows only 2 stages (an assert, `kernels/splitk_hgemm.py:949`: 3 stages raise) *(field, E2)*, and was never faster than True (above). The catalog always sets True. |
 | `kernel_family` | `None` (generic) | `"small_m"` selects the small-M kernel |
 | `n_tile_repeat`, `persistent_n_tiles`, `waves_per_eu`, `b_to_lds_unroll` | 1, 1, 0, 0 | small-M kernel only |
 | `out`, `bias` | — | `out` in the input dtype; `bias` is `[N]` in the input dtype (`gemm_kernels.py:249-301`) |
@@ -52,8 +66,8 @@ specification; nothing else is.
 to `True` on gfx950 (it is derived from `get_rocm_arch()`) and raises `ValueError` on any other value
 (`gemm_kernels.py:42, 98-116`).
 
-**Fixed by the kernel:** bf16 or fp16 in, the same dtype out; the 16×16×32 MFMA; at most 16 waves per
-workgroup (`splitk_hgemm.py:113, 133-137`).
+**Fixed by the kernel:** bf16 or fp16 in, the same dtype out; the 16×16×32 MFMA on gfx950; at most 16 waves
+per workgroup, an assert: 16 waves (4×4×1) run, 17 (17×1×1) and 32 (4×4×2) raise (`splitk_hgemm.py:113, 128-137`) *(field, E2)*.
 
 **Legality** (`_validate_hgemm_tiling`, `gemm_kernels.py:346-486`, and the kernel's own asserts,
 `splitk_hgemm.py:113-186`):
@@ -63,12 +77,16 @@ workgroup (`splitk_hgemm.py:113, 133-137`).
   `tile_n` 64 runs).
 - **`split_k` divides K**, and `K / split_k` is a multiple of `tile_k` holding at least `stages` K tiles (the
   last is a bare `AssertionError` from `splitk_hgemm.py:155`).
-- `tile_m·tile_k`, `tile_n·tile_k` and `tile_m·tile_n` are multiples of 8 × the workgroup's thread count (a
-  whole number, at least one, of 16-byte vectors per thread).
+- `tile_m·tile_k`, `tile_n·tile_k` and `tile_m·tile_n` are each a whole multiple, at least 1, of 8 × the
+  workgroup's thread count (16-byte vectors per thread; `splitk_hgemm.py:176-182`, an `AssertionError` without a
+  message). 4 waves need every product ≥ 2048: tile 32×64×64 runs, 16×64×64 raises (16·64 = 1024); 16 waves
+  need ≥ 8192: 64×64×64 raises *(field, E2)*.
 - LDS: `max(stages·(tile_m + tile_n·[b_to_lds])·tile_k·2, block_k_warps·tile_m·tile_n·2)` within the device
   limit.
-- A 256×256 tile needs `tile_k` 64, `split_k` 1 and 2 stages (`splitk_hgemm.py:115-116`); with M, N and K all
-  ≥ 4096 only that tile, with waves 2×4×1, passes (`selection_filter`, `gemm_kernels.py:304-343`).
+- A 256×256 tile needs `tile_k` 64, `split_k` 1 and 2 stages (`splitk_hgemm.py:115-116`, an `AssertionError`):
+  256×256×64 with 2 stages and split 1 runs; `tile_k` 128, 3 stages or `split_k` 2 each raise *(field, E2)*. In
+  dbd8bf5's tuner, `selection_filter` (`gemm_kernels.py:304-343`) keeps only that tile, with waves 2×4×1, when
+  M, N and K are all ≥ 4096; that filters the search and says nothing about speed.
 - Split-K: `ceil(M / tile_m)·(N / tile_n) ≤ 256` tile counters, checked at launch
   (`gemm_kernels.py:712-724`).
 
@@ -143,19 +161,36 @@ only the binary's options and leaves the code unchanged (`../language/limits.md`
 **aiter does not use it for GEMM.** It sweeps offline and writes the per-shape CSV that `tuned_gemm` reads at
 dispatch: decide offline, bake the answer, never search in the serving path.
 
+The search runs only when `Autotuner.resolve_config` finds no in-memory or on-disk cache entry, no
+`FLYDSL_AUTOTUNE_CONFIG_DIR` artifact and no `default=` heuristic, or when `FLYDSL_AUTOTUNE=1` forces it
+(FlyDSL 0.5.0): a kernel given `default=` runs that heuristic in production, not a search *(field, E3)*. In aiter
+0.1.30.dev236 no GEMM module imports `flydsl.autotune`; `tuned_gemm` reads its per-shape config with
+`pd.read_csv` (338 FlyDSL rows ship in the tuned GEMM CSVs) and never times anything at dispatch. The only
+importer is `ops/flydsl/pa_decode_tuning.py`, which sets paged-attention decode's workgroup budget before graph
+capture; with no cache it takes the CU count for gfx950 head-256 pipe shapes and twice the CU count otherwise
+*(field, E3)*.
+
 ## Failure modes
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ValueError: Invalid N for this kernel` | N is not a multiple of `tile_n` | pick a `tile_n` that divides N |
+| N is not a multiple of the N tile, and the call runs | aiter 0.1.30.dev236 (FlyDSL 0.5.0) masks the last N tile of the gfx950 HGEMM: N 200 with `block_n` 128 (`ft`, `ht`, split-K 2; M 64, K 1024) and N 1000 with `block_n` 64 (M 64, K 1024; M 16, K 7168) ran and matched an fp32 reference within 0.0044 relative *(field, E4)* | nothing on that build; the dbd8bf5 builder still needs N a multiple of `tile_n` (Legality above) |
 | `ValueError: Invalid split-K` / `Invalid K for this kernel` | `split_k` does not divide K, or a split is not whole `tile_k` steps | change `split_k` or `tile_k` |
 | bare `AssertionError` at compile | a kernel assert, e.g. fewer K tiles per split than `stages` | lower `stages` or `split_k` |
 | `ValueError: Split-K semaphore capacity exceeded` | more than 256 tiles with `split_k > 1` | larger tiles or `split_k` 1 |
 | The shape still runs another backend | no tuned row, or a row whose name does not parse | a FlyDSL GEMM runs only from a tuned row (`flydsl_kernel_library.md`) |
-| Outputs differ between identical runs | HGEMM split-K ≥ 3, or split-K 2 with a bias, adds partials by atomics in arrival order | split-K 1, or 2 without a bias, where runs must match bitwise |
+| Outputs differ between identical runs | HGEMM split-K writes C first (zero, or the bias) and adds each split's partial by atomics in arrival order, so split-K ≥ 3, or split-K 2 with a bias, depends on that order | split-K 1, or 2 without a bias, where runs must match bitwise: on aiter 0.1.30.dev236 (`policy` `ft`) 0 of 100 repeats differed at M 1–256, N 1024–8192, K 4096–8192, bf16 and fp32 out *(field, E5)*. A few equal repeats do not prove another config deterministic: split-K 2 with a bias differed in 94–100 of 100 repeats at M 1, N 1024, K 7168 but in 0–3 at M 16, N 1024, K 8192 and 0–1 at M 64, N 4096, K 4096 (bf16 out); split-K 3 without a bias in 23–42 of 100 at M 1, N 1024, K 7168 *(field, E5)* |
 | A tuned row regressed after an upgrade | the CSV was raced on another build or machine | re-tune for the build you deploy |
 
 ## Related
 `flydsl_kernel_library.md` (which family to call in the first place) ·
 `flydsl_authoring_method.md` (what to do when no knob setting is enough) ·
 `../../gemm/small_m.md` (choosing these arguments at small M)
+
+## Evidence
+
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] B through LDS over B straight to registers, same tile, 2 stages: 0.792 at N=K=4096, M 32 (16.4 against 20.8 µs, 32×32×256 w1×2×1); 0.836 at N 3584, K 512, M 128 (32×64×128 w1×4×1); 0.903 at N=K=8192, M 64 (41.7 against 46.3 µs, 32×32×256 w1×2×1); 0.492 at N=K=4096, M 2048 (69.2 against 140.8 µs, 128×128×64 w2×2×1); 1.003 and 1.000 at N 3584, K 512, M 32 and 64 (4.4 µs, 32×32×256 w1×2×1; no difference); control 1.000 (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder, bf16) check: checks/flydsl__kernels__flydsl_knob_space__01_bf16_fp16_hgemm_flydsl_hgemm_aiter_ops_f/check_1.py
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes, run again on a second GPU] on the same builder (M 16–272, N 512, K 512–1024, bf16 unless named): `b_to_lds` False runs with 2 stages and raises with 3, True runs with 3; fp16 in and out runs; 16 waves (4×4×1, tile 128×128×64) run, 17 (17×1×1) and 32 (4×4×2) raise; tile 32×64×64 with 4 waves runs, 16×64×64 with 4 waves and 64×64×64 with 16 waves raise; 256×256×64 with 2 stages and split 1 runs, `tile_k` 128, 3 stages or split 2 raise (aiter dbd8bf5 `splitk_hgemm.py` HGEMM builder) check: checks/flydsl__kernels__flydsl_knob_space__01_bf16_fp16_hgemm_flydsl_hgemm_aiter_ops_f/check_1.py
+- E3 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, source read by the test case, run again on a second GPU] aiter 0.1.30.dev236: 0 GEMM modules import `flydsl.autotune`, 1 module of any op does (`ops/flydsl/pa_decode_tuning.py`); `tuned_gemm.py` reads its config with `pd.read_csv` and references neither autotune nor do_bench; 338 FlyDSL rows in the shipped tuned GEMM CSVs (332 a8w8_bpreshuffle, 6 bf16); FlyDSL `Autotuner.resolve_config` returns the cached, artifact or default config unless `FLYDSL_AUTOTUNE` is set (aiter and FlyDSL source) check: checks/flydsl__kernels__flydsl_knob_space__05_flydsl_s_built_in_autotuner/check_1.py
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, raise-or-run probes against an fp32 reference, run again on a second GPU] 0 of 5 N-tail calls raised, all within 0.0044 relative of an fp32 reference: N 200 with `block_n` 128 under `ft`, `ht` and `ft` split-K 2 (M 64, K 1024), N 1000 with `block_n` 64 (M 64, K 1024; M 16, K 7168); control N 192 with `block_n` 64 runs (aiter 0.1.30.dev236 `flydsl_hgemm`, gfx950 a16w16 kernel, bf16) check: checks/flydsl__kernels__flydsl_knob_space__06_failure_modes/check_1.py
+- E5 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, bitwise repeats, run again on a second GPU] repeats of 100 calls on the same tensors not bitwise equal to the first, at M 1 / N 1024 / K 7168, M 16 / N 1024 / K 8192, M 64 / N 4096 / K 4096 and M 256 / N 8192 / K 8192, bf16 and fp32 out: split-K 1 and split-K 2 without a bias 0 everywhere; split-K 2 with a bias 94–100 (bf16) and 76–100 (fp32) at M 1, 0–3 (bf16) and 100 (fp32) at M 16, 0–1 at M 64, 100 at M 256; split-K 3 without a bias 23–42 (bf16) and 19–39 (fp32) at M 1, 75–100 elsewhere; split-K 4 and 8 76–100 everywhere; timing control split-K 1 against itself 1.000 (aiter 0.1.30.dev236 `flydsl_hgemm`, `policy` `ft`) check: checks/flydsl__kernels__flydsl_knob_space__06_failure_modes/check_1.py

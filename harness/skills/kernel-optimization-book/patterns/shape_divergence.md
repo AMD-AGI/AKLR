@@ -6,7 +6,7 @@ signals: ["per-shape deltas of opposite sign under one change", "geometric mean 
 ops: [gemm, grouped_gemm, fused_moe, attention]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: source-semantics
+basis: "measured N=3 for Likely causes 4 and the operating point under Rule out first (kernel time in a CUDA graph with the cache flushed, each check run again on a second GPU); the other lines point to the pages that hold each lesson and its evidence"
 ---
 
 # Shape divergence: a configuration wins on some shapes, loses on others
@@ -26,17 +26,30 @@ basis: source-semantics
    wider one (S7, S8): narrowing paid on an MXFP4 GEMM and on FlyDSL's bf16 `gemm_a16w16`, and lost on two other bf16
    GEMMs at M 256–4096 (`gemm/grid_pricing.md` §1, §9).
 3. **The kernel's own gates:** "divisible ⇒ fast" is not a rule; block-count parity and tail predicates decide (S9).
-4. **Carried code.** A boundary variant costs every shape compiled into its module, including shapes that do not run
-   it (S10; `gemm/grid_pricing.md` §8).
+4. **Carried code is rarely the cause.** A boundary variant compiled in and never selected cost nothing measurable: a
+   FlyDSL bf16 ring GEMM carrying a half-N body behind a predicate that is never true (+790–1272 instructions,
+   +192–384 MFMAs, VGPRs unchanged or 12 fewer, no spills) ran within 0.5% of the same kernel without it, no
+   difference, at m 256–8192, n 3072–6144, k 1024–4096, 128×96 and 128×192 tiles: 128–2048 workgroups against
+   256 CUs (0.5–8 rounds), 16–64 K steps per tile *(field, E1)*. That kernel compiles one binary per shape, so the
+   variant sat in each shape's own binary. A variant that pushes VGPRs across an occupancy step or adds spills was not
+   measured: check both in the ISA, and time the kernel with and without the variant (predicate false) at your shape
+   before blaming or removing it (`gemm/grid_pricing.md` §8).
 5. **Constants from elsewhere:** tile and preload tables, wait counts and L2 thresholds were tuned on other shapes (S11).
 6. **The tuned table.** The lookup pads M (S12); an unparsable kernel name falls through with only a warning (S13);
    tuner filters can delete the winner silently (S14); a table raced on another build or machine may regress (S15).
 
 ## Rule out first
 
+- **The operating point.** Benchmark at the deployment's per-call M, each arm at the configuration it tuned for that
+  M. On a bf16 GEMM N 896 K 7168 with two FlyDSL kernels, A (a split-K ring with XCD-local splits) and B (a
+  4×4×128 skinny ring without a K split up to m 4, a 32×32 split-8 ring at m 8–16), the row each tuned for m=64,
+  used at m 8–16, cost A 35–38% and B 22% *(field, E2)*, more than any gap between the two kernels. Pinned to those
+  rows at m=8 the ranking reversed: B 5.5% ahead, where at their own rows A leads by 6.5% *(field, E2)*. At their own
+  rows the winner also moves with M: A leads by 5.0–8.4% at m 8–64; A by 2.1% at m=256 and B by 3.6% at m=4 are
+  small gaps that can differ by GPU and are to be timed at your own shape; at m=1 no difference *(field, E2)*.
+  Measured on this one pair at m 1–256.
 - **Per-shape noise.** Adopt a per-shape change only above that shape's measured spread (S16). Race noise above the
   margin flips the winner; time base and candidate as an in-process palindrome (S3, S17).
-- **The operating point.** Benchmark the deployment's per-call M (S18), each arm at its own best configuration (S19).
 - **An isolated loop.** Cache, swizzle and placement levers can fail to transfer from isolated back-to-back loops (S20).
 
 ## Candidate techniques
@@ -69,7 +82,6 @@ basis: source-semantics
 - S7 gemm/grid_pricing.md:104 narrowing gained only on the shapes whose last round was partial
 - S8 gemm/grid_pricing.md:72 last round full: intensity is the limit, widen
 - S9 gemm/grid_pricing.md:319 "divisible ⇒ fast" is not a rule; evaluate the kernel's own gates
-- S10 gemm/grid_pricing.md:335 each extra body variant adds code even when it does not run
 - S11 flydsl/gemm.md:85 constants in both code bases were tuned on specific shapes
 - S12 gemm/small_m.md:418 the lookup tries M as is, then padded at granularity 0 and 1
 - S13 flydsl/gemm.md:409 a row whose kernel name the catalog cannot parse falls through
@@ -77,8 +89,6 @@ basis: source-semantics
 - S15 ../flydsl/kernels/flydsl_knob_space.md:155 a tuned row that regressed after an upgrade: re-tune for the build you deploy
 - S16 gemm/small_m.md:79 adopt a per-shape change only above that shape's measured spread
 - S17 gemm/autotune.md:96 time base and candidate in one process as a palindrome per rep
-- S18 gemm/measurement.md:179 benchmark the deployment's per-call shape
-- S19 gemm/measurement.md:181 each arm at its own best configuration
 - S20 gemm/measurement.md:107 cache, residency, swizzle, placement levers can fail to transfer from isolated loops
 - S21 gemm/autotune.md:65 incumbent first; a challenger must beat it by more than the race's noise
 - S22 gemm/autotune.md:53 a static analysis is a cheap way to find suspect shapes; validate off the scoring set
@@ -91,3 +101,5 @@ basis: source-semantics
 - S30 flydsl/gemm.md:412 re-tune instead of copying rows
 - S31 gemm/measurement.md:203 ablate every component on the full table, including an all-off arm
 - S32 gemm/measurement.md:208 keep a change only if it beats BASE-to-BASE drift and its sign agrees
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, run again on a second GPU] a never-selected half-N boundary body (+790–1272 instructions, +192–384 MFMAs, VGPR 344→344 and 364→352, 0 spills) costs nothing: plain / carried 0.9986–1.0049 at all 6 places, a tie in every run; 10.06 vs 10.05 µs at m 512, 83.89 vs 83.94 µs at m 8192 (FlyDSL bf16 ring GEMM 128×96 and 128×192 tiles, carried vs single body; m 256–8192, n 3072–6144, k 1024–4096, 128–2048 workgroups, 16–64 K steps) check: checks/patterns__shape_divergence__01_likely_causes/check_1.py
+- E2 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, run again on a second GPU] own tables, B / A time: m 1 0.992 (tie), m 4 0.964 (B), m 8 1.065, m 16 1.084, m 64 1.050, m 256 1.021 (A); pinned to the m=64 rows, A 4.61 → 6.37 µs at m 8 (×1.379) and ×1.348 at m 16, B 4.94 → 6.03 µs at m 8 (×1.224) and ×1.218 at m 16; pinned B / pinned A 0.945 at m 8 (B), 0.980 at m 16 (B, small) (bf16 GEMM N 896 K 7168, A: split-K ring with XCD-local splits, dot2 GEMV at m ≤ 2, m=64 row 64×32 split 8; B: 4×4×128 skinny ring without K split at m ≤ 4, 32×32 split-8 at m 8–16, m=64 row 32×32×128 split 4 with 2 K-waves; m 1–256) check: checks/patterns__shape_divergence__02_rule_out_first/check_1.py

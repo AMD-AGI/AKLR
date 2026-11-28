@@ -225,8 +225,8 @@ epilogue (`_SUPPORTED` in both host files).
   only in a plain helper read as a global from another directory, or only in a closure dict, each got their own
   binary on a reload, in a second module and in a second process sharing the cache directory, and FlyDSL's own
   launcher re-traced after a global was rebound or a closure dict was changed in place: 0 of 2048 elements stale in
-  each of 9 loading forms *(field, E4)*. A host-side launch cache that keys a launcher by its argument signature and
-  does not re-trace keeps the first binary after such a rebinding or in-place change: 2048 of 2048 elements stale
+  each of 9 loading forms *(field, E4)*. A host-side launch cache outside FlyDSL (another project's) that keys a launcher by its argument
+  signature and does not re-trace keeps the first binary after such a rebinding or in-place change: 2048 of 2048 elements stale
   *(field, E4)*. Check `flydsl.__version__`: these are 0.5.0's rules.
 
 ## grouped_measurement Verify

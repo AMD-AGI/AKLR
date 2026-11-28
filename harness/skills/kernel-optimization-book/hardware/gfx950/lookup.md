@@ -4,6 +4,7 @@ kind: method
 ops: [any]
 gens: [gfx950]
 flydsl: 0.3.2
+basis: measured N=3 (the gfx950 assembler and disassembler, raw instruction words and lane results run on the GPU, every check run again on a second GPU) for the DPP/SDWA limits of §1, the VOP3 opcodes of §2 and the operand limits and OMOD rule of §3; the rest is source-semantics, read from the CDNA4 ISA guide
 ---
 
 # Finding and reading things in the CDNA4 ISA
@@ -48,9 +49,19 @@ grep -rni 'v_mfma_f32_16x16x128_f8f6f4' hardware/gfx950/cdna4/   # every mention
 | `cdna4/ch12_13_mubuf_instructions.md` | §12.13 | MUBUF (`BUFFER_*`) | 74 |
 | `cdna4/ch12_14_mtbuf_instructions.md` | §12.14 | MTBUF (`TBUFFER_*`) | 16 |
 | `cdna4/ch12_15_flat_scratch_and_global_instructions.md` | §12.15.1–3 | FLAT, SCRATCH, GLOBAL | 54, 27, 61 |
-| `cdna4/ch12_16_instruction_limitations.md` | §12.16 | instructions that cannot use DPP or SDWA | — |
+| `cdna4/ch12_16_instruction_limitations.md` | §12.16 | lists of instructions that cannot use DPP (§12.16.1, 31 entries) or SDWA (§12.16.2, 10 entries); they differ from the gfx950 assembler (below) | — |
 
 `S_` names are spread over six files, so search all of `cdna4/`.
+
+**DPP and SDWA on gfx950.** The §12.16 lists do not match the gfx950 assembler (`llvm-mc -mcpu=gfx950`; it
+accepts or rejects a form, which says nothing of what the GPU computes) *(field, E2)*. It accepts DPP
+`row_newbcast`, and only that control ("DP ALU dpp only supports row_newbcast"), on the 16 listed F64 VOP1
+instructions (`V_CVT_*_F64`, `V_TRUNC/CEIL/RNDNE/FLOOR/RCP/RSQ/SQRT/FRACT/FREXP_*_F64`) and on `v_fmac_f64` and
+`v_mov_b64`; whether these forms compute the right result was not run. `V_MAC_F32`, `V_MADMK_F32` and `V_MADAK_F32`
+are listed but do not exist on gfx950 and have no heading in `cdna4/`. It rejects DPP and SDWA on `V_FMAMK_F32` and
+`V_FMAAK_F32` and DPP on every VOPC compare (`v_cmp_eq_f32_dpp`), none of which the lists name; `v_cmp_eq_f32_sdwa`
+is accepted. The other listed entries are rejected as listed. Assemble a DPP or SDWA form before relying on it:
+`echo '<asm>' | llvm-mc -arch=amdgcn -mcpu=gfx950 -show-encoding`.
 
 **Reading an entry** (e.g. `V_PK_ADD_F32`, ch12_10, PDF page 287):
 - `Opcode: N` is the OP-field value in the encoding of the file you are in (§13), except for the VOP1-origin
@@ -121,6 +132,17 @@ SDWA are 32 bits; SMEM, VOP3A/B, VOP3P, VOP3P-MAI, DS, MTBUF, MUBUF and FLAT/GLO
 | MUBUF | [31:26] `111000` | [24:18] | §13.5.2 | ch12_13 |
 | FLAT, GLOBAL, SCRATCH | [31:26] `110111`; SEG [15:14] = 0, 2, 1 | [24:18] | §13.6 | ch12_15 |
 
+- **VOP3 opcode of a VOP1 instruction:** ch12_11 and the §13 VOP3 Opcodes table print the 85 VOP1-origin
+  entries at VOP1 opcode + 384 (384–475); the gfx950 decoder and the GPU put them at VOP1 opcode + 320
+  *(field, E3)*. A raw VOP3A word with OP 321 computes `V_MOV_B32` and OP 325 `V_CVT_F32_I32` on every lane; at the
+  printed 385 and 389 the GPU runs another instruction (`V_EXP_F16`, `V_CEIL_F16`). Read a VOP3A OP of 320–447 as
+  OP − 320 in the VOP1 table; when encoding a promoted VOP1 instruction by hand, use + 320.
+- With the table's ENCODING and OP bits, every other `Opcode: N` of the 15 §12 files decodes to its heading
+  *(field, E3)*: all opcodes of SOP2, SOPK, SOP1, SOPC, SOPP, SMEM, VOP1, VOP2, VOPC, DS, MTBUF, MUBUF and
+  FLAT/GLOBAL/SCRATCH (SEG 0, 2, 1), 422 of 507 in VOP3A/B (the 85 misses are the VOP1-origin entries; the
+  VOP2-origin ones at VOP2 + 256 and the VOPC-origin ones decode as printed), 99 of 104 in VOP3P, whose 5 misses
+  are LLVM's names only (`V_MAD_MIX*` is `v_fma_mix*`, `V_ACCVGPR_READ/WRITE` is `v_accvgpr_read_b32/write_b32`).
+
 - **Instruction → format:** the §12 file that holds its heading names the format; read that format's §13
   Fields table.
 - **Instruction word → instruction:** match ENCODING, longest value first (VOP3P before VOP3A/B; VOP1 and VOPC
@@ -165,7 +187,12 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
   ADDC, SUBB and CNDMASK already read VCC. "Any of the 32-bit microcode formats may use a 32-bit literal
   constant, but not VOP3" (§6.1); SOPP and SOPK cannot (§5.2), except the SOPK `S_SETREG_IMM32_B32`, which
   "requires a 32-bit literal constant" (ch12_02). Expansion of a literal used as a 64-bit
-  source: §6.2.1.1.
+  source: §6.2.1.1. The gfx950 assembler rejects each violation of these rules in the 17 cases tried (two
+  different SGPRs or an SGPR with VCC in one VALU op, a literal in VOP3, two literals, an extra SGPR on CNDMASK or
+  ADDC, a 17-bit `s_movk_i32`), with one exception: it truncates an oversized SOPP immediate to 16 bits without a
+  warning (`s_sleep 0x12345` assembles as 0x2345) *(field, E4)*. Hand-encoded `.long` words were not tried. A
+  constant that is neither an inline value nor allowed as a literal goes into an SGPR or VGPR first when the
+  instruction must be VOP3.
 - Alignment: 64-bit SGPR data in an even pair, quad alignment when a scalar load returns four or more dwords
   (§3.6.3, §5.2); 64-bit VGPR data in even VGPRs (§3.6.4); packed 32-bit ops (`V_PK_*_F32`) on even VGPRs (§6.7).
 - AGPRs are "AccVGPR", `AV0-AV255` in Table 2 (§3.1). No operand code reaches them; an ACC bit selects them:
@@ -177,8 +204,13 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
   (§3.6.1, §6.2.3).
 - Modifiers: ABS/NEG on float inputs, OMOD (×0.5, 1, 2, 4) and CLAMP on outputs, in VOP3 and SDWA (Table 91);
   SDWAB (Table 92) and DPP (Table 93) carry ABS/NEG only, VOP3P NEG/NEG_HI and CLMP (Table 88), the 32-bit
-  VOP1/VOP2/VOPC words none (§13). OMOD is ignored when output denormals are enabled or the IEEE mode bit is set
-  (§6.2.2): at a hipcc kernel's launch MODE (IEEE 1, f32 denormals on) it had no effect *(field, E1)*.
+  VOP1/VOP2/VOPC words none (§13). OMOD is applied only when MODE.IEEE is 0 and the output-denormal bit of the
+  instruction's own type is 0: MODE[5] for f32, MODE[7] for f16 and f64 (§6.2.2) *(field, E1)*. The input-denormal
+  bits and DX10_CLAMP do not decide it. At a hipcc kernel's launch MODE (0x3f0: IEEE 1, all denormals on) OMOD has
+  no effect, and nothing says so: the assembler accepts `mul:2` and the hardware drops it. To use it, `s_setreg`
+  MODE first: 0x1c0 applies it to f32 only (f16 and f64 OMOD stay ignored), 0x100 to f32, f16 and f64, 0x130 to f16
+  and f64 only; these settings also flush denormals and leave IEEE mode, which changes other results. Measured with
+  `v_add_f32` (VOP3, SDWA), `v_add_f16_e64` and `v_add_f64` at 11 MODEs; other opcodes were not run.
 
 ## 4. Kernel state and limits (chapter 3)
 
@@ -225,7 +257,10 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
 - **Block scaling (MX):** the guide never says "MX" or "OCP". §7.2: block size 32 along K; the scale is "an
   8-bit exponent (bias 127)", "0xFF is NaN"; §6.7.1 names it "E8M0, bias of 127". How the scaled MFMA reads its
   scales: §7.2.1 → `matrix_core.md`. The F8F6F4 format codes (0 = E4M3 … 4 = E2M1, selected by CBSZ for A and
-  BLGP for B) are in the ch12_10 entry `V_MFMA_F32_16X16X128_F8F6F4`.
+  BLGP for B) are in the ch12_10 entry `V_MFMA_F32_16X16X128_F8F6F4`. torch's `float8_e8m0fnu`, `float8_e4m3fn`
+  and `float8_e5m2` decode the same encodings on gfx950 (E8M0 0x7F = 1.0, 0x80 = 2.0, 0xFF = NaN; E4M3 max 448;
+  E5M2 max 57344), so they can build reference scales and inputs *(field, E5)*; how the scaled MFMA reads its scales
+  was not run.
 - **Conversions**, in reading order:
   1. §6.3 Table 24 lists every VALU instruction by encoding, `V_CVT_*` included (VOP3P is listed in §6.7).
   2. §7.3 Table 31 covers the unscaled FP8/BF8 and stochastic-rounding converts (encoding, OP_SEL, rounding);
@@ -254,10 +289,12 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
 - **Tables.** Converted tables can be misaligned: the rows of ch11 Table 57 (§11.3.1) are shifted by a column
   (`memory_and_sync.md` §4.1). Check a table cell, and any sign you rely on in a formula, constant, exponent or
   bit range, against the PDF page.
-- **Text only in images.** grep cannot find what these figures carry; open them: `cdna4/images/x276.png`
+- **Text only in images.** grep cannot find what these figures carry *(field, E6)*; open them: `cdna4/images/x276.png`
   (block-scale formula, ch07 §7.2, page 64), `x280.png` (encoding of the scaled MFMA, ch07 §7.2.1, page 64; no
   §13 Fields table restates it), `x346.png` (buffer address equation, ch09 §9.1.1, page 83), `x359.png`
-  (Figure 4, buffer addressing, ch09 §9.1.5, page 87), `x377.png` (LDS and memory address of a buffer load to
+  (Figure 4, buffer addressing, ch09 §9.1.5, page 87; only its linear `Buffer_Offset = Offset + const_stride *
+  Index` is image-only, its Index and Offset equations and `ADDRESS = const_base + sgpr_offset + buffer_offset`
+  are text in §9.1.5.2), `x377.png` (LDS and memory address of a buffer load to
   LDS, ch09 §9.1.9, page 92) and `x393.png` (legal data-format pairs, ch09 §9.1.11, page 95). Address terms →
   `memory_and_sync.md`.
 - **Empty alt text.** Only the six numbered figures (Figures 1–6) carry their caption as alt text. The other
@@ -274,4 +311,9 @@ The operand codes are in Table 23 (`cdna4/ch06_vector_alu_operations.md` §6.2.2
 `INDEX.md` (file map) · `matrix_core.md` · `memory_and_sync.md` · `cdna4/01_contents.md` · `../../SKILL.md`
 
 ## Evidence
-- E1 [2026-11, gfx950 (MI355X), HIP 7.15 (hipcc), N=6 input sets of 64 lanes per arm and MODE, against host references with and without the modifier, MODE read back in the kernel] `v_add_f32` with OMOD ×2, ×4 and ÷2 in VOP3 and SDWA: the unmodified result on all 373 lanes where the references differ at the launch MODE 0x3f0 (IEEE 1, f32 denormals on), the modified result on all 373 with MODE 0x1c0 (IEEE 0, f32 denormals flushed) (inline-asm test kernel)
+- E1 [2026-11, gfx950 (MI355X), hipcc inline asm (no FlyDSL kernel), N=3, one wave of 64 lanes per launch, each lane's bits against host references with and without the modifier (lanes where both agree left out), 6 input seeds per MODE, MODE set with `s_setreg` or kept from launch and read back, run again on a second GPU] fraction of lanes carrying the OMOD result (`mul:2`, `mul:4`, `div:2`), 18 of 18 readings alike at each point, no lane matching neither reference: f32 VOP3 and SDWA 1 at MODE 0x1c0, 0x100, 0x0c0, 0x1d0 and 0 at 0x3f0 (launch), 0x1e0, 0x1f0, 0x3c0, 0x200, 0x130, 0x330; f16 and f64 VOP3 1 at 0x100 and 0x130 and 0 at the other nine (`v_add_f32` VOP3 and SDWA, `v_add_f16_e64`, `v_add_f64`) check: checks/hardware__gfx950__lookup__03_3_operands/check_1.py
+- E2 [2026-11, gfx950, ROCm llvm-mc -mcpu=gfx950 (assembler only, no kernel run), N=3, each form assembled and accepted or rejected, run again on a second GPU] DPP accepted with `row_newbcast` and rejected with `quad_perm` on the 16 F64 VOP1 entries of §12.16.1; `V_MAC_F32`, `V_MADMK_F32`, `V_MADAK_F32` not supported on gfx950; `V_MADMK_F16`, `V_MADAK_F16`, `V_READFIRSTLANE_B32`, `V_CLREXCP`, `V_SWAP_B32`, the 64-bit and CLASS_F64 compares rejected with DPP and `V_MAC_F16`, `V_MADMK_F16`, `V_MADAK_F16`, `V_FMAC_F32`, `V_READFIRSTLANE_B32`, `V_CLREXCP`, `V_SWAP_B32` with SDWA, as listed; `V_FMAMK_F32` and `V_FMAAK_F32` rejected with DPP and SDWA and `v_cmp_eq_f32` with DPP, not listed; controls `v_add_f32` SDWA and `v_cvt_f32_f16` DPP accepted (§12.16 lists of `cdna4/ch12_16_instruction_limitations.md`, 31 DPP and 10 SDWA entries) check: checks/hardware__gfx950__lookup__01_1_finding_an_instruction/check_1.py
+- E3 [2026-11, gfx950 (MI355X), ROCm llvm-mc -mcpu=gfx950 disassembler and raw instruction words run on the GPU (no FlyDSL kernel), N=3, each word decoded or its lanes compared with the instruction's result, run again on a second GPU] fraction of the `Opcode: N` headings decoded to the §12 name with the table's ENCODING and OP bits: 1 for SOP2 (52 opcodes), SOPK (21), SOP1 (54), SOPC (20), SOPP (30), SMEM (82), VOP2 (62), VOP1 (85), VOPC (198), DS (126), MTBUF (16), MUBUF (74), FLAT/GLOBAL/SCRATCH (142); 0.832 for VOP3A/B (507), 0.952 for VOP3P (104); control with OP one bit higher 0-0.063; 0xD1010000 decodes to `v_add_f32`, 0xD3B24000 to `v_pk_add_f32`; fraction of lanes computing the instruction from a raw VOP3A word: `V_MOV_B32` 1 at OP 321, 0 at 385; `V_CVT_F32_I32` 1 at OP 325, 0 at 389 (every §12 heading of `cdna4/ch12_01` to `ch12_15`) check: checks/hardware__gfx950__lookup__02_2_encodings_chapter_13/check_1.py
+- E4 [2026-11, gfx950, ROCm llvm-mc -mcpu=gfx950 (assembler only, no kernel run), N=3, each case assembled and accepted or rejected with its encoding length, run again on a second GPU] accepted: `v_add_f32_e64 v0, s0, s0`, `v_add_f32_e64 v0, s0, 1.0`, a literal in VOP2 src0, `s_add_u32` with a literal and an SGPR, `s_setreg_imm32_b32` with a literal, `v_mov_b64` with a literal (8 bytes each); rejected: two different SGPRs, SGPR with `vcc_lo`, a literal in `v_add_f32_e64` and `v_fma_f32`, two literals (`v_madmk_f32`, `s_add_u32`), `v_cndmask_b32_e64` with an SGPR source beside `vcc` or `s[2:3]`, `v_addc_co_u32` with an SGPR source, `s_movk_i32 s0, 0x12345`; `s_sleep 0x12345` accepted as 4 bytes with simm16 0x2345 (17 operand cases) check: checks/hardware__gfx950__lookup__03_3_operands/check_1.py
+- E5 [2026-11, gfx950 (MI355X), torch 2.11 (ROCm), N=3, byte codes decoded by torch's float8 dtypes on the GPU and the quoted text searched in `cdna4/`, run again on a second GPU] E8M0 0x7F = 1, 0x80 = 2, 0xFF = NaN; E4M3 (`float8_e4m3fn`) max 448; E5M2 max 57344; the §7.2, §7.2.1, §6.7.1 and ch12_10 quotes found, 0 occurrences of MX or OCP (`float8_e8m0fnu`, `float8_e4m3fn`, `float8_e5m2`) check: checks/hardware__gfx950__lookup__05_5_data_formats_and_conversions/check_1.py
+- E6 [2026-11, the converted CDNA4 guide in `cdna4/` (no GPU run), N=3, each figure's place and grep over every converted file for strings read off the figure, run again on a second GPU] x276, x280, x346, x359, x377 and x393 each exist once under the section and page marker named; grep finds none of the strings of x276, x280, x346, x377, x393 and 0 mentions of the scaled-MFMA encoding in ch13; it finds all 3 of x359's Index, Offset and ADDRESS equations as text in §9.1.5.2; control: the text-borne term `const_add_tid_enable` of §9.1.5 found 5 times (the six figures this page names in §6) check: checks/hardware__gfx950__lookup__06_6_reading_caveats/check_1.py
