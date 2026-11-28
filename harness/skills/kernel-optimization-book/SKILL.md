@@ -140,7 +140,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
   to part of the CUs, another kernel holding CUs): bound the wait, and on timeout hand the share to the last to
   arrive (`attention/split_kv.md` §2).
 - **Scratch holds nothing until this call writes it.** `torch.empty` is undefined bytes: zero or stamp a workspace
-  in the call before any read (`gemm/small_m.md` §4), and keep no counter across calls.
+  in the call before any read, and keep no counter across calls; some delivered kernels do (`gemm/small_m.md` §4).
 - **A caller may capture the call into a CUDA graph.** Then launch code does not synchronize, read back to the
   host or time anything: choose the configuration from the shape, with a table raced offline
   (`gemm/autotune.md` §1).

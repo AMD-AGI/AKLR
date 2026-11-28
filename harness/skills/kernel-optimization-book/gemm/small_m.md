@@ -226,7 +226,9 @@ shorter: price it at your shape the same way.
   reset-then-add fold (N=64, K=4096, m 2048–4096) 8 B apart cost 3% or nothing (`wait_free_fold.md` § Folding
   without a counter: launch-tagged slots, What it costs). A plain-add counter was not timed: race the spacing on it.
 - **Zero counters in per-call scratch before launching the GEMM.** A kernel that is handed only its operands and
-  its output keeps no state between calls. Allocate counters with `torch.zeros` on the input device on every
+  its output keeps no state between calls. Not every delivered kernel does: the delivered bf16 GEMM for N=2048, K=4096
+  allocates its split-K workspace and counters once per shape, and kernels ported from it failed the stress check (§ Unverified records,
+  §4, E211): run `driver.py --stress` on a port before keeping it. Allocate counters with `torch.zeros` on the input device on every
   call; the partial planes may use `torch.empty` because each is written before it is read. The zeroing adds
   one kernel to each split-K call. A launch tag in the counter word, or beside each partial, replaces the zeroing
   (`wait_free_fold.md` § How to write it, § Folding without a counter: launch-tagged slots); several bf16 kernels
@@ -602,6 +604,11 @@ act on them without measuring.
   5.58–5.81 µs at m 1–4. Two runs with this book ported this book's delivered small-m kernels and kept them: 6.29 and
   6.70 µs at m=1, 6.40 and 7.31 at m=4; the run that kept 160 workgroups at m ≤ 4 was the slower. The book's floor
   for that shape then read 6.46 µs, and both runs with the book stopped working on m ≤ 8 as at the floor.
+- §4: **A split-K kernel whose counters live across calls fails beside a second call.** *(field, E211)* Three kernels
+  a forge run kept at N=2560, K=5120, each with the split-K of the delivered bf16 GEMM for N=2048, K=4096 (an FP32 workspace
+  and per-tile arrival counters allocated once per shape, the counters reset by the reducing workgroup), gave a
+  different output at m 32–256 when a second call of the same kernel ran on another stream; a run whose kernels
+  allocated scratch in the call passed.
 - §3: **A width that is no multiple of the MFMA N still builds:** compute at a wider multiple, load and store only
   the real columns (dead B rows offset past `num_records`, which reads zero). *(field, E29)* N/256 = 72 of 96: +0.5 to
   +7.1% at M ≥ 24, −1% at M ≤ 16; the readings at M ≤ 16, 24 and 40 sit inside that run's A/A spread.
@@ -752,3 +759,4 @@ point or two.
 - E208 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] a GEMV (A and B loaded to registers, one output column per wave, whole K) / a 4-wave kernel splitting K over a 16×4 tile with an LDS ring per wave / a 4-wave LDS-ring kernel without a K split (4×4×128): (1, 1024, 7168) 4.328 / 4.949 / 4.296 µs; (2, 1024, 7168) 5.031 / 4.967 / 4.236; (1, 896, 7168) 4.288 / 4.837 / 4.260; (2, 896, 7168) 4.906 / 4.888 / 4.228; GEMV over the per-wave ring 1.10–1.11 at m=1, 0.993–1.003 at m=2; no-split ring over the GEMV 1.004–1.007 at m=1, 1.125–1.153 at m=2 (FlyDSL bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_4.py
 - E209 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, run again on a second GPU] (N=896, K=7168, B 12.25 MiB) a torch row sum of B with fp32 accumulation 19.12 and 19.13 µs in two readings, against 4.30 µs for the 4-wave LDS-ring kernel at m=1 (E174) (torch row sum; FlyDSL bf16 GEMM) check: checks/structure__gemm_small_m_n896_k7168/check_2.py
 - E210 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1 a run, four forge runs of 7–8 h on one node, each run's kept kernels timed beside the baseline in one process, graph timer with the cache flushed, 8 paired rounds; no test case] N=2560 K=5120 bf16, m 1–256: runs without the book, each final kernel 5.63 / 5.58 µs at m=1, 5.81 / 5.78 at m=4 (aiter `gemm_a16w16_skinny_gfx950.py` as ported in round 1, 160 workgroups: 1.53 / 1.54× hipBLASLt at m=1; final table m ≤ 8: block_m 8, 10-column slab, block_k 128, 6–8 stages, 2 K waves); runs with the book 6.29 / 6.70 µs at m=1, 6.40 / 7.31 at m=4; baseline (hipBLASLt) 9.56 at m=1; the book's floor then 6.46 µs at m=1 (2.47 + 0.152 µs/MB) (FlyDSL bf16 GEMM; aiter FlyDSL skinny)
+- E211 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=1 a kernel, the forge driver's stress check (each listed Point on streams limited to 16 and 64 CUs and beside a second call on another stream, outputs compared bitwise with the call alone); no test case] N=2560 K=5120 bf16: kernels of rounds 1, 3 and 4 of one run, all with the once-per-shape workspace and counters of the delivered bf16 GEMM for N=2048, K=4096: stress FAIL at m=32/64/128 (round 4), m=32–256 (round 3), m=64–256 (round 1); the best kernel of another run on the same task: stress PASS (FlyDSL bf16 GEMM)
