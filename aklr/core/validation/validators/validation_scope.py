@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import subprocess
@@ -72,6 +73,13 @@ class ValidationScope:
         bench = tuple(p for p in self.bench_paths if p in kept)
         return replace(self, schema_paths=kept, bench_paths=bench)
 
+    def requiring(self, library: str) -> ValidationScope:
+        """This scope's schemas whose ``kernel.requires`` names ``library``: those a CI job of
+        that library's image validates (the others' jobs skip them on the version they miss)."""
+        kept = tuple(p for p in self.schema_paths if library in _kernel_requires(p))
+        bench = tuple(p for p in self.bench_paths if p in kept)
+        return replace(self, schema_paths=kept, bench_paths=bench)
+
     def changed_paths(self) -> tuple[str, ...]:
         if self.base_sha is None:
             return ()
@@ -125,3 +133,15 @@ class ValidationScope:
         if path == "stack.json" or (path.startswith("aklr/core/") and not path.endswith(".md")):
             return "core"
         return "other"
+
+
+def _kernel_requires(path: Path) -> dict[str, str]:
+    """The ``kernel.requires`` of the schema file at ``path``; empty for a file that is not a
+    schema (validation's audit reports it)."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    kernel = data.get("kernel") if isinstance(data, dict) else None
+    requires = kernel.get("requires") if isinstance(kernel, dict) else None
+    return requires if isinstance(requires, dict) else {}
