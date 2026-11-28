@@ -4,16 +4,16 @@
 
 import pytest
 import torch
-from aklr.plugins.aiter.mla.reference import Fp8PagedMqaLogitsReference
 
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.runtime.builder import BuilderRegistry
+from aklr.plugins.aiter.provider.mla.reference import Fp8PagedMqaLogitsReference
 
 _MQA_SCHEMA = "fp8_paged_mqa_logits_page_size64_n_heads32"
 
 
 def _flydsl_schema(name: str):
-    schemas, _ = ContractRegistry.default().read_schemas("aklr.plugins.aiter.mla")
+    schemas, _ = ContractRegistry.default().read_schemas("aklr.plugins.aiter.provider.mla")
     (schema,) = [
         s for _, s in schemas if s.name == name and s.kernel is not None and s.kernel.language == "flydsl"
     ]
