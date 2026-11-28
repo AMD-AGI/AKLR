@@ -1,0 +1,184 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=32 rows_per_group=4096 n=2048 k=2048 block_m=256 live_m_tiles=512 grid_m_tiles=544 n_blocks=16 live_wgs=8192 dead_share_pct=5.88\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 32,
+    "rows_per_group": 4096,
+    "n": 2048,
+    "k": 2048,
+    "block_m": 256,
+    "live_m_tiles": 512,
+    "grid_m_tiles": 544,
+    "n_blocks": 16,
+    "live_wgs": 8192,
+    "dead_share_pct": 5.88
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0273341091532235,
+   "ratio_low": 1.0264578857170705,
+   "ratio_high": 1.0282110805669804,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=32 rows_per_group=4096 n=2048 k=512 block_m=256 live_m_tiles=512 grid_m_tiles=544 n_blocks=16 live_wgs=8192 dead_share_pct=5.88\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 32,
+    "rows_per_group": 4096,
+    "n": 2048,
+    "k": 512,
+    "block_m": 256,
+    "live_m_tiles": 512,
+    "grid_m_tiles": 544,
+    "n_blocks": 16,
+    "live_wgs": 8192,
+    "dead_share_pct": 5.88
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.008894751603863,
+   "ratio_low": 1.0085280135108157,
+   "ratio_high": 1.0092616230564475,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=32 rows_per_group=4000 n=2048 k=2048 block_m=256 live_m_tiles=512 grid_m_tiles=532 n_blocks=16 live_wgs=8192 dead_share_pct=3.76\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 32,
+    "rows_per_group": 4000,
+    "n": 2048,
+    "k": 2048,
+    "block_m": 256,
+    "live_m_tiles": 512,
+    "grid_m_tiles": 532,
+    "n_blocks": 16,
+    "live_wgs": 8192,
+    "dead_share_pct": 3.76
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0296619390090875,
+   "ratio_low": 1.028667522245305,
+   "ratio_high": 1.0306573170792965,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=32 rows_per_group=64 n=2048 k=4096 block_m=256 live_m_tiles=32 grid_m_tiles=40 n_blocks=16 live_wgs=512 dead_share_pct=20.0\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 32,
+    "rows_per_group": 64,
+    "n": 2048,
+    "k": 4096,
+    "block_m": 256,
+    "live_m_tiles": 32,
+    "grid_m_tiles": 40,
+    "n_blocks": 16,
+    "live_wgs": 512,
+    "dead_share_pct": 20.0
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3341810724728687,
+   "ratio_low": 1.3317023123372835,
+   "ratio_high": 1.3366644464412545,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=8 rows_per_group=256 n=2048 k=4096 block_m=256 live_m_tiles=8 grid_m_tiles=16 n_blocks=16 live_wgs=128 dead_share_pct=50.0\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 8,
+    "rows_per_group": 256,
+    "n": 2048,
+    "k": 4096,
+    "block_m": 256,
+    "live_m_tiles": 8,
+    "grid_m_tiles": 16,
+    "n_blocks": 16,
+    "live_wgs": 128,
+    "dead_share_pct": 50.0
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9977157345439371,
+   "ratio_low": 0.9973501393578882,
+   "ratio_high": 0.9980814637449472,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm groups=8 rows_per_group=512 n=2048 k=4096 block_m=256 live_m_tiles=16 grid_m_tiles=24 n_blocks=16 live_wgs=256 dead_share_pct=33.33\", [\"dead WGs exit on bid>=live\", \"dead WGs zero-row full K loop\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm",
+    "groups": 8,
+    "rows_per_group": 512,
+    "n": 2048,
+    "k": 4096,
+    "block_m": 256,
+    "live_m_tiles": 16,
+    "grid_m_tiles": 24,
+    "n_blocks": 16,
+    "live_wgs": 256,
+    "dead_share_pct": 33.33
+   },
+   "labels": [
+    "dead WGs exit on bid>=live",
+    "dead WGs zero-row full K loop"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5867378898816746,
+   "ratio_low": 1.5845431695683965,
+   "ratio_high": 1.5889356500599092,
+   "median": null
+  }
+ ]
+}

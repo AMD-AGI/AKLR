@@ -1,0 +1,145 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=unified_attention batch=1 total_q=8 n_blocks=65536 max_blocks=2048 window=2047\", [\"split-KV GQA-packed triton, inputs allocated first\", \"same kernel, inputs re-allocated after a 4 GiB filler\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "unified_attention",
+    "batch": 1,
+    "total_q": 8,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": [
+    "split-KV GQA-packed triton, inputs allocated first",
+    "same kernel, inputs re-allocated after a 4 GiB filler"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9935473053882479,
+   "ratio_low": 0.9930225173179672,
+   "ratio_high": 0.9940723707961658,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=unified_attention batch=1 total_q=8 n_blocks=65536 max_blocks=2048 window=2047\", null, \"kernel time, tensors A\"]",
+   "kind": "value",
+   "place": {
+    "op": "unified_attention",
+    "batch": 1,
+    "total_q": 8,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": null,
+   "what": "kernel time, tensors A",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.524099999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=unified_attention batch=16 total_q=128 n_blocks=65536 max_blocks=2048 window=2047\", [\"split-KV GQA-packed triton, inputs allocated first\", \"same kernel, inputs re-allocated after a 4 GiB filler\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "unified_attention",
+    "batch": 16,
+    "total_q": 128,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": [
+    "split-KV GQA-packed triton, inputs allocated first",
+    "same kernel, inputs re-allocated after a 4 GiB filler"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9969786421494282,
+   "ratio_low": 0.9963489672057237,
+   "ratio_high": 0.997608715036572,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=unified_attention batch=16 total_q=128 n_blocks=65536 max_blocks=2048 window=2047\", null, \"kernel time, tensors A\"]",
+   "kind": "value",
+   "place": {
+    "op": "unified_attention",
+    "batch": 16,
+    "total_q": 128,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": null,
+   "what": "kernel time, tensors A",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.176150000000002
+  },
+  {
+   "key": "[\"comparison\", \"op=unified_attention batch=64 total_q=512 n_blocks=65536 max_blocks=2048 window=2047\", [\"split-KV GQA-packed triton, inputs allocated first\", \"same kernel, inputs re-allocated after a 4 GiB filler\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "unified_attention",
+    "batch": 64,
+    "total_q": 512,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": [
+    "split-KV GQA-packed triton, inputs allocated first",
+    "same kernel, inputs re-allocated after a 4 GiB filler"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9990394774455235,
+   "ratio_low": 0.9986336031813373,
+   "ratio_high": 0.9994455166690279,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=unified_attention batch=64 total_q=512 n_blocks=65536 max_blocks=2048 window=2047\", null, \"kernel time, tensors A\"]",
+   "kind": "value",
+   "place": {
+    "op": "unified_attention",
+    "batch": 64,
+    "total_q": 512,
+    "n_blocks": 65536,
+    "max_blocks": 2048,
+    "window": 2047
+   },
+   "labels": null,
+   "what": "kernel time, tensors A",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 27.511325
+  }
+ ]
+}

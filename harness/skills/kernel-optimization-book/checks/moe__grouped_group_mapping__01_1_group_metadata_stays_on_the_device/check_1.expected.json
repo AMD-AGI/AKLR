@@ -1,0 +1,436 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue max_offset=2147483647\", null, \"offsets misread by the int32 low-word load (of 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "max_offset": 2147483647
+   },
+   "labels": null,
+   "what": "offsets misread by the int32 low-word load (of 4)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue max_offset=2147483648\", null, \"offsets misread by the int32 low-word load (of 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "max_offset": 2147483648
+   },
+   "labels": null,
+   "what": "offsets misread by the int32 low-word load (of 4)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue max_offset=4294967301\", null, \"offsets misread by the int32 low-word load (of 4)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "max_offset": 4294967301
+   },
+   "labels": null,
+   "what": "offsets misread by the int32 low-word load (of 4)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=8 m_total=4096 block_m=128\", null, \"host-read-lengths arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 8,
+    "m_total": 4096,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "host-read-lengths arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=8 m_total=4096 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (host, pinned, of 36)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 8,
+    "m_total": 4096,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (host, pinned, of 36)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=8 m_total=4096 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (device only, of 36)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 8,
+    "m_total": 4096,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (device only, of 36)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=8 m_total=4096 block_m=128\", null, \"device-only arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 8,
+    "m_total": 4096,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "device-only arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_prologue g=8 m_total=4096 block_m=128\", [\"int32 low-word load, stride 2\", \"int64 load\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 8,
+    "m_total": 4096,
+    "block_m": 128
+   },
+   "labels": [
+    "int32 low-word load, stride 2",
+    "int64 load"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997885080924234,
+   "ratio_low": 0.9970020265856518,
+   "ratio_high": 1.0025827774260805,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=32 m_total=32768 block_m=128\", null, \"host-read-lengths arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 32,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "host-read-lengths arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=32 m_total=32768 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (host, pinned, of 271)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 32,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (host, pinned, of 271)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=32 m_total=32768 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (device only, of 271)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 32,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (device only, of 271)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=32 m_total=32768 block_m=128\", null, \"device-only arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 32,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "device-only arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_prologue g=32 m_total=32768 block_m=128\", [\"int32 low-word load, stride 2\", \"int64 load\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 32,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": [
+    "int32 low-word load, stride 2",
+    "int64 load"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9934601252015368,
+   "ratio_low": 0.9921010586810796,
+   "ratio_high": 0.9948210534897957,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=256 m_total=32768 block_m=128\", null, \"host-read-lengths arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 256,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "host-read-lengths arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=256 m_total=32768 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (host, pinned, of 367)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 256,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (host, pinned, of 367)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=256 m_total=32768 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (device only, of 367)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 256,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (device only, of 367)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=256 m_total=32768 block_m=128\", null, \"device-only arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 256,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "device-only arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_prologue g=256 m_total=32768 block_m=128\", [\"int32 low-word load, stride 2\", \"int64 load\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 256,
+    "m_total": 32768,
+    "block_m": 128
+   },
+   "labels": [
+    "int32 low-word load, stride 2",
+    "int64 load"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9979028214435031,
+   "ratio_low": 0.99670542879506,
+   "ratio_high": 0.9991016525803029,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=1024 m_total=262144 block_m=128\", null, \"host-read-lengths arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 1024,
+    "m_total": 262144,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "host-read-lengths arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=1024 m_total=262144 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (host, pinned, of 2506)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 1024,
+    "m_total": 262144,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (host, pinned, of 2506)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=1024 m_total=262144 block_m=128\", null, \"tiles mapped wrong after graph replay with new routing (device only, of 2506)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 1024,
+    "m_total": 262144,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "tiles mapped wrong after graph replay with new routing (device only, of 2506)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm_prologue g=1024 m_total=262144 block_m=128\", null, \"device-only arm captured in the CUDA-graph ruler (1=yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 1024,
+    "m_total": 262144,
+    "block_m": 128
+   },
+   "labels": null,
+   "what": "device-only arm captured in the CUDA-graph ruler (1=yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_prologue g=1024 m_total=262144 block_m=128\", [\"int32 low-word load, stride 2\", \"int64 load\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_prologue",
+    "g": 1024,
+    "m_total": 262144,
+    "block_m": 128
+   },
+   "labels": [
+    "int32 low-word load, stride 2",
+    "int64 load"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9356686960725255,
+   "ratio_low": 0.9346644891341593,
+   "ratio_high": 0.9366739819344914,
+   "median": null
+  }
+ ]
+}

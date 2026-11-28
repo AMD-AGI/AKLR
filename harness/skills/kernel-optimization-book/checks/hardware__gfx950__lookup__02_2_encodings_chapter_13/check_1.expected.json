@@ -1,0 +1,400 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SOP2 opcodes=52\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SOP2",
+    "opcodes": 52
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SOPK opcodes=21\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SOPK",
+    "opcodes": 21
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SOP1 opcodes=54\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SOP1",
+    "opcodes": 54
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SOPC opcodes=20\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SOPC",
+    "opcodes": 20
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SOPP opcodes=30\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SOPP",
+    "opcodes": 30
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=SMEM opcodes=82\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "SMEM",
+    "opcodes": 82
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP2 opcodes=62\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP2",
+    "opcodes": 62
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP1 opcodes=85\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP1",
+    "opcodes": 85
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOPC opcodes=198\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOPC",
+    "opcodes": 198
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3A/B opcodes=507\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3A/B",
+    "opcodes": 507
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8323471400394478
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3P opcodes=104\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3P",
+    "opcodes": 104
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9519230769230769
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=DS opcodes=126\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "DS",
+    "opcodes": 126
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=MTBUF opcodes=16\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "MTBUF",
+    "opcodes": 16
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=MUBUF opcodes=74\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "MUBUF",
+    "opcodes": 74
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=FLAT/GLOBAL/SCRATCH opcodes=142\", null, \"fraction of \\u00a712 opcodes the decoder names as \\u00a712 does\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "FLAT/GLOBAL/SCRATCH",
+    "opcodes": 142
+   },
+   "labels": null,
+   "what": "fraction of \u00a712 opcodes the decoder names as \u00a712 does",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 word=0xd1010000\", null, \"page's worked example decodes to v_add_f32\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "word": "0xd1010000"
+   },
+   "labels": null,
+   "what": "page's worked example decodes to v_add_f32",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 word=0xd3b24000\", null, \"page's worked example decodes to v_pk_add_f32\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "word": "0xd3b24000"
+   },
+   "labels": null,
+   "what": "page's worked example decodes to v_pk_add_f32",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3A (promoted VOP1) instruction=V_MOV_B32 op_field=321 rule=VOP1 opcode + 320\", null, \"fraction of lanes on the GPU computing the instruction\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3A (promoted VOP1)",
+    "instruction": "V_MOV_B32",
+    "op_field": 321,
+    "rule": "VOP1 opcode + 320"
+   },
+   "labels": null,
+   "what": "fraction of lanes on the GPU computing the instruction",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3A (promoted VOP1) instruction=V_MOV_B32 op_field=385 rule=VOP1 opcode + 384\", null, \"fraction of lanes on the GPU computing the instruction\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3A (promoted VOP1)",
+    "instruction": "V_MOV_B32",
+    "op_field": 385,
+    "rule": "VOP1 opcode + 384"
+   },
+   "labels": null,
+   "what": "fraction of lanes on the GPU computing the instruction",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3A (promoted VOP1) instruction=V_CVT_F32_I32 op_field=325 rule=VOP1 opcode + 320\", null, \"fraction of lanes on the GPU computing the instruction\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3A (promoted VOP1)",
+    "instruction": "V_CVT_F32_I32",
+    "op_field": 325,
+    "rule": "VOP1 opcode + 320"
+   },
+   "labels": null,
+   "what": "fraction of lanes on the GPU computing the instruction",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_encoding arch=gfx950 format=VOP3A (promoted VOP1) instruction=V_CVT_F32_I32 op_field=389 rule=VOP1 opcode + 384\", null, \"fraction of lanes on the GPU computing the instruction\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_encoding",
+    "arch": "gfx950",
+    "format": "VOP3A (promoted VOP1)",
+    "instruction": "V_CVT_F32_I32",
+    "op_field": 389,
+    "rule": "VOP1 opcode + 384"
+   },
+   "labels": null,
+   "what": "fraction of lanes on the GPU computing the instruction",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

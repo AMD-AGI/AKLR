@@ -1,0 +1,205 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=768 k=7168 m=7\", [\"split-K 16 with appended reducer workgroups (retired n768)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 768,
+    "k": 7168,
+    "m": 7
+   },
+   "labels": [
+    "split-K 16 with appended reducer workgroups (retired n768)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8496326536575485,
+   "ratio_low": 0.8477911796085322,
+   "ratio_high": 0.8514781275437355,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=768 k=7168 m=56\", [\"split-K 16 with appended reducer workgroups (retired n768)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 768,
+    "k": 7168,
+    "m": 56
+   },
+   "labels": [
+    "split-K 16 with appended reducer workgroups (retired n768)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8914895235178986,
+   "ratio_low": 0.8899822220716486,
+   "ratio_high": 0.8929993777765458,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=768 k=7168 m=98\", [\"split-K 16 with appended reducer workgroups (retired n768)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 768,
+    "k": 7168,
+    "m": 98
+   },
+   "labels": [
+    "split-K 16 with appended reducer workgroups (retired n768)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.802510042792052,
+   "ratio_low": 0.801505811149469,
+   "ratio_high": 0.803515532667798,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=18432 k=1536 m=8\", [\"one workgroup per CU streaming a 72-column band (retired n18432)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 18432,
+    "k": 1536,
+    "m": 8
+   },
+   "labels": [
+    "one workgroup per CU streaming a 72-column band (retired n18432)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.006542530207151,
+   "ratio_low": 1.005815114876537,
+   "ratio_high": 1.007270471611648,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=18432 k=1536 m=64\", [\"one workgroup per CU streaming a 72-column band (retired n18432)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 18432,
+    "k": 1536,
+    "m": 64
+   },
+   "labels": [
+    "one workgroup per CU streaming a 72-column band (retired n18432)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9956122409333343,
+   "ratio_low": 0.9949688286810069,
+   "ratio_high": 0.9962560692583211,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=18432 k=1536 m=112\", [\"one workgroup per CU streaming a 72-column band (retired n18432)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 18432,
+    "k": 1536,
+    "m": 112
+   },
+   "labels": [
+    "one workgroup per CU streaming a 72-column band (retired n18432)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9936223208481405,
+   "ratio_low": 0.9923343187557037,
+   "ratio_high": 0.994911994705182,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=20480 k=7168 m=7\", [\"one workgroup per CU streaming an 80-column band (retired n20480)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 20480,
+    "k": 7168,
+    "m": 7
+   },
+   "labels": [
+    "one workgroup per CU streaming an 80-column band (retired n20480)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9989125098157745,
+   "ratio_low": 0.9983183660090379,
+   "ratio_high": 0.9995070072240025,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=20480 k=7168 m=56\", [\"one workgroup per CU streaming an 80-column band (retired n20480)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 20480,
+    "k": 7168,
+    "m": 56
+   },
+   "labels": [
+    "one workgroup per CU streaming an 80-column band (retired n20480)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1279714018644187,
+   "ratio_low": 1.1273247354027902,
+   "ratio_high": 1.1286184392728555,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=20480 k=7168 m=112\", [\"one workgroup per CU streaming an 80-column band (retired n20480)\", \"aiter v0.1.29 tuned bf16 GEMM\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 20480,
+    "k": 7168,
+    "m": 112
+   },
+   "labels": [
+    "one workgroup per CU streaming an 80-column band (retired n20480)",
+    "aiter v0.1.29 tuned bf16 GEMM"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9970906643677994,
+   "ratio_low": 0.996714967647793,
+   "ratio_high": 0.9974665027010351,
+   "median": null
+  }
+ ]
+}

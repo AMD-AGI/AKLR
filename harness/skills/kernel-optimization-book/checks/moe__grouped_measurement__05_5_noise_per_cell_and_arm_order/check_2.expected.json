@@ -1,0 +1,392 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=0\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 0
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4970267348253719,
+   "ratio_low": 1.4949661024463436,
+   "ratio_high": 1.4990902075402406,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=0\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 0
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.577225
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=1\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 1
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4998499985363438,
+   "ratio_low": 1.4985980411317803,
+   "ratio_high": 1.501103001850017,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=1\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 1
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.6413
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=4\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 4
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5015986149876297,
+   "ratio_low": 1.4994022706152201,
+   "ratio_high": 1.5037981765944641,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=4\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 4
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.655275
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=16\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 16
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4994908149020703,
+   "ratio_low": 1.4978856100873612,
+   "ratio_high": 1.5010977399299117,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=512 routing=skewed filler_gib=16\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 512,
+    "routing": "skewed",
+    "filler_gib": 16
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.567100000000003
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=0\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 0
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2072552306583322,
+   "ratio_low": 1.2058554110712834,
+   "ratio_high": 1.208656675228657,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=0\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 0
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 187.587875
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=1\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 1
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2019186934354247,
+   "ratio_low": 1.2008915942226042,
+   "ratio_high": 1.202946671106216,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=1\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 1
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 188.254975
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=4\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 4
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.201814445312674,
+   "ratio_low": 1.2008923174636732,
+   "ratio_high": 1.202737281234961,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=4\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 4
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 188.099925
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=16\", [\"delivered FlyDSL fused_moe\", \"aiter fused_moe baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 16
+   },
+   "labels": [
+    "delivered FlyDSL fused_moe",
+    "aiter fused_moe baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.202397866581799,
+   "ratio_low": 1.2014652189234996,
+   "ratio_high": 1.2033312382158246,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=256 topk=1 inter_dim=512 n_tokens=8192 routing=balanced filler_gib=16\", null, \"delivered median us at this placement\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 1,
+    "inter_dim": 512,
+    "n_tokens": 8192,
+    "routing": "balanced",
+    "filler_gib": 16
+   },
+   "labels": null,
+   "what": "delivered median us at this placement",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 188.05575
+  }
+ ]
+}

@@ -1,0 +1,366 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=256 where=inside a 64 MiB allocation (later groups' rows) record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the data mapped there\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 256,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the data mapped there",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=256 where=inside a 64 MiB allocation (later groups' rows) record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 256,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=65536 where=inside a 64 MiB allocation (later groups' rows) record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the data mapped there\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 65536,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the data mapped there",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=65536 where=inside a 64 MiB allocation (later groups' rows) record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 65536,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=1048576 where=inside a 64 MiB allocation (later groups' rows) record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the data mapped there\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 1048576,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the data mapped there",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=1048576 where=inside a 64 MiB allocation (later groups' rows) record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 1048576,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=16777216 where=inside a 64 MiB allocation (later groups' rows) record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the data mapped there\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 16777216,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the data mapped there",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=16777216 where=inside a 64 MiB allocation (later groups' rows) record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 16777216,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=58720256 where=inside a 64 MiB allocation (later groups' rows) record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the data mapped there\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 58720256,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the data mapped there",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 row_stride=8192 tile_offset_bytes=256 distance_bytes=58720256 where=inside a 64 MiB allocation (later groups' rows) record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "row_stride": 8192,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 58720256,
+    "where": "inside a 64 MiB allocation (later groups' rows)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=4096 where=next tensor in the same allocation record_count=unclamped int32 read unsigned\", null, \"fraction of loads returning the next tensor's data\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 4096,
+    "where": "next tensor in the same allocation",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "fraction of loads returning the next tensor's data",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=4096 where=next tensor in the same allocation record_count=clamped max(0, .)\", null, \"fraction of loads returning 0\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 4096,
+    "where": "next tensor in the same allocation",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "fraction of loads returning 0",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=256 where=past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment) record_count=unclamped int32 read unsigned\", null, \"GPU memory fault (1) or none (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 256,
+    "where": "past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "GPU memory fault (1) or none (0)",
+   "unit": "fault",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=2097152 where=past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment) record_count=unclamped int32 read unsigned\", null, \"GPU memory fault (1) or none (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 2097152,
+    "where": "past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "GPU memory fault (1) or none (0)",
+   "unit": "fault",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=67108864 where=past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment) record_count=unclamped int32 read unsigned\", null, \"GPU memory fault (1) or none (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 67108864,
+    "where": "past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "GPU memory fault (1) or none (0)",
+   "unit": "fault",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=1073741824 where=past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment) record_count=unclamped int32 read unsigned\", null, \"GPU memory fault (1) or none (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 1073741824,
+    "where": "past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment)",
+    "record_count": "unclamped int32 read unsigned"
+   },
+   "labels": null,
+   "what": "GPU memory fault (1) or none (0)",
+   "unit": "fault",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=grouped_gemm m_g=0 tile_offset_bytes=256 distance_bytes=1073741824 where=past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment) record_count=clamped max(0, .)\", null, \"GPU memory fault (1) or none (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "grouped_gemm",
+    "m_g": 0,
+    "tile_offset_bytes": 256,
+    "distance_bytes": 1073741824,
+    "where": "past a 4 MiB torch tensor alone in its process (torch places it in a 20 MiB segment)",
+    "record_count": "clamped max(0, .)"
+   },
+   "labels": null,
+   "what": "GPU memory fault (1) or none (0)",
+   "unit": "fault",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

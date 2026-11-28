@@ -1,0 +1,457 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=1\", [\"all-m kernel (no sort, route-parallel at 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 1
+   },
+   "labels": [
+    "all-m kernel (no sort, route-parallel at 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4367084046308087,
+   "ratio_low": 2.4323496241934475,
+   "ratio_high": 2.4410749960204736,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=1\", null, \"speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 1
+   },
+   "labels": null,
+   "what": "speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.431935709374643
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=1\", null, \"elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 1
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=2\", [\"all-m kernel (no sort, route-parallel at 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 2
+   },
+   "labels": [
+    "all-m kernel (no sort, route-parallel at 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9583149756135958,
+   "ratio_low": 1.9558122770143351,
+   "ratio_high": 1.9608208767187167,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=2\", null, \"speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 2
+   },
+   "labels": null,
+   "what": "speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.9605843338494022
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=2\", null, \"elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 2
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=4\", [\"all-m kernel (no sort, route-parallel at 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 4
+   },
+   "labels": [
+    "all-m kernel (no sort, route-parallel at 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.10587546873040311,
+   "ratio_low": 0.10573454813689727,
+   "ratio_high": 0.10601657713966099,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=4\", null, \"speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 4
+   },
+   "labels": null,
+   "what": "speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.10576793754062812
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=4\", null, \"elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 4
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", [\"all-m kernel (no sort, route-parallel at 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "all-m kernel (no sort, route-parallel at 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9215665063496505,
+   "ratio_low": 0.9195833223116918,
+   "ratio_high": 0.9235539673452628,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", null, \"speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.918354800252404
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", [\"fold kernel (sort in stage 1, atomic stage 2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "fold kernel (sort in stage 1, atomic stage 2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1313270984486492,
+   "ratio_low": 1.12879474768579,
+   "ratio_high": 1.133865130315535,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", null, \"speedup of fold kernel (sort in stage 1, atomic stage 2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "speedup of fold kernel (sort in stage 1, atomic stage 2) over aiter",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.1293466209387595
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", null, \"elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", null, \"elements of out differing bitwise over 8 repeats, fold kernel (sort in stage 1, atomic stage 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, fold kernel (sort in stage 1, atomic stage 2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 22345.5
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", [\"all-m kernel (no sort, route-parallel at 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "all-m kernel (no sort, route-parallel at 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.18382818106310925,
+   "ratio_low": 0.18324254192877792,
+   "ratio_high": 0.1844156918872351,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", null, \"speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": null,
+   "what": "speedup of all-m kernel (no sort, route-parallel at 1-2) over aiter",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1842565164894146
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", [\"fold kernel (sort in stage 1, atomic stage 2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "fold kernel (sort in stage 1, atomic stage 2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0961752430200435,
+   "ratio_low": 1.0920908367640452,
+   "ratio_high": 1.1002749249050487,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", null, \"speedup of fold kernel (sort in stage 1, atomic stage 2) over aiter\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": null,
+   "what": "speedup of fold kernel (sort in stage 1, atomic stage 2) over aiter",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0982905332240367
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", null, \"elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, all-m kernel (no sort, route-parallel at 1-2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=16\", null, \"elements of out differing bitwise over 8 repeats, fold kernel (sort in stage 1, atomic stage 2)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": null,
+   "what": "elements of out differing bitwise over 8 repeats, fold kernel (sort in stage 1, atomic stage 2)",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38320.5
+  }
+ ]
+}

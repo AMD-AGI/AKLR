@@ -1,0 +1,108 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=1\", [\"257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 1
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4638366839134536,
+   "ratio_low": 2.4609478964372715,
+   "ratio_high": 2.466728862397261,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=2\", [\"257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 2
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.004012657936694,
+   "ratio_low": 1.9994132082913123,
+   "ratio_high": 2.008622688154892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=128\", [\"257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 128
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.30884263909712495,
+   "ratio_low": 0.30814257227431135,
+   "ratio_high": 0.3095442963965572,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=256\", [\"257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 256
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec, ds_bpermute act gather at m 1-2)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8455473752912296,
+   "ratio_low": 0.8450172821640015,
+   "ratio_high": 0.8460778009545245,
+   "median": null
+  }
+ ]
+}

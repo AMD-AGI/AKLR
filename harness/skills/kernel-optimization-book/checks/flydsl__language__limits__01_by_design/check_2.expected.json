@@ -1,0 +1,1692 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 116.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 116.0
+  },
+  {
+   "key": "[\"comparison\", \"op=valu_live_registers nv_f32x4=18 waves_per_eu=4\", [\"VALU, asyncmark pair + amdgpu-agpr-alloc 0\", \"VALU, asyncmark pair, AGPR split allowed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 18,
+    "waves_per_eu": 4
+   },
+   "labels": [
+    "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "VALU, asyncmark pair, AGPR split allowed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3863924147030362,
+   "ratio_low": 1.3791472441937742,
+   "ratio_high": 1.3936756467723888,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 84.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 84.0
+  },
+  {
+   "key": "[\"comparison\", \"op=valu_live_registers nv_f32x4=12 waves_per_eu=4\", [\"VALU, asyncmark pair + amdgpu-agpr-alloc 0\", \"VALU, asyncmark pair, AGPR split allowed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 12,
+    "waves_per_eu": 4
+   },
+   "labels": [
+    "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "VALU, asyncmark pair, AGPR split allowed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3633335638515054,
+   "ratio_low": 1.3544716702087345,
+   "ratio_high": 1.3722534381524643,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 56.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 56.0
+  },
+  {
+   "key": "[\"comparison\", \"op=valu_live_registers nv_f32x4=6 waves_per_eu=8\", [\"VALU, asyncmark pair + amdgpu-agpr-alloc 0\", \"VALU, asyncmark pair, AGPR split allowed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 6,
+    "waves_per_eu": 8
+   },
+   "labels": [
+    "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "VALU, asyncmark pair, AGPR split allowed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1158457650315765,
+   "ratio_low": 1.1071475974323504,
+   "ratio_high": 1.1246122687042943,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 204.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 92.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"comparison\", \"op=valu_live_registers nv_f32x4=40 waves_per_eu=2\", [\"VALU, asyncmark pair + amdgpu-agpr-alloc 0\", \"VALU, asyncmark pair, AGPR split allowed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 40,
+    "waves_per_eu": 2
+   },
+   "labels": [
+    "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "VALU, asyncmark pair, AGPR split allowed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3365058184427865,
+   "ratio_low": 1.3291373475130857,
+   "ratio_high": 1.3439151386977612,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 62.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.000244140625
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=20 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 20,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.000244140625
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 171.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.000244140625
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=24 waves_per_eu=4 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 24,
+    "waves_per_eu": 4,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=share correct\", null, \"share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=agpr_count\", null, \"agpr_count (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=spills\", null, \"spills (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, no asyncmark, waves_per_eu only what=accum_offset\", null, \"accum_offset (VALU, no asyncmark, waves_per_eu only)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, no asyncmark, waves_per_eu only",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, no asyncmark, waves_per_eu only)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 236.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.00048828125
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=spills\", null, \"spills (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 61.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair, AGPR split allowed what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair, AGPR split allowed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair, AGPR split allowed",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair, AGPR split allowed)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=share correct\", null, \"share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "share correct"
+   },
+   "labels": null,
+   "what": "share of outputs bit-equal to torch (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=agpr_count\", null, \"agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "agpr_count"
+   },
+   "labels": null,
+   "what": "agpr_count (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=spills\", null, \"spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "spills"
+   },
+   "labels": null,
+   "what": "spills (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=valu_live_registers nv_f32x4=48 waves_per_eu=2 variant=VALU, asyncmark pair + amdgpu-agpr-alloc 0 what=accum_offset\", null, \"accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "valu_live_registers",
+    "nv_f32x4": 48,
+    "waves_per_eu": 2,
+    "variant": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",
+    "what": "accum_offset"
+   },
+   "labels": null,
+   "what": "accum_offset (VALU, asyncmark pair + amdgpu-agpr-alloc 0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 232.0
+  }
+ ]
+}

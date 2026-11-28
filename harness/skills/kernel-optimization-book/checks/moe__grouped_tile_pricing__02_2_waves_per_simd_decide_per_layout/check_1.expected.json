@@ -1,0 +1,394 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=256\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.43089854902621905,
+   "ratio_low": 0.43071070597071454,
+   "ratio_high": 0.43108647400449207,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=256\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000789312104714,
+   "ratio_low": 0.9997465280994412,
+   "ratio_high": 1.0004114448413435,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8280958221540542,
+   "ratio_low": 0.8269218618596053,
+   "ratio_high": 0.8292714490905845,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.109769357808722,
+   "ratio_low": 1.1092211280955036,
+   "ratio_high": 1.1103178584830777,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1536\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1536
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2151069481485612,
+   "ratio_low": 1.213795177228335,
+   "ratio_high": 1.216420136723907,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1536\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1536
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0865794475027302,
+   "ratio_low": 1.085704859925693,
+   "ratio_high": 1.087454739602201,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4332295773965422,
+   "ratio_low": 1.4307600334409782,
+   "ratio_high": 1.4357033838749653,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1366489252623238,
+   "ratio_low": 1.1360559952795548,
+   "ratio_high": 1.1372421647069204,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2840576334192704,
+   "ratio_low": 1.2832000249981887,
+   "ratio_high": 1.2849158150106994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.157049035267593,
+   "ratio_low": 1.1564050856892345,
+   "ratio_high": 1.1576933434322847,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.113343961003606,
+   "ratio_low": 1.1123275309492386,
+   "ratio_high": 1.1143613198581934,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.13512054666222,
+   "ratio_low": 1.134111334925866,
+   "ratio_high": 1.1361306564658957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6144 k=1024 m=4096\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6144,
+    "k": 1024,
+    "m": 4096
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1452401449504628,
+   "ratio_low": 1.1446536051117233,
+   "ratio_high": 1.1458269853421215,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6144 k=1024 m=4096\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6144,
+    "k": 1024,
+    "m": 4096
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.246246720009718,
+   "ratio_low": 1.2458044417887306,
+   "ratio_high": 1.2466891552457378,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=2048 k=7168 m=4096\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8673656058911208,
+   "ratio_low": 0.8661225973915692,
+   "ratio_high": 0.8686103982837778,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=2048 k=7168 m=4096\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1055975419281747,
+   "ratio_low": 1.1051178028376525,
+   "ratio_high": 1.1060774892766714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=2048 k=7168 m=16384\", [\"8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS\", \"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 16384
+   },
+   "labels": [
+    "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS",
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2919689298718886,
+   "ratio_low": 1.2903484773934142,
+   "ratio_high": 1.2935914173558525,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=2048 k=7168 m=16384\", [\"4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)\", \"same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 16384
+   },
+   "labels": [
+    "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)",
+    "same 4-wave kernel, LDS padded to 84 KiB: 1 workgroup per CU (1 wave/SIMD)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.156758312121869,
+   "ratio_low": 1.1558132673883488,
+   "ratio_high": 1.1577041295663224,
+   "median": null
+  }
+ ]
+}

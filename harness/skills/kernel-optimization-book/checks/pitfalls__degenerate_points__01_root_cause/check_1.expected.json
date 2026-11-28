@@ -1,0 +1,1032 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=1 n_pages=8 table_width=8 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 1,
+    "n_pages": 8,
+    "table_width": 8,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=2 n_pages=16 table_width=16 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 2,
+    "n_pages": 16,
+    "table_width": 16,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=3 n_pages=24 table_width=24 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 3,
+    "n_pages": 24,
+    "table_width": 24,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=32 table_width=32 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=5 n_pages=40 table_width=40 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 5,
+    "n_pages": 40,
+    "table_width": 40,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=6 n_pages=48 table_width=48 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 6,
+    "n_pages": 48,
+    "table_width": 48,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=7 n_pages=56 table_width=56 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 7,
+    "n_pages": 56,
+    "table_width": 56,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=64 table_width=64 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=10 n_pages=80 table_width=80 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 10,
+    "n_pages": 80,
+    "table_width": 80,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=12 n_pages=96 table_width=96 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 12,
+    "n_pages": 96,
+    "table_width": 96,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=14 n_pages=112 table_width=112 rows_per_request=benchmark (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 14,
+    "n_pages": 112,
+    "table_width": 112,
+    "rows_per_request": "benchmark (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=32 table_width=32 rows_per_request=8 per request (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=32 table_width=32 rows_per_request=8 per request (spare 0)\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 93.94937937456669
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=32 table_width=32 rows_per_request=8 per request (spare 0)\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.58827206800675
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=32 table_width=32 rows_per_request=8 per request (spare 0)\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2825648909796166,
+   "ratio_low": 1.281798715694426,
+   "ratio_high": 1.2833315242341907,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=33 table_width=33 rows_per_request=one spare row\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 33,
+    "table_width": 33,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.75
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=33 table_width=33 rows_per_request=one spare row\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 33,
+    "table_width": 33,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 84.28194060166544
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=33 table_width=33 rows_per_request=one spare row\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 33,
+    "table_width": 33,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.18836373771455
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=33 table_width=33 rows_per_request=one spare row\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 33,
+    "table_width": 33,
+    "rows_per_request": "one spare row"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7314852649556328,
+   "ratio_low": 0.7311834626532575,
+   "ratio_high": 0.7317871918295206,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=256 table_width=256 rows_per_request=64 per request on average\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 256,
+    "table_width": 256,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=256 table_width=256 rows_per_request=64 per request on average\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 256,
+    "table_width": 256,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 70.36459192429022
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=256 table_width=256 rows_per_request=64 per request on average\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 256,
+    "table_width": 256,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 137.35708655003788
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=256 table_width=256 rows_per_request=64 per request on average\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 256,
+    "table_width": 256,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.23747216380516478,
+   "ratio_low": 0.23736049787797098,
+   "ratio_high": 0.23758388226544394,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=16384 table_width=16384 rows_per_request=4096 per request on average\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 16384,
+    "table_width": 16384,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=16384 table_width=16384 rows_per_request=4096 per request on average\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 16384,
+    "table_width": 16384,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 78.76055779639852
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=16384 table_width=16384 rows_per_request=4096 per request on average\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 16384,
+    "table_width": 16384,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.74484031813415
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 n_pages=16384 table_width=16384 rows_per_request=4096 per request on average\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "n_pages": 16384,
+    "table_width": 16384,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.10948256006447467,
+   "ratio_low": 0.10945651995078302,
+   "ratio_high": 0.10950860637320632,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=64 table_width=64 rows_per_request=8 per request (spare 0)\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=64 table_width=64 rows_per_request=8 per request (spare 0)\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 95.65792577408585
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=64 table_width=64 rows_per_request=8 per request (spare 0)\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.80132250730722
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=64 table_width=64 rows_per_request=8 per request (spare 0)\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "rows_per_request": "8 per request (spare 0)"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6867841189428112,
+   "ratio_low": 1.6840048871275453,
+   "ratio_high": 1.6895679375199932,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=65 table_width=65 rows_per_request=one spare row\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 65,
+    "table_width": 65,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.875
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=65 table_width=65 rows_per_request=one spare row\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 65,
+    "table_width": 65,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 85.78516586502245
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=65 table_width=65 rows_per_request=one spare row\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 65,
+    "table_width": 65,
+    "rows_per_request": "one spare row"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.5528794627071
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=65 table_width=65 rows_per_request=one spare row\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 65,
+    "table_width": 65,
+    "rows_per_request": "one spare row"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0607499910691198,
+   "ratio_low": 1.0600929405003479,
+   "ratio_high": 1.0614074488809113,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=512 table_width=512 rows_per_request=64 per request on average\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 512,
+    "table_width": 512,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=512 table_width=512 rows_per_request=64 per request on average\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 512,
+    "table_width": 512,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 70.29075715391315
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=512 table_width=512 rows_per_request=64 per request on average\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 512,
+    "table_width": 512,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 137.02332226988742
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=512 table_width=512 rows_per_request=64 per request on average\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 512,
+    "table_width": 512,
+    "rows_per_request": "64 per request on average"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.3300080955432185,
+   "ratio_low": 0.3297584643429637,
+   "ratio_high": 0.3302579157173523,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=32768 table_width=32768 rows_per_request=4096 per request on average\", null, \"fraction of requests on the fast path (start 8b, length 8)\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 32768,
+    "table_width": 32768,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "fraction of requests on the fast path (start 8b, length 8)",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=32768 table_width=32768 rows_per_request=4096 per request on average\", null, \"kernel SNR against the baseline, output\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 32768,
+    "table_width": 32768,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, output",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 79.44979615789946
+  },
+  {
+   "key": "[\"value\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=32768 table_width=32768 rows_per_request=4096 per request on average\", null, \"kernel SNR against the baseline, lse\"]",
+   "kind": "value",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 32768,
+    "table_width": 32768,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": null,
+   "what": "kernel SNR against the baseline, lse",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 136.84568745763525
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 n_pages=32768 table_width=32768 rows_per_request=4096 per request on average\", [\"FlashMLA fixed-8-row kernel\", \"aiter mla_gluon (baseline)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "n_pages": 32768,
+    "table_width": 32768,
+    "rows_per_request": "4096 per request on average"
+   },
+   "labels": [
+    "FlashMLA fixed-8-row kernel",
+    "aiter mla_gluon (baseline)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.2121316513577845,
+   "ratio_low": 0.21203523210496242,
+   "ratio_high": 0.2122281144555479,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=4 compare=table width 8b vs 8b+1\", [\"kernel, all requests 8 rows at 8b (fast path)\", \"kernel, one spare row (slow path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 4,
+    "compare": "table width 8b vs 8b+1"
+   },
+   "labels": [
+    "kernel, all requests 8 rows at 8b (fast path)",
+    "kernel, one spare row (slow path)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7610893291788883,
+   "ratio_low": 1.7596947714345292,
+   "ratio_high": 1.7624849921099726,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla query_length=8 n_heads=96 page_size=1 batch=8 compare=table width 8b vs 8b+1\", [\"kernel, all requests 8 rows at 8b (fast path)\", \"kernel, one spare row (slow path)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "query_length": 8,
+    "n_heads": 96,
+    "page_size": 1,
+    "batch": 8,
+    "compare": "table width 8b vs 8b+1"
+   },
+   "labels": [
+    "kernel, all requests 8 rows at 8b (fast path)",
+    "kernel, one spare row (slow path)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5959840608333975,
+   "ratio_low": 1.5946419564459278,
+   "ratio_high": 1.59732729478113,
+   "median": null
+  }
+ ]
+}

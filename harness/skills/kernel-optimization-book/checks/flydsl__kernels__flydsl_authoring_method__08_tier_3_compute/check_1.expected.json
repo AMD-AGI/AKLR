@@ -1,0 +1,478 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x128x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0761545215323627,
+   "ratio_low": 1.0751533347719198,
+   "ratio_high": 1.0771566406016189,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x128x128\", [\"sched hints copied from tile 64x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 64x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1459233005784668,
+   "ratio_low": 1.1440677728988462,
+   "ratio_high": 1.1477818376803013,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x128x128\", [\"sched hints copied from tile 256x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 256x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.102224882522778,
+   "ratio_low": 1.1004253079270971,
+   "ratio_high": 1.1040274000430736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=64x256x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.922066907234216,
+   "ratio_low": 0.9209595885759244,
+   "ratio_high": 0.9231755572805795,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=64x256x128\", [\"sched hints copied from tile 32x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 32x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9180064372662535,
+   "ratio_low": 0.9170749460082074,
+   "ratio_high": 0.9189388746584926,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=64x256x128\", [\"sched hints copied from tile 128x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 128x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9176286976637671,
+   "ratio_low": 0.9166265601934717,
+   "ratio_high": 0.9186319307596456,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x256x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x256x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0348259508143371,
+   "ratio_low": 1.034291306616453,
+   "ratio_high": 1.0353608713796396,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x256x128\", [\"sched hints copied from tile 64x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 64x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2036293675461092,
+   "ratio_low": 1.2015874165932878,
+   "ratio_high": 1.2056747885450014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=16384 n=16384 k=4096 tile=128x256x128\", [\"sched hints copied from tile 256x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 16384,
+    "n": 16384,
+    "k": 4096,
+    "tile": "128x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 256x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0569966062872984,
+   "ratio_low": 1.0561404631659252,
+   "ratio_high": 1.0578534434271945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=128x128x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2006992091152786,
+   "ratio_low": 1.2003675782652745,
+   "ratio_high": 1.2010309315864016,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=128x128x128\", [\"sched hints copied from tile 64x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 64x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9906507236479998,
+   "ratio_low": 0.990385975740555,
+   "ratio_high": 0.9909155423273017,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=128x128x128\", [\"sched hints copied from tile 256x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 256x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2129118060608872,
+   "ratio_low": 1.2126308948498314,
+   "ratio_high": 1.2131927823462447,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=64x256x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0218003687399002,
+   "ratio_low": 1.0207954138824444,
+   "ratio_high": 1.0228063129574685,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=64x256x128\", [\"sched hints copied from tile 32x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 32x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9746610502775205,
+   "ratio_low": 0.9738567953110581,
+   "ratio_high": 0.975465969434092,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=8192 k=8192 tile=64x256x128\", [\"sched hints copied from tile 128x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 8192,
+    "k": 8192,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 128x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9868268674759028,
+   "ratio_low": 0.9861310173533873,
+   "ratio_high": 0.9875232086157217,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=128x128x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1120119127301367,
+   "ratio_low": 1.1116810162351665,
+   "ratio_high": 1.1123429077178297,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=128x128x128\", [\"sched hints copied from tile 64x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 64x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9319316586006275,
+   "ratio_low": 0.9316517195891202,
+   "ratio_high": 0.9322116817270982,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=128x128x128\", [\"sched hints copied from tile 256x128x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "128x128x128"
+   },
+   "labels": [
+    "sched hints copied from tile 256x128x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.120226715130028,
+   "ratio_low": 1.1198686787143037,
+   "ratio_high": 1.1205848660145978,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=64x256x128\", [\"sched hints of its own tile\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints of its own tile",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.079671504770346,
+   "ratio_low": 1.0792985605316279,
+   "ratio_high": 1.080044577877396,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=64x256x128\", [\"sched hints copied from tile 32x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 32x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9566848248279062,
+   "ratio_low": 0.956301362714583,
+   "ratio_high": 0.9570684407036292,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_preshuffle m=512 n=2048 k=2048 tile=64x256x128\", [\"sched hints copied from tile 128x256x128\", \"no sched hints (enable_scheduler off)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_preshuffle",
+    "m": 512,
+    "n": 2048,
+    "k": 2048,
+    "tile": "64x256x128"
+   },
+   "labels": [
+    "sched hints copied from tile 128x256x128",
+    "no sched hints (enable_scheduler off)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1341363144677978,
+   "ratio_low": 1.1337055264598928,
+   "ratio_high": 1.1345672661675112,
+   "median": null
+  }
+ ]
+}

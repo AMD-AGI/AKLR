@@ -1,0 +1,154 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=4\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 4
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.955117919038896,
+   "ratio_low": 0.9536957467139079,
+   "ratio_high": 0.9565422121389099,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=8\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1340137904472,
+   "ratio_low": 1.132314562547872,
+   "ratio_high": 1.1357155683229652,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=32\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 32
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0185430191658125,
+   "ratio_low": 1.016902696180003,
+   "ratio_high": 1.0201859880876667,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=64\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 64
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1066362157672887,
+   "ratio_low": 1.1048958254479095,
+   "ratio_high": 1.108379347483996,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=128\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 128
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0817948595826634,
+   "ratio_low": 1.0810863666011943,
+   "ratio_high": 1.0825038168769945,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_experts=257 topk=9 model_dim=6144 inter_dim=256 n_tokens=256\", [\"fold: sort rebuilt in every stage-1 workgroup, atomic stage 2\", \"aiter: sort node + 2 stages\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256,
+    "n_tokens": 256
+   },
+   "labels": [
+    "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2",
+    "aiter: sort node + 2 stages"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0811198873937566,
+   "ratio_low": 1.0781735224009616,
+   "ratio_high": 1.0840743040280458,
+   "median": null
+  }
+ ]
+}

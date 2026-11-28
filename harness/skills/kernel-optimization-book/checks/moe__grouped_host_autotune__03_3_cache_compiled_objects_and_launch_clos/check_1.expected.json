@@ -1,0 +1,228 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=64..160 (10 distinct)\", null, \"compile-cache entries after the distinct counts\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "64..160 (10 distinct)"
+   },
+   "labels": null,
+   "what": "compile-cache entries after the distinct counts",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=64..160 (10 distinct)\", null, \"FlyDSL disk-cache artifacts written\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "64..160 (10 distinct)"
+   },
+   "labels": null,
+   "what": "FlyDSL disk-cache artifacts written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=64..160 (10 distinct)\", null, \"host seconds of the first call of a new count (compile)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "64..160 (10 distinct)"
+   },
+   "labels": null,
+   "what": "host seconds of the first call of a new count (compile)",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8729789569997592
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=64..160 (10 distinct)\", null, \"host seconds of a repeat call of a cached count\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "64..160 (10 distinct)"
+   },
+   "labels": null,
+   "what": "host seconds of a repeat call of a cached count",
+   "unit": "s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0003304245001345407
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=64..160 (10 distinct)\", null, \"host RSS growth per new count (MB)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "64..160 (10 distinct)"
+   },
+   "labels": null,
+   "what": "host RSS growth per new count (MB)",
+   "unit": "MB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.265625
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=168..240 (10 distinct, cache cleared past 4)\", null, \"host RSS growth per new count (MB), bounded cache\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "168..240 (10 distinct, cache cleared past 4)"
+   },
+   "labels": null,
+   "what": "host RSS growth per new count (MB), bounded cache",
+   "unit": "MB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.43359375
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe model_dim=4096 n_experts=32 topk=2 inter_dim=4096 n_tokens=1..65536\", null, \"distinct tile configurations _config(M) selects (regimes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 2,
+    "inter_dim": 4096,
+    "n_tokens": "1..65536"
+   },
+   "labels": null,
+   "what": "distinct tile configurations _config(M) selects (regimes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=96 model_dim=4096 tensor=per-step activation\", null, \"fraction of steps whose new activation has the freed one's id()\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 96,
+    "model_dim": 4096,
+    "tensor": "per-step activation"
+   },
+   "labels": null,
+   "what": "fraction of steps whose new activation has the freed one's id()",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=96 model_dim=4096 tensor=per-step activation\", null, \"fraction of steps with the freed one's data_ptr\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 96,
+    "model_dim": 4096,
+    "tensor": "per-step activation"
+   },
+   "labels": null,
+   "what": "fraction of steps with the freed one's data_ptr",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=96 model_dim=4096 tensor=per-step activation\", null, \"fraction of steps where (id, data_ptr, _version) all match the freed one\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 96,
+    "model_dim": 4096,
+    "tensor": "per-step activation"
+   },
+   "labels": null,
+   "what": "fraction of steps where (id, data_ptr, _version) all match the freed one",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=96 model_dim=4096 tensor=per-step activation\", null, \"fraction of steps where a weakref to the old one is dead\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 96,
+    "model_dim": 4096,
+    "tensor": "per-step activation"
+   },
+   "labels": null,
+   "what": "fraction of steps where a weakref to the old one is dead",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

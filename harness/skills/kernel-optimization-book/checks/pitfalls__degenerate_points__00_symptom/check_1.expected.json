@@ -1,0 +1,241 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mla batch=1 n_pages=8 table_width=8 n_offsets=2 rows_per_request=8 rows_min=8 rows_max=8\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 1,
+    "n_pages": 8,
+    "table_width": 8,
+    "n_offsets": 2,
+    "rows_per_request": 8,
+    "rows_min": 8,
+    "rows_max": 8
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.31202942291738,
+   "ratio_low": 2.3081738363720237,
+   "ratio_high": 2.315891449856166,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=4 n_pages=32 table_width=32 n_offsets=5 rows_per_request=8 rows_min=8 rows_max=8\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 4,
+    "n_pages": 32,
+    "table_width": 32,
+    "n_offsets": 5,
+    "rows_per_request": 8,
+    "rows_min": 8,
+    "rows_max": 8
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2735793124984773,
+   "ratio_low": 1.2722729347883697,
+   "ratio_high": 1.2748870316052892,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=64 table_width=64 n_offsets=9 rows_per_request=8 rows_min=8 rows_max=8\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 64,
+    "table_width": 64,
+    "n_offsets": 9,
+    "rows_per_request": 8,
+    "rows_min": 8,
+    "rows_max": 8
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6854097542925384,
+   "ratio_low": 1.6839968225882975,
+   "ratio_high": 1.6868238714954533,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=14 n_pages=112 table_width=112 n_offsets=15 rows_per_request=8 rows_min=8 rows_max=8\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 14,
+    "n_pages": 112,
+    "table_width": 112,
+    "n_offsets": 15,
+    "rows_per_request": 8,
+    "rows_min": 8,
+    "rows_max": 8
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8675158176470947,
+   "ratio_low": 1.866328394426563,
+   "ratio_high": 1.868703996347696,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=65536 table_width=64 n_offsets=9 rows_per_request=8 rows_min=8 rows_max=8\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 65536,
+    "table_width": 64,
+    "n_offsets": 9,
+    "rows_per_request": 8,
+    "rows_min": 8,
+    "rows_max": 8
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.677119542097105,
+   "ratio_low": 1.675749146223916,
+   "ratio_high": 1.678491058654051,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=65536 table_width=128 n_offsets=9 rows_per_request=16 rows_min=9 rows_max=26\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 65536,
+    "table_width": 128,
+    "n_offsets": 9,
+    "rows_per_request": 16,
+    "rows_min": 9,
+    "rows_max": 26
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7658292971930257,
+   "ratio_low": 0.7655371354487244,
+   "ratio_high": 0.7661215704387565,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=65536 table_width=4096 n_offsets=9 rows_per_request=512 rows_min=250 rows_max=798\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 65536,
+    "table_width": 4096,
+    "n_offsets": 9,
+    "rows_per_request": 512,
+    "rows_min": 250,
+    "rows_max": 798
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.24874831339821554,
+   "ratio_low": 0.24863996284168058,
+   "ratio_high": 0.2488567111709863,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=4 n_pages=65536 table_width=17408 n_offsets=5 rows_per_request=4352 rows_min=949 rows_max=6982\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 4,
+    "n_pages": 65536,
+    "table_width": 17408,
+    "n_offsets": 5,
+    "rows_per_request": 4352,
+    "rows_min": 949,
+    "rows_max": 6982
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.10972948249045525,
+   "ratio_low": 0.10969556922329747,
+   "ratio_high": 0.1097634062421722,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mla batch=8 n_pages=65536 table_width=34816 n_offsets=9 rows_per_request=4352 rows_min=786 rows_max=14384\", [\"FlyDSL fixed-8-row fast path + serial slow path\", \"aiter mla_gluon\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mla",
+    "batch": 8,
+    "n_pages": 65536,
+    "table_width": 34816,
+    "n_offsets": 9,
+    "rows_per_request": 4352,
+    "rows_min": 786,
+    "rows_max": 14384
+   },
+   "labels": [
+    "FlyDSL fixed-8-row fast path + serial slow path",
+    "aiter mla_gluon"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.20881158949284506,
+   "ratio_low": 0.20874138365520972,
+   "ratio_high": 0.20888181894275867,
+   "median": null
+  }
+ ]
+}

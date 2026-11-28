@@ -1,0 +1,808 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_read_b32 lane stride 32 dwords\", \"ds_read_b32 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_read_b32 lane stride 32 dwords",
+    "ds_read_b32 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999806061019942,
+   "ratio_low": 0.9997983126264992,
+   "ratio_high": 1.000162932815104,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_read_b32 lane stride 16 dwords\", \"ds_read_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b32 lane stride 16 dwords",
+    "ds_read_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9901641817626665,
+   "ratio_low": 1.9895767135917082,
+   "ratio_high": 1.9907518233970802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4 iters=256 stride_a=1 stride_b=32\", [\"ds_read_b32 lanes contiguous\", \"ds_read_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 1,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b32 lanes contiguous",
+    "ds_read_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 13.550532366528621,
+   "ratio_low": 13.546345040998409,
+   "ratio_high": 13.554720986407606,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_read_b32: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_read_b32: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.999971435107603
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_read_b64 lane stride 32 dwords\", \"ds_read_b64 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_read_b64 lane stride 32 dwords",
+    "ds_read_b64 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.988462111016504,
+   "ratio_low": 1.9876397359137468,
+   "ratio_high": 1.9892848263724758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_read_b64 lane stride 16 dwords\", \"ds_read_b64 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b64 lane stride 16 dwords",
+    "ds_read_b64 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9723834764660646,
+   "ratio_low": 1.9713438277760056,
+   "ratio_high": 1.9734236734467785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=4 iters=256 stride_a=2 stride_b=32\", [\"ds_read_b64 lanes contiguous\", \"ds_read_b64 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 2,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b64 lanes contiguous",
+    "ds_read_b64 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.750372595706323,
+   "ratio_low": 6.747156681805587,
+   "ratio_high": 6.75359004241602,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b64 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_read_b64: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_read_b64: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.46294554527604326
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_read_b128 lane stride 32 dwords\", \"ds_read_b128 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_read_b128 lane stride 32 dwords",
+    "ds_read_b128 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9824498969848314,
+   "ratio_low": 1.981658612098841,
+   "ratio_high": 1.983241497834312,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_read_b128 lane stride 16 dwords\", \"ds_read_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b128 lane stride 16 dwords",
+    "ds_read_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9658768802764557,
+   "ratio_low": 1.9647394207516558,
+   "ratio_high": 1.967014998318185,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4 iters=256 stride_a=4 stride_b=32\", [\"ds_read_b128 lanes contiguous\", \"ds_read_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 4,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b128 lanes contiguous",
+    "ds_read_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.841474647602143,
+   "ratio_low": 4.839284289608417,
+   "ratio_high": 4.84366599699622,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_read_b128: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_read_b128: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.44685639296829327
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_write_b32 lane stride 32 dwords\", \"ds_write_b32 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_write_b32 lane stride 32 dwords",
+    "ds_write_b32 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997942609783221,
+   "ratio_low": 0.9996104532868352,
+   "ratio_high": 0.9999781024682428,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_write_b32 lane stride 16 dwords\", \"ds_write_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b32 lane stride 16 dwords",
+    "ds_write_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9900727125723825,
+   "ratio_low": 1.9894482090269063,
+   "ratio_high": 1.9906974121544665,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=4 iters=256 stride_a=1 stride_b=32\", [\"ds_write_b32 lanes contiguous\", \"ds_write_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 1,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b32 lanes contiguous",
+    "ds_write_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 9.68004047342702,
+   "ratio_low": 9.677007015843465,
+   "ratio_high": 9.683074881910464,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_write_b32: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_write_b32: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0001313247721166
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_write_b64 lane stride 32 dwords\", \"ds_write_b64 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_write_b64 lane stride 32 dwords",
+    "ds_write_b64 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999987378683999,
+   "ratio_low": 0.9998101815192703,
+   "ratio_high": 1.0001873297777764,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_write_b64 lane stride 16 dwords\", \"ds_write_b64 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b64 lane stride 16 dwords",
+    "ds_write_b64 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9887590446660168,
+   "ratio_low": 1.9882177359402322,
+   "ratio_high": 1.98930050076758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=4 iters=256 stride_a=2 stride_b=32\", [\"ds_write_b64 lanes contiguous\", \"ds_write_b64 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 2,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b64 lanes contiguous",
+    "ds_write_b64 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 7.322633057631175,
+   "ratio_low": 7.319454747092296,
+   "ratio_high": 7.325812748280763,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b64 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_write_b64: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b64",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_write_b64: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999323528140966
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=4 iters=256 stride_a=32 stride_b=64\", [\"ds_write_b128 lane stride 32 dwords\", \"ds_write_b128 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_write_b128 lane stride 32 dwords",
+    "ds_write_b128 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998951582240704,
+   "ratio_low": 0.9997146711680008,
+   "ratio_high": 1.0000756778650146,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=4 iters=256 stride_a=16 stride_b=32\", [\"ds_write_b128 lane stride 16 dwords\", \"ds_write_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b128 lane stride 16 dwords",
+    "ds_write_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9861311355366535,
+   "ratio_low": 1.9855081194897855,
+   "ratio_high": 1.9867543470745352,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=4 iters=256 stride_a=4 stride_b=32\", [\"ds_write_b128 lanes contiguous\", \"ds_write_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "stride_a": 4,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b128 lanes contiguous",
+    "ds_write_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.088979548011325,
+   "ratio_low": 4.0874477226693395,
+   "ratio_high": 4.090511947425211,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b128 waves_per_cu=4 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_write_b128: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b128",
+    "waves_per_cu": 4,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_write_b128: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0000828344841257
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=16 iters=256 stride_a=32 stride_b=64\", [\"ds_read_b32 lane stride 32 dwords\", \"ds_read_b32 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_read_b32 lane stride 32 dwords",
+    "ds_read_b32 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001225735805048,
+   "ratio_low": 0.9998242449286737,
+   "ratio_high": 1.0004209912479651,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=16 iters=256 stride_a=16 stride_b=32\", [\"ds_read_b32 lane stride 16 dwords\", \"ds_read_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b32 lane stride 16 dwords",
+    "ds_read_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.998204980376939,
+   "ratio_low": 1.9973634400195235,
+   "ratio_high": 1.9990468752968538,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=16 iters=256 stride_a=1 stride_b=32\", [\"ds_read_b32 lanes contiguous\", \"ds_read_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 1,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b32 lanes contiguous",
+    "ds_read_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 26.90151188352024,
+   "ratio_low": 26.859381659478366,
+   "ratio_high": 26.943708190832396,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b32 waves_per_cu=16 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_read_b32: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_read_b32: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999167327985288
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=16 iters=256 stride_a=32 stride_b=64\", [\"ds_read_b128 lane stride 32 dwords\", \"ds_read_b128 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_read_b128 lane stride 32 dwords",
+    "ds_read_b128 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.995094201348169,
+   "ratio_low": 1.994139014761546,
+   "ratio_high": 1.9960498454662923,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=16 iters=256 stride_a=16 stride_b=32\", [\"ds_read_b128 lane stride 16 dwords\", \"ds_read_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b128 lane stride 16 dwords",
+    "ds_read_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.98579596161269,
+   "ratio_low": 1.9848152437751863,
+   "ratio_high": 1.986777164033068,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=16 iters=256 stride_a=4 stride_b=32\", [\"ds_read_b128 lanes contiguous\", \"ds_read_b128 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 4,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_read_b128 lanes contiguous",
+    "ds_read_b128 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 7.177050166241689,
+   "ratio_low": 7.174575551994092,
+   "ratio_high": 7.179525634019315,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_read_b128 waves_per_cu=16 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_read_b128: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_read_b128",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_read_b128: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4637039979231127
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=16 iters=256 stride_a=32 stride_b=64\", [\"ds_write_b32 lane stride 32 dwords\", \"ds_write_b32 lane stride 64 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 32,
+    "stride_b": 64
+   },
+   "labels": [
+    "ds_write_b32 lane stride 32 dwords",
+    "ds_write_b32 lane stride 64 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000506726068126,
+   "ratio_low": 0.9998379097305584,
+   "ratio_high": 1.000263480758447,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=16 iters=256 stride_a=16 stride_b=32\", [\"ds_write_b32 lane stride 16 dwords\", \"ds_write_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 16,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b32 lane stride 16 dwords",
+    "ds_write_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9985140880272427,
+   "ratio_low": 1.997835493856842,
+   "ratio_high": 1.999192912692121,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=16 iters=256 stride_a=1 stride_b=32\", [\"ds_write_b32 lanes contiguous\", \"ds_write_b32 lane stride 32 dwords\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "stride_a": 1,
+    "stride_b": 32
+   },
+   "labels": [
+    "ds_write_b32 lanes contiguous",
+    "ds_write_b32 lane stride 32 dwords"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 14.12447384525015,
+   "ratio_low": 14.118201769870634,
+   "ratio_high": 14.130748707027694,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=lds_probe instr=ds_write_b32 waves_per_cu=16 iters=256 measure=extra(s=32)/extra(s=64)\", null, \"ds_write_b32: extra time at stride 32 over extra time at stride 64\"]",
+   "kind": "value",
+   "place": {
+    "op": "lds_probe",
+    "instr": "ds_write_b32",
+    "waves_per_cu": 16,
+    "iters": 256,
+    "measure": "extra(s=32)/extra(s=64)"
+   },
+   "labels": null,
+   "what": "ds_write_b32: extra time at stride 32 over extra time at stride 64",
+   "unit": "ratio",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.999919632023122
+  }
+ ]
+}

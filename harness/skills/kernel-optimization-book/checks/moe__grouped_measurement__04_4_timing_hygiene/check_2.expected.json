@@ -1,0 +1,2356 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0004655728666523
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.996563551581277
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.95131345310889
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 99.60190592094672
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 316.74643373617835
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9998614269893173
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.998980135090617
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.95131345310889
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.37521264393543
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 316.5917723915806
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 31927.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.999999926251724
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.999994395131022
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0000002949931
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1000.0076302916324
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9983847941909816
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0002223256906655
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.785249931581685
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.49408161278382
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 332.132720162945
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1000000.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.000315354492707292
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 261857.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0003159731381074044
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262052.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.000315354492707292
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262131.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1000000.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.999999922669325
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.9999953601595
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 99.99991122438509
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 999.9932326379682
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1000000.0 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1000000.0,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9975356994269367
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.998880907711168
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.975809226260164
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 90.34285579715653
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 411.1603748279479
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+33 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+33 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.000002297537634
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 99.99990273757354
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 999.9940524409136
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+33 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+33,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9997942631649824
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.003398027499626
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.38217105908887
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 54.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.519100624917979
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 121281.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.223207433581864
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=bfloat16 input_scale=1e+35 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "bfloat16",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 231498.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": NaN
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float16 input_scale=1e+35 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float16",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 262144.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=1 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=1 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 1,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=3 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.9999998774646603
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=3 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 3,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=20 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.398595695995215
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=20 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 20,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 45.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=100 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.446208027510654
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=100 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 100,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 118479.0
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=1000 tokens=2048\", null, \"max|C after reps| / max|one repetition|\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048
+   },
+   "labels": null,
+   "what": "max|C after reps| / max|one repetition|",
+   "unit": "ratio",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.446203126097075
+  },
+  {
+   "key": "[\"value\", \"op=beta1_accumulate acc_dtype=float32 input_scale=1e+35 reps=1000 tokens=2048 read=nonfinite\", null, \"non-finite elements of C\"]",
+   "kind": "value",
+   "place": {
+    "op": "beta1_accumulate",
+    "acc_dtype": "float32",
+    "input_scale": 1e+35,
+    "reps": 1000,
+    "tokens": 2048,
+    "read": "nonfinite"
+   },
+   "labels": null,
+   "what": "non-finite elements of C",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 246331.0
+  }
+ ]
+}

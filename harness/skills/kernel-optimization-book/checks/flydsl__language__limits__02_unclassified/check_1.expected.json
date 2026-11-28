@@ -1,0 +1,2642 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=value_attrs key key=passthrough\", null, \"probe attribute in the LLVM IR function attributes is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "value_attrs key",
+    "key": "passthrough"
+   },
+   "labels": null,
+   "what": "probe attribute in the LLVM IR function attributes is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=value_attrs key, last MLIR stage holding it key=passthrough\", null, \"number of the last dumped MLIR stage holding the attribute\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "value_attrs key, last MLIR stage holding it",
+    "key": "passthrough"
+   },
+   "labels": null,
+   "what": "number of the last dumped MLIR stage holding the attribute",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=value_attrs key key=llvm.passthrough\", null, \"probe attribute in the LLVM IR function attributes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "value_attrs key",
+    "key": "llvm.passthrough"
+   },
+   "labels": null,
+   "what": "probe attribute in the LLVM IR function attributes",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=value_attrs key, last MLIR stage holding it key=llvm.passthrough\", null, \"number of the last dumped MLIR stage holding the attribute\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "value_attrs key, last MLIR stage holding it",
+    "key": "llvm.passthrough"
+   },
+   "labels": null,
+   "what": "number of the last dumped MLIR stage holding the attribute",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3 how=walk before .launch()\", null, \"functions with \\\"amdgpu-waves-per-eu\\\"=\\\"3\\\" in the LLVM IR is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3",
+    "how": "walk before .launch()"
+   },
+   "labels": null,
+   "what": "functions with \"amdgpu-waves-per-eu\"=\"3\" in the LLVM IR is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3, gpu.func ops the walk found how=walk before .launch()\", null, \"gpu.func ops found by the walk is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3, gpu.func ops the walk found",
+    "how": "walk before .launch()"
+   },
+   "labels": null,
+   "what": "gpu.func ops found by the walk is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3 how=walk after .launch()\", null, \"functions with \\\"amdgpu-waves-per-eu\\\"=\\\"3\\\" in the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3",
+    "how": "walk after .launch()"
+   },
+   "labels": null,
+   "what": "functions with \"amdgpu-waves-per-eu\"=\"3\" in the LLVM IR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3, gpu.func ops the walk found how=walk after .launch()\", null, \"gpu.func ops found by the walk\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3, gpu.func ops the walk found",
+    "how": "walk after .launch()"
+   },
+   "labels": null,
+   "what": "gpu.func ops found by the walk",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3 how=value_attrs rocdl.waves_per_eu\", null, \"functions with \\\"amdgpu-waves-per-eu\\\"=\\\"3\\\" in the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3",
+    "how": "value_attrs rocdl.waves_per_eu"
+   },
+   "labels": null,
+   "what": "functions with \"amdgpu-waves-per-eu\"=\"3\" in the LLVM IR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=waves_per_eu 3 how=compile_hints waves_per_eu\", null, \"functions with \\\"amdgpu-waves-per-eu\\\"=\\\"3\\\" in the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "waves_per_eu 3",
+    "how": "compile_hints waves_per_eu"
+   },
+   "labels": null,
+   "what": "functions with \"amdgpu-waves-per-eu\"=\"3\" in the LLVM IR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=none\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "none"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 75.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=none\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "none"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=maxnreg32\", null, \"compiled (1) or raised (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "maxnreg32"
+   },
+   "labels": null,
+   "what": "compiled (1) or raised (0)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap32\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap32"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap32\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap32"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap36\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap36"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap36\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap36"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap40\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap40"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 78.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap40\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap40"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap48\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap48"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 78.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=cap48\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "cap48"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=wpe8\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "wpe8"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=64 how=wpe8\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 64,
+    "how": "wpe8"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 52.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=none\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "none"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 164.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=none\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "none"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap48\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap48"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap48\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap48"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 89.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap64\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap64"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap64\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap64"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap96\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap96"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 164.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=cap96\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "cap96"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=wpe4\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "wpe4"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=wpe4\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "wpe4"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=wpe8\", null, \"arch VGPRs (.vgpr_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "wpe8"
+   },
+   "labels": null,
+   "what": "arch VGPRs (.vgpr_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=register cap on a VALU kernel live_f32=128 how=wpe8\", null, \"VGPR spills (.vgpr_spill_count)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "register cap on a VALU kernel",
+    "live_f32": 128,
+    "how": "wpe8"
+   },
+   "labels": null,
+   "what": "VGPR spills (.vgpr_spill_count)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 129.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=FLYDSL_COMPILE_OPT_LEVEL 0 vs 3 kernel=regs_none\", null, \"final ISA and LLVM IR byte-identical (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "FLYDSL_COMPILE_OPT_LEVEL 0 vs 3",
+    "kernel": "regs_none"
+   },
+   "labels": null,
+   "what": "final ISA and LLVM IR byte-identical (1) or not (0)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=FLYDSL_COMPILE_OPT_LEVEL 0 vs 3 kernel=math_exp2_default\", null, \"final ISA and LLVM IR byte-identical (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "FLYDSL_COMPILE_OPT_LEVEL 0 vs 3",
+    "kernel": "math_exp2_default"
+   },
+   "labels": null,
+   "what": "final ISA and LLVM IR byte-identical (1) or not (0)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=FLYDSL_DEBUG_DUMP_ASM=1 without FLYDSL_DUMP_IR\", null, \"files written to FLYDSL_DUMP_DIR is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "FLYDSL_DEBUG_DUMP_ASM=1 without FLYDSL_DUMP_IR"
+   },
+   "labels": null,
+   "what": "files written to FLYDSL_DUMP_DIR is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=FLYDSL_DEBUG_DUMP_ASM=1 without FLYDSL_DUMP_IR, final ISA files\", null, \"NN_final_isa.s files written is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "FLYDSL_DEBUG_DUMP_ASM=1 without FLYDSL_DUMP_IR, final ISA files"
+   },
+   "labels": null,
+   "what": "NN_final_isa.s files written is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read_b128 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read_b128 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read2_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read_b128 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read_b128 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read2_b64\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b64",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=4\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=4\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=4\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=8\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=8\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=8\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=16\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=16\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=fx.ptr_load via PointerType align offset=tid*16 alignment=16\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "fx.ptr_load via PointerType align",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read_b128 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read_b128 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read2_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=4\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read_b128 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read_b128 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=8\", null, \"ds_read2_b64\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b64",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 + runtime byte argument alignment=16\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16 + runtime byte argument",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=4\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=4\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=4\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 4
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=8\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=8\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=8\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 8
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=16\", null, \"ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read_b128",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=16\", null, \"ds_read2_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16-byte LDS load form=llvm.LoadOp alignment offset=tid*16 alignment=16\", null, \"ds_read2_b64 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16-byte LDS load",
+    "form": "llvm.LoadOp alignment",
+    "offset": "tid*16",
+    "alignment": 16
+   },
+   "labels": null,
+   "what": "ds_read2_b64 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp2 fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp2",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp2 fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp2",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 35.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp2 fastmath=fast\", null, \"v_cndmask_b32 is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp2",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp2 fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp2",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 71.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp fastmath=fast\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=exp fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "exp",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 37.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=log2 fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "log2",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=log2 fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "log2",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=log2 fastmath=fast\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "log2",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=log2 fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "log2",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sqrt fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sqrt",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sqrt fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sqrt",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 78.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sqrt fastmath=fast\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sqrt",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sqrt fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sqrt",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=rsqrt fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "rsqrt",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=rsqrt fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "rsqrt",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 123.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=rsqrt fastmath=fast\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "rsqrt",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=rsqrt fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "rsqrt",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sin fastmath=default\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sin",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 92.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sin fastmath=default\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sin",
+    "fastmath": "default"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 551.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sin fastmath=fast\", null, \"v_cndmask_b32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sin",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 92.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 math on 4 lanes fn=sin fastmath=fast\", null, \"instructions in the kernel (whole ISA; the bare copy kernel has 12)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 math on 4 lanes",
+    "fn": "sin",
+    "fastmath": "fast"
+   },
+   "labels": null,
+   "what": "instructions in the kernel (whole ISA; the bare copy kernel has 12)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 551.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode how=no attribute\", null, \"denormal-fp-math-f32 in the LLVM IR is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode",
+    "how": "no attribute"
+   },
+   "labels": null,
+   "what": "denormal-fp-math-f32 in the LLVM IR is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode how=no attribute\", null, \".amdhsa_float_denorm_mode_32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode",
+    "how": "no attribute"
+   },
+   "labels": null,
+   "what": ".amdhsa_float_denorm_mode_32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode how=llvm.passthrough denormal-fp-math-f32 preserve-sign\", null, \"denormal-fp-math-f32 in the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode",
+    "how": "llvm.passthrough denormal-fp-math-f32 preserve-sign"
+   },
+   "labels": null,
+   "what": "denormal-fp-math-f32 in the LLVM IR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode how=llvm.passthrough denormal-fp-math-f32 preserve-sign\", null, \".amdhsa_float_denorm_mode_32\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode",
+    "how": "llvm.passthrough denormal-fp-math-f32 preserve-sign"
+   },
+   "labels": null,
+   "what": ".amdhsa_float_denorm_mode_32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;barrier stage=05 before first canonicalize\", null, \"gpu.barrier ops\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;barrier",
+    "stage": "05 before first canonicalize"
+   },
+   "labels": null,
+   "what": "gpu.barrier ops",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;barrier stage=06 after first canonicalize\", null, \"gpu.barrier ops\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;barrier",
+    "stage": "06 after first canonicalize"
+   },
+   "labels": null,
+   "what": "gpu.barrier ops",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;barrier stage=final ISA\", null, \"s_barrier\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;barrier",
+    "stage": "final ISA"
+   },
+   "labels": null,
+   "what": "s_barrier",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;asm;barrier stage=05 before first canonicalize\", null, \"gpu.barrier ops\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;asm;barrier",
+    "stage": "05 before first canonicalize"
+   },
+   "labels": null,
+   "what": "gpu.barrier ops",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;asm;barrier stage=06 after first canonicalize\", null, \"gpu.barrier ops\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;asm;barrier",
+    "stage": "06 after first canonicalize"
+   },
+   "labels": null,
+   "what": "gpu.barrier ops",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers how=wave 0 barrier;asm;barrier stage=final ISA\", null, \"s_barrier\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers",
+    "how": "wave 0 barrier;asm;barrier",
+    "stage": "final ISA"
+   },
+   "labels": null,
+   "what": "s_barrier",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=fresh\", null, \"process exit code is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "process exit code is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=fresh\", null, \"'local memory ... exceeds limit' lines on stderr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "'local memory ... exceeds limit' lines on stderr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=cached\", null, \"process exit code is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "process exit code is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=cached\", null, \"'local memory ... exceeds limit' lines on stderr is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "'local memory ... exceeds limit' lines on stderr is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=cache files after\", null, \"files in the JIT cache directory\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "cache files after"
+   },
+   "labels": null,
+   "what": "files in the JIT cache directory",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator 196608 B, compile-only step=dump\", null, \".group_segment_fixed_size\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator 196608 B, compile-only",
+    "step": "dump"
+   },
+   "labels": null,
+   "what": ".group_segment_fixed_size",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 196608.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950, no rocm_agent_enumerator\", null, \"get_rocm_arch() equals ARCH (1) or not (0) is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950, no rocm_agent_enumerator"
+   },
+   "labels": null,
+   "what": "get_rocm_arch() equals ARCH (1) or not (0) is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950, no rocm_agent_enumerator\", null, \"s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950, no rocm_agent_enumerator"
+   },
+   "labels": null,
+   "what": "s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950 FLYDSL_GPU_ARCH=gfx950, no rocm_agent_enumerator\", null, \"get_rocm_arch() equals ARCH (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950 FLYDSL_GPU_ARCH=gfx950, no rocm_agent_enumerator"
+   },
+   "labels": null,
+   "what": "get_rocm_arch() equals ARCH (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950 FLYDSL_GPU_ARCH=gfx950, no rocm_agent_enumerator\", null, \"s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950 FLYDSL_GPU_ARCH=gfx950, no rocm_agent_enumerator"
+   },
+   "labels": null,
+   "what": "s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950, MI355X host\", null, \"get_rocm_arch() equals ARCH (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950, MI355X host"
+   },
+   "labels": null,
+   "what": "get_rocm_arch() equals ARCH (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx950, MI355X host\", null, \"s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx950, MI355X host"
+   },
+   "labels": null,
+   "what": "s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx1201, MI355X host\", null, \"get_rocm_arch() equals ARCH (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx1201, MI355X host"
+   },
+   "labels": null,
+   "what": "get_rocm_arch() equals ARCH (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx1201, MI355X host\", null, \"s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx1201, MI355X host"
+   },
+   "labels": null,
+   "what": "s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx1201 FLYDSL_GPU_ARCH=gfx1201, MI355X host\", null, \"get_rocm_arch() equals ARCH (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx1201 FLYDSL_GPU_ARCH=gfx1201, MI355X host"
+   },
+   "labels": null,
+   "what": "get_rocm_arch() equals ARCH (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=arch-dispatched helpers env=ARCH=gfx1201 FLYDSL_GPU_ARCH=gfx1201, MI355X host\", null, \"s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "arch-dispatched helpers",
+    "env": "ARCH=gfx1201 FLYDSL_GPU_ARCH=gfx1201, MI355X host"
+   },
+   "labels": null,
+   "what": "s_waitcnt(vmcnt=0, lgkmcnt=0) compiled to 'vmcnt(0) lgkmcnt(0)' (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=fresh\", null, \"of 64 words written is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "of 64 words written is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=fresh\", null, \"the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=fresh\", null, \"'hipModuleLaunchKernel(...) failed' lines on stderr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "'hipModuleLaunchKernel(...) failed' lines on stderr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=fresh\", null, \"the next torch kernel launch raised (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the next torch kernel launch raised (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=cached\", null, \"of 64 words written is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "of 64 words written is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=cached\", null, \"the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=cached\", null, \"'hipModuleLaunchKernel(...) failed' lines on stderr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "'hipModuleLaunchKernel(...) failed' lines on stderr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=196608 step=cached\", null, \"the next torch kernel launch raised (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 196608,
+    "step": "cached"
+   },
+   "labels": null,
+   "what": "the next torch kernel launch raised (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=180224 step=fresh\", null, \"of 64 words written is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 180224,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "of 64 words written is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=180224 step=fresh\", null, \"the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 180224,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=180224 step=fresh\", null, \"'hipModuleLaunchKernel(...) failed' lines on stderr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 180224,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "'hipModuleLaunchKernel(...) failed' lines on stderr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=180224 step=fresh\", null, \"the next torch kernel launch raised (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 180224,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the next torch kernel launch raised (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=163840 step=fresh\", null, \"of 64 words written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 163840,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "of 64 words written",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=163840 step=fresh\", null, \"the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 163840,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the FlyDSL call or the synchronize after it raised (1) or not (0) is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=163840 step=fresh\", null, \"'hipModuleLaunchKernel(...) failed' lines on stderr is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 163840,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "'hipModuleLaunchKernel(...) failed' lines on stderr is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static SharedAllocator LDS, GPU launch lds_bytes=163840 step=fresh\", null, \"the next torch kernel launch raised (1) or not (0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static SharedAllocator LDS, GPU launch",
+    "lds_bytes": 163840,
+    "step": "fresh"
+   },
+   "labels": null,
+   "what": "the next torch kernel launch raised (1) or not (0)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode, GPU: 2 * 1e-39 how=no attribute\", null, \"of 256 outputs nonzero (denormal kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode, GPU: 2 * 1e-39",
+    "how": "no attribute"
+   },
+   "labels": null,
+   "what": "of 256 outputs nonzero (denormal kept)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32 denormal mode, GPU: 2 * 1e-39 how=llvm.passthrough denormal-fp-math-f32 preserve-sign\", null, \"of 256 outputs nonzero (denormal kept)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32 denormal mode, GPU: 2 * 1e-39",
+    "how": "llvm.passthrough denormal-fp-math-f32 preserve-sign"
+   },
+   "labels": null,
+   "what": "of 256 outputs nonzero (denormal kept)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers, GPU how=wave 0 barrier;barrier launches=200\", null, \"launches in which a wave read a stale LDS word\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers, GPU",
+    "how": "wave 0 barrier;barrier",
+    "launches": 200
+   },
+   "labels": null,
+   "what": "launches in which a wave read a stale LDS word",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 141.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers, GPU how=wave 0 barrier;asm;barrier launches=200\", null, \"launches in which a wave read a stale LDS word is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers, GPU",
+    "how": "wave 0 barrier;asm;barrier",
+    "launches": 200
+   },
+   "labels": null,
+   "what": "launches in which a wave read a stale LDS word is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=wave-role barriers, GPU how=both waves barrier;ds_write;barrier launches=200\", null, \"launches in which a wave read a stale LDS word is 0 (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "wave-role barriers, GPU",
+    "how": "both waves barrier;ds_write;barrier",
+    "launches": 200
+   },
+   "labels": null,
+   "what": "launches in which a wave read a stale LDS word is 0 (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

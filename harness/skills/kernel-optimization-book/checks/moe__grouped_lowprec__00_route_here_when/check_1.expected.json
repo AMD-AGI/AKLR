@@ -1,0 +1,96 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe shape=situv2 E896 top16 inter384 n_tokens=16\", [\"a8w4 fp8 activations quantized per call\", \"a16w4 bf16 activations\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "shape": "situv2 E896 top16 inter384",
+    "n_tokens": 16
+   },
+   "labels": [
+    "a8w4 fp8 activations quantized per call",
+    "a16w4 bf16 activations"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1623609934150896,
+   "ratio_low": 1.1591747463138575,
+   "ratio_high": 1.165555998618258,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe shape=situv2 E896 top16 inter384 n_tokens=128\", [\"a8w4 fp8 activations quantized per call\", \"a16w4 bf16 activations\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "shape": "situv2 E896 top16 inter384",
+    "n_tokens": 128
+   },
+   "labels": [
+    "a8w4 fp8 activations quantized per call",
+    "a16w4 bf16 activations"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0591142340728088,
+   "ratio_low": 1.057786790949303,
+   "ratio_high": 1.06044334303792,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe shape=situv2 E896 top16 inter384 n_tokens=1024\", [\"a8w4 fp8 activations quantized per call\", \"a16w4 bf16 activations\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "shape": "situv2 E896 top16 inter384",
+    "n_tokens": 1024
+   },
+   "labels": [
+    "a8w4 fp8 activations quantized per call",
+    "a16w4 bf16 activations"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2210708307579812,
+   "ratio_low": 1.2202110696822164,
+   "ratio_high": 1.2219311976216507,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe shape=situv2 E896 top16 inter384 n_tokens=8192\", [\"a8w4 fp8 activations quantized per call\", \"a16w4 bf16 activations\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "shape": "situv2 E896 top16 inter384",
+    "n_tokens": 8192
+   },
+   "labels": [
+    "a8w4 fp8 activations quantized per call",
+    "a16w4 bf16 activations"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4844113396818168,
+   "ratio_low": 1.4805243965332389,
+   "ratio_high": 1.4883084875437216,
+   "median": null
+  }
+ ]
+}

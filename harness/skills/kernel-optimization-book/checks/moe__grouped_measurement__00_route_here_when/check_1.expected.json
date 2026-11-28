@@ -1,0 +1,336 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=balanced what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "balanced",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.99776457090199
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=balanced what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "balanced",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 135.206225
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=heavy what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "heavy",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.853306914977075
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=heavy what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "heavy",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 102.21799999999999
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=onehot what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "onehot",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.60983368731638
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=512 routing=onehot what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 512,
+    "routing": "onehot",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.529375
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=balanced what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "balanced",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.94140709484244
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=balanced what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "balanced",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 172.36285
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=heavy what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "heavy",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.132806515964546
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=heavy what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "heavy",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 177.48165
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=onehot what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "onehot",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.00818337596776
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=256 topk=1 n_tokens=4096 routing=onehot what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 256,
+    "topk": 1,
+    "n_tokens": 4096,
+    "routing": "onehot",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.575475
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=513 topk=11 n_tokens=160 routing=balanced what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 513,
+    "topk": 11,
+    "n_tokens": 160,
+    "routing": "balanced",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 45.44920171062176
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=513 topk=11 n_tokens=160 routing=balanced what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 513,
+    "topk": 11,
+    "n_tokens": 160,
+    "routing": "balanced",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 259.2736
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=513 topk=11 n_tokens=160 routing=onehot what=snr\", null, \"SNR dB vs aiter baseline, same ids\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 513,
+    "topk": 11,
+    "n_tokens": 160,
+    "routing": "onehot",
+    "what": "snr"
+   },
+   "labels": null,
+   "what": "SNR dB vs aiter baseline, same ids",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 45.42931589214598
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_experts=513 topk=11 n_tokens=160 routing=onehot what=time\", null, \"delivered fused_moe time, identical code\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_experts": 513,
+    "topk": 11,
+    "n_tokens": 160,
+    "routing": "onehot",
+    "what": "time"
+   },
+   "labels": null,
+   "what": "delivered fused_moe time, identical code",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 51.104699999999994
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+/shared/checks/moe__grouped_tile_pricing__06_6_short_tiles_where_grouped_loses_to_den/check_1.py: 3 good runs of 3 recorded in /exp/results/runs/moe__grouped_tile_pricing__06_6_short_tiles_where_grouped_loses_to_den__check_1
+[other place] op=gemm_a8w8_blockwise n=4096 k=512 m=1024 tiles=256: wall = one 128x128 tile of 4 K iterations = 8.004 us (n=48, 7.984-8.024)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m=1024 tiles=256: wall = one 128x128 tile of 8 K iterations = 11.19 us (n=48, 11.16-11.22)
+[other place] op=gemm_a8w8_blockwise n=4096 k=2048 m=1024 tiles=256: wall = one 128x128 tile of 16 K iterations = 17.54 us (n=48, 17.5-17.56)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m=1024 tiles=256: wall = one 128x128 tile of 32 K iterations = 30.77 us (n=48, 30.71-30.81)
+[other place] op=gemm_a8w8_blockwise n=4096 k=8192 m=1024 tiles=256: wall = one 128x128 tile of 64 K iterations = 57.25 us (n=48, 57.14-57.78)
+[control] op=gemm_a8w8_blockwise n=4096 k=4096 m=1024: k4096 30.771 us | k4096 again 30.770 us | k4096 again over k4096 = 1.0001 (0.9998-1.0004, n=48) | runs: tie/tie/tie | no difference shown
+[other place] op=gemm_a8w8_blockwise n=4096 m=1024 tiles=256 k_sweep=512-8192: F, fixed cost per tile (fit) = 4.562 us (n=48, 4.449-4.59)
+[other place] op=gemm_a8w8_blockwise n=4096 m=1024 tiles=256 k_sweep=512-8192: P, cost per K iteration of 128 (fit) = 0.8219 us (n=48, 0.8202-0.8309)
+[other place] op=gemm_a8w8_blockwise n=4096 m=1024 tiles=256 k_sweep=512-8192: F share of the wall over the sweep = 26.06 % (n=15, 7.731-57.17)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m=1024 tiles=256: wall, 1 tiles of 8 K it per CU = 11.22 us (n=48, 11.19-11.25)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m=2048 tiles=512: wall, 2 tiles of 8 K it per CU = 16.54 us (n=48, 16.51-16.56)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m=4096 tiles=1024: wall, 4 tiles of 8 K it per CU = 29.41 us (n=48, 29.35-29.51)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m=8192 tiles=2048: wall, 8 tiles of 8 K it per CU = 55.95 us (n=48, 55.84-56.1)
+[other place] op=gemm_a8w8_blockwise n=4096 k=1024 m_sweep=1024-8192: marginal cost of one more tile per CU (fit), against n*P = 8 * P = 6.448 us (n=48, 6.432-6.469) | the statement gives 11.105 (-41.9% off, OUTSIDE 10.0%)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m=1024 tiles=256: wall, 1 tiles of 32 K it per CU = 30.72 us (n=48, 30.68-30.79)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m=2048 tiles=512: wall, 2 tiles of 32 K it per CU = 39.32 us (n=48, 39.1-39.47)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m=4096 tiles=1024: wall, 4 tiles of 32 K it per CU = 74.76 us (n=48, 74.5-75.08)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m=8192 tiles=2048: wall, 8 tiles of 32 K it per CU = 145.9 us (n=48, 145.2-146.5)
+[other place] op=gemm_a8w8_blockwise n=4096 k=4096 m_sweep=1024-8192: marginal cost of one more tile per CU (fit), against n*P = 32 * P = 16.88 us (n=48, 16.79-16.97) | the statement gives 31.027 (-45.6% off, OUTSIDE 10.0%)
+[other place] op=gemm_a8w8_blockwise n=4096 flops_m_x_k=8388608 long=m1024 k8192: 256 tiles x 64 K it short=m8192 k1024: 2048 tiles x 8 K it: 256 tiles of 64 K it 57.159 us | 2048 tiles of 8 K it 55.685 us | 2048 tiles of 8 K it over 256 tiles of 64 K it = 0.9720 (0.9709-0.9731, n=48) | runs: b/b/b | 2048 tiles of 8 K it faster  DISAGREES (the statement says a)
+[other place] op=gemm_a8w8_blockwise n=4096 flops_m_x_k=4194304 long=m1024 k4096: 256 tiles x 32 K it short=m4096 k1024: 1024 tiles x 8 K it: 256 tiles of 32 K it 30.647 us | 1024 tiles of 8 K it 29.404 us | 1024 tiles of 8 K it over 256 tiles of 32 K it = 0.9589 (0.9586-0.9592, n=48) | runs: b/b/b | 1024 tiles of 8 K it faster  DISAGREES (the statement says a)
+[other place] op=gemm_a8w8_blockwise n=4096 flops_m_x_k=2097152 long=m1024 k2048: 256 tiles x 16 K it short=m4096 k512: 1024 tiles x 4 K it: 256 tiles of 16 K it 17.412 us | 1024 tiles of 4 K it 21.682 us | 1024 tiles of 4 K it over 256 tiles of 16 K it = 1.2451 (1.2447-1.2456, n=48) | runs: a/a/a | 256 tiles of 16 K it faster  AGREES with the statement
+[other place] op=gemm_a8w8_blockwise n=4096 flops_m_x_k=8388608 long=m2048 k4096: 512 tiles x 32 K it short=m8192 k1024: 2048 tiles x 8 K it: 512 tiles of 32 K it 39.149 us | 2048 tiles of 8 K it 55.699 us | 2048 tiles of 8 K it over 512 tiles of 32 K it = 1.4233 (1.4226-1.4239, n=48) | runs: a/a/a | 512 tiles of 32 K it faster  AGREES with the statement

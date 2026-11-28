@@ -1,0 +1,280 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g7"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=1 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 1,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9920688929730593,
+   "ratio_low": 0.9910168581555929,
+   "ratio_high": 0.9931220446002429,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=4 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 4,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9641278807224507,
+   "ratio_low": 0.9623717047165421,
+   "ratio_high": 0.9658872614715459,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0649518465760242,
+   "ratio_low": 1.0624970241435436,
+   "ratio_high": 1.0674123406979665,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8 arms=both pinned to their m=64 rows\", [\"p1A pinned to its m=64 row (64x32 tile, split 8)\", \"p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8,
+    "arms": "both pinned to their m=64 rows"
+   },
+   "labels": [
+    "p1A pinned to its m=64 row (64x32 tile, split 8)",
+    "p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9450784294215123,
+   "ratio_low": 0.9441706708328756,
+   "ratio_high": 0.9459870607608928,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8 arms=p1A own row vs pinned\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1A pinned to its m=64 row (64x32 tile, split 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8,
+    "arms": "p1A own row vs pinned"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1A pinned to its m=64 row (64x32 tile, split 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3788470185895412,
+   "ratio_low": 1.3767485731578795,
+   "ratio_high": 1.3809486624797418,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=8 arms=p1B own row vs pinned\", [\"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\", \"p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 8,
+    "arms": "p1B own row vs pinned"
+   },
+   "labels": [
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)",
+    "p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2236408424764509,
+   "ratio_low": 1.2222088553051855,
+   "ratio_high": 1.225074507419277,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0840742895807236,
+   "ratio_low": 1.0822186693410536,
+   "ratio_high": 1.0859330915493466,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 arms=both pinned to their m=64 rows\", [\"p1A pinned to its m=64 row (64x32 tile, split 8)\", \"p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "arms": "both pinned to their m=64 rows"
+   },
+   "labels": [
+    "p1A pinned to its m=64 row (64x32 tile, split 8)",
+    "p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9799179725968709,
+   "ratio_low": 0.9786615925531938,
+   "ratio_high": 0.9811759655482435,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 arms=p1A own row vs pinned\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1A pinned to its m=64 row (64x32 tile, split 8)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "arms": "p1A own row vs pinned"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1A pinned to its m=64 row (64x32 tile, split 8)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3475819223948502,
+   "ratio_low": 1.3466833974668704,
+   "ratio_high": 1.3484810468305153,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=16 arms=p1B own row vs pinned\", [\"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\", \"p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 16,
+    "arms": "p1B own row vs pinned"
+   },
+   "labels": [
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)",
+    "p1B pinned to its m=64 row (32x32x128 tile, split 4, 2 k-waves)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2181081665649311,
+   "ratio_low": 1.2156849521046906,
+   "ratio_high": 1.2205362111979152,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=64 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 64,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0502273766520078,
+   "ratio_low": 1.0488399188487945,
+   "ratio_high": 1.0516166698536658,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=896 k=7168 m=256 arms=own tables\", [\"p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)\", \"p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 896,
+    "k": 7168,
+    "m": 256,
+    "arms": "own tables"
+   },
+   "labels": [
+    "p1A at its own table (dot2 GEMV m<=2, 16x16 split-4 m 4-8, split-K ring with XCD-local splits)",
+    "p1B at its own table (4x4x128 skinny ring without K split m<=4, 32x32 split-8 m 8-16)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0214801224300594,
+   "ratio_low": 1.021139057162828,
+   "ratio_high": 1.0218213016147006,
+   "median": null
+  }
+ ]
+}

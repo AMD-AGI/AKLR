@@ -1,0 +1,304 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=2048 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=race point\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 2048,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "race point"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9915310001473794,
+   "ratio_low": 0.9911383044680799,
+   "ratio_high": 0.9919238514153549,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=2048 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=race point\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 2048,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "race point"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.963824985051289,
+   "ratio_low": 0.9635133176788196,
+   "ratio_high": 0.9641367532387125,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=3072 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 3072,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.003534634477138,
+   "ratio_low": 1.0032357407517316,
+   "ratio_high": 1.0038336172518632,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=3072 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 3072,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9935394003659623,
+   "ratio_low": 0.9932226783546053,
+   "ratio_high": 0.9938562233746432,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=4096 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=deployed size\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 4096,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "deployed size"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0056168853971141,
+   "ratio_low": 1.0048052753084882,
+   "ratio_high": 1.006429151046526,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=4096 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=deployed size\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 4096,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "deployed size"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9921321017138144,
+   "ratio_low": 0.9913170012056465,
+   "ratio_high": 0.9929478724302383,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=5120 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 5120,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9954193161186601,
+   "ratio_low": 0.9949973432173724,
+   "ratio_high": 0.9958414679763347,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=5120 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 5120,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9418786711365219,
+   "ratio_low": 0.9415710109316043,
+   "ratio_high": 0.9421864318700248,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=6144 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 6144,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0104239049759396,
+   "ratio_low": 1.0095440342500797,
+   "ratio_high": 1.0113045425554164,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=6144 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=between\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 6144,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "between"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9726166058454409,
+   "ratio_low": 0.97153567164638,
+   "ratio_high": 0.9736987426959088,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=8192 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=race point\", [\"group_m 2 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "race point"
+   },
+   "labels": [
+    "group_m 2 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0062813908076698,
+   "ratio_low": 1.0054953003912346,
+   "ratio_high": 1.007068095785051,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1536 m=8192 dtype=fp8 blockwise 1x128/128x128 kernel=triton _wide_kernel role=race point\", [\"group_m 8 tile swizzle\", \"group_m 4 tile swizzle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1536,
+    "m": 8192,
+    "dtype": "fp8 blockwise 1x128/128x128",
+    "kernel": "triton _wide_kernel",
+    "role": "race point"
+   },
+   "labels": [
+    "group_m 8 tile swizzle",
+    "group_m 4 tile swizzle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.99489989679511,
+   "ratio_low": 0.9942594149234738,
+   "ratio_high": 0.9955407912522563,
+   "median": null
+  }
+ ]
+}

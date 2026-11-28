@@ -1,0 +1,160 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 tiles=128 k_steps=16 kernel=flydsl bf16 ring 128x96 cols\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "tiles": 128,
+    "k_steps": 16,
+    "kernel": "flydsl bf16 ring 128x96 cols"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985924589628759,
+   "ratio_low": 0.9981076173790205,
+   "ratio_high": 0.9990775360637809,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=512 k_steps=16 kernel=flydsl bf16 ring 128x96 cols\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 512,
+    "k_steps": 16,
+    "kernel": "flydsl bf16 ring 128x96 cols"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0030926088611598,
+   "ratio_low": 1.0022575432924945,
+   "ratio_high": 1.0039283701936124,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=8192 tiles=2048 k_steps=16 kernel=flydsl bf16 ring 128x96 cols\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 8192,
+    "tiles": 2048,
+    "k_steps": 16,
+    "kernel": "flydsl bf16 ring 128x96 cols"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000545156481778,
+   "ratio_low": 1.0003205118438994,
+   "ratio_high": 1.0007698515687007,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=1024 tiles=256 k_steps=64 kernel=flydsl bf16 ring 128x96 cols\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 1024,
+    "tiles": 256,
+    "k_steps": 64,
+    "kernel": "flydsl bf16 ring 128x96 cols"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001109070385522,
+   "ratio_low": 1.0002769430358032,
+   "ratio_high": 1.001941889979455,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=256 tiles=128 k_steps=24 kernel=flydsl bf16 ring 128x96 cols\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 256,
+    "tiles": 128,
+    "k_steps": 24,
+    "kernel": "flydsl bf16 ring 128x96 cols"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0035205309229436,
+   "ratio_low": 1.0030367683312407,
+   "ratio_high": 1.00400452683236,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 tiles=256 k_steps=16 kernel=flydsl bf16 ring 128x192 waves\", [\"half-N boundary body carried, never selected\", \"single body, no variant\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "tiles": 256,
+    "k_steps": 16,
+    "kernel": "flydsl bf16 ring 128x192 waves"
+   },
+   "labels": [
+    "half-N boundary body carried, never selected",
+    "single body, no variant"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0049379245046741,
+   "ratio_low": 1.004308791458896,
+   "ratio_high": 1.0055674516607025,
+   "median": null
+  }
+ ]
+}

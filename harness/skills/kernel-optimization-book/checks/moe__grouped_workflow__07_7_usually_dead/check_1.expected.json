@@ -1,0 +1,366 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4096 n=4096 k=7168 m_tiles_per_group=16 layout=equal, 16 m-tiles a group (1 full round each)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4096",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 16,
+    "layout": "equal, 16 m-tiles a group (1 full round each)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0225418538067974,
+   "ratio_low": 1.021323056420082,
+   "ratio_high": 1.023762105647185,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4096 n=4096 k=7168 m_tiles_per_group=16 layout=equal, 16 m-tiles a group (1 full round each)\", [\"torch.mm (hipBLASLt) per group\", \"one grouped launch, persistent gmm 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4096",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 16,
+    "layout": "equal, 16 m-tiles a group (1 full round each)"
+   },
+   "labels": [
+    "torch.mm (hipBLASLt) per group",
+    "one grouped launch, persistent gmm 256x256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1810996766727537,
+   "ratio_low": 1.1796191017900042,
+   "ratio_high": 1.1825821098689029,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4096 n=4096 k=7168 m_tiles_per_group=16 layout=equal, 16 m-tiles a group (1 full round each)\", [\"same gmm as one dense GEMM (1 weight)\", \"one grouped launch over 8 weights\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4096",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 16,
+    "layout": "equal, 16 m-tiles a group (1 full round each)"
+   },
+   "labels": [
+    "same gmm as one dense GEMM (1 weight)",
+    "one grouped launch over 8 weights"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0167637578976012,
+   "ratio_low": 1.0154891725520694,
+   "ratio_high": 1.0180399430315374,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4096 n=4096 k=7168 m_tiles_per_group=16 layout=equal, 16 m-tiles a group (1 full round each)\", [\"one torch.mm (hipBLASLt) dense\", \"same gmm as one dense GEMM (1 weight)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4096",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 16,
+    "layout": "equal, 16 m-tiles a group (1 full round each)"
+   },
+   "labels": [
+    "one torch.mm (hipBLASLt) dense",
+    "same gmm as one dense GEMM (1 weight)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2764733816408451,
+   "ratio_low": 1.2738181925730037,
+   "ratio_high": 1.2791341052732164,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x8192 n=4096 k=7168 m_tiles_per_group=32 layout=equal, 32 m-tiles a group (2 full rounds each)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x8192",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 32,
+    "layout": "equal, 32 m-tiles a group (2 full rounds each)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9939587404894008,
+   "ratio_low": 0.9900988448555046,
+   "ratio_high": 0.9978336839080529,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=4 rows=4x16384 n=4096 k=7168 m_tiles_per_group=64 layout=equal, 64 m-tiles a group (4 full rounds each)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 4,
+    "rows": "4x16384",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 64,
+    "layout": "equal, 64 m-tiles a group (4 full rounds each)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9853789770160986,
+   "ratio_low": 0.9819615877559787,
+   "ratio_high": 0.9888082593578835,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=13056+8192+5120+3328+2048+1280+768+512 n=4096 k=7168 m_tiles_per_group=51/32/20/13/8/5/3/2 layout=skewed 51..2 blocks of 256 rows\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "13056+8192+5120+3328+2048+1280+768+512",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": "51/32/20/13/8/5/3/2",
+    "layout": "skewed 51..2 blocks of 256 rows"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3159104524590022,
+   "ratio_low": 1.3118611327187581,
+   "ratio_high": 1.3199722712282593,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=13056+8192+5120+3328+2048+1280+768+512 n=4096 k=7168 m_tiles_per_group=51/32/20/13/8/5/3/2 layout=skewed 51..2 blocks of 256 rows\", [\"torch.mm (hipBLASLt) per group\", \"one grouped launch, persistent gmm 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "13056+8192+5120+3328+2048+1280+768+512",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": "51/32/20/13/8/5/3/2",
+    "layout": "skewed 51..2 blocks of 256 rows"
+   },
+   "labels": [
+    "torch.mm (hipBLASLt) per group",
+    "one grouped launch, persistent gmm 256x256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.19553471515192,
+   "ratio_low": 1.1908622053880842,
+   "ratio_high": 1.2002255581430548,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4352 n=4096 k=7168 m_tiles_per_group=17 layout=equal, 17 m-tiles a group (1 round + 16-tile tail)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4352",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 17,
+    "layout": "equal, 17 m-tiles a group (1 round + 16-tile tail)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5299347072977827,
+   "ratio_low": 1.5241002165784552,
+   "ratio_high": 1.5357915333475454,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x1024 n=4096 k=7168 m_tiles_per_group=4 layout=equal, 4 m-tiles a group (1/4 round each)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x1024",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 4,
+    "layout": "equal, 4 m-tiles a group (1/4 round each)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.51455290203688,
+   "ratio_low": 3.503893914354981,
+   "ratio_high": 3.525244314792477,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x1024 n=4096 k=7168 m_tiles_per_group=4 layout=equal, 4 m-tiles a group (1/4 round each)\", [\"torch.mm (hipBLASLt) per group\", \"one grouped launch, persistent gmm 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x1024",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 4,
+    "layout": "equal, 4 m-tiles a group (1/4 round each)"
+   },
+   "labels": [
+    "torch.mm (hipBLASLt) per group",
+    "one grouped launch, persistent gmm 256x256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8436856116225874,
+   "ratio_low": 0.8425745014634244,
+   "ratio_high": 0.8447981870121644,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=32 rows=32x256 n=4096 k=7168 m_tiles_per_group=1 layout=MoE-like, 32 experts x 1 m-tile (1/16 round each)\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 32,
+    "rows": "32x256",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 1,
+    "layout": "MoE-like, 32 experts x 1 m-tile (1/16 round each)"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 11.654467642325935,
+   "ratio_low": 11.62687669455257,
+   "ratio_high": 11.68212406429491,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=32 rows=32x256 n=4096 k=7168 m_tiles_per_group=1 layout=MoE-like, 32 experts x 1 m-tile (1/16 round each)\", [\"torch.mm (hipBLASLt) per group\", \"one grouped launch, persistent gmm 256x256\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 32,
+    "rows": "32x256",
+    "n": 4096,
+    "k": 7168,
+    "m_tiles_per_group": 1,
+    "layout": "MoE-like, 32 experts x 1 m-tile (1/16 round each)"
+   },
+   "labels": [
+    "torch.mm (hipBLASLt) per group",
+    "one grouped launch, persistent gmm 256x256"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5526319760029117,
+   "ratio_low": 0.551565383725817,
+   "ratio_high": 0.5537006308080749,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt dtype=bf16 groups=8 rows=8x4096 n=4096 k=1024 m_tiles_per_group=16 layout=equal, 16 m-tiles a group, short K\", [\"one grouped launch, persistent gmm 256x256\", \"one launch per group, same gmm binary\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt",
+    "dtype": "bf16",
+    "groups": 8,
+    "rows": "8x4096",
+    "n": 4096,
+    "k": 1024,
+    "m_tiles_per_group": 16,
+    "layout": "equal, 16 m-tiles a group, short K"
+   },
+   "labels": [
+    "one grouped launch, persistent gmm 256x256",
+    "one launch per group, same gmm binary"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1276682924289783,
+   "ratio_low": 1.1271394600210225,
+   "ratio_high": 1.1281973729550467,
+   "median": null
+  }
+ ]
+}

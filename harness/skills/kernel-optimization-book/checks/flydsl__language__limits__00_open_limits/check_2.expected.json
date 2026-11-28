@@ -1,0 +1,604 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=1024\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 1024
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9750540955165754,
+   "ratio_low": 0.9733681999151214,
+   "ratio_high": 0.9767429111271063,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=256\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 256
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9826188003861547,
+   "ratio_low": 0.9815604876269268,
+   "ratio_high": 0.9836782542119906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=1024\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 1024
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9686445270203887,
+   "ratio_low": 0.9669357816874997,
+   "ratio_high": 0.9703562920063592,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=256\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 256
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.958072379050317,
+   "ratio_low": 0.956920077867007,
+   "ratio_high": 0.9592260678082506,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=1024\", [\"RAKING_COMMUTATIVE_ONLY strided rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING_COMMUTATIVE_ONLY strided rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9085728498891613,
+   "ratio_low": 0.90687028919781,
+   "ratio_high": 0.9102786069724799,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=1024\", [\"RAKING contiguous rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING contiguous rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9423140469909699,
+   "ratio_low": 0.9406354672182408,
+   "ratio_high": 0.9439956222174656,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=4 block_threads=1024\", [\"256-thread block, WARP_REDUCTIONS\", \"1024-thread block, WARP_REDUCTIONS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 4,
+    "block_threads": 1024
+   },
+   "labels": [
+    "256-thread block, WARP_REDUCTIONS",
+    "1024-thread block, WARP_REDUCTIONS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.46183673611862797,
+   "ratio_low": 0.46098073486295243,
+   "ratio_high": 0.4626943268944163,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=1024\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 1024
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9748080041614243,
+   "ratio_low": 0.9738527724126074,
+   "ratio_high": 0.9757641728770188,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=256\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 256
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9853311305009096,
+   "ratio_low": 0.9848037152263209,
+   "ratio_high": 0.9858588282347006,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=1024\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 1024
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9702617973257868,
+   "ratio_low": 0.9691757709253593,
+   "ratio_high": 0.9713490406915758,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=256\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 256
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9628123372433767,
+   "ratio_low": 0.9619683105737242,
+   "ratio_high": 0.9636571044582334,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=1024\", [\"RAKING_COMMUTATIVE_ONLY strided rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING_COMMUTATIVE_ONLY strided rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9154841130076142,
+   "ratio_low": 0.9142120159677715,
+   "ratio_high": 0.9167579801301629,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=1024\", [\"RAKING contiguous rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING contiguous rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9415984643283506,
+   "ratio_low": 0.9405490592957468,
+   "ratio_high": 0.942649040220583,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=64 block_threads=1024\", [\"256-thread block, WARP_REDUCTIONS\", \"1024-thread block, WARP_REDUCTIONS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 64,
+    "block_threads": 1024
+   },
+   "labels": [
+    "256-thread block, WARP_REDUCTIONS",
+    "1024-thread block, WARP_REDUCTIONS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4611213734643074,
+   "ratio_low": 0.45985929579614365,
+   "ratio_high": 0.46238691488770034,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=1024\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 1024
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9887316567482515,
+   "ratio_low": 0.9883132345048444,
+   "ratio_high": 0.9891502561391131,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=256\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 256
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9890057731150378,
+   "ratio_low": 0.9886171950149719,
+   "ratio_high": 0.9893945039465558,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=1024\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 1024
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9667316282991022,
+   "ratio_low": 0.9661618004370898,
+   "ratio_high": 0.9673017922371137,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=256\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 256
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9796114544184287,
+   "ratio_low": 0.979131149003899,
+   "ratio_high": 0.9800919954431639,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=1024\", [\"RAKING_COMMUTATIVE_ONLY strided rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING_COMMUTATIVE_ONLY strided rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.924958899949998,
+   "ratio_low": 0.924477642427106,
+   "ratio_high": 0.9254404080022623,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=1024\", [\"RAKING contiguous rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING contiguous rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9604090279268606,
+   "ratio_low": 0.9598447927742335,
+   "ratio_high": 0.9609735947594736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=1024 block_threads=1024\", [\"256-thread block, WARP_REDUCTIONS\", \"1024-thread block, WARP_REDUCTIONS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 1024,
+    "block_threads": 1024
+   },
+   "labels": [
+    "256-thread block, WARP_REDUCTIONS",
+    "1024-thread block, WARP_REDUCTIONS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7459437833761531,
+   "ratio_low": 0.7436940004274135,
+   "ratio_high": 0.7482003722468356,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=1024\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 1024
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9973692608275886,
+   "ratio_low": 0.9969568179372161,
+   "ratio_high": 0.9977818743463521,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=256\", [\"one-warp fold of warp totals\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 256
+   },
+   "labels": [
+    "one-warp fold of warp totals",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0023340587019614,
+   "ratio_low": 1.0018962694972762,
+   "ratio_high": 1.0027720392032842,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=1024\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 1024
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9917943694742786,
+   "ratio_low": 0.9914357809035524,
+   "ratio_high": 0.992153087741517,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=256\", [\"slot warp reduce in every warp (no 2nd barrier)\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 256
+   },
+   "labels": [
+    "slot warp reduce in every warp (no 2nd barrier)",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.94670334105297,
+   "ratio_low": 0.9460506877949376,
+   "ratio_high": 0.9473564445577817,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=1024\", [\"RAKING_COMMUTATIVE_ONLY strided rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING_COMMUTATIVE_ONLY strided rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8210740034237062,
+   "ratio_low": 0.8207122113672018,
+   "ratio_high": 0.8214359549678973,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=1024\", [\"RAKING contiguous rake\", \"WARP_REDUCTIONS linear fold\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 1024
+   },
+   "labels": [
+    "RAKING contiguous rake",
+    "WARP_REDUCTIONS linear fold"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.958756768382892,
+   "ratio_low": 0.9583535339163192,
+   "ratio_high": 0.9591601725134034,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=rms_norm hidden_size=6144 n_tokens=8192 block_threads=1024\", [\"256-thread block, WARP_REDUCTIONS\", \"1024-thread block, WARP_REDUCTIONS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "rms_norm",
+    "hidden_size": 6144,
+    "n_tokens": 8192,
+    "block_threads": 1024
+   },
+   "labels": [
+    "256-thread block, WARP_REDUCTIONS",
+    "1024-thread block, WARP_REDUCTIONS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1372964359136568,
+   "ratio_low": 1.1360276811327366,
+   "ratio_high": 1.1385666076835472,
+   "median": null
+  }
+ ]
+}

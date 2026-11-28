@@ -1,0 +1,1036 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_default what=v_pk_mul_f32 count\", null, \"v_pk_mul_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_default",
+    "what": "v_pk_mul_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_mul_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_default what=v_pk_add_f32 count\", null, \"v_pk_add_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_default",
+    "what": "v_pk_add_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_add_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_default what=v_pk_fma_f32 count\", null, \"v_pk_fma_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_default",
+    "what": "v_pk_fma_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_fma_f32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_contract what=v_pk_mul_f32 count\", null, \"v_pk_mul_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_contract",
+    "what": "v_pk_mul_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_mul_f32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_contract what=v_pk_add_f32 count\", null, \"v_pk_add_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_contract",
+    "what": "v_pk_add_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_add_f32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 fma_contract what=v_pk_fma_f32 count\", null, \"v_pk_fma_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 fma_contract",
+    "what": "v_pk_fma_f32 count"
+   },
+   "labels": null,
+   "what": "v_pk_fma_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_default what=v_exp_f32 count\", null, \"v_exp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_default",
+    "what": "v_exp_f32 count"
+   },
+   "labels": null,
+   "what": "v_exp_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_default what=v_cndmask_b32 count\", null, \"v_cndmask_b32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_default",
+    "what": "v_cndmask_b32 count"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_default what=v_ldexp_f32 count\", null, \"v_ldexp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_default",
+    "what": "v_ldexp_f32 count"
+   },
+   "labels": null,
+   "what": "v_ldexp_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_fast what=v_exp_f32 count\", null, \"v_exp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_fast",
+    "what": "v_exp_f32 count"
+   },
+   "labels": null,
+   "what": "v_exp_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_fast what=v_cndmask_b32 count\", null, \"v_cndmask_b32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_fast",
+    "what": "v_cndmask_b32 count"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp2_fast what=v_ldexp_f32 count\", null, \"v_ldexp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp2_fast",
+    "what": "v_ldexp_f32 count"
+   },
+   "labels": null,
+   "what": "v_ldexp_f32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp_fast what=v_exp_f32 count\", null, \"v_exp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp_fast",
+    "what": "v_exp_f32 count"
+   },
+   "labels": null,
+   "what": "v_exp_f32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp_fast what=v_cndmask_b32 count\", null, \"v_cndmask_b32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp_fast",
+    "what": "v_cndmask_b32 count"
+   },
+   "labels": null,
+   "what": "v_cndmask_b32 count",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=f32x4 exp_fast what=v_ldexp_f32 count\", null, \"v_ldexp_f32 count\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "f32x4 exp_fast",
+    "what": "v_ldexp_f32 count"
+   },
+   "labels": null,
+   "what": "v_ldexp_f32 count",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=100x1000 f32 raw what=argument type matches the statement's (1 yes, 0 no)\", null, \"argument type matches the statement's (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "100x1000 f32 raw",
+    "what": "argument type matches the statement's (1 yes, 0 no)"
+   },
+   "labels": null,
+   "what": "argument type matches the statement's (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=100x1000 f32 dlpack what=argument type matches the statement's (1 yes, 0 no)\", null, \"argument type matches the statement's (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "100x1000 f32 dlpack",
+    "what": "argument type matches the statement's (1 yes, 0 no)"
+   },
+   "labels": null,
+   "what": "argument type matches the statement's (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=100x1000 f32 dlpack_dyn what=argument type matches the statement's (1 yes, 0 no)\", null, \"argument type matches the statement's (1 yes, 0 no)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "100x1000 f32 dlpack_dyn",
+    "what": "argument type matches the statement's (1 yes, 0 no)"
+   },
+   "labels": null,
+   "what": "argument type matches the statement's (1 yes, 0 no)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=100x500 strides (1000,2) raw what=rejected for want of a unit-stride axis (1 yes)\", null, \"rejected for want of a unit-stride axis (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "100x500 strides (1000,2) raw",
+    "what": "rejected for want of a unit-stride axis (1 yes)"
+   },
+   "labels": null,
+   "what": "rejected for want of a unit-stride axis (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static block 128 what=flat-work-group-size == \\\"128,128\\\" (1 yes)\", null, \"flat-work-group-size == \\\"128,128\\\" (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static block 128",
+    "what": "flat-work-group-size == \"128,128\" (1 yes)"
+   },
+   "labels": null,
+   "what": "flat-work-group-size == \"128,128\" (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static block 128 what=rocdl.reqd_work_group_size present (1 yes)\", null, \"rocdl.reqd_work_group_size present (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static block 128",
+    "what": "rocdl.reqd_work_group_size present (1 yes)"
+   },
+   "labels": null,
+   "what": "rocdl.reqd_work_group_size present (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 what=flat-work-group-size == \\\"1,256\\\" (1 yes)\", null, \"flat-work-group-size == \\\"1,256\\\" (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256",
+    "what": "flat-work-group-size == \"1,256\" (1 yes)"
+   },
+   "labels": null,
+   "what": "flat-work-group-size == \"1,256\" (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 what=rocdl.reqd_work_group_size present (1 yes)\", null, \"rocdl.reqd_work_group_size present (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256",
+    "what": "rocdl.reqd_work_group_size present (1 yes)"
+   },
+   "labels": null,
+   "what": "rocdl.reqd_work_group_size present (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 320 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 320 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 320 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 320 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 320 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 320 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 1024 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 1024 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 1024 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 1024 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 1024 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 1024 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static block 512 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static block 512 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static block 512 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static block 512 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=static block 512 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "static block 512 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 eager what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 eager",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 eager what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 eager",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 eager what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 eager",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 graph what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 graph",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 graph what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 graph",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 graph what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 graph",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 256 graph what=graph nodes\", null, \"graph nodes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 256 graph",
+    "what": "graph nodes"
+   },
+   "labels": null,
+   "what": "graph nodes",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 graph what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 graph",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 graph what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 graph",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 graph what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 graph",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=runtime block 512 graph what=graph nodes\", null, \"graph nodes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "runtime block 512 graph",
+    "what": "graph nodes"
+   },
+   "labels": null,
+   "what": "graph nodes",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 graph what=slots written\", null, \"slots written\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 graph",
+    "what": "slots written"
+   },
+   "labels": null,
+   "what": "slots written",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 graph what=the next torch op raised (1 yes)\", null, \"the next torch op raised (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 graph",
+    "what": "the next torch op raised (1 yes)"
+   },
+   "labels": null,
+   "what": "the next torch op raised (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 graph what=hipModuleLaunchKernel failed line on stderr (1 yes)\", null, \"hipModuleLaunchKernel failed line on stderr (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 graph",
+    "what": "hipModuleLaunchKernel failed line on stderr (1 yes)"
+   },
+   "labels": null,
+   "what": "hipModuleLaunchKernel failed line on stderr (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=known block 512 graph what=graph nodes\", null, \"graph nodes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "known block 512 graph",
+    "what": "graph nodes"
+   },
+   "labels": null,
+   "what": "graph nodes",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16 KiB phase A + 32 KiB phase B, two_leaves what=group_segment_fixed_size bytes\", null, \"group_segment_fixed_size bytes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16 KiB phase A + 32 KiB phase B, two_leaves",
+    "what": "group_segment_fixed_size bytes"
+   },
+   "labels": null,
+   "what": "group_segment_fixed_size bytes",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49152.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16 KiB phase A + 32 KiB phase B, two_leaves what=output correct (1 yes)\", null, \"output correct (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16 KiB phase A + 32 KiB phase B, two_leaves",
+    "what": "output correct (1 yes)"
+   },
+   "labels": null,
+   "what": "output correct (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16 KiB phase A + 32 KiB phase B, union what=group_segment_fixed_size bytes\", null, \"group_segment_fixed_size bytes\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16 KiB phase A + 32 KiB phase B, union",
+    "what": "group_segment_fixed_size bytes"
+   },
+   "labels": null,
+   "what": "group_segment_fixed_size bytes",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32768.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=16 KiB phase A + 32 KiB phase B, union what=output correct (1 yes)\", null, \"output correct (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "16 KiB phase A + 32 KiB phase B, union",
+    "what": "output correct (1 yes)"
+   },
+   "labels": null,
+   "what": "output correct (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=second fx.SharedAllocator in one kernel what=raises (1 yes)\", null, \"raises (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "second fx.SharedAllocator in one kernel",
+    "what": "raises (1 yes)"
+   },
+   "labels": null,
+   "what": "raises (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=plain recompile (after jit object) what=LLVM IR carries \\\"amdgpu-waves-per-eu\\\"=\\\"2\\\" (1 yes)\", null, \"LLVM IR carries \\\"amdgpu-waves-per-eu\\\"=\\\"2\\\" (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "plain recompile (after jit object)",
+    "what": "LLVM IR carries \"amdgpu-waves-per-eu\"=\"2\" (1 yes)"
+   },
+   "labels": null,
+   "what": "LLVM IR carries \"amdgpu-waves-per-eu\"=\"2\" (1 yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile probe=plain recompile (fresh jit object) what=LLVM IR carries \\\"amdgpu-waves-per-eu\\\"=\\\"2\\\" (1 yes)\", null, \"LLVM IR carries \\\"amdgpu-waves-per-eu\\\"=\\\"2\\\" (1 yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "probe": "plain recompile (fresh jit object)",
+    "what": "LLVM IR carries \"amdgpu-waves-per-eu\"=\"2\" (1 yes)"
+   },
+   "labels": null,
+   "what": "LLVM IR carries \"amdgpu-waves-per-eu\"=\"2\" (1 yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

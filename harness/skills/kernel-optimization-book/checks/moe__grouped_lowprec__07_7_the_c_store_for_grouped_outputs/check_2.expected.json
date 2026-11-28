@@ -1,0 +1,916 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=1024 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 1024,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991289193998973,
+   "ratio_low": 0.998649960372779,
+   "ratio_high": 0.9996081081388853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001079087248148,
+   "ratio_low": 1.0006954879225998,
+   "ratio_high": 1.0014628336198703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9956544139847392,
+   "ratio_low": 0.9951245620353223,
+   "ratio_high": 0.9961845480526957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store no cache bit\", \"stage-2 C store sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store no cache bit",
+    "stage-2 C store sc0"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000202828328377,
+   "ratio_low": 0.9996300704282011,
+   "ratio_high": 1.0004106475595436,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996176975636267,
+   "ratio_low": 0.9991438199466911,
+   "ratio_high": 1.0000917999329868,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store nt sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store nt sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0024940791667303,
+   "ratio_low": 1.0021198774435298,
+   "ratio_high": 1.0028684206206486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 E8M0 scale store, 4 B/lane\", [\"E8M0 scale store no cache bit\", \"E8M0 scale store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 E8M0 scale store, 4 B/lane"
+   },
+   "labels": [
+    "E8M0 scale store no cache bit",
+    "E8M0 scale store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0637361032928925,
+   "ratio_low": 1.0632791012442397,
+   "ratio_high": 1.064193301763042,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 global stores deleted (ablation)\", \"stage-2 C store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 global stores deleted (ablation)",
+    "stage-2 C store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1439004039066896,
+   "ratio_low": 1.1427635730937717,
+   "ratio_high": 1.1450383656484606,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.001519383269409,
+   "ratio_low": 0.99917089626446,
+   "ratio_high": 1.0038733902421961,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0052212777142695,
+   "ratio_low": 1.004468481770156,
+   "ratio_high": 1.0059746378390853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store no cache bit\", \"stage-2 C store sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store no cache bit",
+    "stage-2 C store sc0"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.000200767940916,
+   "ratio_low": 0.9995673673975276,
+   "ratio_high": 1.000834569854198,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0146023434491496,
+   "ratio_low": 1.0139575431342378,
+   "ratio_high": 1.015247553808297,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store nt sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store nt sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0111223202215014,
+   "ratio_low": 1.0104599313350586,
+   "ratio_high": 1.0117851433250995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 E8M0 scale store, 4 B/lane\", [\"E8M0 scale store no cache bit\", \"E8M0 scale store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 E8M0 scale store, 4 B/lane"
+   },
+   "labels": [
+    "E8M0 scale store no cache bit",
+    "E8M0 scale store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1164449751688281,
+   "ratio_low": 1.11472308363805,
+   "ratio_high": 1.1181695264726812,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=4096 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 global stores deleted (ablation)\", \"stage-2 C store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 4096,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 global stores deleted (ablation)",
+    "stage-2 C store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1491366932937837,
+   "ratio_low": 1.1463128697866938,
+   "ratio_high": 1.1519674729987925,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002681510406802,
+   "ratio_low": 1.0012029737428383,
+   "ratio_high": 1.0041622305148068,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0091162821083057,
+   "ratio_low": 1.008637619429749,
+   "ratio_high": 1.009595171942736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store no cache bit\", \"stage-2 C store sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store no cache bit",
+    "stage-2 C store sc0"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003892874122402,
+   "ratio_low": 0.9999906769928311,
+   "ratio_high": 1.0007880567233969,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0254563510116192,
+   "ratio_low": 1.0249607359446156,
+   "ratio_high": 1.0259522057310173,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store nt sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store nt sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0184287483798724,
+   "ratio_low": 1.0178199792442004,
+   "ratio_high": 1.0190378816269474,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 E8M0 scale store, 4 B/lane\", [\"E8M0 scale store no cache bit\", \"E8M0 scale store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 E8M0 scale store, 4 B/lane"
+   },
+   "labels": [
+    "E8M0 scale store no cache bit",
+    "E8M0 scale store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1636975877959768,
+   "ratio_low": 1.1625255844262514,
+   "ratio_high": 1.164870772724127,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 global stores deleted (ablation)\", \"stage-2 C store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 global stores deleted (ablation)",
+    "stage-2 C store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.264211356713808,
+   "ratio_low": 1.2604527240785337,
+   "ratio_high": 1.2679811974801112,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0025575799442976,
+   "ratio_low": 1.0014055939096296,
+   "ratio_high": 1.0037108911880839,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.010505402229528,
+   "ratio_low": 1.009877162582285,
+   "ratio_high": 1.0111340327015848,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store no cache bit\", \"stage-2 C store sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store no cache bit",
+    "stage-2 C store sc0"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000257519527065,
+   "ratio_low": 0.999455917373655,
+   "ratio_high": 1.0005959114199712,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0334270880163052,
+   "ratio_low": 1.0327409467799178,
+   "ratio_high": 1.034113685117058,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store nt sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store nt sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0205779381097946,
+   "ratio_low": 1.0199381622636667,
+   "ratio_high": 1.0212181152676378,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 E8M0 scale store, 4 B/lane\", [\"E8M0 scale store no cache bit\", \"E8M0 scale store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 E8M0 scale store, 4 B/lane"
+   },
+   "labels": [
+    "E8M0 scale store no cache bit",
+    "E8M0 scale store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1496288751271997,
+   "ratio_low": 1.1489651558155902,
+   "ratio_high": 1.1502929778475857,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16384 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 global stores deleted (ablation)\", \"stage-2 C store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16384,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 global stores deleted (ablation)",
+    "stage-2 C store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2445991233111477,
+   "ratio_low": 1.241294388515472,
+   "ratio_high": 1.2479126564000975,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 1 store=stage-1 C store, 8 B/lane fp8\", [\"stage-1 C store nt\", \"stage-1 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 1",
+    "store": "stage-1 C store, 8 B/lane fp8"
+   },
+   "labels": [
+    "stage-1 C store nt",
+    "stage-1 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0042461736926578,
+   "ratio_low": 1.002873337128504,
+   "ratio_high": 1.0056208895372372,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store no cache bit\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store no cache bit"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0218540489353796,
+   "ratio_low": 1.0209140009437785,
+   "ratio_high": 1.0227949625143131,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store no cache bit\", \"stage-2 C store sc0\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store no cache bit",
+    "stage-2 C store sc0"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999188025812046,
+   "ratio_low": 0.9991600686218037,
+   "ratio_high": 1.0006781127017623,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0417699675138974,
+   "ratio_low": 1.040974625278242,
+   "ratio_high": 1.0425659174197655,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 C store nt\", \"stage-2 C store nt sc1\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 C store nt",
+    "stage-2 C store nt sc1"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0186753763081215,
+   "ratio_low": 1.017880861503848,
+   "ratio_high": 1.0194705112770903,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 E8M0 scale store, 4 B/lane\", [\"E8M0 scale store no cache bit\", \"E8M0 scale store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 E8M0 scale store, 4 B/lane"
+   },
+   "labels": [
+    "E8M0 scale store no cache bit",
+    "E8M0 scale store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0821660145483203,
+   "ratio_low": 1.0811547235028551,
+   "ratio_high": 1.0831782515357091,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=3584 n_experts=896 topk=16 inter_dim=384 launch=stage 2 store=stage-2 route C store, 16 B/lane fp8 whole rows\", [\"stage-2 global stores deleted (ablation)\", \"stage-2 C store nt\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384,
+    "launch": "stage 2",
+    "store": "stage-2 route C store, 16 B/lane fp8 whole rows"
+   },
+   "labels": [
+    "stage-2 global stores deleted (ablation)",
+    "stage-2 C store nt"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.26811407790778,
+   "ratio_low": 1.2646433229231997,
+   "ratio_high": 1.2715943582185487,
+   "median": null
+  }
+ ]
+}

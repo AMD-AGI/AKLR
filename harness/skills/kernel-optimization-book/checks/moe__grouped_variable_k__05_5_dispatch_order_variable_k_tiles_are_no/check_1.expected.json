@@ -1,0 +1,772 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9702438931456426,
+   "ratio_low": 0.9694367297984076,
+   "ratio_high": 0.9710517285456782,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9782406431961188,
+   "ratio_low": 0.9767058875174519,
+   "ratio_high": 0.9797778105270787,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.075175203938925,
+   "ratio_low": 1.0742985112159715,
+   "ratio_high": 1.0760526120962968,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0010561516864223,
+   "ratio_low": 1.0003296769756125,
+   "ratio_high": 1.0017831539888027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5363957548613247,
+   "ratio_low": 1.534758252366652,
+   "ratio_high": 1.5380350044809379,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.792284834444615,
+   "ratio_low": 2.788951110436388,
+   "ratio_high": 2.795622543361621,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.32794831955432,
+   "ratio_low": 4.323075373141517,
+   "ratio_high": 4.3328267587250995,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=2816 k=5760 tiles_per_group=990 rounds_of_256=123.75 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 2816,
+    "k": 5760,
+    "tiles_per_group": 990,
+    "rounds_of_256": 123.75,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.197891541405287,
+   "ratio_low": 1.1964147619400765,
+   "ratio_high": 1.1993701437145967,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9940159087110089,
+   "ratio_low": 0.9929207655391663,
+   "ratio_high": 0.9951122597723512,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002119932830514,
+   "ratio_low": 1.0007441742698118,
+   "ratio_high": 1.0034975826953734,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9897361029296358,
+   "ratio_low": 0.9884718246950797,
+   "ratio_high": 0.9910019982051782,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008335446794323,
+   "ratio_low": 0.9997884474097852,
+   "ratio_high": 1.001879734408495,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7165804515549932,
+   "ratio_low": 1.7141364294136392,
+   "ratio_high": 1.7190279583922703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9219577433078254,
+   "ratio_low": 2.9174889958726706,
+   "ratio_high": 2.9264333355686736,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.686508009201558,
+   "ratio_low": 4.677736501490714,
+   "ratio_high": 4.695295964899049,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 desc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 desc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3023904894282052,
+   "ratio_low": 1.300588972859491,
+   "ratio_high": 1.3041945013755631,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 asc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 asc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7505308769317693,
+   "ratio_low": 1.748016323185749,
+   "ratio_high": 1.7530490479097671,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 asc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 asc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.828039972992854,
+   "ratio_low": 2.8234456610065704,
+   "ratio_high": 2.832641760845565,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 asc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 asc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.281703391782995,
+   "ratio_low": 4.275526922489924,
+   "ratio_high": 4.287888783665871,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=geo1.3 asc mean_tokens_per_group=4084 max_over_min_tokens=472.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "geo1.3 asc",
+    "mean_tokens_per_group": 4084,
+    "max_over_min_tokens": 472.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7692222572768376,
+   "ratio_low": 0.768420195071104,
+   "ratio_high": 0.7700251566596599,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=4 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 4,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9860471302556194,
+   "ratio_low": 0.9857724513035585,
+   "ratio_high": 0.9863218857451476,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=4 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 4,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8683000648805066,
+   "ratio_low": 0.8678249656946313,
+   "ratio_high": 0.8687754241640344,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=4 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 4,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8610459374381514,
+   "ratio_low": 0.8605790377545871,
+   "ratio_high": 0.8615130904340844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=4 histogram=balanced mean_tokens_per_group=4096 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=2.25 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 4,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 4096,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 2.25,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.002129207243248,
+   "ratio_low": 1.0015287703986093,
+   "ratio_high": 1.002730004061973,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=512 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 512,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 2 (two contiguous halves, round-robin over 4 XCDs each), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9843907502561228,
+   "ratio_low": 0.983424119689113,
+   "ratio_high": 0.9853583309469238,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=512 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 4 (four contiguous quarters), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 512,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 4 (four contiguous quarters), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9910652722382542,
+   "ratio_low": 0.9900187226000922,
+   "ratio_high": 0.9921129281849337,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=512 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"hardware round-robin (num_xcd 1), GROUP_M 2\", \"num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 512,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "hardware round-robin (num_xcd 1), GROUP_M 2",
+    "num_xcd 8 (eight contiguous slices of the tile list), GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9761257687437739,
+   "ratio_low": 0.9751003995417081,
+   "ratio_high": 0.9771522161753234,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_wgrad_variable_k groups=32 histogram=balanced mean_tokens_per_group=512 max_over_min_tokens=1.0 n=1536 k=1536 tiles_per_group=144 rounds_of_256=18.0 dtype=bf16\", [\"group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)\", \"hardware round-robin, reverse group walk, GROUP_M 2\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_wgrad_variable_k",
+    "groups": 32,
+    "histogram": "balanced",
+    "mean_tokens_per_group": 512,
+    "max_over_min_tokens": 1.0,
+    "n": 1536,
+    "k": 1536,
+    "tiles_per_group": 144,
+    "rounds_of_256": 18.0,
+    "dtype": "bf16"
+   },
+   "labels": [
+    "group-major walk (hardware round-robin (num_xcd 1), GROUP_M 2)",
+    "hardware round-robin, reverse group walk, GROUP_M 2"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0070447204512418,
+   "ratio_low": 1.006249535737947,
+   "ratio_high": 1.0078405335561091,
+   "median": null
+  }
+ ]
+}

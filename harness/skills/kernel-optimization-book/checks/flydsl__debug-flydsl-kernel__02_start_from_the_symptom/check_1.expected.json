@@ -1,0 +1,1441 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1340224.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=256 waves=4 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=256 waves=4 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=256 waves=4 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=256 waves=4 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 895136.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=256 waves=4 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6568800.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=256 waves=4 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=256 waves=4 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=256 waves=4 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=256 waves=4 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 256,
+    "waves": 4,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5608416.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 26214399.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=128 waves=2 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=128 waves=2 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=128 waves=2 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=128 waves=2 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1540960.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=128 waves=2 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6554080.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=128 waves=2 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=128 waves=2 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=128 waves=2 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=128 waves=2 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 128,
+    "waves": 2,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5754368.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=none threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "none",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15838176.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=uniform threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "uniform",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=1024 waves=16 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_skip threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=1024 waves=16 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane1_skip threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane1_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=1024 waves=16 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=lane_extra threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "lane_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=1024 waves=16 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_extra threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_extra",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2848.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=1024 waves=16 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_skip threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_skip",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12213344.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=1024 waves=16 blocks=1024\", null, \"launches with no stale LDS read, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with no stale LDS read, of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_arms threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_arms",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=1024 waves=16 blocks=1024\", null, \"launches completed of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches completed of 100",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=1024 waves=16 blocks=1024\", null, \"launches with stale LDS, of 100\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "launches with stale LDS, of 100",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 100.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_divergent_barrier_probe arm=wave_loop threads=1024 waves=16 blocks=1024\", null, \"stale LDS reads in 100 launches\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_divergent_barrier_probe",
+    "arm": "wave_loop",
+    "threads": 1024,
+    "waves": 16,
+    "blocks": 1024
+   },
+   "labels": null,
+   "what": "stale LDS reads in 100 launches",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5824192.0
+  }
+ ]
+}

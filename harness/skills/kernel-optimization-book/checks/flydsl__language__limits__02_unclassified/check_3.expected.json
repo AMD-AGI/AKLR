@@ -1,0 +1,100 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=lds_read_probe lane_stride_bytes=16 workgroups=2048 reads_per_thread=64\", [\"alignment 16: ds_read_b128\", \"alignment 4: 2 x ds_read2_b32\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_read_probe",
+    "lane_stride_bytes": 16,
+    "workgroups": 2048,
+    "reads_per_thread": 64
+   },
+   "labels": [
+    "alignment 16: ds_read_b128",
+    "alignment 4: 2 x ds_read2_b32"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.601026297432457,
+   "ratio_low": 4.588691352356623,
+   "ratio_high": 4.613394400299553,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_read_probe lane_stride_bytes=16 workgroups=256 reads_per_thread=64\", [\"alignment 16: ds_read_b128\", \"alignment 4: 2 x ds_read2_b32\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_read_probe",
+    "lane_stride_bytes": 16,
+    "workgroups": 256,
+    "reads_per_thread": 64
+   },
+   "labels": [
+    "alignment 16: ds_read_b128",
+    "alignment 4: 2 x ds_read2_b32"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3936779433533208,
+   "ratio_low": 1.389849926510073,
+   "ratio_high": 1.3975165035744348,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_read_probe lane_stride_bytes=32 workgroups=2048 reads_per_thread=64\", [\"alignment 16: ds_read_b128\", \"alignment 4: 2 x ds_read2_b32\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_read_probe",
+    "lane_stride_bytes": 32,
+    "workgroups": 2048,
+    "reads_per_thread": 64
+   },
+   "labels": [
+    "alignment 16: ds_read_b128",
+    "alignment 4: 2 x ds_read2_b32"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.116846130789497,
+   "ratio_low": 6.103994789632037,
+   "ratio_high": 6.129724529140687,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=lds_read_probe lane_stride_bytes=32 workgroups=256 reads_per_thread=64\", [\"alignment 16: ds_read_b128\", \"alignment 4: 2 x ds_read2_b32\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "lds_read_probe",
+    "lane_stride_bytes": 32,
+    "workgroups": 256,
+    "reads_per_thread": 64
+   },
+   "labels": [
+    "alignment 16: ds_read_b128",
+    "alignment 4: 2 x ds_read2_b32"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.367741864501597,
+   "ratio_low": 2.360633617229862,
+   "ratio_high": 2.374871515848453,
+   "median": null
+  }
+ ]
+}

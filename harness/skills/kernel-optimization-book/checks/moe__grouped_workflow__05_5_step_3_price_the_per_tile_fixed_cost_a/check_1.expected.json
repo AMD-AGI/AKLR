@@ -1,0 +1,1401 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=512\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 512
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.928149999999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4937281830249592
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=1024\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.13625
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6499311584085086
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=2048\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.8604
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7854491937844259
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=4096\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59.813625
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.882115237255423
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=7168\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.707
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.05 us, P=12.832 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9270810581390173
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=512\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 512
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.88005
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2445541163840077
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=1024\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 1024
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.900174999999999
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5852562935455863
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=2048\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 2048
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.313174999999998
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6737704731932697
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=4096\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 4096
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.71105
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8127398333103001
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=7168\", null, \"bf16 gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 7168
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.559325
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.911 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8749917891117545
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=512\", null, \"fp8 blockwise gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 512
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.58815
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=512 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3022649418599275
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=1024\", null, \"fp8 blockwise gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.24025
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=1024 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.47085692636554477
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=2048\", null, \"fp8 blockwise gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 28.272250000000003
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=2048 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.640165960971186
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=4096\", null, \"fp8 blockwise gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 46.136750000000006
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=4096 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7795174604371028
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=7168\", null, \"fp8 blockwise gemm (aiter baseline) time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline) time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 110.07715000000002
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=7168 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.17 us, P=8.794 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9075303091923832
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.49271832871616045
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6493528770292558
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7850748103535199
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8818217510582752
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.06 us, P=12.815 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9269856487078083
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2435772807470462
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5865213226778464
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.674824369186559
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8132737004700024
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.68 us, P=3.915 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8755533185993674
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=512 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3013980952003206
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=1024 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4707498348735908
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=2048 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6399976825036093
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=4096 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7792699618740029
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=7168 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.18 us, P=8.791 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9074843683294258
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.495629120818661
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6502945380437488
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7861595363704087
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8825391237465743
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.02 us, P=12.835 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9272741710986713
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=512 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.3021093898644119
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=1024 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4704041617442323
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=2048 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6392974201808218
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=4096 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7791299400555742
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=7168 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.19 us, P=8.786 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9074300373615578
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4861582685793942
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.644627315415756
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7813272864222335
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8794441720489448
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=2048 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=7.23 us, P=12.829 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9259036560110322
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=512 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2445344747149545
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=1024 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5858784118256753
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=2048 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6735052774135464
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=4096 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8128745034802922
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=bf16 m=256 n=4096 k=7168 derived=steady_share\", null, \"bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "bf16",
+    "m": 256,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "bf16 gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=3.69 us, P=3.916 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.875279794487709
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=512 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 512,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.29986931343320056
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=1024 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 1024,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.468769703828405
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=2048 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 2048,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.638099260817152
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=4096 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 4096,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.777910750664219
+  },
+  {
+   "key": "[\"value\", \"op=gemm dtype=fp8 m=2048 n=4096 k=7168 derived=steady_share\", null, \"fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "dtype": "fp8",
+    "m": 2048,
+    "n": 4096,
+    "k": 7168,
+    "derived": "steady_share"
+   },
+   "labels": null,
+   "what": "fp8 blockwise gemm (aiter baseline): share of wall time outside the fitted fixed cost F (F=10.22 us, P=8.753 ns per K element) = wall rate / steady-state rate",
+   "unit": "fraction",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9070467085285285
+  }
+ ]
+}

@@ -1,0 +1,384 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=8\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"same, stage-2 kernarg preload removed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "same, stage-2 kernarg preload removed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0081822598603767,
+   "ratio_low": 1.0077678178103529,
+   "ratio_high": 1.00859687234868,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=8\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"257/256 all-m kernel (f13fec)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "257/256 all-m kernel (f13fec)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.221128181793529,
+   "ratio_low": 1.2196307935802468,
+   "ratio_high": 1.2226274084086237,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=8\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1315091155388954,
+   "ratio_low": 1.129666153617635,
+   "ratio_high": 1.133355084108299,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=8\", [\"257/256 all-m kernel (f13fec)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 8
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9266096159348268,
+   "ratio_low": 0.924747718206188,
+   "ratio_high": 0.9284752624298415,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=16\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"same, stage-2 kernarg preload removed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "same, stage-2 kernarg preload removed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0061808038773787,
+   "ratio_low": 1.0057712510925572,
+   "ratio_high": 1.0065905234332064,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=16\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"257/256 all-m kernel (f13fec)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "257/256 all-m kernel (f13fec)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.08083921936204,
+   "ratio_low": 6.077450228986986,
+   "ratio_high": 6.084230099551954,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=16\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1127703340009014,
+   "ratio_low": 1.1106516962991788,
+   "ratio_high": 1.1148930131367893,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=16\", [\"257/256 all-m kernel (f13fec)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 16
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.18299617764234294,
+   "ratio_low": 0.18270666762373292,
+   "ratio_high": 0.18328614640748894,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=32\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"same, stage-2 kernarg preload removed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 32
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "same, stage-2 kernarg preload removed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0042256066992148,
+   "ratio_low": 1.0034818910390984,
+   "ratio_high": 1.0049698735531176,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=32\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"257/256 all-m kernel (f13fec)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 32
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "257/256 all-m kernel (f13fec)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3644524061836225,
+   "ratio_low": 1.363193306868144,
+   "ratio_high": 1.3657126684530843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=32\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 32
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0300243291375608,
+   "ratio_low": 1.0291112773675388,
+   "ratio_high": 1.0309381909886233,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=32\", [\"257/256 all-m kernel (f13fec)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 32
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7548994193344873,
+   "ratio_low": 0.7541539620800711,
+   "ratio_high": 0.7556456134497385,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=64\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"same, stage-2 kernarg preload removed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 64
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "same, stage-2 kernarg preload removed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0028267922412584,
+   "ratio_low": 1.0023354783418337,
+   "ratio_high": 1.003318346967585,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=64\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"257/256 all-m kernel (f13fec)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 64
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "257/256 all-m kernel (f13fec)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.344638558620463,
+   "ratio_low": 1.3439171058098263,
+   "ratio_high": 1.345360398727426,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=64\", [\"257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 64
+   },
+   "labels": [
+    "257/256 fold kernel (sort folded in stage 1, inline MXFP4 act quant, bf16x2 atomic stage 2, kernarg preload)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1062172238392363,
+   "ratio_low": 1.1057779989095657,
+   "ratio_high": 1.1066566232329844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=6144 n_experts=257 topk=9 inter_dim=256 n_tokens=64\", [\"257/256 all-m kernel (f13fec)\", \"aiter baseline\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 6144,
+    "n_experts": 257,
+    "topk": 9,
+    "inter_dim": 256,
+    "n_tokens": 64
+   },
+   "labels": [
+    "257/256 all-m kernel (f13fec)",
+    "aiter baseline"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8226874179289965,
+   "ratio_low": 0.8223240517391296,
+   "ratio_high": 0.8230509446820715,
+   "median": null
+  }
+ ]
+}

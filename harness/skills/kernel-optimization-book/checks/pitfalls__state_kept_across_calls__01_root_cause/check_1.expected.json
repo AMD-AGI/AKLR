@@ -1,0 +1,1811 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g7"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=1\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=1\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999999403953552
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=2\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=2\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999999403953552
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=3\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=3\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9999999403953552
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=4\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=4\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=5\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.97297602891922
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=5\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=16\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6099669933319092
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=16\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=64\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.2588927447795868
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=64\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=200\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0911313071846962
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=200\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=400\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0506814643740654
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=400\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=500\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0435636043548584
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked call=500\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8535882663190815,
+   "ratio_low": 1.851193799095367,
+   "ratio_high": 1.8559858307189465,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked\", [\"kernel, state in place\", \"kernel, state in place, same-size copy in the flush\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state in place, same-size copy in the flush"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0022488366596953,
+   "ratio_low": 1.0009580149220125,
+   "ratio_high": 1.0035413230233998,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked\", [\"baseline, state in place\", \"baseline, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked"
+   },
+   "labels": [
+    "baseline, state in place",
+    "baseline, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999821798308988,
+   "ratio_low": 0.9976105251800015,
+   "ratio_high": 1.0020379728786948,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked versus=baseline, same state protocol\", [\"kernel, state in place\", \"baseline, state in place\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "versus": "baseline, same state protocol"
+   },
+   "labels": [
+    "kernel, state in place",
+    "baseline, state in place"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9954324575831444,
+   "ratio_low": 2.989131186611087,
+   "ratio_high": 3.0017470120189857,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=64 n_slots=127 state_store=masked versus=baseline, same state protocol\", [\"kernel, state refreshed before each call\", \"baseline, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 64,
+    "n_slots": 127,
+    "state_store": "masked",
+    "versus": "baseline, same state protocol"
+   },
+   "labels": [
+    "kernel, state refreshed before each call",
+    "baseline, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6157302680822763,
+   "ratio_low": 1.6138722941359218,
+   "ratio_high": 1.6175903810251284,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=16 n_slots=31 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 16,
+    "n_slots": 31,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1715593727910212,
+   "ratio_low": 1.1698053986107169,
+   "ratio_high": 1.17331597683218,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=32 n_slots=63 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 32,
+    "n_slots": 63,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2897342568929735,
+   "ratio_low": 1.2872733558409852,
+   "ratio_high": 1.2921998624888413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=96 n_slots=191 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 96,
+    "n_slots": 191,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8418907286999078,
+   "ratio_low": 1.835686200369684,
+   "ratio_high": 1.8481162280282208,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=120 n_slots=239 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 120,
+    "n_slots": 239,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7981083709499306,
+   "ratio_low": 1.794589820828882,
+   "ratio_high": 1.8016338196919404,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=1\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=1\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=2\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=2\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=3\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=3\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=4\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=4\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=5\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=5\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=16\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.7263870239257812
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=16\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=64\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.28485107421875
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=64\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=200\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.143310546875
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=200\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=400\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11338043212890625
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=400\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=500\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.104583740234375
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked call=500\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=8 n_slots=15 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 8,
+    "n_slots": 15,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1091764430779731,
+   "ratio_low": 1.104487768083293,
+   "ratio_high": 1.1138850220261791,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=1\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=1\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=2\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=2\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=3\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=3\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=4\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=4\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=5\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=5\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=16\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.828786313533783
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=16\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=64\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4710693359375
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=64\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=200\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.18282383680343628
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=200\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=400\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.08453657478094101
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=400\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=500\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.06657157093286514
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked call=500\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=128 n_slots=255 state_store=masked\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 128,
+    "n_slots": 255,
+    "state_store": "masked"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.337024990606666,
+   "ratio_low": 1.336488723971354,
+   "ratio_high": 1.33756147241918,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=1\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=1\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 1
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=2\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=2\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 2
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=3\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=3\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 3
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=4\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=4\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 4
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=5\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9853367805480957
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=5\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 5
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=16\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.8746702075004578
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=16\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 16
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=64\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.4797808825969696
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=64\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 64
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=200\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.22431139647960663
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=200\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 200
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=400\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.1345020979642868
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=400\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 400
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=500\", null, \"share of live delta_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live delta_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.11607618629932404
+  },
+  {
+   "key": "[\"value\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full call=500\", null, \"share of live conv_state 64B segments changed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full",
+    "call": 500
+   },
+   "labels": null,
+   "what": "share of live conv_state 64B segments changed",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full\", [\"kernel, state in place\", \"kernel, state refreshed before each call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state refreshed before each call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.999236026442545,
+   "ratio_low": 0.9982109256236816,
+   "ratio_high": 1.0002621799764826,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gdn_decode n_tokens=256 n_slots=511 state_store=full\", [\"kernel, state in place\", \"kernel, state in place, same-size copy in the flush\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gdn_decode",
+    "n_tokens": 256,
+    "n_slots": 511,
+    "state_store": "full"
+   },
+   "labels": [
+    "kernel, state in place",
+    "kernel, state in place, same-size copy in the flush"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0012638207735933,
+   "ratio_low": 1.000400660318197,
+   "ratio_high": 1.0021277259765708,
+   "median": null
+  }
+ ]
+}

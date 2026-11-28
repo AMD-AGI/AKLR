@@ -1,0 +1,269 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm what=untuned shapes n_shapes=166\", null, \"untuned shapes whose default config is not flydsl\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "what": "untuned shapes",
+    "n_shapes": 166
+   },
+   "labels": null,
+   "what": "untuned shapes whose default config is not flydsl",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 166.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm what=untuned calls n_calls=41\", null, \"gemm_a16w16 calls at untuned shapes that did not reach the flydsl backend\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "what": "untuned calls",
+    "n_calls": 41
+   },
+   "labels": null,
+   "what": "gemm_a16w16 calls at untuned shapes that did not reach the flydsl backend",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 41.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm what=tuned flydsl row call m=1 n=6144 k=2048\", null, \"calls at a tuned flydsl row that reached the flydsl backend (positive control)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "what": "tuned flydsl row call",
+    "m": 1,
+    "n": 6144,
+    "k": 2048
+   },
+   "labels": null,
+   "what": "calls at a tuned flydsl row that reached the flydsl backend (positive control)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=128 k=2880 out=torch.bfloat16 bias=torch.bfloat16\", null, \"bias fused into the kernel (bf16 out, bf16 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 128,
+    "k": 2880,
+    "out": "torch.bfloat16",
+    "bias": "torch.bfloat16"
+   },
+   "labels": null,
+   "what": "bias fused into the kernel (bf16 out, bf16 bias)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=128 k=2880 out=torch.bfloat16 bias=torch.bfloat16\", null, \"share of output elements not bf16-representable (bf16 out, bf16 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 128,
+    "k": 2880,
+    "out": "torch.bfloat16",
+    "bias": "torch.bfloat16"
+   },
+   "labels": null,
+   "what": "share of output elements not bf16-representable (bf16 out, bf16 bias)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=128 k=2880 out=torch.bfloat16 bias=torch.float32\", null, \"bias fused into the kernel (bf16 out, fp32 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 128,
+    "k": 2880,
+    "out": "torch.bfloat16",
+    "bias": "torch.float32"
+   },
+   "labels": null,
+   "what": "bias fused into the kernel (bf16 out, fp32 bias)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=128 k=2880 out=torch.bfloat16 bias=torch.float32\", null, \"share of output elements not bf16-representable (bf16 out, fp32 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 128,
+    "k": 2880,
+    "out": "torch.bfloat16",
+    "bias": "torch.float32"
+   },
+   "labels": null,
+   "what": "share of output elements not bf16-representable (bf16 out, fp32 bias)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=6144 k=2048 out=torch.float32 bias=none\", null, \"bias fused into the kernel (fp32 out, no bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 6144,
+    "k": 2048,
+    "out": "torch.float32",
+    "bias": "none"
+   },
+   "labels": null,
+   "what": "bias fused into the kernel (fp32 out, no bias)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=6144 k=2048 out=torch.float32 bias=none\", null, \"share of output elements not bf16-representable (fp32 out, no bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 6144,
+    "k": 2048,
+    "out": "torch.float32",
+    "bias": "none"
+   },
+   "labels": null,
+   "what": "share of output elements not bf16-representable (fp32 out, no bias)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=6144 k=2048 out=torch.float32 bias=torch.bfloat16\", null, \"bias fused into the kernel (fp32 out, bf16 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 6144,
+    "k": 2048,
+    "out": "torch.float32",
+    "bias": "torch.bfloat16"
+   },
+   "labels": null,
+   "what": "bias fused into the kernel (fp32 out, bf16 bias)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=1 n=6144 k=2048 out=torch.float32 bias=torch.bfloat16\", null, \"share of output elements not bf16-representable (fp32 out, bf16 bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 1,
+    "n": 6144,
+    "k": 2048,
+    "out": "torch.float32",
+    "bias": "torch.bfloat16"
+   },
+   "labels": null,
+   "what": "share of output elements not bf16-representable (fp32 out, bf16 bias)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=7168 k=12288 out=torch.bfloat16 bias=none\", null, \"bias fused into the kernel (bf16 out, no bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 7168,
+    "k": 12288,
+    "out": "torch.bfloat16",
+    "bias": "none"
+   },
+   "labels": null,
+   "what": "bias fused into the kernel (bf16 out, no bias)",
+   "unit": "flag",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=128 n=7168 k=12288 out=torch.bfloat16 bias=none\", null, \"share of output elements not bf16-representable (bf16 out, no bias)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 7168,
+    "k": 12288,
+    "out": "torch.bfloat16",
+    "bias": "none"
+   },
+   "labels": null,
+   "what": "share of output elements not bf16-representable (bf16 out, no bias)",
+   "unit": "share",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

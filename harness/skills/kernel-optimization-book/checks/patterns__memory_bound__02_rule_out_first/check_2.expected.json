@@ -1,0 +1,576 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=8\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=8\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 15.034928379155472
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=32\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 32
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 51.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=32\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 32
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.077318480006234
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=40\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 40
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 55.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=40\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 40
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 57.52408642712692
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=64\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 64
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 75.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=64\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 64
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 76.64942991369139
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=112\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 112
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 93.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=112\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 112
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.11392436318741
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=384\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 384
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 112.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=384\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 384
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 111.88926410551483
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=2732\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 2732
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 112.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=EP8 n_experts_local=112 global_experts=896 topk=16 n_tokens=2732\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "EP8",
+    "n_experts_local": 112,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 2732
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 112.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=8\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 126.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=8\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 120.27942703324378
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=32\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 32
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 391.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=32\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 32
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 392.61854784004987
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=40\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 40
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 450.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=40\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 40
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 460.19269141701534
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=64\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 64
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 603.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=64\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 64
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 613.1954393095311
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=112\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 112
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 769.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=112\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 112
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 776.9113949054993
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=384\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 384
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 894.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=384\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 384
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 895.1141128441186
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=2732\", null, \"local experts the timing inputs' routes touch\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 2732
+   },
+   "labels": null,
+   "what": "local experts the timing inputs' routes touch",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 896.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe mode=TP n_experts_local=896 global_experts=896 topk=16 n_tokens=2732\", null, \"uniform estimate E_local*(1-(1-k/E)^tokens)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "mode": "TP",
+    "n_experts_local": 896,
+    "global_experts": 896,
+    "topk": 16,
+    "n_tokens": 2732
+   },
+   "labels": null,
+   "what": "uniform estimate E_local*(1-(1-k/E)^tokens)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 896.0
+  }
+ ]
+}

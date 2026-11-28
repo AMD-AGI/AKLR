@@ -1,0 +1,232 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=zero_store mb=1 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 1,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.48205
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=1\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 1
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0118436850422023,
+   "ratio_low": 1.0088140411311493,
+   "ratio_high": 1.0148824275005133,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=zero_store mb=4 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 4,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.22301875
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=4\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 4
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9882619337263948,
+   "ratio_low": 0.9871500920880535,
+   "ratio_high": 0.9893750276482933,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=zero_store mb=16 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 16,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.380190625
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=16\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 16
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.261202962522647,
+   "ratio_low": 1.2581578404962241,
+   "ratio_high": 1.2642554546642153,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=zero_store mb=64 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 64,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.17161093749999998
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=64\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 64
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.2020655881344773,
+   "ratio_low": 2.2006177234193287,
+   "ratio_high": 2.203514405451348,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=zero_store mb=256 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 256,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.13114580078125
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=256\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 256
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.6976034763411127,
+   "ratio_low": 2.696780479553654,
+   "ratio_high": 2.6984267242886926,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=zero_store mb=1024 dtype=fp32\", null, \"zero store us/MB (claimed write roofline 0.17)\"]",
+   "kind": "value",
+   "place": {
+    "op": "zero_store",
+    "mb": 1024,
+    "dtype": "fp32"
+   },
+   "labels": null,
+   "what": "zero store us/MB (claimed write roofline 0.17)",
+   "unit": "us/MB",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.135468310546875
+  },
+  {
+   "key": "[\"comparison\", \"op=zero_store_vs_copy mb=1024\", [\"flat zero store\", \"flat copy\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "zero_store_vs_copy",
+    "mb": 1024
+   },
+   "labels": [
+    "flat zero store",
+    "flat copy"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.819396005533987,
+   "ratio_low": 2.8173166549424002,
+   "ratio_high": 2.8214768908124457,
+   "median": null
+  }
+ ]
+}

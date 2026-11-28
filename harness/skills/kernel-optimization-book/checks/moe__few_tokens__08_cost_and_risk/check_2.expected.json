@@ -1,0 +1,346 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=128.0\", [\"fold, sort chain once (delivered)\", \"fold, sort chain twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 128.0
+   },
+   "labels": [
+    "fold, sort chain once (delivered)",
+    "fold, sort chain twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0129758256847607,
+   "ratio_low": 1.0123474313356933,
+   "ratio_high": 1.013604610097008,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=128.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 128.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": "unstable",
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.6478750000000026
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=128.0\", null, \"call time of the delivered fold\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 128.0
+   },
+   "labels": null,
+   "what": "call time of the delivered fold",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.932425
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=12.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=192.0\", [\"fold, sort chain once (delivered)\", \"fold, sort chain twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 12.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 192.0
+   },
+   "labels": [
+    "fold, sort chain once (delivered)",
+    "fold, sort chain twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0212061023815446,
+   "ratio_low": 1.0207713402336438,
+   "ratio_high": 1.021641049701303,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=12.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=192.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 12.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 192.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.457774999999991
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=12.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=192.0\", null, \"call time of the delivered fold\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 12.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 192.0
+   },
+   "labels": null,
+   "what": "call time of the delivered fold",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 69.428625
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=256.0\", [\"fold, sort chain once (delivered)\", \"fold, sort chain twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 256.0
+   },
+   "labels": [
+    "fold, sort chain once (delivered)",
+    "fold, sort chain twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0065033211040604,
+   "ratio_low": 1.0060025255449778,
+   "ratio_high": 1.0070043659629067,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=256.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 256.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.5369500000000045
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=256.0\", null, \"call time of the delivered fold\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 256.0
+   },
+   "labels": null,
+   "what": "call time of the delivered fold",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 84.52085
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=24.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=384.0\", [\"fold, sort chain once (delivered)\", \"fold, sort chain twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 24.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 384.0
+   },
+   "labels": [
+    "fold, sort chain once (delivered)",
+    "fold, sort chain twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0196525977457618,
+   "ratio_low": 1.019091030291993,
+   "ratio_high": 1.020214474649811,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=24.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=384.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 24.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 384.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.196950000000008
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=24.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=384.0\", null, \"call time of the delivered fold\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 24.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 384.0
+   },
+   "labels": null,
+   "what": "call time of the delivered fold",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 110.06700000000001
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=512.0\", [\"fold, sort chain once (delivered)\", \"fold, sort chain twice\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 512.0
+   },
+   "labels": [
+    "fold, sort chain once (delivered)",
+    "fold, sort chain twice"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.022137036389198,
+   "ratio_low": 1.021707157254098,
+   "ratio_high": 1.0225670963941973,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=512.0\", null, \"added time of a second sort chain per stage-1 workgroup\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 512.0
+   },
+   "labels": null,
+   "what": "added time of a second sort chain per stage-1 workgroup",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0919250000000034
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32.0 n_experts=896 topk=16 model_dim=3584 inter_dim=384 routes=512.0\", null, \"call time of the delivered fold\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32.0,
+    "n_experts": 896,
+    "topk": 16,
+    "model_dim": 3584,
+    "inter_dim": 384,
+    "routes": 512.0
+   },
+   "labels": null,
+   "what": "call time of the delivered fold",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 140.521175
+  }
+ ]
+}

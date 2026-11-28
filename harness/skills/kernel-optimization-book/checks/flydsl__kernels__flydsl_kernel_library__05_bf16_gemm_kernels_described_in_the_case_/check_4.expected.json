@@ -1,0 +1,1456 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=240 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "240 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=248 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "248 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 0 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 0",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 1 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 1",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 2 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 2",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 3 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 3",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 4 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 4",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=64 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements differing from the idle-GPU output of the same call\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements differing from the idle-GPU output of the same call",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=893 kernel=delivered FlyDSL n1536 k7168, repeat 5 condition=252 of 256 CUs' LDS held by another stream for 3 s\", null, \"output elements NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 893,
+    "kernel": "delivered FlyDSL n1536 k7168, repeat 5",
+    "condition": "252 of 256 CUs' LDS held by another stream for 3 s"
+   },
+   "labels": null,
+   "what": "output elements NaN",
+   "unit": "elements",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

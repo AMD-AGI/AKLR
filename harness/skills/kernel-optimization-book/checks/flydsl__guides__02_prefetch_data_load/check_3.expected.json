@@ -1,0 +1,286 @@
+{
+ "check": "check_3.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=30\", null, \"VGPRs (ISA .vgpr_count: arch + AGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 30
+   },
+   "labels": null,
+   "what": "VGPRs (ISA .vgpr_count: arch + AGPRs)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 127.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=30\", null, \"VGPR spills\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 30
+   },
+   "labels": null,
+   "what": "VGPR spills",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=40\", null, \"VGPRs (ISA .vgpr_count: arch + AGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 40
+   },
+   "labels": null,
+   "what": "VGPRs (ISA .vgpr_count: arch + AGPRs)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 165.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=40\", null, \"VGPR spills\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 40
+   },
+   "labels": null,
+   "what": "VGPR spills",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=41\", null, \"VGPRs (ISA .vgpr_count: arch + AGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 41
+   },
+   "labels": null,
+   "what": "VGPRs (ISA .vgpr_count: arch + AGPRs)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 169.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=41\", null, \"VGPR spills\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 41
+   },
+   "labels": null,
+   "what": "VGPR spills",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=60\", null, \"VGPRs (ISA .vgpr_count: arch + AGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 60
+   },
+   "labels": null,
+   "what": "VGPRs (ISA .vgpr_count: arch + AGPRs)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 245.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=60\", null, \"VGPR spills\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 60
+   },
+   "labels": null,
+   "what": "VGPR spills",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=64\", null, \"VGPRs (ISA .vgpr_count: arch + AGPRs)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 64
+   },
+   "labels": null,
+   "what": "VGPRs (ISA .vgpr_count: arch + AGPRs)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 264.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_occupancy pad_dwordx4=64\", null, \"VGPR spills\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_occupancy",
+    "pad_dwordx4": 64
+   },
+   "labels": null,
+   "what": "VGPR spills",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_occupancy vgpr_a=127 vgpr_b=165 waves=12288 rounds_per_lane=64\", [\"latency-bound load loop, 127 VGPRs (.vgpr_count, 0 of them AGPRs)\", \"latency-bound load loop, 165 VGPRs (.vgpr_count, 0 of them AGPRs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_occupancy",
+    "vgpr_a": 127,
+    "vgpr_b": 165,
+    "waves": 12288,
+    "rounds_per_lane": 64
+   },
+   "labels": [
+    "latency-bound load loop, 127 VGPRs (.vgpr_count, 0 of them AGPRs)",
+    "latency-bound load loop, 165 VGPRs (.vgpr_count, 0 of them AGPRs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1678983379676435,
+   "ratio_low": 1.1645752900310642,
+   "ratio_high": 1.1712308680284647,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_occupancy vgpr_a=165 vgpr_b=169 waves=12288 rounds_per_lane=64\", [\"latency-bound load loop, 165 VGPRs (.vgpr_count, 0 of them AGPRs)\", \"latency-bound load loop, 169 VGPRs (.vgpr_count, 0 of them AGPRs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_occupancy",
+    "vgpr_a": 165,
+    "vgpr_b": 169,
+    "waves": 12288,
+    "rounds_per_lane": 64
+   },
+   "labels": [
+    "latency-bound load loop, 165 VGPRs (.vgpr_count, 0 of them AGPRs)",
+    "latency-bound load loop, 169 VGPRs (.vgpr_count, 0 of them AGPRs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2575222174996579,
+   "ratio_low": 1.2545851544789803,
+   "ratio_high": 1.2604661563702184,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_occupancy vgpr_a=169 vgpr_b=245 waves=12288 rounds_per_lane=64\", [\"latency-bound load loop, 169 VGPRs (.vgpr_count, 0 of them AGPRs)\", \"latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_occupancy",
+    "vgpr_a": 169,
+    "vgpr_b": 245,
+    "waves": 12288,
+    "rounds_per_lane": 64
+   },
+   "labels": [
+    "latency-bound load loop, 169 VGPRs (.vgpr_count, 0 of them AGPRs)",
+    "latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0307508482432897,
+   "ratio_low": 1.0294751651021812,
+   "ratio_high": 1.032028112158303,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_occupancy vgpr_a=127 vgpr_b=245 waves=12288 rounds_per_lane=64\", [\"latency-bound load loop, 127 VGPRs (.vgpr_count, 0 of them AGPRs)\", \"latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_occupancy",
+    "vgpr_a": 127,
+    "vgpr_b": 245,
+    "waves": 12288,
+    "rounds_per_lane": 64
+   },
+   "labels": [
+    "latency-bound load loop, 127 VGPRs (.vgpr_count, 0 of them AGPRs)",
+    "latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5138205903687094,
+   "ratio_low": 1.5119127643420418,
+   "ratio_high": 1.5157308238095042,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_occupancy vgpr_a=245 vgpr_b=264 waves=12288 rounds_per_lane=64\", [\"latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)\", \"latency-bound load loop, 264 VGPRs (.vgpr_count, 8 of them AGPRs)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_occupancy",
+    "vgpr_a": 245,
+    "vgpr_b": 264,
+    "waves": 12288,
+    "rounds_per_lane": 64
+   },
+   "labels": [
+    "latency-bound load loop, 245 VGPRs (.vgpr_count, 0 of them AGPRs)",
+    "latency-bound load loop, 264 VGPRs (.vgpr_count, 8 of them AGPRs)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5857088627214473,
+   "ratio_low": 1.5805700892316155,
+   "ratio_high": 1.5908643434697298,
+   "median": null
+  }
+ ]
+}

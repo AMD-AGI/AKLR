@@ -1,0 +1,301 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid1 scale_a=129 scale_b=128\", null, \"scaled_abid1 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid1",
+    "scale_a": 129,
+    "scale_b": 128
+   },
+   "labels": null,
+   "what": "scaled_abid1 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid0 scale_a=129 scale_b=128\", null, \"scaled_abid0 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid0",
+    "scale_a": 129,
+    "scale_b": 128
+   },
+   "labels": null,
+   "what": "scaled_abid0 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled scale_a=129 scale_b=128\", null, \"plain_after_scaled / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled",
+    "scale_a": 129,
+    "scale_b": 128
+   },
+   "labels": null,
+   "what": "plain_after_scaled / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_abid1_noprefix scale_a=129 scale_b=128\", null, \"plain_abid1_noprefix / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_abid1_noprefix",
+    "scale_a": 129,
+    "scale_b": 128
+   },
+   "labels": null,
+   "what": "plain_abid1_noprefix / plain, per element",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled_absdiff scale_a=129 scale_b=128\", null, \"max-type |plain after scaled - plain|\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled_absdiff",
+    "scale_a": 129,
+    "scale_b": 128
+   },
+   "labels": null,
+   "what": "max-type |plain after scaled - plain|",
+   "unit": "abs",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid1 scale_a=120 scale_b=125\", null, \"scaled_abid1 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid1",
+    "scale_a": 120,
+    "scale_b": 125
+   },
+   "labels": null,
+   "what": "scaled_abid1 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.001953125
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid0 scale_a=120 scale_b=125\", null, \"scaled_abid0 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid0",
+    "scale_a": 120,
+    "scale_b": 125
+   },
+   "labels": null,
+   "what": "scaled_abid0 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled scale_a=120 scale_b=125\", null, \"plain_after_scaled / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled",
+    "scale_a": 120,
+    "scale_b": 125
+   },
+   "labels": null,
+   "what": "plain_after_scaled / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_abid1_noprefix scale_a=120 scale_b=125\", null, \"plain_abid1_noprefix / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_abid1_noprefix",
+    "scale_a": 120,
+    "scale_b": 125
+   },
+   "labels": null,
+   "what": "plain_abid1_noprefix / plain, per element",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled_absdiff scale_a=120 scale_b=125\", null, \"max-type |plain after scaled - plain|\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled_absdiff",
+    "scale_a": 120,
+    "scale_b": 125
+   },
+   "labels": null,
+   "what": "max-type |plain after scaled - plain|",
+   "unit": "abs",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid1 scale_a=127 scale_b=127\", null, \"scaled_abid1 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid1",
+    "scale_a": 127,
+    "scale_b": 127
+   },
+   "labels": null,
+   "what": "scaled_abid1 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=scaled_abid0 scale_a=127 scale_b=127\", null, \"scaled_abid0 / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "scaled_abid0",
+    "scale_a": 127,
+    "scale_b": 127
+   },
+   "labels": null,
+   "what": "scaled_abid0 / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled scale_a=127 scale_b=127\", null, \"plain_after_scaled / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled",
+    "scale_a": 127,
+    "scale_b": 127
+   },
+   "labels": null,
+   "what": "plain_after_scaled / plain, per element",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_abid1_noprefix scale_a=127 scale_b=127\", null, \"plain_abid1_noprefix / plain, per element\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_abid1_noprefix",
+    "scale_a": 127,
+    "scale_b": 127
+   },
+   "labels": null,
+   "what": "plain_abid1_noprefix / plain, per element",
+   "unit": "x",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=v_mfma_f32_16x16x128_f8f6f4 fmt=e4m3 form=plain_after_scaled_absdiff scale_a=127 scale_b=127\", null, \"max-type |plain after scaled - plain|\"]",
+   "kind": "value",
+   "place": {
+    "op": "v_mfma_f32_16x16x128_f8f6f4",
+    "fmt": "e4m3",
+    "form": "plain_after_scaled_absdiff",
+    "scale_a": 127,
+    "scale_b": 127
+   },
+   "labels": null,
+   "what": "max-type |plain after scaled - plain|",
+   "unit": "abs",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

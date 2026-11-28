@@ -1,0 +1,608 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=hardware round-robin\", [\"hardware round-robin, balanced\", \"hardware round-robin, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "hardware round-robin"
+   },
+   "labels": [
+    "hardware round-robin, balanced",
+    "hardware round-robin, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0091652044562127,
+   "ratio_low": 1.0087858177575222,
+   "ratio_high": 1.0095447338356036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=contiguous eighth per XCD\", [\"contiguous eighth per XCD, balanced\", \"contiguous eighth per XCD, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "contiguous eighth per XCD"
+   },
+   "labels": [
+    "contiguous eighth per XCD, balanced",
+    "contiguous eighth per XCD, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.04295117559915,
+   "ratio_low": 1.0418694017213794,
+   "ratio_high": 1.0440340726836495,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=2-tile bands\", [\"2-tile bands, balanced\", \"2-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "2-tile bands"
+   },
+   "labels": [
+    "2-tile bands, balanced",
+    "2-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0019995632501637,
+   "ratio_low": 1.0015640173832407,
+   "ratio_high": 1.0024352985210576,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=32-tile bands\", [\"32-tile bands, balanced\", \"32-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "32-tile bands"
+   },
+   "labels": [
+    "32-tile bands, balanced",
+    "32-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0079559396655737,
+   "ratio_low": 1.0073903112286031,
+   "ratio_high": 1.0085218856909957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned\", [\"hardware round-robin, skewed\", \"contiguous eighth per XCD, skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "hardware round-robin, skewed",
+    "contiguous eighth per XCD, skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1189415156672224,
+   "ratio_low": 1.1180854218976446,
+   "ratio_high": 1.119798264929241,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned\", [\"groups small-first\", \"groups large-first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "groups small-first",
+    "groups large-first"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.006162464290035,
+   "ratio_low": 1.0055248091683506,
+   "ratio_high": 1.0068005237817066,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned mapping=hardware round-robin\", [\"hardware round-robin, balanced\", \"hardware round-robin, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "hardware round-robin"
+   },
+   "labels": [
+    "hardware round-robin, balanced",
+    "hardware round-robin, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9744711919174662,
+   "ratio_low": 0.973875531966056,
+   "ratio_high": 0.9750672161975468,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned mapping=contiguous eighth per XCD\", [\"contiguous eighth per XCD, balanced\", \"contiguous eighth per XCD, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "contiguous eighth per XCD"
+   },
+   "labels": [
+    "contiguous eighth per XCD, balanced",
+    "contiguous eighth per XCD, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0327060386094307,
+   "ratio_low": 1.031797887033077,
+   "ratio_high": 1.0336149895083027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned mapping=2-tile bands\", [\"2-tile bands, balanced\", \"2-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "2-tile bands"
+   },
+   "labels": [
+    "2-tile bands, balanced",
+    "2-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9858840226905947,
+   "ratio_low": 0.9853143975778562,
+   "ratio_high": 0.9864539771122013,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned mapping=32-tile bands\", [\"32-tile bands, balanced\", \"32-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "32-tile bands"
+   },
+   "labels": [
+    "32-tile bands, balanced",
+    "32-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0031825464111588,
+   "ratio_low": 1.0024062984122717,
+   "ratio_high": 1.003959395524541,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned\", [\"hardware round-robin, skewed\", \"contiguous eighth per XCD, skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "hardware round-robin, skewed",
+    "contiguous eighth per XCD, skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9944960343045876,
+   "ratio_low": 0.9939286784505827,
+   "ratio_high": 0.9950637140175089,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=16384 N=3072 K=4096 tiles=768 skew=32:1 log-uniform, sizes 256-aligned\", [\"groups small-first\", \"groups large-first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 16384,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 768,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "groups small-first",
+    "groups large-first"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000546571302515,
+   "ratio_low": 0.9995067186577702,
+   "ratio_high": 1.0006028959874769,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=hardware round-robin\", [\"hardware round-robin, balanced\", \"hardware round-robin, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "hardware round-robin"
+   },
+   "labels": [
+    "hardware round-robin, balanced",
+    "hardware round-robin, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9664062454905298,
+   "ratio_low": 0.9658780307259737,
+   "ratio_high": 0.9669347491226536,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=contiguous eighth per XCD\", [\"contiguous eighth per XCD, balanced\", \"contiguous eighth per XCD, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "contiguous eighth per XCD"
+   },
+   "labels": [
+    "contiguous eighth per XCD, balanced",
+    "contiguous eighth per XCD, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9245668895698165,
+   "ratio_low": 0.9233397915686578,
+   "ratio_high": 0.9257956183568659,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=2-tile bands\", [\"2-tile bands, balanced\", \"2-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "2-tile bands"
+   },
+   "labels": [
+    "2-tile bands, balanced",
+    "2-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0051316382527558,
+   "ratio_low": 1.0041543443687035,
+   "ratio_high": 1.0061098832887312,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned mapping=32-tile bands\", [\"32-tile bands, balanced\", \"32-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "32-tile bands"
+   },
+   "labels": [
+    "32-tile bands, balanced",
+    "32-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9676680954908805,
+   "ratio_low": 0.9671555347958609,
+   "ratio_high": 0.968180927826248,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned\", [\"hardware round-robin, skewed\", \"contiguous eighth per XCD, skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "hardware round-robin, skewed",
+    "contiguous eighth per XCD, skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0229014363948934,
+   "ratio_low": 1.0221723135812142,
+   "ratio_high": 1.0236310792970844,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=8 M=131072 N=3072 K=4096 tiles=6144 skew=32:1 log-uniform, sizes 256-aligned\", [\"groups small-first\", \"groups large-first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 8,
+    "M": 131072,
+    "N": 3072,
+    "K": 4096,
+    "tiles": 6144,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "groups small-first",
+    "groups large-first"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993813806221113,
+   "ratio_low": 0.9986704682997907,
+   "ratio_high": 1.000092799013597,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned mapping=hardware round-robin\", [\"hardware round-robin, balanced\", \"hardware round-robin, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "hardware round-robin"
+   },
+   "labels": [
+    "hardware round-robin, balanced",
+    "hardware round-robin, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9932012924402596,
+   "ratio_low": 0.9922362010225385,
+   "ratio_high": 0.9941673225472196,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned mapping=contiguous eighth per XCD\", [\"contiguous eighth per XCD, balanced\", \"contiguous eighth per XCD, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "contiguous eighth per XCD"
+   },
+   "labels": [
+    "contiguous eighth per XCD, balanced",
+    "contiguous eighth per XCD, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0072598238130395,
+   "ratio_low": 1.005445548605384,
+   "ratio_high": 1.0090773727877662,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned mapping=2-tile bands\", [\"2-tile bands, balanced\", \"2-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "2-tile bands"
+   },
+   "labels": [
+    "2-tile bands, balanced",
+    "2-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.976010903673993,
+   "ratio_low": 0.9750949357878844,
+   "ratio_high": 0.9769277319862381,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned mapping=32-tile bands\", [\"32-tile bands, balanced\", \"32-tile bands, 32:1 skew ascending\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned",
+    "mapping": "32-tile bands"
+   },
+   "labels": [
+    "32-tile bands, balanced",
+    "32-tile bands, 32:1 skew ascending"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9733551217394735,
+   "ratio_low": 0.9723167789507395,
+   "ratio_high": 0.974394573380559,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned\", [\"hardware round-robin, skewed\", \"contiguous eighth per XCD, skewed\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "hardware round-robin, skewed",
+    "contiguous eighth per XCD, skewed"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0066100004941239,
+   "ratio_low": 1.0037793870997358,
+   "ratio_high": 1.0094485960928603,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=grouped_gemm_nt_bf16 G=32 M=65536 N=512 K=2048 tiles=512 skew=32:1 log-uniform, sizes 256-aligned\", [\"groups small-first\", \"groups large-first\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "grouped_gemm_nt_bf16",
+    "G": 32,
+    "M": 65536,
+    "N": 512,
+    "K": 2048,
+    "tiles": 512,
+    "skew": "32:1 log-uniform, sizes 256-aligned"
+   },
+   "labels": [
+    "groups small-first",
+    "groups large-first"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0427753272552742,
+   "ratio_low": 1.040418424700248,
+   "ratio_high": 1.0451375689983828,
+   "median": null
+  }
+ ]
+}

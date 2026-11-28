@@ -1,0 +1,256 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=6 inter_dim=512 n_tokens=2 gate_product=8\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 6,
+    "inter_dim": 512,
+    "n_tokens": 2,
+    "gate_product": 8
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1075294161098175,
+   "ratio_low": 1.0638894421108678,
+   "ratio_high": 1.1529594702197705,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=6 inter_dim=512 n_tokens=4 gate_product=16\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 6,
+    "inter_dim": 512,
+    "n_tokens": 4,
+    "gate_product": 16
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9862293192856151,
+   "ratio_low": 0.9858970281764814,
+   "ratio_high": 0.9865617223916187,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=6 inter_dim=256 n_tokens=4 gate_product=8\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 6,
+    "inter_dim": 256,
+    "n_tokens": 4,
+    "gate_product": 8
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0179029828068258,
+   "ratio_low": 1.0171944807419715,
+   "ratio_high": 1.018611978361554,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=256 topk=6 inter_dim=256 n_tokens=8 gate_product=16\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 256,
+    "topk": 6,
+    "inter_dim": 256,
+    "n_tokens": 8,
+    "gate_product": 16
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0333577385499244,
+   "ratio_low": 1.0328616956340406,
+   "ratio_high": 1.033854019695743,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=7168 n_experts=384 topk=6 inter_dim=512 n_tokens=2 gate_product=8\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 7168,
+    "n_experts": 384,
+    "topk": 6,
+    "inter_dim": 512,
+    "n_tokens": 2,
+    "gate_product": 8
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9953668663768119,
+   "ratio_low": 0.9948554285918967,
+   "ratio_high": 0.9958785670829521,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=7168 n_experts=384 topk=6 inter_dim=512 n_tokens=4 gate_product=16\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 7168,
+    "n_experts": 384,
+    "topk": 6,
+    "inter_dim": 512,
+    "n_tokens": 4,
+    "gate_product": 16
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.007204786391847,
+   "ratio_low": 1.0066696091992895,
+   "ratio_high": 1.0077402481014146,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=1 gate_product=16\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 1,
+    "gate_product": 16
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1462560778300441,
+   "ratio_low": 1.1453246124863345,
+   "ratio_high": 1.1471883007124264,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=4096 n_experts=32 topk=6 inter_dim=2048 n_tokens=2 gate_product=32\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 4096,
+    "n_experts": 32,
+    "topk": 6,
+    "inter_dim": 2048,
+    "n_tokens": 2,
+    "gate_product": 32
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0299834880739982,
+   "ratio_low": 1.029457698471611,
+   "ratio_high": 1.0305095462204024,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=7168 n_experts=384 topk=6 inter_dim=256 n_tokens=1 gate_product=2\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 7168,
+    "n_experts": 384,
+    "topk": 6,
+    "inter_dim": 256,
+    "n_tokens": 1,
+    "gate_product": 2
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997492330731426,
+   "ratio_low": 0.9989684178082875,
+   "ratio_high": 1.0005306586400522,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe model_dim=7168 n_experts=384 topk=6 inter_dim=256 n_tokens=8 gate_product=16\", [\"unrolled TP stage-2 walk\", \"runtime-loop TP stage-2 walk\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "model_dim": 7168,
+    "n_experts": 384,
+    "topk": 6,
+    "inter_dim": 256,
+    "n_tokens": 8,
+    "gate_product": 16
+   },
+   "labels": [
+    "unrolled TP stage-2 walk",
+    "runtime-loop TP stage-2 walk"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0352024005434939,
+   "ratio_low": 1.0348769671763998,
+   "ratio_high": 1.0355279362482375,
+   "median": null
+  }
+ ]
+}

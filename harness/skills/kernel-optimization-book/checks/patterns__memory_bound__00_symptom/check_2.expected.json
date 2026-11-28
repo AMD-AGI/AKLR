@@ -1,0 +1,646 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", [\"read touched experts, flat grid, 16 B non-temporal loads\", \"read touched experts, flat grid, 16 B loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": [
+    "read touched experts, flat grid, 16 B non-temporal loads",
+    "read touched experts, flat grid, 16 B loads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.028292402628216,
+   "ratio_low": 1.027509510117663,
+   "ratio_high": 1.029075891649728,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", [\"read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\", \"read touched experts, expert-major grid, 4 x 16 B loads in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": [
+    "read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+    "read touched experts, expert-major grid, 4 x 16 B loads in flight"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1010761461292677,
+   "ratio_low": 1.1003624011509805,
+   "ratio_high": 1.1017903540749312,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B loads",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.425708233077298
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.57682668273846
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.6404028433862585
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=8 topk=16 experts_touched=116 mbytes=254.4\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 8,
+    "topk": 16,
+    "experts_touched": 116,
+    "mbytes": 254.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.2112616741378375
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", [\"read touched experts, flat grid, 16 B non-temporal loads\", \"read touched experts, flat grid, 16 B loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": [
+    "read touched experts, flat grid, 16 B non-temporal loads",
+    "read touched experts, flat grid, 16 B loads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.036517149395916,
+   "ratio_low": 1.0361830427052896,
+   "ratio_high": 1.036851363815849,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", [\"read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\", \"read touched experts, expert-major grid, 4 x 16 B loads in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": [
+    "read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+    "read touched experts, expert-major grid, 4 x 16 B loads in flight"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1132026932062515,
+   "ratio_low": 1.1126295233768806,
+   "ratio_high": 1.1137761583034063,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.593208741606114
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.796938350262488
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.896471446587974
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=32 topk=16 experts_touched=390 mbytes=855.4\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 32,
+    "topk": 16,
+    "experts_touched": 390,
+    "mbytes": 855.4
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+   "unit": "TB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.563541264060815
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", [\"read touched experts, flat grid, 16 B non-temporal loads\", \"read touched experts, flat grid, 16 B loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": [
+    "read touched experts, flat grid, 16 B non-temporal loads",
+    "read touched experts, flat grid, 16 B loads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0352275422205728,
+   "ratio_low": 1.034984445388471,
+   "ratio_high": 1.0354706961511846,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", [\"read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\", \"read touched experts, expert-major grid, 4 x 16 B loads in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": [
+    "read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+    "read touched experts, expert-major grid, 4 x 16 B loads in flight"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1216469053135778,
+   "ratio_low": 1.1211223367217709,
+   "ratio_high": 1.1221717193489,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.669882266898988
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.86906447358649
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.95725915071316
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=112 topk=16 experts_touched=777 mbytes=1704.3\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 777,
+    "mbytes": 1704.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+   "unit": "TB/s",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.681113980674052
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", [\"read touched experts, flat grid, 16 B non-temporal loads\", \"read touched experts, flat grid, 16 B loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": [
+    "read touched experts, flat grid, 16 B non-temporal loads",
+    "read touched experts, flat grid, 16 B loads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.033201930723286,
+   "ratio_low": 1.0329254417026685,
+   "ratio_high": 1.0334784937532902,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", [\"read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\", \"read touched experts, expert-major grid, 4 x 16 B loads in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": [
+    "read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+    "read touched experts, expert-major grid, 4 x 16 B loads in flight"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1227816203024703,
+   "ratio_low": 1.1224267046189191,
+   "ratio_high": 1.123136648211739,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B loads",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.6950686025368285
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.883713038810617
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.084353282899909
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=TP n_tokens=384 topk=16 experts_touched=896 mbytes=1965.3\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "TP",
+    "n_tokens": 384,
+    "topk": 16,
+    "experts_touched": 896,
+    "mbytes": 1965.3
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.830735908067186
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", [\"read touched experts, flat grid, 16 B non-temporal loads\", \"read touched experts, flat grid, 16 B loads\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": [
+    "read touched experts, flat grid, 16 B non-temporal loads",
+    "read touched experts, flat grid, 16 B loads"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0326043792122697,
+   "ratio_low": 1.0323205617221245,
+   "ratio_high": 1.032888274732797,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", [\"read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\", \"read touched experts, expert-major grid, 4 x 16 B loads in flight\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": [
+    "read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+    "read touched experts, expert-major grid, 4 x 16 B loads in flight"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0994286330691447,
+   "ratio_low": 1.0987979112794952,
+   "ratio_high": 1.1000597168998683,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.7052151521199885
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", null, \"bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, flat grid, 16 B non-temporal loads",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.890465245871555
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B loads in flight",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.836979734384961
+  },
+  {
+   "key": "[\"value\", \"op=expert_read layout=EP8 n_tokens=112 topk=16 experts_touched=105 mbytes=1842.5\", null, \"bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight\"]",
+   "kind": "value",
+   "place": {
+    "op": "expert_read",
+    "layout": "EP8",
+    "n_tokens": 112,
+    "topk": 16,
+    "experts_touched": 105,
+    "mbytes": 1842.5
+   },
+   "labels": null,
+   "what": "bandwidth TB/s, read touched experts, expert-major grid, 4 x 16 B non-temporal loads in flight",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.416530851543359
+  }
+ ]
+}

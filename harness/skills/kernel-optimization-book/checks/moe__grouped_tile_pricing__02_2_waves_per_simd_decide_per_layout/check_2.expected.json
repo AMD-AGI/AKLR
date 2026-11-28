@@ -1,0 +1,211 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=6288 k=7168 m=2048\", null, \"8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": null,
+   "what": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048\", [\"8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)\", \"8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)",
+    "8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0264321969062506,
+   "ratio_low": 1.0253707327051333,
+   "ratio_high": 1.0274947599355424,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=6288 k=7168 m=4096\", null, \"8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": null,
+   "what": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096\", [\"8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)\", \"8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)",
+    "8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0318370146902214,
+   "ratio_low": 1.030973078337282,
+   "ratio_high": 1.0327016750058304,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=6288 k=7168 m=8192\", null, \"8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": null,
+   "what": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192\", [\"8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)\", \"8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)",
+    "8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0455404315229022,
+   "ratio_low": 1.0445678399412155,
+   "ratio_high": 1.046513928679458,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=6144 k=1024 m=4096\", null, \"8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6144,
+    "k": 1024,
+    "m": 4096
+   },
+   "labels": null,
+   "what": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6144 k=1024 m=4096\", [\"8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)\", \"8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6144,
+    "k": 1024,
+    "m": 4096
+   },
+   "labels": [
+    "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)",
+    "8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0035739139952098,
+   "ratio_low": 1.0027939139940116,
+   "ratio_high": 1.0043545207013287,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8 n=2048 k=7168 m=16384\", null, \"8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 16384
+   },
+   "labels": null,
+   "what": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed): calls of 4 whose output differs from the 8-barrier kernel's",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=2048 k=7168 m=16384\", [\"8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)\", \"8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 2048,
+    "k": 7168,
+    "m": 16384
+   },
+   "labels": [
+    "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)",
+    "8-wave ping-pong, 6 s_barrier per K step (2 bare pre-MFMA rendezvous removed)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0303408244275833,
+   "ratio_low": 1.0295306814006728,
+   "ratio_high": 1.031151604960239,
+   "median": null
+  }
+ ]
+}

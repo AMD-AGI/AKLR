@@ -1,0 +1,821 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arms=copy: LDS vs direct\", [\"copy through LDS, same layout\", \"copy, direct 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arms": "copy: LDS vs direct"
+   },
+   "labels": [
+    "copy through LDS, same layout",
+    "copy, direct 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 1.003928542070128,
+   "ratio_low": 0.9998790847311062,
+   "ratio_high": 1.0079943994969116,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arms=transpose: LDS tile vs 2-byte stores\", [\"XOR-swizzled 64x64 LDS tile\", \"per-element 2-byte stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arms": "transpose: LDS tile vs 2-byte stores"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "per-element 2-byte stores"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 14.414469320104224,
+   "ratio_low": 14.337728237730861,
+   "ratio_high": 14.491621150514248,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arms=transpose: LDS tile vs in-register\", [\"XOR-swizzled 64x64 LDS tile\", \"in-register 8x8 per thread, 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arms": "transpose: LDS tile vs in-register"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "in-register 8x8 per thread, 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.206608051099382,
+   "ratio_low": 2.2046218619211317,
+   "ratio_high": 2.208596029676314,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arm=copy_direct\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arm": "copy_direct"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6750.404610214549
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arm=copy_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arm": "copy_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6778.69132661799
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arm=tr_naive\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arm": "tr_naive"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 326.9074350086055
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arm=tr_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arm": "tr_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4717.2849655147875
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=16384 cols=16384 bytes=536870912 arm=tr_reg\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 16384,
+    "cols": 16384,
+    "bytes": 536870912,
+    "arm": "tr_reg"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2138.4938541258975
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arms=copy: LDS vs direct\", [\"copy through LDS, same layout\", \"copy, direct 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arms": "copy: LDS vs direct"
+   },
+   "labels": [
+    "copy through LDS, same layout",
+    "copy, direct 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.005953243157213,
+   "ratio_low": 1.0049962129223318,
+   "ratio_high": 1.006911184745648,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arms=transpose: LDS tile vs 2-byte stores\", [\"XOR-swizzled 64x64 LDS tile\", \"per-element 2-byte stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arms": "transpose: LDS tile vs 2-byte stores"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "per-element 2-byte stores"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.269781865008962,
+   "ratio_low": 6.252259878179943,
+   "ratio_high": 6.287352957285997,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arms=transpose: LDS tile vs in-register\", [\"XOR-swizzled 64x64 LDS tile\", \"in-register 8x8 per thread, 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arms": "transpose: LDS tile vs in-register"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "in-register 8x8 per thread, 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.7249412640016595,
+   "ratio_low": 2.7212515129212904,
+   "ratio_high": 2.7286360180238622,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arm=copy_direct\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arm": "copy_direct"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5459.648733947769
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arm=copy_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arm": "copy_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5491.352892192825
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arm=tr_naive\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arm": "tr_naive"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 766.231643273351
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arm=tr_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arm": "tr_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4793.105151169493
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=4096 cols=4096 bytes=33554432 arm=tr_reg\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 4096,
+    "cols": 4096,
+    "bytes": 33554432,
+    "arm": "tr_reg"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1761.064972171307
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arms=copy: LDS vs direct\", [\"copy through LDS, same layout\", \"copy, direct 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arms": "copy: LDS vs direct"
+   },
+   "labels": [
+    "copy through LDS, same layout",
+    "copy, direct 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0336000092382667,
+   "ratio_low": 1.0330282049819983,
+   "ratio_high": 1.034172130001002,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arms=transpose: LDS tile vs 2-byte stores\", [\"XOR-swizzled 64x64 LDS tile\", \"per-element 2-byte stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arms": "transpose: LDS tile vs 2-byte stores"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "per-element 2-byte stores"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.4738584429865904,
+   "ratio_low": 2.465450765626158,
+   "ratio_high": 2.4822947921986707,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arms=transpose: LDS tile vs in-register\", [\"XOR-swizzled 64x64 LDS tile\", \"in-register 8x8 per thread, 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arms": "transpose: LDS tile vs in-register"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "in-register 8x8 per thread, 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.104078231289501,
+   "ratio_low": 1.1009680917728624,
+   "ratio_high": 1.1071971566809393,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arm=copy_direct\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arm": "copy_direct"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 929.8227132557731
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arm=copy_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arm": "copy_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 961.3555343300375
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arm=tr_naive\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arm": "tr_naive"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 378.53704322085144
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arm=tr_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arm": "tr_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 934.3645693347796
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=1024 cols=1024 bytes=2097152 arm=tr_reg\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 1024,
+    "cols": 1024,
+    "bytes": 2097152,
+    "arm": "tr_reg"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 848.3410108173318
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arms=copy: LDS vs direct\", [\"copy through LDS, same layout\", \"copy, direct 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arms": "copy: LDS vs direct"
+   },
+   "labels": [
+    "copy through LDS, same layout",
+    "copy, direct 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9994653577791995,
+   "ratio_low": 0.9984027628254264,
+   "ratio_high": 1.0005290836473468,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arms=transpose: LDS tile vs 2-byte stores\", [\"XOR-swizzled 64x64 LDS tile\", \"per-element 2-byte stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arms": "transpose: LDS tile vs 2-byte stores"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "per-element 2-byte stores"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.41650930672104,
+   "ratio_low": 6.3828447216919315,
+   "ratio_high": 6.45035144648234,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arms=transpose: LDS tile vs in-register\", [\"XOR-swizzled 64x64 LDS tile\", \"in-register 8x8 per thread, 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arms": "transpose: LDS tile vs in-register"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "in-register 8x8 per thread, 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.057768466058296,
+   "ratio_low": 2.0474467112897035,
+   "ratio_high": 2.0681422556959363,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arm=copy_direct\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arm": "copy_direct"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6822.892715676102
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arm=copy_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arm": "copy_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6815.496163027205
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arm=tr_naive\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arm": "tr_naive"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 913.862883395341
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arm=tr_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arm": "tr_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5760.356383397962
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=2048 cols=32768 bytes=134217728 arm=tr_reg\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 2048,
+    "cols": 32768,
+    "bytes": 134217728,
+    "arm": "tr_reg"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2854.268447088241
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arms=copy: LDS vs direct\", [\"copy through LDS, same layout\", \"copy, direct 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arms": "copy: LDS vs direct"
+   },
+   "labels": [
+    "copy through LDS, same layout",
+    "copy, direct 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9969376543571271,
+   "ratio_low": 0.9963107350855026,
+   "ratio_high": 0.9975649681118774,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arms=transpose: LDS tile vs 2-byte stores\", [\"XOR-swizzled 64x64 LDS tile\", \"per-element 2-byte stores\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arms": "transpose: LDS tile vs 2-byte stores"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "per-element 2-byte stores"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 20.085242039742734,
+   "ratio_low": 20.080145035354292,
+   "ratio_high": 20.09034033791933,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arms=transpose: LDS tile vs in-register\", [\"XOR-swizzled 64x64 LDS tile\", \"in-register 8x8 per thread, 16 B\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arms": "transpose: LDS tile vs in-register"
+   },
+   "labels": [
+    "XOR-swizzled 64x64 LDS tile",
+    "in-register 8x8 per thread, 16 B"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.504109201032067,
+   "ratio_low": 3.502633009319766,
+   "ratio_high": 3.5055860148883284,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arm=copy_direct\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arm": "copy_direct"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6827.413280506268
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arm=copy_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arm": "copy_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6805.083506269084
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arm=tr_naive\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arm": "tr_naive"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 300.56341592088063
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arm=tr_lds\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arm": "tr_lds"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6036.255621660766
+  },
+  {
+   "key": "[\"value\", \"op=bf16_copy_transpose rows=32768 cols=2048 bytes=134217728 arm=tr_reg\", null, \"bandwidth GB/s (read+write)\"]",
+   "kind": "value",
+   "place": {
+    "op": "bf16_copy_transpose",
+    "rows": 32768,
+    "cols": 2048,
+    "bytes": 134217728,
+    "arm": "tr_reg"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s (read+write)",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1722.9636703313654
+  }
+ ]
+}

@@ -1,0 +1,276 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=0.375\", [\"scales prefetched one K step ahead\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 0.375
+   },
+   "labels": [
+    "scales prefetched one K step ahead",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0237278117633217,
+   "ratio_low": 1.02296444587911,
+   "ratio_high": 1.0244917472934048,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=0.375\", [\"scales at use, k0 scales probe\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 0.375
+   },
+   "labels": [
+    "scales at use, k0 scales probe",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0103232996113458,
+   "ratio_low": 1.0095461880055554,
+   "ratio_high": 1.011101009409131,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=256 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=6.0\", [\"scales prefetched one K step ahead\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 256,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 6.0
+   },
+   "labels": [
+    "scales prefetched one K step ahead",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.015710929394667,
+   "ratio_low": 1.0153712217634663,
+   "ratio_high": 1.016050750680137,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=256 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=6.0\", [\"scales at use, k0 scales probe\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 256,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 6.0
+   },
+   "labels": [
+    "scales at use, k0 scales probe",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0091716700335942,
+   "ratio_low": 1.0088190599734035,
+   "ratio_high": 1.0095244033407174,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=48.0\", [\"scales prefetched one K step ahead\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 48.0
+   },
+   "labels": [
+    "scales prefetched one K step ahead",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0171204655542987,
+   "ratio_low": 1.0167636357390262,
+   "ratio_high": 1.0174774205978079,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=2048 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=48.0\", [\"scales at use, k0 scales probe\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 2048,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 48.0
+   },
+   "labels": [
+    "scales at use, k0 scales probe",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0081467824825483,
+   "ratio_low": 1.0077592153606925,
+   "ratio_high": 1.0085344986561535,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=192.0\", [\"scales prefetched one K step ahead\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 192.0
+   },
+   "labels": [
+    "scales prefetched one K step ahead",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0048942979231494,
+   "ratio_low": 1.004299612149317,
+   "ratio_high": 1.0054893358340984,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8192 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=192.0\", [\"scales at use, k0 scales probe\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8192,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 192.0
+   },
+   "labels": [
+    "scales at use, k0 scales probe",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0039611618651418,
+   "ratio_low": 1.0033826915002215,
+   "ratio_high": 1.0045399657298981,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=768.0\", [\"scales prefetched one K step ahead\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 768.0
+   },
+   "labels": [
+    "scales prefetched one K step ahead",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.004283594714208,
+   "ratio_low": 1.0034876564376851,
+   "ratio_high": 1.0050801643066578,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32768 model_dim=4096 inter_dim=2048 n_experts=32 topk=6 global_experts=256 quant=a8w4 mxfp4 routes_per_local_expert=768.0\", [\"scales at use, k0 scales probe\", \"scales loaded at use\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32768,
+    "model_dim": 4096,
+    "inter_dim": 2048,
+    "n_experts": 32,
+    "topk": 6,
+    "global_experts": 256,
+    "quant": "a8w4 mxfp4",
+    "routes_per_local_expert": 768.0
+   },
+   "labels": [
+    "scales at use, k0 scales probe",
+    "scales loaded at use"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0003802431663906,
+   "ratio_low": 0.9997549723564205,
+   "ratio_high": 1.0010059050357671,
+   "median": null
+  }
+ ]
+}

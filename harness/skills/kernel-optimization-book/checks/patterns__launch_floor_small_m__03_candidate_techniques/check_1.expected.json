@@ -1,0 +1,236 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=1 kernel=skw split-K, fold in launch\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 1,
+    "kernel": "skw split-K, fold in launch"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0426535835137187,
+   "ratio_low": 1.0416861720609747,
+   "ratio_high": 1.0436218933991617,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=16 kernel=skw split-K, fold in launch\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "kernel": "skw split-K, fold in launch"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.037494652013344,
+   "ratio_low": 1.0353735928466812,
+   "ratio_high": 1.0396200563671154,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=64 kernel=skw split-K, fold in launch\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 64,
+    "kernel": "skw split-K, fold in launch"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0289630520923378,
+   "ratio_low": 1.0283796365004922,
+   "ratio_high": 1.0295467986648261,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=240 kernel=skw split-K, fold in launch\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 240,
+    "kernel": "skw split-K, fold in launch"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.011450913257782,
+   "ratio_low": 1.0112205503147407,
+   "ratio_high": 1.011681328679074,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=1030 kernel=tiled four-wave\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 1030,
+    "kernel": "tiled four-wave"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9995664181683992,
+   "ratio_low": 0.9991991102663593,
+   "ratio_high": 0.9999338610936727,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1536 k=7168 m=4100 kernel=tiled four-wave\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 4100,
+    "kernel": "tiled four-wave"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0007712942204532,
+   "ratio_low": 0.9998356521365441,
+   "ratio_high": 1.0017078118743696,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=1 kernel=delivered n6144_k1536 gemm\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 1,
+    "kernel": "delivered n6144_k1536 gemm"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0496844120642514,
+   "ratio_low": 1.048334211010407,
+   "ratio_high": 1.051036352108264,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=16 kernel=delivered n6144_k1536 gemm\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 16,
+    "kernel": "delivered n6144_k1536 gemm"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.066929843762199,
+   "ratio_low": 1.0655574641712806,
+   "ratio_high": 1.068303990902785,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=32 kernel=delivered n6144_k1536 gemm\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 32,
+    "kernel": "delivered n6144_k1536 gemm"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0514772772613874,
+   "ratio_low": 1.0503734284063515,
+   "ratio_high": 1.0525822861631853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=6144 k=1536 m=128 kernel=delivered n6144_k1536 gemm\", [\"kernarg preload on\", \"kernarg preload off\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 6144,
+    "k": 1536,
+    "m": 128,
+    "kernel": "delivered n6144_k1536 gemm"
+   },
+   "labels": [
+    "kernarg preload on",
+    "kernarg preload off"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0303064146598155,
+   "ratio_low": 1.0289825660234484,
+   "ratio_high": 1.0316319665079472,
+   "median": null
+  }
+ ]
+}

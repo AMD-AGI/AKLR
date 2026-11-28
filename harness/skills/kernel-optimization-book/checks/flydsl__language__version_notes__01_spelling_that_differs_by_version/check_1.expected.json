@@ -1,0 +1,509 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=from flydsl.expr import buffer_ops\", null, \"from flydsl.expr import buffer_ops is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "from flydsl.expr import buffer_ops"
+   },
+   "labels": null,
+   "what": "from flydsl.expr import buffer_ops is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=import kernels.common.buffer_ops\", null, \"import kernels.common.buffer_ops is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "import kernels.common.buffer_ops"
+   },
+   "labels": null,
+   "what": "import kernels.common.buffer_ops is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=wheel ships kernels/common/buffer_ops.py\", null, \"wheel ships kernels/common/buffer_ops.py is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "wheel ships kernels/common/buffer_ops.py"
+   },
+   "labels": null,
+   "what": "wheel ships kernels/common/buffer_ops.py is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.rocdl.make_buffer_tensor\", null, \"fx.rocdl.make_buffer_tensor is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.rocdl.make_buffer_tensor"
+   },
+   "labels": null,
+   "what": "fx.rocdl.make_buffer_tensor is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.rocdl.raw_ptr_buffer_load\", null, \"fx.rocdl.raw_ptr_buffer_load is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.rocdl.raw_ptr_buffer_load"
+   },
+   "labels": null,
+   "what": "fx.rocdl.raw_ptr_buffer_load is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.rocdl.raw_ptr_buffer_store\", null, \"fx.rocdl.raw_ptr_buffer_store is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.rocdl.raw_ptr_buffer_store"
+   },
+   "labels": null,
+   "what": "fx.rocdl.raw_ptr_buffer_store is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=import flydsl.expr.vector\", null, \"import flydsl.expr.vector is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "import flydsl.expr.vector"
+   },
+   "labels": null,
+   "what": "import flydsl.expr.vector is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.vector\", null, \"fx.vector is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.vector"
+   },
+   "labels": null,
+   "what": "fx.vector is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.Vector\", null, \"fx.Vector is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.Vector"
+   },
+   "labels": null,
+   "what": "fx.Vector is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=import flydsl._mlir.dialects.vector\", null, \"import flydsl._mlir.dialects.vector is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "import flydsl._mlir.dialects.vector"
+   },
+   "labels": null,
+   "what": "import flydsl._mlir.dialects.vector is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.ArithValue\", null, \"fx.ArithValue is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.ArithValue"
+   },
+   "labels": null,
+   "what": "fx.ArithValue is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.arith.ArithValue\", null, \"fx.arith.ArithValue is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.arith.ArithValue"
+   },
+   "labels": null,
+   "what": "fx.arith.ArithValue is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.Int32\", null, \"fx.Int32 is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.Int32"
+   },
+   "labels": null,
+   "what": "fx.Int32 is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=fx.Float32\", null, \"fx.Float32 is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "fx.Float32"
+   },
+   "labels": null,
+   "what": "fx.Float32 is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=imports read=BufferCopyLDS64b()\", null, \"BufferCopyLDS64b() is as the page says\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "imports",
+    "read": "BufferCopyLDS64b()"
+   },
+   "labels": null,
+   "what": "BufferCopyLDS64b() is as the page says",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=make_buffer_tensor + BufferCopy32b round trip read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "make_buffer_tensor + BufferCopy32b round trip",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=make_buffer_tensor + BufferCopy64b round trip read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "make_buffer_tensor + BufferCopy64b round trip",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=make_buffer_tensor + BufferCopy128b round trip read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "make_buffer_tensor + BufferCopy128b round trip",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=raw_ptr_buffer_load / raw_ptr_buffer_store round trip read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "raw_ptr_buffer_load / raw_ptr_buffer_store round trip",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=fx.Vector load, v + v, maximumf, element store read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "fx.Vector load, v + v, maximumf, element store",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS32b() global->LDS->global read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS32b() global->LDS->global",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS32b() global->LDS->global read=error\", null, \"error is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS32b() global->LDS->global",
+    "read": "error"
+   },
+   "labels": null,
+   "what": "error is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS32b() global->LDS->global read=isa_has_lds_dma\", null, \"isa_has_lds_dma is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS32b() global->LDS->global",
+    "read": "isa_has_lds_dma"
+   },
+   "labels": null,
+   "what": "isa_has_lds_dma is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS128b() global->LDS->global on gfx950 read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS128b() global->LDS->global on gfx950",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS128b() global->LDS->global on gfx950 read=error\", null, \"error is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS128b() global->LDS->global on gfx950",
+    "read": "error"
+   },
+   "labels": null,
+   "what": "error is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS128b() global->LDS->global on gfx950 read=isa_has_lds_dma\", null, \"isa_has_lds_dma is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS128b() global->LDS->global on gfx950",
+    "read": "isa_has_lds_dma"
+   },
+   "labels": null,
+   "what": "isa_has_lds_dma is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS64b() in a kernel read=error_is_ValueError\", null, \"error_is_ValueError is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS64b() in a kernel",
+    "read": "error_is_ValueError"
+   },
+   "labels": null,
+   "what": "error_is_ValueError is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS64b() in a kernel read=match\", null, \"match is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS64b() in a kernel",
+    "read": "match"
+   },
+   "labels": null,
+   "what": "match is as expected",
+   "unit": "agrees",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_spelling probe=BufferCopyLDS(64) in a kernel read=raises_python_error\", null, \"raises_python_error is as expected\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_spelling",
+    "probe": "BufferCopyLDS(64) in a kernel",
+    "read": "raises_python_error"
+   },
+   "labels": null,
+   "what": "raises_python_error is as expected",
+   "unit": "agrees",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

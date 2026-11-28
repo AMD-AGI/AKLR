@@ -1,0 +1,489 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=0 probe=v64_a0\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 0,
+    "probe": "v64_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=0 probe=v64_a0\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 0,
+    "probe": "v64_a0"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=0 probe=v64_a0\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 0,
+    "probe": "v64_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=0 probe=v128_a0\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 0,
+    "probe": "v128_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=0 probe=v128_a0\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 0,
+    "probe": "v128_a0"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=0 probe=v128_a0\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 0,
+    "probe": "v128_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=256 agpr=0 probe=v256_a0\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 256,
+    "agpr": 0,
+    "probe": "v256_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=256 agpr=0 probe=v256_a0\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 256,
+    "agpr": 0,
+    "probe": "v256_a0"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=256 agpr=0 probe=v256_a0\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 256,
+    "agpr": 0,
+    "probe": "v256_a0"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=64 probe=v64_a64\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 64,
+    "probe": "v64_a64"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=64 probe=v64_a64\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 64,
+    "probe": "v64_a64"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=64 agpr=64 probe=v64_a64\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 64,
+    "agpr": 64,
+    "probe": "v64_a64"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=128 probe=v128_a128\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "probe": "v128_a128"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=128 probe=v128_a128\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "probe": "v128_a128"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=128 agpr=128 probe=v128_a128\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 128,
+    "agpr": 128,
+    "probe": "v128_a128"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=64 probe=v200_a64\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 64,
+    "probe": "v200_a64"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=64 probe=v200_a64\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 64,
+    "probe": "v200_a64"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 192.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=64 probe=v200_a64\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 64,
+    "probe": "v200_a64"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 264.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0_mul\", null, \"VGPR_Count (claimed = ISA num_vgpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0_mul"
+   },
+   "labels": null,
+   "what": "VGPR_Count (claimed = ISA num_vgpr)",
+   "unit": "registers",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 72.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0_mul\", null, \"Accum_VGPR_Count (claimed = ISA num_agpr)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0_mul"
+   },
+   "labels": null,
+   "what": "Accum_VGPR_Count (claimed = ISA num_agpr)",
+   "unit": "registers",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 arch_vgpr=200 agpr=0 probe=v200_a0_mul\", null, \"VGPR_Count + Accum_VGPR_Count (claimed = ISA total)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "arch_vgpr": 200,
+    "agpr": 0,
+    "probe": "v200_a0_mul"
+   },
+   "labels": null,
+   "what": "VGPR_Count + Accum_VGPR_Count (claimed = ISA total)",
+   "unit": "registers",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 200.0
+  },
+  {
+   "key": "[\"value\", \"op=rocprofv3_kernel_trace rocprofv3=1.3.5 probe=v200_a0 vs v200_a0_mul\", null, \"different ISA, identical trace register counts (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "rocprofv3_kernel_trace",
+    "rocprofv3": "1.3.5",
+    "probe": "v200_a0 vs v200_a0_mul"
+   },
+   "labels": null,
+   "what": "different ISA, identical trace register counts (1 = yes)",
+   "unit": "flag",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  }
+ ]
+}

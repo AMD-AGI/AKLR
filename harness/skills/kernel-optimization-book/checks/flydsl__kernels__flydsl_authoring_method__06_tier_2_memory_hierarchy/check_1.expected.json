@@ -1,0 +1,1208 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 3,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7127390480552487,
+   "ratio_low": 1.7098775158586577,
+   "ratio_high": 1.7156053691132853,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9985298012876572,
+   "ratio_low": 0.9968960340234634,
+   "ratio_high": 1.0001662460582132,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2412.3438402999127
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4135.843777862942
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0827244141168562,
+   "ratio_low": 1.0818259525123572,
+   "ratio_high": 1.0836236218979958,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0122863150704342,
+   "ratio_low": 1.0103230234094813,
+   "ratio_high": 1.0142534218618517,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6141.714814043808
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6645.60380915911
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6935098593935796,
+   "ratio_low": 1.6911594615233343,
+   "ratio_high": 1.6958635238807667,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2191.06145304686
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3710.0908482847635
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.363672135215416,
+   "ratio_low": 1.359649055615729,
+   "ratio_high": 1.3677071187467822,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4967.003981210639
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=1 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 1,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6765.281650573983
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5578189566268532,
+   "ratio_low": 1.5558678714083778,
+   "ratio_high": 1.5597724885399353,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9922367635626616,
+   "ratio_low": 0.989926433094265,
+   "ratio_high": 0.9945524859740296,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4139.670093033629
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6436.68760809494
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9489062637707444,
+   "ratio_low": 0.9485438982376463,
+   "ratio_high": 0.9492687677357905,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996108150408956,
+   "ratio_low": 0.999108121556151,
+   "ratio_high": 1.0001137614519593,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6525.411790353298
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6192.427375651312
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6364713450473398,
+   "ratio_low": 1.6336234822654412,
+   "ratio_high": 1.6393241724508372,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3680.8372724930896
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6019.818734855719
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8831744114603918,
+   "ratio_low": 0.8824162813232632,
+   "ratio_high": 0.8839331929469084,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6633.697440397163
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=2 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 2,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5862.508184369437
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.005917254792189,
+   "ratio_low": 1.004949143894313,
+   "ratio_high": 1.0068862983130902,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996644842546618,
+   "ratio_low": 0.9985023799384408,
+   "ratio_high": 1.0008279410828738,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6429.295320748529
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6470.59092974745
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9476472940701707,
+   "ratio_low": 0.9463812022095753,
+   "ratio_high": 0.9489150797393451,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9930097249539976,
+   "ratio_low": 0.9921972804540646,
+   "ratio_high": 0.993822834710809,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5303.2105444911385
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5028.761102228764
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0493798093221656,
+   "ratio_low": 1.0479031884080925,
+   "ratio_high": 1.0508585109716997,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5783.190417060629
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6073.552505569589
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8424371262116443,
+   "ratio_low": 0.8420040288793593,
+   "ratio_high": 0.8428704463140027,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5681.711781170285
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=4 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 4,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4786.601023627328
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8251701589989221,
+   "ratio_low": 0.8247328894320888,
+   "ratio_high": 0.8256076604040591,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9816211817273852,
+   "ratio_low": 0.9810169698489589,
+   "ratio_high": 0.9822257657420795,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6568.767023407548
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5419.154678244782
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008451167094436,
+   "ratio_low": 1.000234838547124,
+   "ratio_high": 1.001455767223756,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=0 bytes=536870912 arms=carried copy vs none\", [\"prefetch, carried copy (vmcnt(0) each trip)\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arms": "carried copy vs none"
+   },
+   "labels": [
+    "prefetch, carried copy (vmcnt(0) each trip)",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0492197129034848,
+   "ratio_low": 1.0484152803529194,
+   "ratio_high": 1.0500247626824906,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4892.417591953868
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=0 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 0,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4897.780208189966
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8762915129694193,
+   "ratio_low": 0.8755628640745807,
+   "ratio_high": 0.877020768250428,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6195.7844061130145
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=1 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 1,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5433.191819297517
+  },
+  {
+   "key": "[\"comparison\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=8 bytes=536870912 arms=2 buffers vs none\", [\"prefetch, 2 buffers\", \"no prefetch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arms": "2 buffers vs none"
+   },
+   "labels": [
+    "prefetch, 2 buffers",
+    "no prefetch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9852487349576167,
+   "ratio_low": 0.9841038268286835,
+   "ratio_high": 0.9863949750746877,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=no prefetch\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "no prefetch"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5056.944801818606
+  },
+  {
+   "key": "[\"value\", \"op=streaming_sum waves_per_simd=8 loads_per_trip=4 fma_per_value=8 bytes=536870912 arm=prefetch, 2 buffers\", null, \"bandwidth GB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "streaming_sum",
+    "waves_per_simd": 8,
+    "loads_per_trip": 4,
+    "fma_per_value": 8,
+    "bytes": 536870912,
+    "arm": "prefetch, 2 buffers"
+   },
+   "labels": null,
+   "what": "bandwidth GB/s",
+   "unit": "GB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4972.906810647125
+  }
+ ]
+}

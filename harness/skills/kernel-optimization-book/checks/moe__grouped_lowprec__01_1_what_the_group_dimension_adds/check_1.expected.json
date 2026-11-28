@@ -1,0 +1,275 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=8\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 8
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 52.79254027911731,
+   "ratio_low": 52.59786200486753,
+   "ratio_high": 52.98793910794897,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=8\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 8
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 699.5207250000001
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=512\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 512
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.818679538564383,
+   "ratio_low": 5.809208457475468,
+   "ratio_high": 5.8281660608924355,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=512\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 512
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 710.522825
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=4096\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 4096
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.961306448899879,
+   "ratio_low": 4.958578490518029,
+   "ratio_high": 4.964035908066066,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=4096\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 4096
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 703.53585
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=32768\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 32768
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.6188544343668565,
+   "ratio_low": 2.6166417958061072,
+   "ratio_high": 2.621068943940064,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=32768\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 32768
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 704.6818
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=65536\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 65536
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.979419007135566,
+   "ratio_low": 1.9752084968509838,
+   "ratio_high": 1.983638492876099,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=G32_d4096_i4096_top2 n_tokens=65536\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "G32_d4096_i4096_top2",
+    "n_tokens": 65536
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 696.117675
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=E513_d4096_i512_top11 n_tokens=16\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "E513_d4096_i512_top11",
+    "n_tokens": 16
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 16.963037881180853,
+   "ratio_low": 16.87702915248068,
+   "ratio_high": 17.049484927629116,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=E513_d4096_i512_top11 n_tokens=16\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "E513_d4096_i512_top11",
+    "n_tokens": 16
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1393.682575
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe kernel=E513_d4096_i512_top11 n_tokens=160\", [\"pre-quantized MXFP4 weights, kernel only\", \"bf16 weights, MXFP4 quant per call + kernel\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "E513_d4096_i512_top11",
+    "n_tokens": 160
+   },
+   "labels": [
+    "pre-quantized MXFP4 weights, kernel only",
+    "bf16 weights, MXFP4 quant per call + kernel"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 6.406063282006085,
+   "ratio_low": 6.3878759103512035,
+   "ratio_high": 6.42430243620846,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe kernel=E513_d4096_i512_top11 n_tokens=160\", null, \"added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "kernel": "E513_d4096_i512_top11",
+    "n_tokens": 160
+   },
+   "labels": null,
+   "what": "added time of per-call MXFP4 quant of bf16 w1+w2 (paired rounds)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1394.7814749999998
+  }
+ ]
+}

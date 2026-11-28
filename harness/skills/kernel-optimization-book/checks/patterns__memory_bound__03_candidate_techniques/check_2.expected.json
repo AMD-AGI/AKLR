@@ -1,0 +1,190 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g6"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0\", [\"no split (delivered strip, 256 wg)\", \"split-K 2, 128 wg (32x96 tiles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "no split (delivered strip, 256 wg)",
+    "split-K 2, 128 wg (32x96 tiles)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3546168546585269,
+   "ratio_low": 1.3536346860471224,
+   "ratio_high": 1.3555997359106395,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0\", [\"no split (delivered strip, 256 wg)\", \"split-K 4, 256 wg (32x96 tiles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "no split (delivered strip, 256 wg)",
+    "split-K 4, 256 wg (32x96 tiles)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.148804362346118,
+   "ratio_low": 1.1474187008516439,
+   "ratio_high": 1.1501916972121138,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0\", [\"no split (delivered strip, 256 wg)\", \"split-K 8, 512 wg (32x96 tiles)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "no split (delivered strip, 256 wg)",
+    "split-K 8, 512 wg (32x96 tiles)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2086193320541467,
+   "ratio_low": 1.2075728875811587,
+   "ratio_high": 1.2096666833428198,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0\", [\"split-K 4, 256 wg (one round)\", \"split-K 8, 512 wg (two rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "split-K 4, 256 wg (one round)",
+    "split-K 8, 512 wg (two rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0520671505685033,
+   "ratio_low": 1.0504932730020051,
+   "ratio_high": 1.0536433861611383,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0\", [\"split-K 4, 256 wg\", \"split-K 2, 128 wg\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0
+   },
+   "labels": [
+    "split-K 4, 256 wg",
+    "split-K 2, 128 wg"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1791536479649967,
+   "ratio_low": 1.1774766503145158,
+   "ratio_high": 1.1808330340459563,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=8 n=6144 k=16384 B_MiB=192.0 kernel=delivered strip, no split\", null, \"B read rate of the no-split delivered kernel (TB/s)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "B_MiB": 192.0,
+    "kernel": "delivered strip, no split"
+   },
+   "labels": null,
+   "what": "B read rate of the no-split delivered kernel (TB/s)",
+   "unit": "TB/s",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.402224514310732
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=4096 B_MiB=48.0\", [\"split-K 4, 256 wg (one round)\", \"split-K 8, 512 wg (two rounds)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 4096,
+    "B_MiB": 48.0
+   },
+   "labels": [
+    "split-K 4, 256 wg (one round)",
+    "split-K 8, 512 wg (two rounds)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1939473243210923,
+   "ratio_low": 1.192015381139756,
+   "ratio_high": 1.195882398673817,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=1024 k=8192 B_MiB=16.0\", [\"split-K 2, 64 wg\", \"split-K 8, 256 wg\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 1024,
+    "k": 8192,
+    "B_MiB": 16.0
+   },
+   "labels": [
+    "split-K 2, 64 wg",
+    "split-K 8, 256 wg"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6282085096678971,
+   "ratio_low": 0.6266810958458718,
+   "ratio_high": 0.6297396462653486,
+   "median": null
+  }
+ ]
+}

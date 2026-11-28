@@ -1,0 +1,489 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=64 k=8192 split_k=16 tiles_split1=1 b_mib=1.0 k_steps_per_split=4\", [\"split 16, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 64,
+    "k": 8192,
+    "split_k": 16,
+    "tiles_split1": 1,
+    "b_mib": 1.0,
+    "k_steps_per_split": 4
+   },
+   "labels": [
+    "split 16, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.06248187716197,
+   "ratio_low": 5.047126340421293,
+   "ratio_high": 5.077884132073083,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=64 k=8192 split_k=16 tiles_split1=1 b_mib=1.0 k_steps_per_split=4 reduce=atomic+zero\", [\"split 16, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 64,
+    "k": 8192,
+    "split_k": 16,
+    "tiles_split1": 1,
+    "b_mib": 1.0,
+    "k_steps_per_split": 4,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 16, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.3712352574339284,
+   "ratio_low": 3.3600263796531045,
+   "ratio_high": 3.3824815274631783,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=1024 k=1536 split_k=4 tiles_split1=16 b_mib=3.0 k_steps_per_split=3\", [\"split 4, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 1024,
+    "k": 1536,
+    "split_k": 4,
+    "tiles_split1": 16,
+    "b_mib": 3.0,
+    "k_steps_per_split": 3
+   },
+   "labels": [
+    "split 4, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.12073406574246,
+   "ratio_low": 1.1167970177360922,
+   "ratio_high": 1.1246849930364318,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=1024 k=1536 split_k=4 tiles_split1=16 b_mib=3.0 k_steps_per_split=3 reduce=atomic+zero\", [\"split 4, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 1024,
+    "k": 1536,
+    "split_k": 4,
+    "tiles_split1": 16,
+    "b_mib": 3.0,
+    "k_steps_per_split": 3,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 4, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7821346411373146,
+   "ratio_low": 0.7809516703365706,
+   "ratio_high": 0.7833194038798245,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 split_k=2 tiles_split1=96 b_mib=192.0 k_steps_per_split=64\", [\"split 2, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 2,
+    "tiles_split1": 96,
+    "b_mib": 192.0,
+    "k_steps_per_split": 64
+   },
+   "labels": [
+    "split 2, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5562815383205935,
+   "ratio_low": 1.5543416873302798,
+   "ratio_high": 1.5582238102855843,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 split_k=2 tiles_split1=96 b_mib=192.0 k_steps_per_split=64 reduce=atomic+zero\", [\"split 2, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 2,
+    "tiles_split1": 96,
+    "b_mib": 192.0,
+    "k_steps_per_split": 64,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 2, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4676643264947153,
+   "ratio_low": 1.4655056617006956,
+   "ratio_high": 1.4698261709650848,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=8 n=6144 k=16384 split_k=2 tiles_split1=96 b_mib=192.0 k_steps_per_split=64 what=B read rate\", null, \"split-1 B read rate, TB/s\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 2,
+    "tiles_split1": 96,
+    "b_mib": 192.0,
+    "k_steps_per_split": 64,
+    "what": "B read rate"
+   },
+   "labels": null,
+   "what": "split-1 B read rate, TB/s",
+   "unit": "TB/s",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.1057240516603004
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 split_k=4 tiles_split1=96 b_mib=192.0 k_steps_per_split=32\", [\"split 4, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 4,
+    "tiles_split1": 96,
+    "b_mib": 192.0,
+    "k_steps_per_split": 32
+   },
+   "labels": [
+    "split 4, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.8553089776577745,
+   "ratio_low": 1.8539255444912914,
+   "ratio_high": 1.856693443167402,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=8 n=6144 k=16384 split_k=4 tiles_split1=96 b_mib=192.0 k_steps_per_split=32 reduce=atomic+zero\", [\"split 4, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 4,
+    "tiles_split1": 96,
+    "b_mib": 192.0,
+    "k_steps_per_split": 32,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 4, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7188889113065324,
+   "ratio_low": 1.7171327361465754,
+   "ratio_high": 1.72064688257178,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=512 k=512 split_k=4 tiles_split1=8 b_mib=0.5 k_steps_per_split=2\", [\"split 4, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 512,
+    "k": 512,
+    "split_k": 4,
+    "tiles_split1": 8,
+    "b_mib": 0.5,
+    "k_steps_per_split": 2
+   },
+   "labels": [
+    "split 4, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8036646437615556,
+   "ratio_low": 0.8012293069219879,
+   "ratio_high": 0.806107382808545,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=512 k=512 split_k=4 tiles_split1=8 b_mib=0.5 k_steps_per_split=2 reduce=atomic+zero\", [\"split 4, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 512,
+    "k": 512,
+    "split_k": 4,
+    "tiles_split1": 8,
+    "b_mib": 0.5,
+    "k_steps_per_split": 2,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 4, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5509709033562552,
+   "ratio_low": 0.5493427396346908,
+   "ratio_high": 0.552603892693802,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=3584 k=512 split_k=2 tiles_split1=56 b_mib=3.5 k_steps_per_split=4\", [\"split 2, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 3584,
+    "k": 512,
+    "split_k": 2,
+    "tiles_split1": 56,
+    "b_mib": 3.5,
+    "k_steps_per_split": 4
+   },
+   "labels": [
+    "split 2, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7800069412466178,
+   "ratio_low": 0.7787796080894451,
+   "ratio_high": 0.7812362086438027,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=64 n=3584 k=512 split_k=2 tiles_split1=56 b_mib=3.5 k_steps_per_split=4 reduce=atomic+zero\", [\"split 2, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 64,
+    "n": 3584,
+    "k": 512,
+    "split_k": 2,
+    "tiles_split1": 56,
+    "b_mib": 3.5,
+    "k_steps_per_split": 4,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 2, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5153655230250908,
+   "ratio_low": 0.5142514312751841,
+   "ratio_high": 0.5164820283811669,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=128 n=4096 k=4096 split_k=2 tiles_split1=128 b_mib=32.0 k_steps_per_split=32\", [\"split 2, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 4096,
+    "k": 4096,
+    "split_k": 2,
+    "tiles_split1": 128,
+    "b_mib": 32.0,
+    "k_steps_per_split": 32
+   },
+   "labels": [
+    "split 2, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5154088962335839,
+   "ratio_low": 1.5145492628402282,
+   "ratio_high": 1.5162690175407953,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=128 n=4096 k=4096 split_k=2 tiles_split1=128 b_mib=32.0 k_steps_per_split=32 reduce=atomic+zero\", [\"split 2, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 128,
+    "n": 4096,
+    "k": 4096,
+    "split_k": 2,
+    "tiles_split1": 128,
+    "b_mib": 32.0,
+    "k_steps_per_split": 32,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 2, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2583211034625335,
+   "ratio_low": 1.2572126265220467,
+   "ratio_high": 1.2594305577405855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=4096 k=4096 split_k=2 tiles_split1=256 b_mib=32.0 k_steps_per_split=32\", [\"split 2, fixed-order fold launch\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 4096,
+    "k": 4096,
+    "split_k": 2,
+    "tiles_split1": 256,
+    "b_mib": 32.0,
+    "k_steps_per_split": 32
+   },
+   "labels": [
+    "split 2, fixed-order fold launch",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.377307098241777,
+   "ratio_low": 1.3725996550331705,
+   "ratio_high": 1.3820306860133527,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm m=256 n=4096 k=4096 split_k=2 tiles_split1=256 b_mib=32.0 k_steps_per_split=32 reduce=atomic+zero\", [\"split 2, zeroing + fp32 atomics + cast\", \"split 1, one launch\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "m": 256,
+    "n": 4096,
+    "k": 4096,
+    "split_k": 2,
+    "tiles_split1": 256,
+    "b_mib": 32.0,
+    "k_steps_per_split": 32,
+    "reduce": "atomic+zero"
+   },
+   "labels": [
+    "split 2, zeroing + fp32 atomics + cast",
+    "split 1, one launch"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.107121098417333,
+   "ratio_low": 1.1053616571642935,
+   "ratio_high": 1.1088833402320737,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=8 n=6144 k=16384 split_k=4 reduce=atomic what=bitwise\", null, \"fraction of bf16 outputs differing between runs, atomic\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 4,
+    "reduce": "atomic",
+    "what": "bitwise"
+   },
+   "labels": null,
+   "what": "fraction of bf16 outputs differing between runs, atomic",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.138021075865254e-05
+  },
+  {
+   "key": "[\"value\", \"op=gemm m=8 n=6144 k=16384 split_k=4 reduce=fixed what=bitwise\", null, \"fraction of bf16 outputs differing between runs, fixed\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "m": 8,
+    "n": 6144,
+    "k": 16384,
+    "split_k": 4,
+    "reduce": "fixed",
+    "what": "bitwise"
+   },
+   "labels": null,
+   "what": "fraction of bf16 outputs differing between runs, fixed",
+   "unit": "fraction",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

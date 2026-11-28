@@ -1,0 +1,147 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=TP 896 experts inter 384 arm=delivered (load_op, no alignment)\", null, \"stage-1 ds_read2_b32 (all stage-1 kernels compiled)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "TP 896 experts inter 384",
+    "arm": "delivered (load_op, no alignment)"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read2_b32 (all stage-1 kernels compiled)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=TP 896 experts inter 384 arm=delivered (load_op, no alignment)\", null, \"stage-1 ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "TP 896 experts inter 384",
+    "arm": "delivered (load_op, no alignment)"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read_b128",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 460.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=TP 896 experts inter 384 arm=alignment=16 on C-shuffle load_op\", null, \"stage-1 ds_read2_b32 (all stage-1 kernels compiled)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "TP 896 experts inter 384",
+    "arm": "alignment=16 on C-shuffle load_op"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read2_b32 (all stage-1 kernels compiled)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=TP 896 experts inter 384 arm=alignment=16 on C-shuffle load_op\", null, \"stage-1 ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "TP 896 experts inter 384",
+    "arm": "alignment=16 on C-shuffle load_op"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read_b128",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 460.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=EP8 112 local inter 3072 arm=delivered (load_op, no alignment)\", null, \"stage-1 ds_read2_b32 (all stage-1 kernels compiled)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "EP8 112 local inter 3072",
+    "arm": "delivered (load_op, no alignment)"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read2_b32 (all stage-1 kernels compiled)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.0
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=9397 place=EP8 112 local inter 3072 arm=delivered (load_op, no alignment)\", null, \"stage-1 ds_read_b128\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "place": "EP8 112 local inter 3072",
+    "arm": "delivered (load_op, no alignment)"
+   },
+   "labels": null,
+   "what": "stage-1 ds_read_b128",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1280.0
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=9397 model_dim=3584 n_experts=896 topk=16 inter_dim=384\", [\"alignment=16 on C-shuffle load_op\", \"delivered C-shuffle load_op (no alignment)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 9397,
+    "model_dim": 3584,
+    "n_experts": 896,
+    "topk": 16,
+    "inter_dim": 384
+   },
+   "labels": [
+    "alignment=16 on C-shuffle load_op",
+    "delivered C-shuffle load_op (no alignment)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999712670627912,
+   "ratio_low": 0.9991698793237092,
+   "ratio_high": 1.0007732975577464,
+   "median": null
+  }
+ ]
+}

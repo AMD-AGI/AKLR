@@ -1,0 +1,643 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd value_attrs_key=passthrough\", null, \"of the 2 value_attrs entries, how many reach the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "value_attrs_key": "passthrough"
+   },
+   "labels": null,
+   "what": "of the 2 value_attrs entries, how many reach the LLVM IR",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd value_attrs_key=passthrough\", null, \"last dumped stage whose MLIR still holds a passthrough attribute (11 = convert-gpu-to-rocdl; -1 none)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "value_attrs_key": "passthrough"
+   },
+   "labels": null,
+   "what": "last dumped stage whose MLIR still holds a passthrough attribute (11 = convert-gpu-to-rocdl; -1 none)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd value_attrs_key=llvm.passthrough\", null, \"of the 2 value_attrs entries, how many reach the LLVM IR\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "value_attrs_key": "llvm.passthrough"
+   },
+   "labels": null,
+   "what": "of the 2 value_attrs entries, how many reach the LLVM IR",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd value_attrs_key=llvm.passthrough\", null, \"last dumped stage whose MLIR still holds a passthrough attribute (11 = convert-gpu-to-rocdl; -1 none)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "value_attrs_key": "llvm.passthrough"
+   },
+   "labels": null,
+   "what": "last dumped stage whose MLIR still holds a passthrough attribute (11 = convert-gpu-to-rocdl; -1 none)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd value_attrs_key=llvm.passthrough attr=denormal-fp-math-f32=preserve-sign\", null, \".amdhsa_float_denorm_mode_32 in the ISA (3 = denormals kept, 0 = flushed)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "value_attrs_key": "llvm.passthrough",
+    "attr": "denormal-fp-math-f32=preserve-sign"
+   },
+   "labels": null,
+   "what": ".amdhsa_float_denorm_mode_32 in the ISA (3 = denormals kept, 0 = flushed)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=none\", null, \".amdhsa_next_free_vgpr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "none"
+   },
+   "labels": null,
+   "what": ".amdhsa_next_free_vgpr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=int 2\", null, \".amdhsa_next_free_vgpr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "int 2"
+   },
+   "labels": null,
+   "what": ".amdhsa_next_free_vgpr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=int 2\", null, \"LLVM IR carries \\\"amdgpu-waves-per-eu\\\"=\\\"2\\\" (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "int 2"
+   },
+   "labels": null,
+   "what": "LLVM IR carries \"amdgpu-waves-per-eu\"=\"2\" (1 = yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=tuple (2,2)\", null, \".amdhsa_next_free_vgpr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "tuple (2,2)"
+   },
+   "labels": null,
+   "what": ".amdhsa_next_free_vgpr",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 169.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=int 4\", null, \".amdhsa_next_free_vgpr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "int 4"
+   },
+   "labels": null,
+   "what": ".amdhsa_next_free_vgpr",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd waves_per_eu=tuple (4,4)\", null, \".amdhsa_next_free_vgpr\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "waves_per_eu": "tuple (4,4)"
+   },
+   "labels": null,
+   "what": ".amdhsa_next_free_vgpr",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 97.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=static (128,1,1)\", null, \"\\\"amdgpu-flat-work-group-size\\\" min\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "static (128,1,1)"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" min",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=static (128,1,1)\", null, \"\\\"amdgpu-flat-work-group-size\\\" max\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "static (128,1,1)"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" max",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 128.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32\", null, \"\\\"amdgpu-flat-work-group-size\\\" min\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" min",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32\", null, \"\\\"amdgpu-flat-work-group-size\\\" max\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" max",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=static (512,1,1)\", null, \"\\\"amdgpu-flat-work-group-size\\\" min\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "static (512,1,1)"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" min",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=static (512,1,1)\", null, \"\\\"amdgpu-flat-work-group-size\\\" max\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "static (512,1,1)"
+   },
+   "labels": null,
+   "what": "\"amdgpu-flat-work-group-size\" max",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 512.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32 launch_block=256\", null, \"FlyDSL launch call returned without raising (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32",
+    "launch_block": 256
+   },
+   "labels": null,
+   "what": "FlyDSL launch call returned without raising (1 = yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32 launch_block=256\", null, \"kernel ran and C == A + B (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32",
+    "launch_block": 256
+   },
+   "labels": null,
+   "what": "kernel ran and C == A + B (1 = yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32 launch_block=512\", null, \"FlyDSL launch call returned without raising (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32",
+    "launch_block": 512
+   },
+   "labels": null,
+   "what": "FlyDSL launch call returned without raising (1 = yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd block=runtime Int32 launch_block=512\", null, \"kernel ran and C == A + B (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "block": "runtime Int32",
+    "launch_block": 512
+   },
+   "labels": null,
+   "what": "kernel ran and C == A + B (1 = yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd body=exp2 fastmath=fast lanes=4\", null, \"v_exp_f32 in the ISA (4 lanes of f32 per thread)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "body": "exp2 fastmath=fast",
+    "lanes": 4
+   },
+   "labels": null,
+   "what": "v_exp_f32 in the ISA (4 lanes of f32 per thread)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd body=exp2 fastmath=fast lanes=4\", null, \"v_cndmask + v_ldexp in the ISA (range scaling)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "body": "exp2 fastmath=fast",
+    "lanes": 4
+   },
+   "labels": null,
+   "what": "v_cndmask + v_ldexp in the ISA (range scaling)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd body=exp2 default lanes=4\", null, \"v_exp_f32 in the ISA (4 lanes of f32 per thread)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "body": "exp2 default",
+    "lanes": 4
+   },
+   "labels": null,
+   "what": "v_exp_f32 in the ISA (4 lanes of f32 per thread)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd body=exp2 default lanes=4\", null, \"v_cndmask + v_ldexp in the ISA (range scaling)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "body": "exp2 default",
+    "lanes": 4
+   },
+   "labels": null,
+   "what": "v_cndmask + v_ldexp in the ISA (range scaling)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd compile_only=True\", null, \"flyc.compile returned None (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "compile_only": true
+   },
+   "labels": null,
+   "what": "flyc.compile returned None (1 = yes)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_compile flydsl=0.5.0 kernel=vectorAdd compile_only=False\", null, \"flyc.compile returned None (1 = yes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_compile",
+    "flydsl": "0.5.0",
+    "kernel": "vectorAdd",
+    "compile_only": false
+   },
+   "labels": null,
+   "what": "flyc.compile returned None (1 = yes)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=1024 n=1024 mib_per_tensor=4\", [\"no waves_per_eu\", \"waves_per_eu int 2 (lower bound)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 1024,
+    "n": 1024,
+    "mib_per_tensor": 4
+   },
+   "labels": [
+    "no waves_per_eu",
+    "waves_per_eu int 2 (lower bound)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008248052003768,
+   "ratio_low": 0.9999381184850491,
+   "ratio_high": 1.0017122781776906,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=1024 n=1024 mib_per_tensor=4\", [\"waves_per_eu int 2 (lower bound)\", \"waves_per_eu tuple (2,2) (exact)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 1024,
+    "n": 1024,
+    "mib_per_tensor": 4
+   },
+   "labels": [
+    "waves_per_eu int 2 (lower bound)",
+    "waves_per_eu tuple (2,2) (exact)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1244947837173558,
+   "ratio_low": 1.1202770502502202,
+   "ratio_high": 1.12872839653826,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=4096 n=4096 mib_per_tensor=64\", [\"no waves_per_eu\", \"waves_per_eu int 2 (lower bound)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 4096,
+    "n": 4096,
+    "mib_per_tensor": 64
+   },
+   "labels": [
+    "no waves_per_eu",
+    "waves_per_eu int 2 (lower bound)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9998690537118633,
+   "ratio_low": 0.9995420799019178,
+   "ratio_high": 1.0001961344826606,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=4096 n=4096 mib_per_tensor=64\", [\"waves_per_eu int 2 (lower bound)\", \"waves_per_eu tuple (2,2) (exact)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 4096,
+    "n": 4096,
+    "mib_per_tensor": 64
+   },
+   "labels": [
+    "waves_per_eu int 2 (lower bound)",
+    "waves_per_eu tuple (2,2) (exact)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.184162654737246,
+   "ratio_low": 1.173292639791563,
+   "ratio_high": 1.1951333753559314,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=8192 n=16384 mib_per_tensor=512\", [\"no waves_per_eu\", \"waves_per_eu int 2 (lower bound)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 8192,
+    "n": 16384,
+    "mib_per_tensor": 512
+   },
+   "labels": [
+    "no waves_per_eu",
+    "waves_per_eu int 2 (lower bound)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000228451425417,
+   "ratio_low": 0.9991783864184054,
+   "ratio_high": 1.0008680175635978,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=elementwise_add_f32 kernel=vectorAdd m=8192 n=16384 mib_per_tensor=512\", [\"waves_per_eu int 2 (lower bound)\", \"waves_per_eu tuple (2,2) (exact)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "elementwise_add_f32",
+    "kernel": "vectorAdd",
+    "m": 8192,
+    "n": 16384,
+    "mib_per_tensor": 512
+   },
+   "labels": [
+    "waves_per_eu int 2 (lower bound)",
+    "waves_per_eu tuple (2,2) (exact)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.140797013514081,
+   "ratio_low": 1.1322728907138064,
+   "ratio_high": 1.1493853087149406,
+   "median": null
+  }
+ ]
+}

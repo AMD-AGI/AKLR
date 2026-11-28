@@ -1,0 +1,660 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=14 c_mib=2 pieces=8 tiles=32 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 14,
+    "c_mib": 2,
+    "pieces": 8,
+    "tiles": 32,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8162354428300507,
+   "ratio_low": 0.8158497020608909,
+   "ratio_high": 0.81662136598077,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=14 c_mib=2 pieces=8 tiles=32 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 14,
+    "c_mib": 2,
+    "pieces": 8,
+    "tiles": 32,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0700275165009288,
+   "ratio_low": 1.0696235455951477,
+   "ratio_high": 1.0704316399767362,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=14 c_mib=2 pieces=8 tiles=32 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 14,
+    "c_mib": 2,
+    "pieces": 8,
+    "tiles": 32,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3385555095503978,
+   "ratio_low": 1.337898384879066,
+   "ratio_high": 1.3392129569763116,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8065712373226832,
+   "ratio_low": 0.8043861252818172,
+   "ratio_high": 0.8087622852126158,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=next XCD\", [\"nt band stores, fold R4 next XCD\", \"default band stores, fold R4 next XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "next XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 next XCD",
+    "default band stores, fold R4 next XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8059738498451422,
+   "ratio_low": 0.8038666921401861,
+   "ratio_high": 0.8080865309952626,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0326831391111193,
+   "ratio_low": 1.0314327832411458,
+   "ratio_high": 1.0339350107267886,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=next XCD\", [\"sc1 band stores, fold R4 next XCD\", \"default band stores, fold R4 next XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "next XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 next XCD",
+    "default band stores, fold R4 next XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0326299026366046,
+   "ratio_low": 1.0313554882849716,
+   "ratio_high": 1.0339058917429738,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=pieces spread over XCDs\", [\"nt band stores, pieces spread over XCDs\", \"default band stores, pieces spread over XCDs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "pieces spread over XCDs"
+   },
+   "labels": [
+    "nt band stores, pieces spread over XCDs",
+    "default band stores, pieces spread over XCDs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8094395724915092,
+   "ratio_low": 0.8081351905985033,
+   "ratio_high": 0.8107460597403302,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=pieces spread over XCDs\", [\"sc1 band stores, pieces spread over XCDs\", \"default band stores, pieces spread over XCDs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "pieces spread over XCDs"
+   },
+   "labels": [
+    "sc1 band stores, pieces spread over XCDs",
+    "default band stores, pieces spread over XCDs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0401283101360315,
+   "ratio_low": 1.0399136241762557,
+   "ratio_high": 1.040343040416855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=same XCD\", [\"default band stores, pieces spread over XCDs\", \"default band stores, pieces of a tile on one XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "default band stores, pieces spread over XCDs",
+    "default band stores, pieces of a tile on one XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0018714432664921,
+   "ratio_low": 1.0013633362623704,
+   "ratio_high": 1.0023798080918445,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=56 c_mib=8 pieces=8 tiles=128 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 56,
+    "c_mib": 8,
+    "pieces": 8,
+    "tiles": 128,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0522643385560562,
+   "ratio_low": 1.0517485686591521,
+   "ratio_high": 1.05278036138279,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=112 c_mib=16 pieces=8 tiles=256 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 112,
+    "c_mib": 16,
+    "pieces": 8,
+    "tiles": 256,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8760481616422241,
+   "ratio_low": 0.872830035720802,
+   "ratio_high": 0.8792781527997429,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=112 c_mib=16 pieces=8 tiles=256 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 112,
+    "c_mib": 16,
+    "pieces": 8,
+    "tiles": 256,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0290113465054345,
+   "ratio_low": 1.0288112251283088,
+   "ratio_high": 1.0292115068095902,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=112 c_mib=16 pieces=8 tiles=256 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 112,
+    "c_mib": 16,
+    "pieces": 8,
+    "tiles": 256,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9827479859609755,
+   "ratio_low": 0.9825494444449665,
+   "ratio_high": 0.9829465675958139,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8890650609930606,
+   "ratio_low": 0.8844662238283626,
+   "ratio_high": 0.8936878100977486,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=next XCD\", [\"nt band stores, fold R4 next XCD\", \"default band stores, fold R4 next XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "next XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 next XCD",
+    "default band stores, fold R4 next XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9059940158008161,
+   "ratio_low": 0.9011323665921708,
+   "ratio_high": 0.9108818938232341,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0116791320620102,
+   "ratio_low": 1.0110913875078482,
+   "ratio_high": 1.0122672182704135,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=next XCD\", [\"sc1 band stores, fold R4 next XCD\", \"default band stores, fold R4 next XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "next XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 next XCD",
+    "default band stores, fold R4 next XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0110950197540591,
+   "ratio_low": 1.010451475743691,
+   "ratio_high": 1.011738973629624,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=pieces spread over XCDs\", [\"nt band stores, pieces spread over XCDs\", \"default band stores, pieces spread over XCDs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "pieces spread over XCDs"
+   },
+   "labels": [
+    "nt band stores, pieces spread over XCDs",
+    "default band stores, pieces spread over XCDs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.893227827814702,
+   "ratio_low": 0.8899008289221229,
+   "ratio_high": 0.8965672650838638,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=pieces spread over XCDs\", [\"sc1 band stores, pieces spread over XCDs\", \"default band stores, pieces spread over XCDs\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "pieces spread over XCDs"
+   },
+   "labels": [
+    "sc1 band stores, pieces spread over XCDs",
+    "default band stores, pieces spread over XCDs"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0104252763578885,
+   "ratio_low": 1.0100583147019353,
+   "ratio_high": 1.0107923713337257,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=same XCD\", [\"default band stores, pieces spread over XCDs\", \"default band stores, pieces of a tile on one XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "default band stores, pieces spread over XCDs",
+    "default band stores, pieces of a tile on one XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9942171129803028,
+   "ratio_low": 0.9936705090867957,
+   "ratio_high": 0.9947640175527711,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=224 c_mib=32 pieces=8 tiles=512 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 224,
+    "c_mib": 32,
+    "pieces": 8,
+    "tiles": 512,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9990383360279224,
+   "ratio_low": 0.9983489737116255,
+   "ratio_high": 0.9997281743505214,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=336 c_mib=48 pieces=8 tiles=768 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 336,
+    "c_mib": 48,
+    "pieces": 8,
+    "tiles": 768,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.127108477091962,
+   "ratio_low": 1.1261546979707016,
+   "ratio_high": 1.1280630640015428,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=336 c_mib=48 pieces=8 tiles=768 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 336,
+    "c_mib": 48,
+    "pieces": 8,
+    "tiles": 768,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0219537829922987,
+   "ratio_low": 1.0217117200762136,
+   "ratio_high": 1.0221959032576868,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=336 c_mib=48 pieces=8 tiles=768 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 336,
+    "c_mib": 48,
+    "pieces": 8,
+    "tiles": 768,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9856786097435922,
+   "ratio_low": 0.9854173574908371,
+   "ratio_high": 0.9859399312591213,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=448 c_mib=64 pieces=8 tiles=1024 fold_xcd=same XCD\", [\"nt band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 448,
+    "c_mib": 64,
+    "pieces": 8,
+    "tiles": 1024,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "nt band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1941364216401782,
+   "ratio_low": 1.1922096662312736,
+   "ratio_high": 1.1960662909194957,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=448 c_mib=64 pieces=8 tiles=1024 fold_xcd=same XCD\", [\"sc1 band stores, fold R4 same XCD\", \"default band stores, fold R4 same XCD\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 448,
+    "c_mib": 64,
+    "pieces": 8,
+    "tiles": 1024,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "sc1 band stores, fold R4 same XCD",
+    "default band stores, fold R4 same XCD"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0098960100875298,
+   "ratio_low": 1.009578815767175,
+   "ratio_high": 1.0102133040655195,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=split_k_band_fold_microbench band_mib=448 c_mib=64 pieces=8 tiles=1024 fold_xcd=same XCD\", [\"fold R8 workgroups per tile\", \"fold R4 workgroups per tile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "split_k_band_fold_microbench",
+    "band_mib": 448,
+    "c_mib": 64,
+    "pieces": 8,
+    "tiles": 1024,
+    "fold_xcd": "same XCD"
+   },
+   "labels": [
+    "fold R8 workgroups per tile",
+    "fold R4 workgroups per tile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0130885425120413,
+   "ratio_low": 1.0114175007246629,
+   "ratio_high": 1.0147623451579704,
+   "median": null
+  }
+ ]
+}

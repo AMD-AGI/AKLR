@@ -1,0 +1,388 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=MX/OCP word count in guide\", null, \"occurrences of MX/OCP\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "MX/OCP word count in guide"
+   },
+   "labels": null,
+   "what": "occurrences of MX/OCP",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=7.2 block size 32\", null, \"7.2 block size 32\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "7.2 block size 32"
+   },
+   "labels": null,
+   "what": "7.2 block size 32",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=7.2 8-bit exponent (bias 127), 0xFF is NaN\", null, \"7.2 8-bit exponent (bias 127), 0xFF is NaN\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "7.2 8-bit exponent (bias 127), 0xFF is NaN"
+   },
+   "labels": null,
+   "what": "7.2 8-bit exponent (bias 127), 0xFF is NaN",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=7.2.1 exists\", null, \"7.2.1 exists\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "7.2.1 exists"
+   },
+   "labels": null,
+   "what": "7.2.1 exists",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=6.7.1 E8M0, bias of 127\", null, \"6.7.1 E8M0, bias of 127\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "6.7.1 E8M0, bias of 127"
+   },
+   "labels": null,
+   "what": "6.7.1 E8M0, bias of 127",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=ch12_10 F8F6F4 codes 0..4 via CBSZ/BLGP\", null, \"ch12_10 F8F6F4 codes 0..4 via CBSZ/BLGP\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "ch12_10 F8F6F4 codes 0..4 via CBSZ/BLGP"
+   },
+   "labels": null,
+   "what": "ch12_10 F8F6F4 codes 0..4 via CBSZ/BLGP",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=Table 31 and Table 32 in 7.3\", null, \"Table 31 and Table 32 in 7.3\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "Table 31 and Table 32 in 7.3"
+   },
+   "labels": null,
+   "what": "Table 31 and Table 32 in 7.3",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=SDWA byte selection for VOP1 8-bit sources\", null, \"SDWA byte selection for VOP1 8-bit sources\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "SDWA byte selection for VOP1 8-bit sources"
+   },
+   "labels": null,
+   "what": "SDWA byte selection for VOP1 8-bit sources",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=E8M0 scale from VGPR or inline constant\", null, \"E8M0 scale from VGPR or inline constant\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "E8M0 scale from VGPR or inline constant"
+   },
+   "labels": null,
+   "what": "E8M0 scale from VGPR or inline constant",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=FP4/FP6 saturation\", null, \"FP4/FP6 saturation\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "FP4/FP6 saturation"
+   },
+   "labels": null,
+   "what": "FP4/FP6 saturation",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=OP_SEL[3:2] byte steering\", null, \"OP_SEL[3:2] byte steering\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "OP_SEL[3:2] byte steering"
+   },
+   "labels": null,
+   "what": "OP_SEL[3:2] byte steering",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=FP16_OVFL table F32->FP8/BF8\", null, \"FP16_OVFL table F32->FP8/BF8\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "FP16_OVFL table F32->FP8/BF8"
+   },
+   "labels": null,
+   "what": "FP16_OVFL table F32->FP8/BF8",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=SH_MEM_CONFIG bit[8] quote\", null, \"SH_MEM_CONFIG bit[8] quote\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "SH_MEM_CONFIG bit[8] quote"
+   },
+   "labels": null,
+   "what": "SH_MEM_CONFIG bit[8] quote",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=Table 41 DFMT 0-15\", null, \"Table 41 DFMT 0-15\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "Table 41 DFMT 0-15"
+   },
+   "labels": null,
+   "what": "Table 41 DFMT 0-15",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=Table 41 NFMT 0-7\", null, \"Table 41 NFMT 0-7\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "Table 41 NFMT 0-7"
+   },
+   "labels": null,
+   "what": "Table 41 NFMT 0-7",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=Table 97 skips DFMT 7\", null, \"Table 97 skips DFMT 7\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "Table 97 skips DFMT 7"
+   },
+   "labels": null,
+   "what": "Table 97 skips DFMT 7",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=NFMT field is 3 bits (cannot hold 9)\", null, \"NFMT field is 3 bits (cannot hold 9)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "NFMT field is 3 bits (cannot hold 9)"
+   },
+   "labels": null,
+   "what": "NFMT field is 3 bits (cannot hold 9)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=9.1.11 figure x393.png on page 95\", null, \"9.1.11 figure x393.png on page 95\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "9.1.11 figure x393.png on page 95"
+   },
+   "labels": null,
+   "what": "9.1.11 figure x393.png on page 95",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=decode format=e8m0 code=0x7F\", null, \"E8M0 0x7F (bias 127)\"]",
+   "kind": "value",
+   "place": {
+    "op": "decode",
+    "format": "e8m0",
+    "code": "0x7F"
+   },
+   "labels": null,
+   "what": "E8M0 0x7F (bias 127)",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=decode format=e8m0 code=0x80\", null, \"E8M0 0x80\"]",
+   "kind": "value",
+   "place": {
+    "op": "decode",
+    "format": "e8m0",
+    "code": "0x80"
+   },
+   "labels": null,
+   "what": "E8M0 0x80",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=isa_guide_text pointer=E8M0 0xFF decodes as NaN (torch)\", null, \"E8M0 0xFF decodes as NaN (torch)\"]",
+   "kind": "value",
+   "place": {
+    "op": "isa_guide_text",
+    "pointer": "E8M0 0xFF decodes as NaN (torch)"
+   },
+   "labels": null,
+   "what": "E8M0 0xFF decodes as NaN (torch)",
+   "unit": "count",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=decode format=e4m3fn code=max\", null, \"FP8 E4M3 max\"]",
+   "kind": "value",
+   "place": {
+    "op": "decode",
+    "format": "e4m3fn",
+    "code": "max"
+   },
+   "labels": null,
+   "what": "FP8 E4M3 max",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 448.0
+  },
+  {
+   "key": "[\"value\", \"op=decode format=e5m2 code=max\", null, \"BF8 E5M2 max\"]",
+   "kind": "value",
+   "place": {
+    "op": "decode",
+    "format": "e5m2",
+    "code": "max"
+   },
+   "labels": null,
+   "what": "BF8 E5M2 max",
+   "unit": "value",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 57344.0
+  }
+ ]
+}

@@ -1,0 +1,1672 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0185932954752517,
+   "ratio_low": 1.0149031073525427,
+   "ratio_high": 1.0222969011235177,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0070923651877426,
+   "ratio_low": 1.007088652885627,
+   "ratio_high": 1.0070960775035422,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.0246875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.36515625
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0462698752490232,
+   "ratio_low": 1.0440642039426655,
+   "ratio_high": 1.0484802062170122,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0467257504506098,
+   "ratio_low": 1.0466825759137577,
+   "ratio_high": 1.0467689267683653,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.036875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.534375
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0280577846821284,
+   "ratio_low": 1.0272359150693398,
+   "ratio_high": 1.0288803118553183,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0087738617530413,
+   "ratio_low": 1.0087318479452587,
+   "ratio_high": 1.008815877310704,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.276875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.48953125
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0761637048201036,
+   "ratio_low": 1.0750158592687737,
+   "ratio_high": 1.0773127759807102,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1108584541738784,
+   "ratio_low": 1.1107820558424928,
+   "ratio_high": 1.110934857759855,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 18.03625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0346875
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0343046849783653,
+   "ratio_low": 1.0333049020764247,
+   "ratio_high": 1.0353054352287128,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0086643202549526,
+   "ratio_low": 1.0085313812081076,
+   "ratio_high": 1.0087972768250897,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.2765625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.48625
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0514275843056688,
+   "ratio_low": 1.0499309791635087,
+   "ratio_high": 1.0529263227565855,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0525802334716052,
+   "ratio_low": 1.0523706082577617,
+   "ratio_high": 1.052789900441395,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 19.0315625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.031875
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0131532422822258,
+   "ratio_low": 1.0099039538592463,
+   "ratio_high": 1.0164129850411998,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0058095475759528,
+   "ratio_low": 1.0057691519807848,
+   "ratio_high": 1.005849944793565,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0328125
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.218125
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0307378265645484,
+   "ratio_low": 1.0300868274581279,
+   "ratio_high": 1.0313892370924387,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.011359623141262,
+   "ratio_low": 1.0112421547986508,
+   "ratio_high": 1.011477105129281,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.2834375
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.4696875
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=launch time\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0350375191944359,
+   "ratio_low": 1.0340559500883337,
+   "ratio_high": 1.0360200200469392,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_16x16x128_f8f6f4\", \"scaled v_mfma_scale_f32_16x16x128_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_16x16x128_f8f6f4",
+    "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0114794453979197,
+   "ratio_low": 1.011352827190322,
+   "ratio_high": 1.0116060794577206,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.281171875
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=16x16x128 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=12800 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_16x16x128_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "16x16x128",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 12800,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_16x16x128_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 16.468125
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0109736846928088,
+   "ratio_low": 1.009168463965701,
+   "ratio_high": 1.0127821346348496,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000160104669935,
+   "ratio_low": 0.9999860680100148,
+   "ratio_high": 1.0000459538205355,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.07
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.0715625
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0080360059328202,
+   "ratio_low": 1.0069354919843763,
+   "ratio_high": 1.0091377226702811,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999833959296414,
+   "ratio_low": 0.9998947400656203,
+   "ratio_high": 1.000072059654352,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.070625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.070625
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0165717729692048,
+   "ratio_low": 1.0159441172533066,
+   "ratio_high": 1.0171998164541654,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0154225833650783,
+   "ratio_low": 1.0152939094744162,
+   "ratio_high": 1.0155512735633039,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.0703125
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.8103125
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0154129298908736,
+   "ratio_low": 1.0149138754423639,
+   "ratio_high": 1.0159122297349275,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0151365235623,
+   "ratio_low": 1.015056751021243,
+   "ratio_high": 1.0152163023726208,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.070625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.57
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0168467355499606,
+   "ratio_low": 1.0161875965992095,
+   "ratio_high": 1.0175063020439703,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0153504522927177,
+   "ratio_low": 1.0152984082362957,
+   "ratio_high": 1.015402499016911,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.08625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=2 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 2,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.8259375
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.018776557976908,
+   "ratio_low": 1.0181888168377566,
+   "ratio_high": 1.0193646383848087,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0150783040857645,
+   "ratio_low": 1.0149876931155006,
+   "ratio_high": 1.0151689231451393,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.06625
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=one dependent chain waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "one dependent chain",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 33.565625
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0097698798982238,
+   "ratio_low": 1.0085113178860445,
+   "ratio_high": 1.0110300125207774,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9999934573583941,
+   "ratio_low": 0.9999596887348381,
+   "ratio_high": 1.000027227122316,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0925
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp8 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp8",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.09375
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.017840529475826,
+   "ratio_low": 1.0172031404966808,
+   "ratio_high": 1.0184783178488528,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0155299721489814,
+   "ratio_low": 1.0154155975646673,
+   "ratio_high": 1.0156443596162428,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0925
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp6 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp6",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.59125
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=launch time\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "launch time"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0206148420902834,
+   "ratio_low": 1.0197365972432848,
+   "ratio_high": 1.0214938433228165,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA\", [\"unscaled v_mfma_f32_32x32x64_f8f6f4\", \"scaled v_mfma_scale_f32_32x32x64_f8f6f4\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA"
+   },
+   "labels": [
+    "unscaled v_mfma_f32_32x32x64_f8f6f4",
+    "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0155580551296193,
+   "ratio_low": 1.015373471629796,
+   "ratio_high": 1.015742672184651,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=unscaled v_mfma_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "unscaled v_mfma_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.09375
+  },
+  {
+   "key": "[\"value\", \"op=mfma_microbench mfma=32x32x64 operand=fp4 accumulators=independent waves_per_simd=1 mfma_per_wave=6400 ruler=s_memtime cycles per MFMA arm=scaled v_mfma_scale_f32_32x32x64_f8f6f4\", null, \"cycles per MFMA\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_microbench",
+    "mfma": "32x32x64",
+    "operand": "fp4",
+    "accumulators": "independent",
+    "waves_per_simd": 1,
+    "mfma_per_wave": 6400,
+    "ruler": "s_memtime cycles per MFMA",
+    "arm": "scaled v_mfma_scale_f32_32x32x64_f8f6f4"
+   },
+   "labels": null,
+   "what": "cycles per MFMA",
+   "unit": "cycles",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.5925
+  }
+ ]
+}

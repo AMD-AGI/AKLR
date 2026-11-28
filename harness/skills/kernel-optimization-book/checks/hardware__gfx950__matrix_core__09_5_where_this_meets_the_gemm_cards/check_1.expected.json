@@ -1,0 +1,1533 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 60.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 32.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 62.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 64.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lo32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lo32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lo32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=hi32\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=hi32\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "hi32"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lo16\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lo16\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lo16"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lane0\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=lane0\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "lane0"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=none\", null, \"lanes with D unwritten\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes with D unwritten",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 exec=none\", null, \"lanes whose D differs from full EXEC\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "exec": "none"
+   },
+   "labels": null,
+   "what": "lanes whose D differs from full EXEC",
+   "unit": "lanes",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 src2=inline 0\", null, \"D dwords different from host A.B\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "src2": "inline 0"
+   },
+   "labels": null,
+   "what": "D dwords different from host A.B",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 passes=8 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "passes": 8,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 passes=8 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 passes=8 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 passes=8 read=VALU v_mov of every D dword, 3 MFMAs queued ahead\", null, \"fewest s_nop waits after the last MFMA before reading its D\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword, 3 MFMAs queued ahead"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits after the last MFMA before reading its D",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_16x16x4 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_16x16x4",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 passes=16 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "passes": 16,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 passes=16 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "passes": 16,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 passes=16 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "passes": 16,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=f32_32x32x2 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "f32_32x32x2",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 passes=4 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "passes": 4,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 passes=4 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "passes": 4,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 passes=4 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "passes": 4,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 passes=4 read=VALU v_mov of every D dword, 3 MFMAs queued ahead\", null, \"fewest s_nop waits after the last MFMA before reading its D\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "passes": 4,
+    "read": "VALU v_mov of every D dword, 3 MFMAs queued ahead"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits after the last MFMA before reading its D",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_16x16x32 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_16x16x32",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 passes=8 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "passes": 8,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 passes=8 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 passes=8 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 448.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=bf16_32x32x16 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "bf16_32x32x16",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 passes=8 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "passes": 8,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 passes=8 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 passes=8 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 256.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 passes=8 read=VALU v_mov of every D dword, 3 MFMAs queued ahead\", null, \"fewest s_nop waits after the last MFMA before reading its D\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "passes": 8,
+    "read": "VALU v_mov of every D dword, 3 MFMAs queued ahead"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits after the last MFMA before reading its D",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 11.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_16x16x128 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_16x16x128",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 passes=16 read=VALU v_mov of D[0]\", null, \"fewest s_nop waits before D[0] reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "passes": 16,
+    "read": "VALU v_mov of D[0]"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before D[0] reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 passes=16 read=VALU v_mov of every D dword in order\", null, \"fewest s_nop waits before reading all of D in order reads the result\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "passes": 16,
+    "read": "VALU v_mov of every D dword in order"
+   },
+   "labels": null,
+   "what": "fewest s_nop waits before reading all of D in order reads the result",
+   "unit": "waits",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 7.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 passes=16 read=VALU v_mov of every D dword, w=0\", null, \"stale D dwords with 0 waits\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "passes": 16,
+    "read": "VALU v_mov of every D dword, w=0"
+   },
+   "labels": null,
+   "what": "stale D dwords with 0 waits",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1024.0
+  },
+  {
+   "key": "[\"value\", \"op=mfma_probe atom=fp8_32x32x64 chain=src2=D, 0 waits\", null, \"wrong D dwords after a K chain with no padding\"]",
+   "kind": "value",
+   "place": {
+    "op": "mfma_probe",
+    "atom": "fp8_32x32x64",
+    "chain": "src2=D, 0 waits"
+   },
+   "labels": null,
+   "what": "wrong D dwords after a K chain with no padding",
+   "unit": "dwords",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

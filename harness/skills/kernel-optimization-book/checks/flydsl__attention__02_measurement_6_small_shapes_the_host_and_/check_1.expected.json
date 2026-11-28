@@ -1,0 +1,316 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=flydsl_launch_host args=5 mode=back_to_back size=4096 flydsl=0.5.0\", [\"object returned by flyc.compile\", \"direct @flyc.jit launcher call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 5,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": [
+    "object returned by flyc.compile",
+    "direct @flyc.jit launcher call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1038.9036296778681,
+   "ratio_low": 1015.0614313762574,
+   "ratio_high": 1063.3058437600828,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=5 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per direct jit call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 5,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per direct jit call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5793.142037509824
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=5 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per compiled-object call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 5,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per compiled-object call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.572030249823001
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_launch_host args=8 mode=back_to_back size=4096 flydsl=0.5.0\", [\"object returned by flyc.compile\", \"direct @flyc.jit launcher call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": [
+    "object returned by flyc.compile",
+    "direct @flyc.jit launcher call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1047.5153750267566,
+   "ratio_low": 1028.4589617689398,
+   "ratio_high": 1066.9248863660255,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per direct jit call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per direct jit call",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5845.394737480092
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per compiled-object call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per compiled-object call",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.619190001198149
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_launch_host args=16 mode=back_to_back size=4096 flydsl=0.5.0\", [\"object returned by flyc.compile\", \"direct @flyc.jit launcher call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 16,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": [
+    "object returned by flyc.compile",
+    "direct @flyc.jit launcher call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 995.2909314306328,
+   "ratio_low": 971.8273487877858,
+   "ratio_high": 1019.3210135768376,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=16 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per direct jit call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 16,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per direct jit call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6040.571987477961
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=16 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per compiled-object call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 16,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per compiled-object call",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.986050499814155
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=back_to_back size=4096 flydsl=0.5.0\", null, \"host us per torch.add(out=) call\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per torch.add(out=) call",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.895949498859409
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_launch_host args=8 mode=back_to_back size=4096 flydsl=0.5.0\", [\"torch.add(out=)\", \"object returned by flyc.compile\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "back_to_back",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": [
+    "torch.add(out=)",
+    "object returned by flyc.compile"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1490132340517014,
+   "ratio_low": 1.1309153996666526,
+   "ratio_high": 1.1674006848037437,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=flydsl_launch_host args=8 mode=sync_each size=4096 flydsl=0.5.0\", [\"object returned by flyc.compile\", \"direct @flyc.jit launcher call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "sync_each",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": [
+    "object returned by flyc.compile",
+    "direct @flyc.jit launcher call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1063.8181948087765,
+   "ratio_low": 1033.6622549027973,
+   "ratio_high": 1094.8539005253963,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=sync_each size=4096 flydsl=0.5.0\", null, \"host us per direct @flyc.jit launcher call call, sync before each\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "sync_each",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per direct @flyc.jit launcher call call, sync before each",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5858.8842749031755
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=sync_each size=4096 flydsl=0.5.0\", null, \"host us per object returned by flyc.compile call, sync before each\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "sync_each",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per object returned by flyc.compile call, sync before each",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.300564138451591
+  },
+  {
+   "key": "[\"value\", \"op=flydsl_launch_host args=8 mode=sync_each size=4096 flydsl=0.5.0\", null, \"host us per torch.add(out=) call, sync before each\"]",
+   "kind": "value",
+   "place": {
+    "op": "flydsl_launch_host",
+    "args": 8,
+    "mode": "sync_each",
+    "size": 4096,
+    "flydsl": "0.5.0"
+   },
+   "labels": null,
+   "what": "host us per torch.add(out=) call, sync before each",
+   "unit": "us",
+   "outcome": false,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.824604078748962
+  }
+ ]
+}

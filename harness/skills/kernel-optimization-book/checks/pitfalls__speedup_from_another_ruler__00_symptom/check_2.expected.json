@@ -1,0 +1,321 @@
+{
+ "check": "check_2.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g3"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=1\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 1
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9780726803583261,
+   "ratio_low": 0.9763335958380013,
+   "ratio_high": 0.9798148626056795,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=2\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 2
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9920184441226768,
+   "ratio_low": 0.9911635981366578,
+   "ratio_high": 0.9928740273852275,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=4\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 4
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0152592832585452,
+   "ratio_low": 1.011752800572166,
+   "ratio_high": 1.0187779185387424,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=8\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 8
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0163033880154242,
+   "ratio_low": 1.0122897987180421,
+   "ratio_high": 1.0203328906402627,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=16\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 16
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0148528173435007,
+   "ratio_low": 1.011278551895055,
+   "ratio_high": 1.018439715684706,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=32\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 32
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0154195687872585,
+   "ratio_low": 1.014078124965727,
+   "ratio_high": 1.0167627870988238,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=64\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 64
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9567067785501077,
+   "ratio_low": 0.9558419466260183,
+   "ratio_high": 0.9575723929615734,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=128\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 128
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8072025025367773,
+   "ratio_low": 0.8056877996476854,
+   "ratio_high": 0.8087200530857732,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=256\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 256
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.862464963149325,
+   "ratio_low": 0.8619508776236351,
+   "ratio_high": 0.8629793552863714,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=512\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 512
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0059324774542304,
+   "ratio_low": 1.0051577654947788,
+   "ratio_high": 1.0067077865126062,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=1024\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 1024
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.917073823434445,
+   "ratio_low": 0.9167082394036665,
+   "ratio_high": 0.9174395532604479,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=2048\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 2048
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1095239202575928,
+   "ratio_low": 1.1089418009088046,
+   "ratio_high": 1.1101063451796183,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=4096\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 4096
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7270290217309096,
+   "ratio_low": 0.7257692836106455,
+   "ratio_high": 0.7282909464139938,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 stat=mean over 13 sizes of per-size speedup\", null, \"per-size speedup (baseline/kernel), its spread over the 13 sizes\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "stat": "mean over 13 sizes of per-size speedup"
+   },
+   "labels": null,
+   "what": "per-size speedup (baseline/kernel), its spread over the 13 sizes",
+   "unit": "x",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.9927709898920187
+  }
+ ]
+}

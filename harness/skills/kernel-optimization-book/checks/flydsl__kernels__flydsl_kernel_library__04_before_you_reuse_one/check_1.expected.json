@@ -1,0 +1,387 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm lookup=exact_row dtype=bf16\", null, \"FlyDSL dispatches of 24 gemm_a16w16 calls; lookup libtypes {'flydsl': 24}; shapes (m,n,k) e.g. [(1, 4, 10240), (2, 4, 10240), (8, 12, 2560), (32, 12, 2560), (2, 12, 7168), (4, 12, 7168)]\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lookup": "exact_row",
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "FlyDSL dispatches of 24 gemm_a16w16 calls; lookup libtypes {'flydsl': 24}; shapes (m,n,k) e.g. [(1, 4, 10240), (2, 4, 10240), (8, 12, 2560), (32, 12, 2560), (2, 12, 7168), (4, 12, 7168)]",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm lookup=padded_row_only dtype=bf16\", null, \"FlyDSL dispatches of 12 gemm_a16w16 calls; lookup libtypes {'flydsl': 12}; shapes (m,n,k) e.g. [(38, 4, 10240), (75, 12, 2560), (38, 12, 7168), (38, 24, 2560), (38, 32, 5120), (38, 32, 6144)]\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lookup": "padded_row_only",
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "FlyDSL dispatches of 12 gemm_a16w16 calls; lookup libtypes {'flydsl': 12}; shapes (m,n,k) e.g. [(38, 4, 10240), (75, 12, 2560), (38, 12, 7168), (38, 24, 2560), (38, 32, 5120), (38, 32, 6144)]",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 12.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm lookup=no_row dtype=bf16\", null, \"FlyDSL dispatches of 18 gemm_a16w16 calls; lookup libtypes {'torch': 12, 'skinny': 6}; shapes (m,n,k) e.g. [(777, 4, 10240), (3, 12, 2560), (3, 24, 2560), (777, 32, 6144), (3, 32, 8192), (777, 32, 8192)]\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "lookup": "no_row",
+    "dtype": "bf16"
+   },
+   "labels": null,
+   "what": "FlyDSL dispatches of 18 gemm_a16w16 calls; lookup libtypes {'torch': 12, 'skinny': 6}; shapes (m,n,k) e.g. [(777, 4, 10240), (3, 12, 2560), (3, 24, 2560), (777, 32, 6144), (3, 32, 8192), (777, 32, 8192)]",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm what=aiter split-K buffer builders, 2 calls each\", null, \"builders returning the same buffers on the second call (of 2: HGEMM, preshuffle)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "what": "aiter split-K buffer builders, 2 calls each"
+   },
+   "labels": null,
+   "what": "builders returning the same buffers on the second call (of 2: HGEMM, preshuffle)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 2.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm what=aiter HGEMM split-K 2 semaphore after 3 launches m=32 n=1024 k=4096\", null, \"int64 semaphore words left nonzero (before: 48; result ok=1.0; error=None)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "what": "aiter HGEMM split-K 2 semaphore after 3 launches",
+    "m": 32,
+    "n": 1024,
+    "k": 4096
+   },
+   "labels": null,
+   "what": "int64 semaphore words left nonzero (before: 48; result ok=1.0; error=None)",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 48.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=1 arm=dispatch-id tag, per-call scratch (delivered)\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.4 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 1,
+    "arm": "dispatch-id tag, per-call scratch (delivered)"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.4 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=1 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.4 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 1,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.4 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=16 arm=dispatch-id tag, per-call scratch (delivered)\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.5 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "arm": "dispatch-id tag, per-call scratch (delivered)"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.5 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=16 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 11 wrong, 40 graph replays: 11 wrong); worst SNR 21.6 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 11 wrong, 40 graph replays: 11 wrong); worst SNR 21.6 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 22.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=120 arm=dispatch-id tag, per-call scratch (delivered)\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 120,
+    "arm": "dispatch-id tag, per-call scratch (delivered)"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=120 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 5 wrong, 40 graph replays: 0 wrong); worst SNR 12.3 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 120,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 5 wrong, 40 graph replays: 0 wrong); worst SNR 12.3 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=384 arm=dispatch-id tag, per-call scratch (delivered)\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 384,
+    "arm": "dispatch-id tag, per-call scratch (delivered)"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=384 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 384,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 55.6 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=16 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 13 wrong, 40 graph replays: 14 wrong); worst SNR 19.5 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 13 wrong, 40 graph replays: 14 wrong); worst SNR 19.5 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 27.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=120 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 4 wrong, 40 graph replays: 0 wrong); worst SNR 13.2 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 120,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 4 wrong, 40 graph replays: 0 wrong); worst SNR 13.2 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=16 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 13 wrong, 40 graph replays: 16 wrong); worst SNR 19.4 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 13 wrong, 40 graph replays: 16 wrong); worst SNR 19.4 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 29.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=120 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 3 wrong, 40 graph replays: 0 wrong); worst SNR 11.0 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 120,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 3 wrong, 40 graph replays: 0 wrong); worst SNR 11.0 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=16 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 9 wrong, 40 graph replays: 11 wrong); worst SNR 21.4 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 16,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 9 wrong, 40 graph replays: 11 wrong); worst SNR 21.4 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 20.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=120 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 10 wrong, 40 graph replays: 0 wrong); worst SNR 9.8 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 120,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 10 wrong, 40 graph replays: 0 wrong); worst SNR 9.8 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 10.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1536 k=7168 m=384 arm=constant tag, per-call scratch\", null, \"wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 39.8 dB\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1536,
+    "k": 7168,
+    "m": 384,
+    "arm": "constant tag, per-call scratch"
+   },
+   "labels": null,
+   "what": "wrong outputs (SNR<30 dB) of 80 calls, A alternating (40 eager: 0 wrong, 40 graph replays: 0 wrong); worst SNR 39.8 dB",
+   "unit": "count",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  }
+ ]
+}

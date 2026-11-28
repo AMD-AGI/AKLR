@@ -1,0 +1,614 @@
+{
+ "check": "check_4.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=1 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.212949198165762,
+   "ratio_low": 4.200034513122445,
+   "ratio_high": 4.225903594570795,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=1 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.207581244795598,
+   "ratio_low": 4.194139403752545,
+   "ratio_high": 4.221066165734963,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=1 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.958109813181653,
+   "ratio_low": 2.947256823115223,
+   "ratio_high": 2.969002768341202,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=1 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.963372064909629,
+   "ratio_low": 2.9528351549717864,
+   "ratio_high": 2.9739465748031786,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=32 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.16093330670503,
+   "ratio_low": 5.1524252617567345,
+   "ratio_high": 5.16945540073219,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=32 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.311715128098047,
+   "ratio_low": 4.304194629908851,
+   "ratio_high": 4.3192487664674335,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=32 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.526788500988485,
+   "ratio_low": 4.506880734075422,
+   "ratio_high": 4.54678420437177,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=32 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 32,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9123416086859835,
+   "ratio_low": 2.9019175111680044,
+   "ratio_high": 2.922803151034371,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=256 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 256,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9446892982678277,
+   "ratio_low": 2.9406110202894427,
+   "ratio_high": 2.9487732323330444,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=256 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 256,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.3942531068940713,
+   "ratio_low": 2.3924826551825045,
+   "ratio_high": 2.39602486875067,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=256 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 256,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 3.7111564899698135,
+   "ratio_low": 3.7045917889174302,
+   "ratio_high": 3.71773282396379,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=256 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 256,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.7240210124150863,
+   "ratio_low": 2.7173976194482323,
+   "ratio_high": 2.73066054925948,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=4096 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4654185668224486,
+   "ratio_low": 1.4637728570230095,
+   "ratio_high": 1.4670661268821457,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=4096 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2412210945953024,
+   "ratio_low": 1.2399468977605388,
+   "ratio_high": 1.2424966008228928,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=4096 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.5154716317723955,
+   "ratio_low": 1.5105579489446654,
+   "ratio_high": 1.5204012982828097,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled, a_scale row-major n=512 k=4096 m=4096 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)\", \"aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled, a_scale row-major",
+    "n": 512,
+    "k": 4096,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled, a_scale row-major)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle, a_scale relaid before the timed call"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1979203335462987,
+   "ratio_low": 1.1939455207039416,
+   "ratio_high": 1.2019083791005827,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=1 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9750446423998083,
+   "ratio_low": 0.9737266158242258,
+   "ratio_high": 0.9763644530429366,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=1 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.986033735161483,
+   "ratio_low": 0.9829268596969785,
+   "ratio_high": 0.9891504309651681,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=128 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 128,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8119460658276586,
+   "ratio_low": 0.8107303527876487,
+   "ratio_high": 0.8131636018636751,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=128 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 128,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.969153672001764,
+   "ratio_low": 0.9650582228170945,
+   "ratio_high": 0.9732665011782597,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=4096 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7349916419690407,
+   "ratio_low": 0.7345175806151929,
+   "ratio_high": 0.7354660092844789,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=1024 m=4096 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 1024,
+    "m": 4096,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8425021517963848,
+   "ratio_low": 0.840753519320708,
+   "ratio_high": 0.844254421147156,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=512 m=1 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 512,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9898550808853372,
+   "ratio_low": 0.9874492092452904,
+   "ratio_high": 0.9922668143138125,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=512 m=1 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 512,
+    "m": 1,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.99091904788136,
+   "ratio_low": 0.9881400756628227,
+   "ratio_high": 0.9937058354762609,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=512 m=2048 ruler=AKLR graph timer, flush before each call\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 512,
+    "m": 2048,
+    "ruler": "AKLR graph timer, flush before each call"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.494623280348686,
+   "ratio_low": 1.4936542836260092,
+   "ratio_high": 1.49559290570053,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled layout=b preshuffled n=4096 k=512 m=2048 ruler=AKLR graph timer, flush removed (warm L2/MALL)\", [\"delivered FlyDSL blockscale GEMM (b preshuffled)\", \"aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "layout": "b preshuffled",
+    "n": 4096,
+    "k": 512,
+    "m": 2048,
+    "ruler": "AKLR graph timer, flush removed (warm L2/MALL)"
+   },
+   "labels": [
+    "delivered FlyDSL blockscale GEMM (b preshuffled)",
+    "aiter gemm_a8w8_blockscale_bpreshuffle (AKLR baseline call)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.886167837627773,
+   "ratio_low": 1.8793736282382536,
+   "ratio_high": 1.892986609073786,
+   "median": null
+  }
+ ]
+}

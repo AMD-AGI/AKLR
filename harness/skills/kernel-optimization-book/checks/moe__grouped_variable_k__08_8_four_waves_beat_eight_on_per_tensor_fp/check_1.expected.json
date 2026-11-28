@@ -1,0 +1,142 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=256\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 256
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.9134335759912626,
+   "ratio_low": 2.91211781237183,
+   "ratio_high": 2.9147499341037797,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1024\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1024
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3376670609917027,
+   "ratio_low": 1.3355287951286574,
+   "ratio_high": 1.3398087503533036,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=1536\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 1536
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.95698114750655,
+   "ratio_low": 0.9558207105356389,
+   "ratio_high": 0.9581429933336916,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=2048\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 2048
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.7239580735128179,
+   "ratio_low": 0.7234753165572938,
+   "ratio_high": 0.7244411525999653,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=4096\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 4096
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8540562561200816,
+   "ratio_low": 0.8533465095329145,
+   "ratio_high": 0.8547665930187021,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8 n=6288 k=7168 m=8192\", [\"4-wave preshuffle, 128x128 tile, B to registers\", \"8-wave 256x256 tile, A and B in LDS\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8",
+    "n": 6288,
+    "k": 7168,
+    "m": 8192
+   },
+   "labels": [
+    "4-wave preshuffle, 128x128 tile, B to registers",
+    "8-wave 256x256 tile, A and B in LDS"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9043399816652589,
+   "ratio_low": 0.9034660927368171,
+   "ratio_high": 0.9052147158737454,
+   "median": null
+  }
+ ]
+}

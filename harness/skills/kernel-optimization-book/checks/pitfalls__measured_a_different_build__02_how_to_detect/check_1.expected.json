@@ -1,0 +1,199 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g3"
+ },
+ "points": [
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 probe=dump with primed disk cache\", null, \"final ISA files written for the skw build (0 = cache hit)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "probe": "dump with primed disk cache"
+   },
+   "labels": null,
+   "what": "final ISA files written for the skw build (0 = cache hit)",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 probe=dump with primed disk cache\", null, \"disk-cache entries the dump run added\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "probe": "dump with primed disk cache"
+   },
+   "labels": null,
+   "what": "disk-cache entries the dump run added",
+   "unit": "files",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 0.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=4,64,128 probe=kernel names of 3 configs\", null, \"distinct kernel names of the delivered builder's 3 configs\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": "4,64,128",
+    "probe": "kernel names of 3 configs"
+   },
+   "labels": null,
+   "what": "distinct kernel names of the delivered builder's 3 configs",
+   "unit": "names",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 1.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=4,64,128 probe=kernel names of 3 configs\", null, \"distinct kernel names of the baseline (aiter FlyDSL hgemm) at the 3 cases\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": "4,64,128",
+    "probe": "kernel names of 3 configs"
+   },
+   "labels": null,
+   "what": "distinct kernel names of the baseline (aiter FlyDSL hgemm) at the 3 cases",
+   "unit": "names",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.0
+  },
+  {
+   "key": "[\"value\", \"op=gemm n=1024 k=7168 m=64 probe=in-place x2 edit, primed cache\", null, \"SNR dB after the edit (x2 gives ~0)\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "probe": "in-place x2 edit, primed cache"
+   },
+   "labels": null,
+   "what": "SNR dB after the edit (x2 gives ~0)",
+   "unit": "dB",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": -0.0003227445698870901
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=1 structure=dot GEMV\", [\"compiled with FLYDSL_DUMP_IR=1\", \"compiled without dump\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 1,
+    "structure": "dot GEMV"
+   },
+   "labels": [
+    "compiled with FLYDSL_DUMP_IR=1",
+    "compiled without dump"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001212779717317,
+   "ratio_low": 0.9993337330195282,
+   "ratio_high": 1.000909443564499,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=4 structure=split-K-over-waves MFMA tile\", [\"compiled with FLYDSL_DUMP_IR=1\", \"compiled without dump\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 4,
+    "structure": "split-K-over-waves MFMA tile"
+   },
+   "labels": [
+    "compiled with FLYDSL_DUMP_IR=1",
+    "compiled without dump"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9993005286090871,
+   "ratio_low": 0.9981968709837467,
+   "ratio_high": 1.0004054064948686,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=64 structure=split-K-over-waves MFMA tile\", [\"compiled with FLYDSL_DUMP_IR=1\", \"compiled without dump\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 64,
+    "structure": "split-K-over-waves MFMA tile"
+   },
+   "labels": [
+    "compiled with FLYDSL_DUMP_IR=1",
+    "compiled without dump"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0000189065988911,
+   "ratio_low": 0.99931500564362,
+   "ratio_high": 1.0007233033703484,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7168 m=128 structure=split-K-over-waves MFMA tile\", [\"compiled with FLYDSL_DUMP_IR=1\", \"compiled without dump\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7168,
+    "m": 128,
+    "structure": "split-K-over-waves MFMA tile"
+   },
+   "labels": [
+    "compiled with FLYDSL_DUMP_IR=1",
+    "compiled without dump"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004241408131704,
+   "ratio_low": 0.9997994959604438,
+   "ratio_high": 1.0010491759253377,
+   "median": null
+  }
+ ]
+}

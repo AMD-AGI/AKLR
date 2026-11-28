@@ -1,0 +1,568 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3051345557703729,
+   "ratio_low": 1.3037079300771561,
+   "ratio_high": 1.3065627425961264,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9997358467958684,
+   "ratio_low": 0.9991410518653286,
+   "ratio_high": 1.0003309958115583,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0455779448737001,
+   "ratio_low": 1.0448413466639808,
+   "ratio_high": 1.0463150623746253,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.326885276575053,
+   "ratio_low": 1.3259471422947513,
+   "ratio_high": 1.3278240746042327,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0001010460089839,
+   "ratio_low": 0.9994635007546876,
+   "ratio_high": 1.000738997945416,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.8185455461477178,
+   "ratio_low": 0.8179233944862905,
+   "ratio_high": 0.819168171047461,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2147005172458416,
+   "ratio_low": 1.212541152563748,
+   "ratio_high": 1.2168637274517105,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0031892734263541,
+   "ratio_low": 1.0025564592467293,
+   "ratio_high": 1.0038224870386314,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0524366487638268,
+   "ratio_low": 1.0518122431098014,
+   "ratio_high": 1.053061425094675,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.112284837291263,
+   "ratio_low": 1.110579476969047,
+   "ratio_high": 1.1139928162948873,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9980860750848918,
+   "ratio_low": 0.9974487011186218,
+   "ratio_high": 0.9987238563358396,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=1024 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 1024,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.019009844310984,
+   "ratio_low": 1.0183703017472256,
+   "ratio_high": 1.0196497885112497,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.240506997129602,
+   "ratio_low": 1.2385475220399411,
+   "ratio_high": 1.2424695722558452,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9991260280248262,
+   "ratio_low": 0.9971485973656736,
+   "ratio_high": 1.0011073800975192,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=512 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 512,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.010462136370534,
+   "ratio_low": 1.008612243541452,
+   "ratio_high": 1.0123154220827593,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2900867185714664,
+   "ratio_low": 1.2878038561102263,
+   "ratio_high": 1.2923736278143592,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0004948493984316,
+   "ratio_low": 0.9991513031876204,
+   "ratio_high": 1.0018402022589612,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=1024 kernel=p3A four-wave LDS-DMA ring wave_split=4x1\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 1024,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "4x1"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9438567535299797,
+   "ratio_low": 0.9428493876855084,
+   "ratio_high": 0.9448651956714267,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1880361187340083,
+   "ratio_low": 1.1862680419538072,
+   "ratio_high": 1.1898068307495782,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0012713902014645,
+   "ratio_low": 1.0006468489474916,
+   "ratio_high": 1.0018963212550738,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=2048 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 2048,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0364589223567147,
+   "ratio_low": 1.0357353304054742,
+   "ratio_high": 1.0371830198283294,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"XOR swizzle on 16-byte slots\", \"no swizzle, plain row-major slots\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "XOR swizzle on 16-byte slots",
+    "no swizzle, plain row-major slots"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1136440238867777,
+   "ratio_low": 1.112865420766586,
+   "ratio_high": 1.114423171747427,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"wave_id -> (wid // WN, wid % WN)\", \"wave_id -> (wid % WM, wid // WM)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "wave_id -> (wid // WN, wid % WN)",
+    "wave_id -> (wid % WM, wid // WM)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0019882364121437,
+   "ratio_low": 1.0011752883569978,
+   "ratio_high": 1.0028018445760118,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=3072 k=4096 m=4096 kernel=p3A four-wave LDS-DMA ring wave_split=2x2\", [\"2x2 wave split\", \"4x1 wave split\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 3072,
+    "k": 4096,
+    "m": 4096,
+    "kernel": "p3A four-wave LDS-DMA ring",
+    "wave_split": "2x2"
+   },
+   "labels": [
+    "2x2 wave split",
+    "4x1 wave split"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0191527966193152,
+   "ratio_low": 1.0183462664478518,
+   "ratio_high": 1.019959965562618,
+   "median": null
+  }
+ ]
+}

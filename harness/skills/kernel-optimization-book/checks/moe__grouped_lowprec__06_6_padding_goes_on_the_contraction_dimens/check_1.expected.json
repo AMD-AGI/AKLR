@@ -1,0 +1,200 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm n=5760 k=2880 k_padded=2944 m=32 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 5760,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 32,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9876138481785415,
+   "ratio_low": 0.987003502240712,
+   "ratio_high": 0.9882245715437691,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=5760 k=2880 k_padded=2944 m=512 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 5760,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 512,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0434790866215182,
+   "ratio_low": 1.0429873611564726,
+   "ratio_high": 1.0439710439148122,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=5760 k=2880 k_padded=2944 m=4096 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 5760,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 4096,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9838822680947106,
+   "ratio_low": 0.9833528646403948,
+   "ratio_high": 0.9844119565616881,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2880 k=2880 k_padded=2944 m=32 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2880,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 32,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.00584417985247,
+   "ratio_low": 1.0052068830069816,
+   "ratio_high": 1.0064818807414206,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2880 k=2880 k_padded=2944 m=512 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2880,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 512,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0459609175883389,
+   "ratio_low": 1.0453644062362355,
+   "ratio_high": 1.0465577693248966,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=2880 k=2880 k_padded=2944 m=4096 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 2880,
+    "k": 2880,
+    "k_padded": 2944,
+    "m": 4096,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9964557377783733,
+   "ratio_low": 0.9953097846899568,
+   "ratio_high": 0.9976030102635254,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7232 k_padded=7296 m=64 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7232,
+    "k_padded": 7296,
+    "m": 64,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0300864228147644,
+   "ratio_low": 1.0287288901697318,
+   "ratio_high": 1.031445746888909,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm n=1024 k=7232 k_padded=7296 m=4096 kernel=aiter gemm_a16w16 bf16\", [\"padded K to 128\", \"unpadded K\\u226164 mod 128\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm",
+    "n": 1024,
+    "k": 7232,
+    "k_padded": 7296,
+    "m": 4096,
+    "kernel": "aiter gemm_a16w16 bf16"
+   },
+   "labels": [
+    "padded K to 128",
+    "unpadded K\u226164 mod 128"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9750969002540979,
+   "ratio_low": 0.9734833376403779,
+   "ratio_high": 0.9767131373710249,
+   "median": null
+  }
+ ]
+}

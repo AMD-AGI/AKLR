@@ -1,0 +1,310 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g1"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=1.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 1.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7319007093306584,
+   "ratio_low": 1.7261240850184383,
+   "ratio_high": 1.7376966656183341,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=12.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 12.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.7285445727146247,
+   "ratio_low": 1.7240269904347898,
+   "ratio_high": 1.733073992714964,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=25.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 25.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6449667998337545,
+   "ratio_low": 1.6439583572616079,
+   "ratio_high": 1.6459758610082014,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=65.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 65.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.2342772310168681,
+   "ratio_low": 1.2335794239793205,
+   "ratio_high": 1.2349754327875413,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=129.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 129.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0608754666809452,
+   "ratio_low": 1.060208945655171,
+   "ratio_high": 1.061542406728158,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=257.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 257.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0340243426787932,
+   "ratio_low": 1.0333911540446714,
+   "ratio_high": 1.0346579192858958,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=8 valu_per_useful_dword=514.9 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 8,
+    "valu_per_useful_dword": 514.9,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.019612546819332,
+   "ratio_low": 1.0190608743481688,
+   "ratio_high": 1.0201645179404808,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=1.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 1.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.001565929448096,
+   "ratio_low": 2.000469894390895,
+   "ratio_high": 2.002662565010633,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=12.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 12.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9887560979128134,
+   "ratio_low": 1.9879680768341532,
+   "ratio_high": 1.9895444313592765,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=25.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 25.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.0002656269785337,
+   "ratio_low": 1.9994562002807974,
+   "ratio_high": 2.0010753813511544,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=65.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 65.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.3062848175849289,
+   "ratio_low": 1.305096084673888,
+   "ratio_high": 1.3074746332407194,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=129.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 129.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.03942340463888,
+   "ratio_low": 1.038763951151222,
+   "ratio_high": 1.0400832767768982,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=257.6 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 257.6,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0008536145265075,
+   "ratio_low": 1.0002982805265543,
+   "ratio_high": 1.0014092568303508,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gather_pack_probe output_mib=128 valu_per_useful_dword=514.9 useful_dwords_per_thread=8\", [\"2x buffer_store_dwordx4\", \"8x scattered buffer_store_dword\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gather_pack_probe",
+    "output_mib": 128,
+    "valu_per_useful_dword": 514.9,
+    "useful_dwords_per_thread": 8
+   },
+   "labels": [
+    "2x buffer_store_dwordx4",
+    "8x scattered buffer_store_dword"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 0.9996951525428238,
+   "ratio_low": 0.999107866264394,
+   "ratio_high": 1.0002827840344028,
+   "median": null
+  }
+ ]
+}

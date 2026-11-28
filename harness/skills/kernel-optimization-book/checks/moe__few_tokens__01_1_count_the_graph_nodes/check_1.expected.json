@@ -1,0 +1,520 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-28",
+ "runs": 6,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-058",
+  "lane": "n058_g0"
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + folded, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + folded, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1087112869113762,
+   "ratio_low": 1.1080331514291686,
+   "ratio_high": 1.1093898374242457,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"sort node cost: (sort + folded) - folded, paired\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "sort node cost: (sort + folded) - folded, paired",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 3.8129749999999945
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, folded 2-node kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, folded 2-node kernel",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 34.748425
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, sort + folded (3 nodes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, sort + folded (3 nodes)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38.576499999999996
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, aiter 3-node baseline\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, aiter 3-node baseline",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 39.19255
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=8 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + stage1 + stage2, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 8,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + stage1 + stage2, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1212753562013549,
+   "ratio_low": 1.1191194494680063,
+   "ratio_high": 1.1234354161409097,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + folded, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + folded, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.082625718357506,
+   "ratio_low": 1.0814405699295007,
+   "ratio_high": 1.0838121655871613,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"sort node cost: (sort + folded) - folded, paired\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "sort node cost: (sort + folded) - folded, paired",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.042175000000004
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, folded 2-node kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, folded 2-node kernel",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 49.127449999999996
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, sort + folded (3 nodes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, sort + folded (3 nodes)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 52.996775
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, aiter 3-node baseline\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, aiter 3-node baseline",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 53.261375
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=16 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + stage1 + stage2, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 16,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + stage1 + stage2, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0853056382306405,
+   "ratio_low": 1.082898024714962,
+   "ratio_high": 1.0877186046075382,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + folded, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + folded, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.063134112042318,
+   "ratio_low": 1.0623435135016202,
+   "ratio_high": 1.0639252989483086,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"sort node cost: (sort + folded) - folded, paired\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "sort node cost: (sort + folded) - folded, paired",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.863075000000002
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, folded 2-node kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, folded 2-node kernel",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 77.518575
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, sort + folded (3 nodes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, sort + folded (3 nodes)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 82.31475
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, aiter 3-node baseline\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, aiter 3-node baseline",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 79.1336
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=32 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + stage1 + stage2, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 32,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + stage1 + stage2, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "tie",
+   "ratio": 1.0189977492749132,
+   "ratio_low": 1.0177591655131126,
+   "ratio_high": 1.0202378403576864,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + folded, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + folded, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0668319032523172,
+   "ratio_low": 1.0664036152834029,
+   "ratio_high": 1.0672603632298236,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"sort node cost: (sort + folded) - folded, paired\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "sort node cost: (sort + folded) - folded, paired",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 6.476950000000016
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, folded 2-node kernel\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, folded 2-node kernel",
+   "unit": "us",
+   "outcome": true,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 96.90084999999999
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, sort + folded (3 nodes)\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, sort + folded (3 nodes)",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 103.323025
+  },
+  {
+   "key": "[\"value\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", null, \"call time, aiter 3-node baseline\"]",
+   "kind": "value",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": null,
+   "what": "call time, aiter 3-node baseline",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 107.29612499999999
+  },
+  {
+   "key": "[\"comparison\", \"op=fused_moe n_tokens=64 n_experts=257 topk=9 model_dim=6144 inter_dim=256\", [\"folded, 2 nodes\", \"aiter sort + stage1 + stage2, 3 nodes\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "fused_moe",
+    "n_tokens": 64,
+    "n_experts": 257,
+    "topk": 9,
+    "model_dim": 6144,
+    "inter_dim": 256
+   },
+   "labels": [
+    "folded, 2 nodes",
+    "aiter sort + stage1 + stage2, 3 nodes"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1064974762553048,
+   "ratio_low": 1.1054179484356261,
+   "ratio_high": 1.1075780583190504,
+   "median": null
+  }
+ ]
+}
