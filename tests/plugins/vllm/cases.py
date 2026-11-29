@@ -103,32 +103,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
-    # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
-    # them for aiter
-    PointSpec(
-        contract_id="muse_spark_moe@1.0",
-        axes={
-            "n_tokens": 4,
-            "model_dim": 2048,
-            "topk": 2,
-            "n_experts": 2,
-            "inter_dim": 256,
-            "global_experts": 5,
-        },
-        dtypes={
-            "hidden_states": "bfloat16",
-            "norm_weight": "bfloat16",
-            "topk_ids": "int32",
-            "expert_mask": "int32",
-            "w1": "float4_e2m1",
-            "w1_scale": "float8_e8m0",
-            "w2": "float4_e2m1",
-            "w2_scale": "float8_e8m0",
-            "out": "bfloat16",
-        },
-        attrs={},
-        layout_variant_name="shuffled_16x16",
-    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(
@@ -193,8 +167,56 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
+    # them for aiter
+    PointSpec(
+        contract_id="muse_spark_moe@1.0",
+        axes={
+            "n_tokens": 4,
+            "model_dim": 2048,
+            "topk": 2,
+            "n_experts": 2,
+            "inter_dim": 256,
+            "global_experts": 5,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "norm_weight": "bfloat16",
+            "topk_ids": "int32",
+            "expert_mask": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # Kimi-K3.1's indexer prefill at its 32 heads and top 2048, a few rows over 3072 staged keys: every row has
+    # more keys than it selects
+    PointSpec(
+        contract_id="kimi_k3_fp4_indexer_prefill@1.0",
+        axes={"n_tokens": 4, "n_heads": 32, "n_pages": 48, "topk": 2048},
+        dtypes={
+            "q": "bfloat16",
+            "weights": "bfloat16",
+            "key_values": "float4_e2m1",
+            "key_scales": "float8_e8m0",
+            "row_starts": "int32",
+            "row_ends": "int32",
+            "indices": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
 )
-# whose baseline runs only on gfx950
+# whose baseline runs only on gfx950 (vLLM's fused KDA prefill, the indexer's FlyDSL scorer)
 GFX950_CONTRACT_IDS = frozenset(
-    {"muse_spark_moe@1.0", "kimi_k3_kda_prefill@1.0", "kimi_k3_kda_prefill_checkpoint@1.0"}
+    {
+        "kimi_k3_fp4_indexer_prefill@1.0",
+        "kimi_k3_kda_prefill@1.0",
+        "kimi_k3_kda_prefill_checkpoint@1.0",
+        "muse_spark_moe@1.0",
+    }
 )
