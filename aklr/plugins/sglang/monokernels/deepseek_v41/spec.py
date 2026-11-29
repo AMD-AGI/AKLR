@@ -75,6 +75,28 @@ from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
 from aklr.plugins.sglang.monokernels.deepseek_v41 import CANDIDATES, HF_CONFIG
 
 MAX_ROWS = 48  # the rows a launch takes at most (``layer.MAX_TOKENS``)
+# aklr: the rows a target step is routed at, at most (requests x 6 with DSpark). The
+# launches' edge over SGLang's standard path narrows with the rows; past these the
+# standard path, with AKLR's routes, runs the step. A verify step's GPU ms on MI355X at
+# TP2 (8k context, stack.json's image), the launches against the standard path with
+# AKLR's routes: 8.09 / 8.73 at 24 rows, 10.13 / 10.48 at 36, 11.15 / 10.96 at 42,
+# 11.77 / 11.26 at 48. The draft's launches stay ahead at every width they take.
+SERVED_ROWS = 36
+# the switch for it: 6 to MAX_ROWS
+ENV_ROWS = "AKLR_DSV41_MONO_ROWS"
+
+
+def served_rows() -> int:
+    """aklr: ``SERVED_ROWS``, or ``AKLR_DSV41_MONO_ROWS``: a request's 6 rows at the
+    least, the launches' ``MAX_ROWS`` at the most."""
+    import os
+
+    value = os.environ.get(ENV_ROWS)
+    if not value:
+        return SERVED_ROWS
+    if not value.isdecimal() or not 6 <= int(value) <= MAX_ROWS:
+        raise ValueError(f"{ENV_ROWS}={value!r}: expected rows from 6 to {MAX_ROWS}")
+    return int(value)
 
 _SHARED = ("gate_proj", "up_proj", "down_proj")
 # the checkpoint's shared expert tensors, as the model loader reads them
@@ -358,6 +380,18 @@ def _config_disable_reasons(cfg, hf_config) -> list[str]:
         )
     if importlib.util.find_spec("flydsl") is None:
         reasons.append("needs FlyDSL")
+    else:
+        # aklr: FlyDSL 0.5 traces a launch again at every call, where 0.4 kept each
+        # specialization: a graph capture's launches then take minutes each
+        from importlib.metadata import version
+
+        from packaging.version import Version
+
+        if Version(version("flydsl")).release >= (0, 5):
+            reasons.append(
+                f"needs FlyDSL before 0.5 (installed: {version('flydsl')}), which keeps "
+                "a compiled launch across calls"
+            )
     return reasons
 
 
@@ -836,7 +870,18 @@ def _index_plane(*, L, M: int, meta, raw_idx) -> tuple:
     payload = pool.get_index_k_fp4_payload_buffer(L.i)
     scale = pool.get_index_k_fp4_scale_buffer(L.i)
     check_plane(payload=payload, scale=scale)
-    return payload.view(torch.uint8), scale
+    # aklr: the pool's byte layout, which K2i's key loads are built for (SGLANG_HIP_DSV41_INDEX_K_PAGE8
+    # keeps a ratio-1 pool as aiter's row-group 8-slot pages)
+    page8 = bool(pool.low_ratio_index_k_page8(L.i))
+    return payload.view(torch.uint8), scale, page8
+
+
+def engram_write(engram, residual, hash_ids, forward_batch, input_ids):
+    """aklr: an Engram layer's write on a routed step's settled residual. SGLang
+    0.5.23's ``Engram.forward`` takes the rows' ``input_ids`` as a required keyword
+    (an image row keeps its residual inside the gate); the step's are passed, as
+    SGLang's own forward passes them."""
+    return engram(residual, hash_ids, forward_batch, input_ids=input_ids)
 
 
 class _Built:
@@ -906,8 +951,12 @@ class _Built:
             engram = m.layers[i].engram
             if engram is not None:  # on the residual the last layer settled
                 before = pending[1]
-                residual = engram(
-                    before, hash_ids[:, engram.layer_hash_index], forward_batch
+                residual = engram_write(
+                    engram,
+                    before,
+                    hash_ids[:, engram.layer_hash_index],
+                    forward_batch,
+                    input_ids,
                 )
                 if image is not None:
                     residual = torch.where(image, before, residual)
@@ -991,6 +1040,11 @@ def _build(model, hf_config, ctx) -> _Built:
     if k2i:
         # the indexer's buffers, sized here: before SGLang sizes the KV cache
         runner.enable_k2i(_longest_context(hf_config))
+    # aklr: SGLANG_HIP_DSV41_INDEX_K_PAGE8 keeps the ratio-1 index-K pool as 8-slot pages,
+    # which K2i reads with key loads of their own: built here too, as the pool is not sized yet
+    from sglang.srt.environ import envs
+
+    k2i_page8 = k2i and bool(envs.SGLANG_HIP_DSV41_INDEX_K_PAGE8.get())
     # K1 with and without the owed post (the residual arrives settled on the
     # first layer and after an Engram write), K2 with and without top-k rows
     k1 = {(fold, L.index) for L in layers.values() for fold in (True, False)}
@@ -1000,15 +1054,15 @@ def _build(model, hf_config, ctx) -> _Built:
     widths = list(ctx.widths)
     start = len(widths) * p.tp_rank // p.tp_size
     for m in widths[start:] + widths[:start]:
-        runner.precompile(m, k1=k1, k2=k2, k2i=k2i)
+        runner.precompile(m, k1=k1, k2=k2, k2i=k2i, k2i_page8=k2i_page8)
     return _Built(model, runner, layers)
 
 
 SPEC = MonoSpec(
-    name="deepseek_v41_hip",
+    name="aklr_deepseek_v41_hip",
     devices={
         "gfx950": DeviceLimits(
-            widths=tuple(range(1, MAX_ROWS + 1)),
+            widths=tuple(range(1, served_rows() + 1)),  # aklr
             tp_sizes=(2, 4),
             resident_blocks=BLOCKS,
         )
@@ -1040,8 +1094,8 @@ SPEC = MonoSpec(
             "SGLANG_DSV4_KV_LAYOUT": "v4",
             # K1 quantizes the SWA nope payload from f32, as SGLang's fused writer does
             "SGLANG_DSV4_USE_BF16_KV_QUANT_SOURCE": False,
-            # the scorer reads the ratio-1 index-K pages in the page-64 byte layout
-            "SGLANG_HIP_DSV41_INDEX_K_PAGE8": False,
+            # aklr: SGLANG_HIP_DSV41_INDEX_K_PAGE8 is free: K2i reads a ratio-1 index-K pool in
+            # either byte layout (``_index_plane``)
             # benchmark routing overrides: K2 routes with the model's own router
             "SGLANG_SIMULATE_UNIFORM_EXPERTS": False,
             "SGLANG_SIMULATE_ROUND_ROBIN_EXPERTS": False,

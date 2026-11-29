@@ -104,13 +104,13 @@ class K2iRunner:
         )
         self._kernels: dict = {}
 
-    def kernel(self, rows: int):
+    def kernel(self, rows: int, page8: bool = False):
         from ..runner import no_capture
 
-        if rows not in self._kernels:
-            no_capture(f"K2i width {rows}")
-            self._kernels[rows] = build_k2i(rows)
-        return self._kernels[rows]
+        if (rows, page8) not in self._kernels:
+            no_capture(f"K2i width {rows}{' on 8-slot pages' if page8 else ''}")
+            self._kernels[rows, page8] = build_k2i(rows, page8)
+        return self._kernels[rows, page8]
 
     def walk_plan(
         self, *, ratio: int, bounds: torch.Tensor, rows: int, per_req: int
@@ -247,8 +247,9 @@ class K2iRunner:
     ) -> None:  # fmt: skip
         """The K2i launch (``k2i``'s arguments)."""
         q_fp4, q_scale, weights = query
-        payload, scale = plane
-        self.kernel(rows)(
+        # aklr: the plane names its byte layout (``spec._index_plane``)
+        payload, scale, page8 = plane
+        self.kernel(rows, page8)(
             q_fp4.data_ptr(), q_scale.data_ptr(), weights.data_ptr(), payload.data_ptr(), scale.data_ptr(),
             plan.data_ptr(), itab.data_ptr(), itab_stride, itab_len, ibatch.data_ptr(), ishift,
             ibound.data_ptr(), self.ilog.data_ptr(), lstride, reindex,

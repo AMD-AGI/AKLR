@@ -234,6 +234,21 @@ def _keys(c, page, nt):
     rows' too."""
     a, lane = c["args"], c["lane"]
     l, g = lane % 16, lane // 16
+    if const_expr(c["page8"]):
+        # aklr: a pool SGLang keeps as aiter's row-group 8-slot pages
+        # (SGLANG_HIP_DSV41_INDEX_K_PAGE8): ``page`` is the 8-slot page itself. Its
+        # payload is [slot % 4][chunk][slot // 4][16 B], so key nt of the lane's 4
+        # (slots 4 (l % 2) + nt) is 16 B at (4 nt + g) * 32 + (l % 2) * 16; its
+        # scales are [chunk][slot], so the 4 keys' are one dword
+        at = fx.Int64(page)
+        base = a["plane"] + at * PAGE_BYTES + fx.Int64(g * 32 + (l % 2) * 16)
+        kv = [global_load(base + t * 128, 4, nt) for t in range(4)]
+        kvs = fx.Int32(
+            global_load(
+                a["pscale"] + at * PAGE_SCALES + fx.Int64(g * 8 + (l % 2) * 4), 1
+            )
+        )
+        return kv, kvs
     # ``page`` is virtual: 8 x SGLang's 64-row page + the 8-row sub page. Its
     # payload is [chunk][slot][16 B], so the lane's 4 keys (slots 8 sub + 4 (l % 2)
     # + nt) are 64 contiguous bytes; its scales are [chunk][(slot % 16) * 4 +

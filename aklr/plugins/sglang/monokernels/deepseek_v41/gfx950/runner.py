@@ -401,7 +401,13 @@ class DSV41MonoRunner:
         return self._kernels[key]
 
     def precompile(
-        self, tokens: int, k1=(), k2=(), ffn: bool = False, k2i: bool = False
+        self,
+        tokens: int,
+        k1=(),
+        k2=(),
+        ffn: bool = False,
+        k2i: bool = False,
+        k2i_page8: bool = False,
     ) -> None:
         """Allocate this width's scratch and compile its launches without running
         them: K1 for each (fold, index) in ``k1``, K2 for each (compressed,
@@ -413,6 +419,8 @@ class DSV41MonoRunner:
             kernels.append(self.ffn_kernel(tokens))
         if k2i:
             kernels.append(self.k2i.kernel(tokens))
+        if k2i_page8:  # aklr: for an index plane of 8-slot pages
+            kernels.append(self.k2i.kernel(tokens, True))
         for launch in kernels:
             compile_only(launch)
 

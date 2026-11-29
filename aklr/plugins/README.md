@@ -12,6 +12,8 @@ A plugin has three parts:
 - Ops: each made of a contract, a reference, a baseline and kernels, written as `aklr/plugins/aiter/README.md` says.
 - Routes: code that replaces a framework function and hands the call to an op; when the op does not take the call, it falls back to the framework's original implementation.
 
+The SGLang plugin also has monokernels, which run a model's whole decode step ([Rules for monokernels](#rules-for-monokernels)).
+
 ```
 aklr/plugins/
 ├── sglang/                   the SGLang plugin
@@ -24,7 +26,8 @@ aklr/plugins/
 │   │       ├── reference.py  reference implementation written from the math, used to verify kernel correctness
 │   │       ├── baseline.py   SGLang's original implementation, the baseline for kernel performance
 │   │       └── impls/        kernel implementations, one JSON file per kernel
-│   └── layers/               mirrors SGLang's srt/layers/, with the same layout
+│   ├── layers/               mirrors SGLang's srt/layers/, with the same layout
+│   └── monokernels/          specs for SGLang's --enable-amd-monokernel, one package per model: spec.py and the kernels it launches
 ├── vllm/                     the vLLM plugin (AKLR_VLLM_PLUGIN=1)
 │   ├── __init__.py           entry: hooks the routes in each worker once its device is bound
 │   ├── hook.py               @vllm_route wraps the function a vLLM function looks up at run time
@@ -66,6 +69,19 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 - Import `sglang` only inside functions: environments without SGLang import `api.py` too.
 - A plugin package's name is its op's `op_type` and must be unique across `aklr/plugins`.
 
+## Rules for monokernels
+
+A monokernel runs a model's decode or verify step as a few persistent launches per decoder layer, through SGLang's `--enable-amd-monokernel` (RFC sgl-project/sglang#43949) instead of routes. Each model has one package under `sglang/monokernels/` (`deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4; a target step of up to 36 rows, six DSpark requests, and a draft step of up to 40).
+
+- On only when all hold:
+  - `AKLR_SGLANG_PLUGIN=1` (the routes' switch too), not `AKLR_DISABLE=1`, and not `AKLR_SGLANG_MONOKERNEL=0`;
+  - the SGLang release is one the spec lists in `SPECS` (`monokernels/__init__.py`);
+  - the spec's own start-up checks accept the setup (GPU, TP size, dtype, KV cache, MoE and GEMM backends, FlyDSL).
+- The flag: a server of `SELECTED` (DeepSeek-V4.1) that passes those checks gets `--enable-amd-monokernel` from AKLR, without its command line passing it; a setup the checks refuse keeps SGLang's standard forward, and the reasons are logged once. A server that passes the flag itself is checked by SGLang, which stops the start on a refusal.
+- sgl-amd-mono: SGLang takes one spec an architecture, and its ROCm images load sgl-amd-mono, which registers its own. AKLR's spec stands in for it once every plugin has run (`stand_in`): in the launcher's `handle_amd_monokernel` step and in each scheduler before it loads its model. `AKLR_SGLANG_MONOKERNEL=0` leaves sgl-amd-mono's in place.
+- Kernels: `monokernels/common` and `monokernels/deepseek_v41` are vendored from sgl-amd-mono; `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. They are stateful launches on SGLang's weights, caches and peer buffers, not schema ops: no contract, no `aklr validate`. They are checked by running the model.
+- Fallback: prefill, and a step wider than the spec's rows, run SGLang's code, with AKLR's routes. The target's rows are where its launches measured ahead of that path (`SERVED_ROWS`; `AKLR_DSV41_MONO_ROWS` sets them, 6 to the launches' 48).
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel in two stages:
@@ -79,10 +95,11 @@ Unit tests:
 
 - The small inputs in `tests/plugins/sglang/cases.py` feed the shared tests in `tests/plugins/aiter`.
 - `tests/plugins/sglang/test_hook.py` covers hooking, version checks, fallback, and exiting the process when start-up fails, and automatically checks every route: its target exists, has the same parameters, and is not replaced by another route.
+- `tests/plugins/sglang/test_monokernels.py` covers which servers get the monokernel and AKLR's specs standing in, and checks the stand-in against the installed SGLang.
 
 ## Enabling the plugin and upgrading SGLang
 
-With AKLR installed, SGLang loads the plugin at start-up; routes are hooked only when `AKLR_SGLANG_PLUGIN=1`. `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
+With AKLR installed, SGLang loads the plugin at start-up; routes are hooked, and the monokernel specs take part, only when `AKLR_SGLANG_PLUGIN=1`. `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
 
 To see which routes and ops a run actually reaches, set `AKLR_TRACE=plugin` (the vLLM and sglang routes), `AKLR_TRACE=op` (every op dispatch, including the ops aiter calls) or `AKLR_TRACE=all` (both). Each process logs each distinct call once, served or fallen back:
 
