@@ -158,6 +158,8 @@ def changed(case):
         run.routed_output_transform.norm = None
     elif case == "final_all_reduce_skipped":
         run.moe_config = SimpleNamespace(skip_final_all_reduce=True)
+    elif case == "final_all_reduce_deferred":
+        vars(run).update(_akr_defer_final=True)
     elif case == "rows_0":
         fused, shared = outputs(0)
     elif case == "fp16":
@@ -171,11 +173,14 @@ def changed(case):
     return run, fused, shared, trunc
 
 
-@pytest.mark.parametrize("case", ["padded", "reduced", "no_norm", "final_all_reduce_skipped"])
+@pytest.mark.parametrize(
+    "case", ["padded", "reduced", "no_norm", "final_all_reduce_skipped", "final_all_reduce_deferred"]
+)
 def test_what_no_contract_states_goes_back_to_vllm_untouched(op, case):
     """vLLM's tail computing something else than the op (padded columns stripped, a routed output reduced already,
-    no latent norm, the final all-reduce left to the caller): declined before the dispatcher is asked, the group set
-    up or the op run."""
+    no latent norm, the final all-reduce left to the caller or deferred to the next layer's, as vLLM's Kimi-K3.1
+    image does under amd_kernels' fused all-reduce + attention residual): declined before the dispatcher is asked,
+    the group set up or the op run."""
     run, fused, shared, trunc = changed(case)
     assert TAIL(run, fused, shared, trunc) is FallbackReason.OUT_OF_CONTRACT
     assert op.asked == [] and op.calls == [] and op.setups == []
@@ -212,6 +217,45 @@ def test_rows_past_the_kernels_go_back_to_vllm_before_the_dispatcher(op, n):
     """Rows the contract states that the committed schema, 14 rows at most, has no workload for."""
     assert TAIL(runner(), *outputs(n), None) is FallbackReason.NO_WORKLOAD
     assert op.asked == [] and op.calls == [] and op.setups == []
+
+
+def deferring(run, min_rows=8192, quantized=True, token_group=True):
+    """The runner as vLLM's Kimi-K3.1-Pro image sets it up at TP8 DCP8: a quantized routed input
+    resolved (``enable_quantized_routed_input``) and the routed down-projection (``KimiRoutedInputLinear``) sharding
+    the tokens of at least ``min_sharded_tokens`` rows over the DCP group."""
+    vars(run).update(_quantized_routed_input=quantized)
+    run.routed_input_transform = SimpleNamespace(
+        _token_group=SimpleNamespace() if token_group else None, min_sharded_tokens=min_rows
+    )
+    return run
+
+
+@pytest.mark.parametrize("n", [8, 12])
+def test_a_call_that_may_have_deferred_the_projection_goes_back_to_vllm(vllm_tp, op, n):
+    """latent_moe_runner.py:147: from min_sharded_tokens rows, _fused_forward projects the routed input inside the
+    experts' MXFP4 prepare and cuts their output to moe_config.hidden_dim columns (defer_projection); the route leaves
+    every call that branch may have made to vLLM, before the dispatcher is asked (here the threshold lowered to 8 rows
+    to stay under the kernel's 128; vLLM's is 8192)."""
+    run = deferring(runner(), min_rows=8)
+    assert TAIL(run, *outputs(n), HIDDEN) is FallbackReason.OUT_OF_CONTRACT
+    assert op.asked == [] and op.calls == [] and op.setups == []
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        lambda run: deferring(run, min_rows=8),  # fewer rows than the threshold
+        lambda run: deferring(run, min_rows=4, quantized=False),  # the routed input left in bf16
+        lambda run: deferring(run, min_rows=4, quantized=None),  # not yet resolved
+        lambda run: deferring(run, min_rows=4, token_group=False),  # no DCP token group (TP != DCP)
+        lambda run: run,  # vLLM 0.34.0: none of these attributes
+    ],
+    ids=["below_threshold", "bf16_routed_input", "unresolved", "no_token_group", "vllm_0_34"],
+)
+def test_a_call_that_cannot_have_deferred_the_projection_reaches_the_dispatcher(vllm_tp, op, setup):
+    op.reason = FallbackReason.NOT_QUALIFIED
+    assert TAIL(setup(runner()), *outputs(5), HIDDEN) is FallbackReason.NOT_QUALIFIED
+    assert len(op.asked) == 1 and op.calls == []
 
 
 def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):

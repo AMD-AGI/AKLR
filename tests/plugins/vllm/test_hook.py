@@ -15,6 +15,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
+from packaging.version import Version
 
 import aklr.plugins.vllm as plugin
 from aklr.core.platform.env import ENV_AITER_PLUGIN, ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
@@ -45,10 +46,20 @@ def installed_vllm():
         pytest.skip("vllm is not installed")
 
 
+def fork_only(declaration):
+    """Whether a route is declared on builds of no release alone (vLLM's Kimi-K3.1-Pro image reports
+    0.0.0+kk31.020490a.rocm100.rocm100): what it replaces is in that image only, in no vLLM release."""
+    return all(Version(v).release == (0, 0, 0) for v in declaration.versions)
+
+
 def test_every_route_was_tested_on_the_installed_vllm():
-    """A new vLLM image needs the routes adapted."""
+    """A new vLLM image needs the routes adapted; the routes of a build of no release stay on that build."""
     installed = installed_vllm()
-    assert [declared.caller for declared in DECLARED if installed not in declared.versions] == []
+    assert [
+        declared.caller
+        for declared in DECLARED
+        if installed not in declared.versions and not fork_only(declared)
+    ] == []
 
 
 def parameters(fn):
@@ -58,7 +69,9 @@ def parameters(fn):
 
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.callee for declared in DECLARED])
 def test_every_route_takes_its_callees_parameters(declared):
-    installed_vllm()
+    installed = installed_vllm()
+    if fork_only(declared) and installed not in declared.versions:
+        pytest.skip(f"{declared.callee} is in the image of {', '.join(declared.versions)} only")
     assert parameters(declared.route) == parameters(pkgutil.resolve_name(declared.callee))
 
 
@@ -233,6 +246,26 @@ def test_a_route_untested_on_the_installed_vllm_is_not_hooked(fake):
     fake.declare(lambda x: f"aklr({x})", versions=(UNTESTED,))
     assert hook.install() == []
     assert caller(1) == "aiter(1)"
+
+
+@pytest.mark.parametrize(
+    ("declared", "hooked"),
+    [("its_build", True), ("another_build", False), ("every_unreleased_build", False)],
+)
+def test_a_build_of_no_release_is_told_apart_by_its_label(fake, monkeypatch, declared, hooked):
+    """A build of no release (vLLM's Kimi-K3.1-Pro image reports 0.0.0+kk31.020490a.rocm100.rocm100): its
+    label names the commit, so a route tested on one such build is not hooked on another."""
+    label = fake.installed.rsplit(".", 1)[1]  # the test's own, as its release is
+    installed = f"0.0.0+kk31.a{label}"
+    versions = {
+        "its_build": installed,
+        "another_build": f"0.0.0+kk31.b{label}",
+        "every_unreleased_build": "0.0.0",
+    }
+    monkeypatch.setattr(hook, "version", lambda dist: installed)
+    fake.declare(lambda x: f"aklr({x})", versions=(versions[declared],))
+    hook.install()
+    assert caller(1) == ("aklr(1)" if hooked else "aiter(1)")
 
 
 def test_a_caller_that_does_not_call_the_callee_raises(fake):
