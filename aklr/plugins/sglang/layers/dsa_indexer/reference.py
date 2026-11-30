@@ -34,6 +34,12 @@ __all__ = [
     "DsaIndexerKeyPrepareReference",
     "DsaIndexerPrepareReference",
     "DsaIndexerWriterPrepareReference",
+    "fp8_scales",
+    "k_norm",
+    "key_columns",
+    "restated_scale_steps",
+    "rope_hadamard",
+    "stored_index_cache",
 ]
 
 # An indexer head and key: the Hadamard transform's length and the cache's 128 bytes a key
@@ -86,12 +92,12 @@ def _turn(v, cos, sin):
     return torch.cat((turned.reshape(*v.shape[:-1], ROPE_DIM), v[..., ROPE_DIM:]), dim=-1)
 
 
-def _rotate(v, cos, sin):
+def rope_hadamard(v, cos, sin):
     """_turn, then the Hadamard transform times HEAD_DIM^-0.5, rounded to bf16."""
     return _bf16(_hadamard(_turn(v, cos, sin)) * HEAD_DIM**-0.5)
 
 
-def _scales(v, floor=SCALE_FLOOR):
+def fp8_scales(v, floor=SCALE_FLOOR):
     """Each row's fp8 scale: 2^ceil(log2(max(amax, floor) / FP8_MAX)), exact."""
     ratio = v.abs().amax(-1).clamp(min=floor) / FP8_MAX
     mantissa, exponent = torch.frexp(ratio)
@@ -105,22 +111,22 @@ def _rotary(positions, cos_cache, sin_cache):
     return cos_cache[positions].float(), sin_cache[positions].float()
 
 
-def _normalized(k, k_norm_weight, k_norm_bias, k_norm_eps):
-    """k_norm's LayerNorm of the bf16 keys ``k``, rounded to bf16."""
+def k_norm(k, weight, bias, eps):
+    """The indexer's k_norm, a LayerNorm, on float32 keys, rounded to bf16."""
     mean = k.mean(-1, keepdim=True)
     variance = (k - mean).square().mean(-1, keepdim=True)
-    return _bf16((k - mean) / torch.sqrt(variance + k_norm_eps) * k_norm_weight.float() + k_norm_bias.float())
+    return _bf16((k - mean) / torch.sqrt(variance + eps) * weight.float() + bias.float())
 
 
 def _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin):
     """(keys [n_tokens, HEAD_DIM], their scales [n_tokens]): the turned, transformed bf16
     keys in float32, and their fp8 scales."""
-    k = _normalized(_project(x.float(), wk.float()), k_norm_weight, k_norm_bias, k_norm_eps)
-    k = _rotate(k, cos, sin)
-    return k, _scales(k)
+    k = k_norm(_project(x.float(), wk.float()), k_norm_weight, k_norm_bias, k_norm_eps)
+    k = rope_hadamard(k, cos, sin)
+    return k, fp8_scales(k)
 
 
-def _key_columns(slots):
+def key_columns(slots):
     """(page [n, 1], value columns [n, HEAD_DIM], scale columns [n, 4]) of each slot's key in a
     page's bytes."""
     slots = slots.long()
@@ -134,23 +140,23 @@ def _key_columns(slots):
     return page[:, None], values, scales
 
 
-def _stored_cache(index_k_cache, out_cache_loc, keys, scales):
+def stored_index_cache(index_k_cache, out_cache_loc, keys, scales):
     """index_k_cache after the call: each token's fp8 values (keys / scale) and the bytes of its
     fp32 scale at its slot."""
     pages = index_k_cache.float().reshape(-1, _PAGE_BYTES).clone()
-    page, value_columns, scale_columns = _key_columns(out_cache_loc)
+    page, value_columns, scale_columns = key_columns(out_cache_loc)
     pages[page, value_columns] = keys / scales[:, None]
     pages[page, scale_columns] = scales[:, None].view(torch.uint8).view(torch.float8_e4m3fn).float()
     return pages.reshape(index_k_cache.shape).to(torch.float8_e4m3fn)
 
 
-def _restated_scale_steps(cache, expected, slots):
+def restated_scale_steps(cache, expected, slots):
     """``cache`` with each key at ``slots`` whose fp32 scale is twice or half ``expected``'s
     restated at ``expected``'s scale: its fp8 values times that ratio (exact but in fp8's
     subnormals, a power of two moving only the exponent) and its scale bytes ``expected``'s."""
     pages = cache.view(torch.uint8).reshape(-1, _PAGE_BYTES)
     expected_pages = expected.view(torch.uint8).reshape(-1, _PAGE_BYTES)
-    page, value_columns, scale_columns = _key_columns(slots)
+    page, value_columns, scale_columns = key_columns(slots)
     ratio = (
         pages[page, scale_columns].contiguous().view(torch.float32)
         / expected_pages[page, scale_columns].contiguous().view(torch.float32)
@@ -172,7 +178,7 @@ class _IndexKCacheReference(OpReference):
         values half or twice, stands for the reference's key: a kernel that sums a projection in
         another order rounds a few values to the next bf16, and a key's amax can then cross a power
         of two times 448. Any other scale or value still differs."""
-        cache = _restated_scale_steps(
+        cache = restated_scale_steps(
             outputs["index_k_cache"], expected["index_k_cache"], expected["written_slots"]
         )
         return super().check({**outputs, "index_k_cache": cache}, expected, schema)
@@ -204,13 +210,13 @@ class DsaIndexerPrepareReference(_IndexKCacheReference):
         cos, sin = _rotary(positions, cos_cache, sin_cache)
         keys, key_scales = _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin)
         q = _project(q_lora.float(), wq_b.float()).reshape(-1, n_heads, HEAD_DIM)
-        q = _rotate(q, cos[:, None], sin[:, None])
-        q_scales = _scales(q)
+        q = rope_hadamard(q, cos[:, None], sin[:, None])
+        q_scales = fp8_scales(q)
         gate = _bf16(_project(x.float(), weights_proj.float()) * n_heads**-0.5)
         return {
             "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
             "head_weights": gate * q_scales * HEAD_DIM**-0.5,
-            "index_k_cache": _stored_cache(index_k_cache, out_cache_loc, keys, key_scales),
+            "index_k_cache": stored_index_cache(index_k_cache, out_cache_loc, keys, key_scales),
             "written_slots": out_cache_loc,
         }
 
@@ -234,7 +240,7 @@ class DsaIndexerKeyPrepareReference(_IndexKCacheReference):
         """Nothing, the keys stored at their slots, and the slots, for check."""
         cos, sin = _rotary(positions, cos_cache, sin_cache)
         keys, key_scales = _keys(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, cos, sin)
-        cache = _stored_cache(index_k_cache, out_cache_loc, keys, key_scales)
+        cache = stored_index_cache(index_k_cache, out_cache_loc, keys, key_scales)
         return {
             "no_values": torch.zeros(0, device=cache.device),
             "index_k_cache": cache,
@@ -287,15 +293,17 @@ class DsaIndexerWriterPrepareReference(_IndexKCacheReference):
             q = _block_fp8_project(q_lora, wq_b, wq_b_scale)
             k = _block_fp8_project(x, wk, wk_scale)
         cos, sin = _rotary(positions, cos_cache, sin_cache)
-        keys = _turn(_normalized(k, k_norm_weight, k_norm_bias, k_norm_eps), cos, sin)
+        keys = _turn(k_norm(k, k_norm_weight, k_norm_bias, k_norm_eps), cos, sin)
         q = _turn(q.reshape(-1, n_heads, HEAD_DIM), cos[:, None], sin[:, None])
-        q_scales = _scales(q, Q_SCALE_FLOOR)
+        q_scales = fp8_scales(q, Q_SCALE_FLOOR)
         weights_scale = torch.tensor(HEAD_DIM**-0.5 * n_heads**-0.5, dtype=torch.float32)
         written = out_cache_loc >= 0
         slots = out_cache_loc[written]
         return {
             "q_fp8": (q / q_scales[..., None]).to(torch.float8_e4m3fn),
             "head_weights": _project(x.float(), weights_proj.float()) * q_scales * weights_scale.to(q.device),
-            "index_k_cache": _stored_cache(index_k_cache, slots, keys[written], _scales(keys)[written]),
+            "index_k_cache": stored_index_cache(
+                index_k_cache, slots, keys[written], fp8_scales(keys)[written]
+            ),
             "written_slots": slots,
         }
