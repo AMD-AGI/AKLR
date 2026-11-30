@@ -103,6 +103,40 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's small latent-MoE front shrunk: 5 tokens, the best 4 of 48 experts (20 routes in aiter's 320 sorted
+    # rows), a 64-wide latent
+    PointSpec(
+        contract_id="kimi_k3_latent_moe_front_small@1.0",
+        axes={
+            "n_tokens": 5,
+            "hidden_size": 256,
+            "n_experts": 48,
+            "latent_size": 64,
+            "topk": 4,
+            "n_routes": 20,
+            "n_rows": 320,
+            "n_blocks": 20,
+            "n_counts": 2,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "gate_weight": "bfloat16",
+            "correction_bias": "float32",
+            "down_weight": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+            "sorted_token_ids": "int32",
+            "sorted_weights": "float32",
+            "sorted_expert_ids": "int32",
+            "num_valid_ids": "int32",
+            "m_indices": "int32",
+            "reverse_sorted": "int32",
+            "codes": "uint8",
+            "scales": "uint8",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(

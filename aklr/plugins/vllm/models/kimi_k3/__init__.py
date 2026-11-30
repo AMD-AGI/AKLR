@@ -11,6 +11,15 @@ from aklr.plugins.vllm.models.kimi_k3 import (
     kda_decode,
     kda_prefill,
     latent_moe,
+    latent_moe_front_small,
 )
 
-__all__ = ["attn_res", "fp4_indexer", "fp4_indexer_decode_prep", "kda_decode", "kda_prefill", "latent_moe"]
+__all__ = [
+    "attn_res",
+    "fp4_indexer",
+    "fp4_indexer_decode_prep",
+    "kda_decode",
+    "kda_prefill",
+    "latent_moe",
+    "latent_moe_front_small",
+]
