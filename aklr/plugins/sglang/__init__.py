@@ -36,7 +36,8 @@ def _register() -> None:
         enable("AKLR sglang plugin, AKLR_AITER_PLUGIN=1")
     if env.is_all_disabled or not env.is_sglang_plugin_enabled:
         return
-    monokernels.register()
+    # inert unless a server runs with --enable-amd-monokernel
+    monokernels.register_specs()
     # imports this package's api modules, which declare its routes, and its other routes
     for package in op_packages():
         if package.startswith(f"{__name__}."):

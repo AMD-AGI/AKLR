@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""register(): which servers AKLR turns SGLang's AMD monokernel on for, with its own specs standing in for
-sgl-amd-mono's, and what it leaves alone."""
+"""register_specs(): the specs tested on the installed SGLang, unless SGLang loads sgl-amd-mono, which
+registers the same backend; and the flag AKLR passes for the models of ``FLAGGED``."""
 
+import importlib
 import importlib.metadata
+import inspect
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -12,202 +14,281 @@ import pytest
 
 from aklr.plugins.sglang import hook, monokernels
 
-_RESOLUTION_HOOKS = "sglang.srt.arg_groups.resolution_hooks"
-_OVERRIDES = "sglang.srt.arg_groups.overrides"
-_BINDING = "sglang.srt.kernel_plugins.amd.binding"
-_SPEC = "sglang.kernels.plugin_kernels.amd.spec"
-_HOOK_REGISTRY = "sglang.srt.plugins.hook_registry"
-LOAD_MODEL = "sglang.srt.model_executor.model_runner.ModelRunner.load_model"
-AKLRS = {
-    "DeepseekV4ForCausalLM": "aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC",
-    "DeepseekV4ForCausalLMDSpark": "aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC",
-}
-
-
-def server(*, architectures=("DeepseekV4ForCausalLM",), model_type="deepseek_v41", flag=False):
-    """Server arguments as SGLang's resolution reads them, and the decisions declared on them."""
-    return SimpleNamespace(
-        enable_amd_monokernel=flag,
-        hf_config=SimpleNamespace(architectures=list(architectures), model_type=model_type),
-        declared=[],
-        ran=[],
-    )
+_SPEC_MODULE = "sglang.kernels.plugin_kernels.amd.spec"
+_RESOLUTION_HOOKS_MODULE = "sglang.srt.arg_groups.resolution_hooks"
+_OVERRIDES_MODULE = "sglang.srt.arg_groups.overrides"
+_BINDING_MODULE = "sglang.srt.kernel_plugins.amd.binding"
 
 
 @pytest.fixture
-def sglang(monkeypatch):
-    """SGLang 0.5.23 with sgl-amd-mono loaded: the resolution steps plugins wrap, the decisions they declare,
-    the monokernel specs registered, and the start-up checks of the spec registered for the server's
-    architecture, which refuse a setup with ``refusals``."""
-    sgl_amd_monos = {
-        "DeepseekV4ForCausalLM": "sgl_amd_mono.deepseek_v41.spec:SPEC",
-        "DeepseekV4ForCausalLMDSpark": "sgl_amd_mono.deepseek_v41.draft:SPEC",
-        "GlmMoeDsaForCausalLM": "sgl_amd_mono.glm53.spec:SPEC",
-    }
-    state = SimpleNamespace(steps={}, refusals=[], checked=[], registry={"amd": sgl_amd_monos})
-    hooks = ModuleType(_RESOLUTION_HOOKS)
-    hooks.register_resolution_hook = lambda name: lambda step: state.steps.setdefault(name, step)
-    overrides = ModuleType(_OVERRIDES)
-    overrides.resolving_view = lambda server_args: server_args
-    overrides.model_config_of = lambda server_args: SimpleNamespace(hf_config=server_args.hf_config)
-    overrides.declare_resolution = lambda server_args, source, **fields: server_args.declared.append(fields)
-    spec = ModuleType(_SPEC)
-    spec._REGISTRY = state.registry
-    binding = ModuleType(_BINDING)
-    binding.device_isa = lambda: "gfx950"
+def installed(monkeypatch):
+    """Sets the installed sglang.srt.plugins entry points by name."""
 
-    def monokernel_disable_reasons(*, cfg, model_config, isa):
-        # the spec SGLang would look up for the server
-        state.checked.append(state.registry["amd"][model_config.hf_config.architectures[0]])
-        return object(), list(state.refusals)
+    def install(*names):
+        eps = [SimpleNamespace(name=n) for n in names]
+        monkeypatch.setattr(monokernels, "entry_points", lambda group: eps)
 
-    binding.monokernel_disable_reasons = monokernel_disable_reasons
-    for module in (hooks, overrides, spec, binding):
-        monkeypatch.setitem(sys.modules, module.__name__, module)
-    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.23")
-    monkeypatch.delenv(monokernels.ENV_MONOKERNEL, raising=False)
-    return state
+    return install
 
 
-def resolve(sglang, server_args):
-    """SGLang running its handle_amd_monokernel step on ``server_args``, as plugins wrapped it."""
-    step = sglang.steps.get("handle_amd_monokernel")
-    builtin = lambda args: args.ran.append("sglang's own step")  # noqa: E731
-    if step is None:
-        builtin(server_args)
-    else:
-        step(server_args, builtin)
-    return server_args
-
-
-def test_a_setup_aklrs_spec_accepts_gets_the_monokernel_on_aklrs_specs(sglang):
-    monokernels.register()
-    args = resolve(sglang, server())
-    assert args.declared == [{"enable_amd_monokernel": True}]
-    assert args.ran == ["sglang's own step"]
-    # checked against AKLR's spec, which stands in for sgl-amd-mono's of the target and of its draft;
-    # another model's spec is sgl-amd-mono's still
-    assert sglang.checked == [AKLRS["DeepseekV4ForCausalLM"]]
-    assert sglang.registry["amd"] == {**AKLRS, "GlmMoeDsaForCausalLM": "sgl_amd_mono.glm53.spec:SPEC"}
-
-
-def test_a_setup_the_spec_refuses_keeps_sglangs_forward(sglang, caplog):
-    sglang.refusals = ["tp_size 8 is not one of ['2', '4']"]
-    monokernels.register()
-    args = resolve(sglang, server())
-    assert args.declared == []
-    assert args.ran == ["sglang's own step"]
-    assert "tp_size 8 is not one of" in caplog.text
-
-
-def test_a_server_passing_the_flag_runs_aklrs_specs_without_a_decision_of_aklrs(sglang):
-    monokernels.register()
-    args = resolve(sglang, server(flag=True))
-    assert args.declared == [] and args.ran == ["sglang's own step"]
-    assert sglang.checked == []
-    assert sglang.registry["amd"]["DeepseekV4ForCausalLM"] == AKLRS["DeepseekV4ForCausalLM"]
+@pytest.fixture
+def registered(monkeypatch):
+    """SGLang's register(), recording its calls."""
+    calls = []
+    module = ModuleType(_SPEC_MODULE)
+    module.register = lambda **kwargs: calls.append(kwargs)
+    monkeypatch.setitem(sys.modules, _SPEC_MODULE, module)
+    return calls
 
 
 @pytest.mark.parametrize(
-    "args",
+    "names, allowed, registers",
     [
-        server(architectures=("GlmMoeDsaForCausalLM",), model_type="glm_moe_dsa"),
-        server(model_type="deepseek_v4"),
+        ((), "", True),
+        (("sgl_amd_mono",), "", False),
+        (("sgl_amd_mono",), "aklr,sgl_amd_mono", False),
+        (("sgl_amd_mono",), "aklr", True),
     ],
-    ids=["another architecture", "DeepSeek-V4 on the same class"],
+    ids=["not installed", "installed", "installed and listed", "installed but not listed"],
 )
-def test_a_model_it_does_not_select_is_left_without_the_flag(sglang, args):
-    monokernels.register()
-    resolve(sglang, args)
-    assert args.declared == []
-    assert args.ran == ["sglang's own step"]
-    assert sglang.checked == []
-
-
-def test_the_switch_at_0_leaves_the_monokernel_to_the_server_and_sgl_amd_mono(sglang, monkeypatch):
-    monkeypatch.setenv(monokernels.ENV_MONOKERNEL, "0")
-    monokernels.register()
-    assert resolve(sglang, server()).declared == []
-    assert sglang.steps == {}
-    assert sglang.registry["amd"]["DeepseekV4ForCausalLM"] == "sgl_amd_mono.deepseek_v41.spec:SPEC"
-
-
-def test_any_other_switch_value_raises(sglang, monkeypatch):
-    monkeypatch.setenv(monokernels.ENV_MONOKERNEL, "yes")
-    with pytest.raises(ValueError, match="AKLR_SGLANG_MONOKERNEL='yes'"):
-        monokernels.register()
-
-
-def test_a_release_no_spec_was_tested_on_wraps_nothing_and_needs_no_resolution_module(sglang, monkeypatch):
-    """A release before the resolution hooks has no such module: the plugin starts on it all the same."""
-    monkeypatch.setattr(hook, "sglang_version", lambda: "0.5.22")
-    # importing it raises
-    monkeypatch.setitem(sys.modules, _RESOLUTION_HOOKS, None)
-    monokernels.register()
-    assert sglang.steps == {}
-
-
-def test_a_check_that_cannot_run_is_a_refusal_not_a_failed_start(sglang, monkeypatch, caplog):
-    def broken(**kwargs):
-        raise RuntimeError("no GPU driver")
-
-    monkeypatch.setattr(sys.modules[_BINDING], "monokernel_disable_reasons", broken)
-    monokernels.register()
-    args = resolve(sglang, server())
-    assert args.declared == [] and args.ran == ["sglang's own step"]
-    assert "RuntimeError: no GPU driver" in caplog.text
+def test_registers_the_specs_unless_sglang_loads_sgl_amd_mono_too(
+    monkeypatch, installed, registered, specs, resolution_steps, names, allowed, registers
+):
+    """SGLang loads sgl-amd-mono where it is installed and SGLANG_PLUGINS, if set, lists it."""
+    installed("aklr", *names)
+    monkeypatch.setenv("SGLANG_PLUGINS", allowed)
+    specs("0.5.23")
+    monokernels.register_specs()
+    assert bool(registered) is registers
 
 
 @pytest.fixture
-def load_model(sglang, monkeypatch):
-    """A scheduler process loading its model, as AKLR hooked it on SGLang 0.5.23: sgl-amd-mono registered
-    its specs there too, after or before AKLR's plugin ran."""
-    registered = []
-    registry = ModuleType(_HOOK_REGISTRY)
-    registry.HookType = SimpleNamespace(AROUND="around")
-    registry.HookRegistry = SimpleNamespace(register=lambda *args: registered.append(args))
-    monkeypatch.setitem(sys.modules, _HOOK_REGISTRY, registry)
-    runner = ModuleType("sglang.srt.model_executor.model_runner")
-    runner.ModelRunner = type("ModelRunner", (), {"load_model": lambda self: "loaded"})
-    monkeypatch.setitem(sys.modules, runner.__name__, runner)
-    monkeypatch.setattr(hook, "_ROUTES", [r for r in hook._ROUTES if r[0] == LOAD_MODEL])
-    hook.install()
-    (step,) = [wrapper for target, wrapper, _ in registered if target == LOAD_MODEL]
-    return lambda: step(runner.ModelRunner.load_model, runner.ModelRunner())
+def specs(monkeypatch):
+    """Two specs declared, one tested on 0.5.23 and 0.5.24 and one on 0.5.22; sets the installed release."""
+    declared = {
+        "Newer": ("package.newer:SPEC", ("0.5.23", "0.5.24")),
+        "Older": ("package.older:SPEC", ("0.5.22",)),
+    }
+    monkeypatch.setattr(monokernels, "SPECS", declared)
+    monkeypatch.setattr(monokernels, "FLAGGED", {})
+    return lambda release: monkeypatch.setattr(hook, "sglang_version", lambda: release)
 
 
-def test_a_scheduler_loads_its_model_with_aklrs_specs_standing_in(sglang, load_model):
-    assert load_model() == "loaded"
-    assert sglang.registry["amd"] == {**AKLRS, "GlmMoeDsaForCausalLM": "sgl_amd_mono.glm53.spec:SPEC"}
-
-
-def test_a_scheduler_with_the_switch_at_0_loads_its_model_on_sgl_amd_monos_specs(
-    sglang, load_model, monkeypatch
+def test_a_release_no_spec_was_tested_on_registers_none_and_needs_no_spec_module(
+    monkeypatch, installed, specs
 ):
-    monkeypatch.setenv(monokernels.ENV_MONOKERNEL, "0")
-    assert load_model() == "loaded"
-    assert sglang.registry["amd"]["DeepseekV4ForCausalLM"] == "sgl_amd_mono.deepseek_v41.spec:SPEC"
+    """A release before the monokernel interface has no spec module: the plugin starts on it all the same."""
+    installed("aklr")
+    specs("0.5.21")
+    # importing it raises
+    monkeypatch.setitem(sys.modules, _SPEC_MODULE, None)
+    monokernels.register_specs()
 
 
-@pytest.mark.gfx950
-def test_on_the_installed_sglang_the_stand_in_is_what_sglang_looks_up(monkeypatch):
-    """The registry AKLR stands in is SGLang's own: checked where SGLang is installed, on the spec's GPU (its
-    modules build their kernels for the GPU they import on)."""
+def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others(
+    installed, registered, specs, caplog
+):
+    installed("aklr")
+    specs("0.5.23")
+    monokernels.register_specs()
+    assert registered == [{"backend": "amd", "architecture": "Newer", "path": "package.newer:SPEC"}]
+    assert "Older" in caplog.text and "Newer" not in caplog.text and "0.5.23" in caplog.text
+
+
+@pytest.fixture
+def resolution_steps(monkeypatch):
+    """SGLang's server-argument resolution: the steps plugins wrap, by name, on server arguments that name
+    the model's architectures."""
+    steps = {}
+    hooks = ModuleType(_RESOLUTION_HOOKS_MODULE)
+    hooks.register_resolution_hook = lambda name: lambda step: steps.setdefault(name, step)
+    overrides = ModuleType(_OVERRIDES_MODULE)
+    overrides.resolving_view = lambda server_args: server_args
+    overrides.model_config_of = lambda server_args: SimpleNamespace(
+        hf_config=SimpleNamespace(
+            architectures=server_args.architectures, model_type=getattr(server_args, "model_type", None)
+        )
+    )
+    # a resolution a step declares: the flag set on the server arguments, and noted
+    overrides.declare_resolution = lambda server_args, by, **values: server_args.__dict__.update(
+        values, declared_by=by
+    )
+    monkeypatch.setitem(sys.modules, _RESOLUTION_HOOKS_MODULE, hooks)
+    monkeypatch.setitem(sys.modules, _OVERRIDES_MODULE, overrides)
+    return steps
+
+
+def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_plugin(
+    monkeypatch, installed, registered, specs, resolution_steps
+):
+    """SGLang takes one spec an architecture: beside sgl-amd-mono, aklr registers none, and
+    --enable-amd-monokernel on a model it has a spec for stops start-up, naming both plugins and how to
+    choose one."""
+    installed("aklr", "sgl_amd_mono")
+    monkeypatch.delenv("SGLANG_PLUGINS", raising=False)
+    specs("0.5.23")
+    monokernels.register_specs()
+    assert registered == []
+    ran = []
+    with pytest.raises(ValueError, match="aklr.*Newer.*sgl_amd_mono.*SGLANG_PLUGINS"):
+        resolution_steps["handle_amd_monokernel"](
+            SimpleNamespace(enable_amd_monokernel=True, architectures=["Newer"]), ran.append
+        )
+    assert ran == []
+
+
+@pytest.mark.parametrize(
+    "flag, architectures",
+    [(False, ["Newer"]), (True, ["Other"]), (True, ["Older"])],
+    ids=["no flag", "a model aklr has no spec for", "a spec untested on the release"],
+)
+def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
+    monkeypatch, installed, registered, specs, resolution_steps, flag, architectures
+):
+    """Only the flag on a model aklr serves asks for one plugin: sgl-amd-mono serves the others."""
+    installed("aklr", "sgl_amd_mono")
+    monkeypatch.delenv("SGLANG_PLUGINS", raising=False)
+    specs("0.5.23")
+    monokernels.register_specs()
+    server_args = SimpleNamespace(enable_amd_monokernel=flag, architectures=architectures)
+    ran = []
+    resolution_steps["handle_amd_monokernel"](server_args, ran.append)
+    assert ran == [server_args]
+
+
+@pytest.fixture
+def setup_checks(monkeypatch):
+    """SGLang's start-up checks of the flag (``monokernel_disable_reasons``): the reasons they return, set
+    by the test; or an exception they raise."""
+    checks = SimpleNamespace(reasons=[], raises=None, calls=0)
+
+    def monokernel_disable_reasons(*, cfg, model_config, isa):
+        checks.calls += 1
+        if checks.raises:
+            raise checks.raises
+        return "the spec", list(checks.reasons)
+
+    binding = ModuleType(_BINDING_MODULE)
+    binding.device_isa = lambda: "gfx950"
+    binding.monokernel_disable_reasons = monokernel_disable_reasons
+    monkeypatch.setitem(sys.modules, _BINDING_MODULE, binding)
+    return checks
+
+
+@pytest.fixture
+def flagged(monkeypatch, installed, registered, specs, resolution_steps, setup_checks):
+    """AKLR's specs registered, "Newer" a model it passes the flag for when its model type is "newer_41";
+    returns SGLang's --enable-amd-monokernel step run on a server of the given arguments."""
+    installed("aklr")
+    specs("0.5.23")
+    monkeypatch.setattr(monokernels, "FLAGGED", {"Newer": "newer_41"})
+    monokernels.register_specs()
+
+    def start(**server_args):
+        args = SimpleNamespace(**{"enable_amd_monokernel": False, "model_type": "newer_41", **server_args})
+        ran = []
+        resolution_steps["handle_amd_monokernel"](args, ran.append)
+        assert ran == [args]  # SGLang's own step runs after, on what AKLR declared
+        return args
+
+    return start
+
+
+def test_a_flagged_model_s_server_gets_the_flag_where_its_spec_accepts_the_setup(flagged, caplog):
+    args = flagged(architectures=["Newer"])
+    assert args.enable_amd_monokernel is True and args.declared_by == monokernels.__name__
+    assert "aklr passes --enable-amd-monokernel for Newer" in caplog.text
+
+
+@pytest.mark.parametrize("refusal", ["a reason", "a check that raises"])
+def test_a_setup_the_spec_refuses_keeps_sglang_s_forward_and_logs_why(flagged, setup_checks, caplog, refusal):
+    """The server did not ask for the monokernel: a setup it cannot run is no reason to stop its start."""
+    if refusal == "a reason":
+        setup_checks.reasons = ["tp_size 8 is not one of [2, 4]"]
+    else:
+        setup_checks.raises = RuntimeError("no GPU")
+    args = flagged(architectures=["Newer"])
+    assert args.enable_amd_monokernel is False
+    assert "aklr leaves Newer on sglang's own forward" in caplog.text
+    assert ("tp_size 8" if refusal == "a reason" else "RuntimeError: no GPU") in caplog.text
+
+
+@pytest.mark.parametrize(
+    "server_args",
+    [
+        {"architectures": ["Newer"], "enable_amd_monokernel": True},
+        {"architectures": ["Newer"], "model_type": "newer_4"},
+        {"architectures": ["Other"]},
+    ],
+    ids=["the flag passed", "another model of the class", "another architecture"],
+)
+def test_any_other_server_is_left_to_sglang_s_own_step(flagged, setup_checks, server_args):
+    args = flagged(**server_args)
+    assert args.enable_amd_monokernel is server_args.get("enable_amd_monokernel", False)
+    assert setup_checks.calls == 0 and not hasattr(args, "declared_by")
+
+
+def test_without_a_flagged_spec_on_the_release_no_step_is_wrapped(
+    monkeypatch, installed, registered, specs, resolution_steps
+):
+    installed("aklr")
+    specs("0.5.23")
+    monkeypatch.setattr(monokernels, "FLAGGED", {"Older": "older_1"})
+    monokernels.register_specs()
+    assert resolution_steps == {}
+
+
+def test_beside_sgl_amd_mono_a_flagged_model_s_server_runs_and_logs_the_monokernel_off(
+    monkeypatch, installed, registered, specs, resolution_steps, setup_checks, caplog
+):
+    """AKLR registered no spec there, so it passes no flag: the server would stop on it."""
+    installed("aklr", "sgl_amd_mono")
+    monkeypatch.delenv("SGLANG_PLUGINS", raising=False)
+    specs("0.5.23")
+    monkeypatch.setattr(monokernels, "FLAGGED", {"Newer": "newer_41"})
+    monokernels.register_specs()
+    args = SimpleNamespace(enable_amd_monokernel=False, architectures=["Newer"], model_type="newer_41")
+    ran = []
+    resolution_steps["handle_amd_monokernel"](args, ran.append)
+    assert ran == [args] and args.enable_amd_monokernel is False and setup_checks.calls == 0
+    assert "aklr's monokernel for Newer is off" in caplog.text and "SGLANG_PLUGINS=aklr" in caplog.text
+
+
+def test_every_flagged_model_has_a_spec():
+    assert set(monokernels.FLAGGED) <= set(monokernels.SPECS)
+
+
+def test_every_spec_was_tested_on_the_installed_sglang():
+    """A new sglang image needs the specs tested on it."""
     try:
         installed = hook.sglang_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("sglang is not installed")
-    if not any(
-        hook.sglang_version_matches(installed, versions) for _, versions in monokernels.SPECS.values()
-    ):
-        pytest.skip("no spec was tested on the installed sglang")
-    from sglang.kernels.plugin_kernels.amd import spec
+    assert [arch for arch, (_, versions) in monokernels.SPECS.items() if installed not in versions] == []
 
-    monkeypatch.setattr(
-        spec, "_REGISTRY", {"amd": {"DeepseekV4ForCausalLM": "sgl_amd_mono.deepseek_v41.spec:SPEC"}}
-    )
-    monkeypatch.delenv(monokernels.ENV_MONOKERNEL, raising=False)
-    monokernels.stand_in()
-    found, why = spec.find_spec(backend="amd", architectures=["DeepseekV4ForCausalLM"], isa="gfx950")
-    assert found is not None, why
-    assert found.name == "aklr_deepseek_v41_hip"
+
+def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
+    """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by its name, with the server
+    arguments read as that step reads them: a new sglang image needs them as they are there."""
+    hooks = pytest.importorskip(_RESOLUTION_HOOKS_MODULE)
+    overrides = pytest.importorskip(_OVERRIDES_MODULE)
+    # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
+    hooks.register_resolution_hook("handle_amd_monokernel")
+    assert callable(overrides.model_config_of) and callable(overrides.resolving_view)
+    # and what the flag AKLR passes itself goes through
+    binding = pytest.importorskip(_BINDING_MODULE)
+    assert callable(overrides.declare_resolution) and callable(binding.device_isa)
+    assert list(inspect.signature(binding.monokernel_disable_reasons).parameters) == [
+        "cfg",
+        "model_config",
+        "isa",
+    ]
+
+
+def test_every_spec_is_a_monospec_of_the_installed_api():
+    """Each spec imports on the installed SGLang, written against its MONOKERNEL_API_VERSION."""
+    amd = pytest.importorskip(_SPEC_MODULE)
+    for path, _ in monokernels.SPECS.values():
+        module, _, attr = path.partition(":")
+        spec = getattr(importlib.import_module(module), attr)
+        assert isinstance(spec, amd.MonoSpec) and spec.api_version == amd.MONOKERNEL_API_VERSION, path

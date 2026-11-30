@@ -41,6 +41,7 @@
   ],
   "env": {
    "HF_HUB_OFFLINE": "1",
+   "SGLANG_PLUGINS": "aklr",
    "SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE": "1",
    "SGLANG_DSV41_ENGRAM_HOST_TABLE_LAYOUT": "per_rank",
    "SGLANG_USE_ROCM700A": "0",
@@ -59,5 +60,5 @@
   "poll_s": 10,
   "point_timeout_s": 3600
  },
- "notes": "SGLang v0.5.23 cookbook's MI355X High-Throughput command with the radix cache off; DSpark at InferenceX's golden AL 4.07."
+ "notes": "SGLang v0.5.23 cookbook's MI355X High-Throughput command with the radix cache off; DSpark at InferenceX's golden AL 4.07. SGLANG_PLUGINS=aklr leaves the image's sgl-amd-mono out in both modes (inert without --enable-amd-monokernel), so that AKLR on registers its DeepSeek-V4.1 monokernel spec."
 }

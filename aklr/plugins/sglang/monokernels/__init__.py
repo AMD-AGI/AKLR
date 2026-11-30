@@ -1,133 +1,130 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""AKLR's monokernels for SGLang's --enable-amd-monokernel (RFC sgl-project/sglang#43949), in place of
-sgl-amd-mono's: one package per model, its spec (``spec.py``) and the kernels it launches.
-
-Two things happen under ``AKLR_SGLANG_PLUGIN=1`` on an SGLang release a spec was tested on:
-
-- AKLR's spec stands in for sgl-amd-mono's of the same architecture (``stand_in``): SGLang takes one spec
-  an architecture, and its ROCm images load sgl-amd-mono;
-- a server of ``SELECTED`` whose setup the spec's own start-up checks accept gets --enable-amd-monokernel
-  without its command line passing it (``register``); a setup they refuse keeps SGLang's standard forward.
-
-``AKLR_SGLANG_MONOKERNEL=0`` turns both off."""
+"""AKLR's monokernels for SGLang's --enable-amd-monokernel, in place of sgl-amd-mono's: one package
+per model, its spec (``spec.py``) running each decoder layer as one call of a layer op (``glm53``) or as
+the launches vendored from sgl-amd-mono (``deepseek_v41``, ``VENDORED.md``). A spec is registered only on
+the SGLang releases it was tested on, as a route is hooked."""
 
 from __future__ import annotations
 
 import logging
 import os
+from importlib.metadata import entry_points
 
 from aklr.plugins.sglang import hook
-from aklr.plugins.sglang.hook import sglang_route
 
-__all__ = ["BACKEND", "ENV_MONOKERNEL", "SELECTED", "SPECS", "register", "stand_in"]
+__all__ = ["register_specs"]
 
 _LOGGER = logging.getLogger(__name__)
 
-# "0": the monokernel is the server's own flag's and sgl-amd-mono's
-ENV_MONOKERNEL = "AKLR_SGLANG_MONOKERNEL"
 # the backend SGLang's --enable-amd-monokernel looks specs up under
 BACKEND = "amd"
 # each spec by HF architecture, and the SGLang releases it was tested on
 SPECS = {
+    "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23",)),
+    "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLM": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
     "DeepseekV4ForCausalLMDSpark": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23",)),
 }
-# the servers AKLR turns the flag on for, by architecture: their hf_config.model_type (DeepSeek-V4 is
-# served by DeepSeek-V4.1's class, and has no spec)
-SELECTED = {"DeepseekV4ForCausalLM": "deepseek_v41"}
+# the models whose servers AKLR passes the flag for, by architecture: their hf_config.model_type (DeepSeek-V4
+# is served by DeepSeek-V4.1's class, and has no spec). An e2e recipe is one command for AKLR on and off, and
+# the flag without a spec stops start-up: the recipe cannot pass it
+FLAGGED = {"DeepseekV4ForCausalLM": "deepseek_v41"}
 
 
-def _enabled() -> bool:
-    value = os.environ.get(ENV_MONOKERNEL) or "1"
-    if value not in ("0", "1"):
-        raise ValueError(f"{ENV_MONOKERNEL}={value!r}: expected '1' or '0'")
-    return value == "1"
-
-
-def _tested() -> dict[str, str]:
-    """``architecture -> spec path`` of the specs tested on the installed SGLang."""
+def register_specs() -> None:
+    """Register with SGLang every spec tested on the installed release; on another, none, and no spec module
+    is imported (a release before the monokernel interface lacks it). Beside sgl-amd-mono, none either: SGLang
+    takes one spec an architecture (``_ask_for_one_plugin``)."""
     installed = hook.sglang_version()
-    return {
-        architecture: path
-        for architecture, (path, versions) in SPECS.items()
-        if hook.sglang_version_matches(installed, versions)
-    }
-
-
-def register() -> None:
-    """Wrap SGLang's ``handle_amd_monokernel`` resolution step, on a release a spec was tested on; on
-    another, nothing is wrapped and no SGLang module is imported (a release before the monokernel
-    interface lacks them)."""
-    if not _enabled() or not _tested():
-        return
-    from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
-
-    register_resolution_hook("handle_amd_monokernel")(_select)
-
-
-def stand_in() -> None:
-    """Put AKLR's tested specs in place of the ones registered for their architectures. SGLang's
-    ``register`` refuses a second spec for an architecture, and sgl-amd-mono registers its own in every
-    process, before or after AKLR's plugin runs: so this runs once every plugin has, in the launcher's
-    resolution (``_select``) and in each scheduler before it loads its model (``_load_model``)."""
-    if not _enabled():
-        return
-    tested = _tested()
+    tested = {arch: path for arch, (path, versions) in SPECS.items() if installed in versions}
+    if untested := [arch for arch in SPECS if arch not in tested]:
+        # a warning, as hook.install's: the line shows at any sglang log level
+        _LOGGER.warning(
+            "aklr registers no monokernel spec for %s on sglang %s, untested on it",
+            ", ".join(untested),
+            installed,
+        )
     if not tested:
         return
-    # SGLang's registry itself: its register() is the only public way in, and it refuses a replacement
-    from sglang.kernels.plugin_kernels.amd.spec import _REGISTRY
+    if _loads_sgl_amd_mono():
+        _ask_for_one_plugin(tested)
+        return
+    from sglang.kernels.plugin_kernels.amd.spec import register
 
-    _REGISTRY.setdefault(BACKEND, {}).update(tested)
+    for architecture, path in tested.items():
+        register(backend=BACKEND, architecture=architecture, path=path)
+    if flagged := {arch: FLAGGED[arch] for arch in tested if arch in FLAGGED}:
+        _pass_the_flag(flagged)
 
 
-def _select(server_args, previous) -> None:
-    """SGLang's ``handle_amd_monokernel`` step: before it, AKLR's specs stand in on a server of an
-    architecture they cover, and a server of ``SELECTED`` that does not pass the flag gets it when the
-    spec accepts its setup."""
-    from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
+def _pass_the_flag(flagged: dict) -> None:
+    """--enable-amd-monokernel for a server of ``flagged`` whose command line does not pass it, where the
+    spec's start-up checks accept its setup; one they refuse keeps SGLang's forward, the reasons logged."""
+    from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
 
-    cfg = resolving_view(server_args)
-    model_config = model_config_of(server_args)
-    hf_config = model_config.hf_config
-    architectures = [a for a in hf_config.architectures or () if a in _tested()]
-    if architectures:
-        stand_in()
-        selected = [a for a in architectures if SELECTED.get(a) == getattr(hf_config, "model_type", None)]
-        if selected and not cfg.enable_amd_monokernel:
-            reasons = _refusals(cfg, model_config)
+    @register_resolution_hook("handle_amd_monokernel")
+    def flag(server_args, previous):
+        # as SGLang's own step reads them, and checks them
+        from sglang.srt.arg_groups.overrides import declare_resolution, model_config_of, resolving_view
+        from sglang.srt.kernel_plugins.amd.binding import device_isa, monokernel_disable_reasons
+
+        cfg, model_config = resolving_view(server_args), model_config_of(server_args)
+        if not cfg.enable_amd_monokernel and (served := _flagged(model_config.hf_config, flagged)):
+            try:
+                _, reasons = monokernel_disable_reasons(cfg=cfg, model_config=model_config, isa=device_isa())
+            except Exception as e:  # noqa: BLE001 - a check that cannot run is a refusal, not a failed start
+                reasons = [f"checking the setup: {type(e).__name__}: {e}"]
             if reasons:
                 _LOGGER.warning(
-                    "aklr leaves %s on sglang's standard forward; its monokernel spec refuses this setup:"
-                    "\n  - %s",
-                    selected[0],
+                    "aklr leaves %s on sglang's own forward; its monokernel spec refuses this setup:\n  - %s",
+                    served,
                     "\n  - ".join(reasons),
                 )
             else:
                 declare_resolution(server_args, __name__, enable_amd_monokernel=True)
-                # a warning, as hook.install's: the line shows at any sglang log level
-                _LOGGER.warning("aklr turns --enable-amd-monokernel on for %s", selected[0])
-    previous(server_args)
+                _LOGGER.warning("aklr passes --enable-amd-monokernel for %s", served)
+        previous(server_args)
 
 
-def _refusals(cfg, model_config) -> list[str]:
-    """The reasons the spec SGLang looks up for this server refuses its setup; none when it accepts."""
-    from sglang.srt.kernel_plugins.amd.binding import device_isa, monokernel_disable_reasons
-
-    try:
-        _, reasons = monokernel_disable_reasons(cfg=cfg, model_config=model_config, isa=device_isa())
-    except Exception as e:  # noqa: BLE001 - a check that cannot run is a refusal, not a failed start
-        reasons = [f"checking the setup: {type(e).__name__}: {e}"]
-    return reasons
+def _flagged(hf_config, flagged: dict) -> str:
+    """The architectures of ``flagged`` this model is, comma-separated."""
+    model_type = getattr(hf_config, "model_type", None)
+    return ", ".join(arch for arch in hf_config.architectures or () if flagged.get(arch) == model_type)
 
 
-@sglang_route(
-    "sglang.srt.model_executor.model_runner.ModelRunner.load_model", versions=("0.5.23",), around=True
-)
-def _load_model(orig, self):
-    """A scheduler loading its model looks the monokernel spec up (the loader's weight observer, then
-    ``install_monokernel_forward``): AKLR's stand in first. Inert on a server without the flag."""
-    stand_in()
-    return orig(self)
+def _ask_for_one_plugin(tested: dict) -> None:
+    """Beside sgl-amd-mono: --enable-amd-monokernel on a model aklr has a spec for stops start-up and asks for
+    one plugin."""
+    from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
+
+    @register_resolution_hook("handle_amd_monokernel")
+    def one_plugin(server_args, previous):
+        # as SGLang's own step reads them
+        from sglang.srt.arg_groups.overrides import model_config_of, resolving_view
+
+        hf_config = model_config_of(server_args).hf_config
+        if resolving_view(server_args).enable_amd_monokernel:
+            if served := [arch for arch in hf_config.architectures or () if arch in tested]:
+                raise ValueError(
+                    f"--enable-amd-monokernel: aklr (AKLR_SGLANG_PLUGIN=1, a spec for {', '.join(served)}) and "
+                    "sgl_amd_mono are both loaded, and SGLang takes one. Choose with SGLANG_PLUGINS=aklr or "
+                    "SGLANG_PLUGINS=sgl_amd_mono (or AKLR_SGLANG_PLUGIN=0)"
+                )
+        elif served := _flagged(hf_config, {arch: FLAGGED[arch] for arch in tested if arch in FLAGGED}):
+            # the flag aklr would pass (_pass_the_flag): the server runs, without the monokernel
+            _LOGGER.warning(
+                "aklr's monokernel for %s is off: sglang loads sgl_amd_mono too. SGLANG_PLUGINS=aklr leaves it out",
+                served,
+            )
+        previous(server_args)
+
+
+def _loads_sgl_amd_mono() -> bool:
+    """Whether SGLang's load_plugins runs sgl-amd-mono's entry point: installed and not left out
+    by SGLANG_PLUGINS."""
+    allowed = {n.strip() for n in os.environ.get("SGLANG_PLUGINS", "").split(",") if n.strip()}
+    if allowed and "sgl_amd_mono" not in allowed:
+        return False
+    return any(ep.name == "sgl_amd_mono" for ep in entry_points(group="sglang.srt.plugins"))
