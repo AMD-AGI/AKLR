@@ -27,10 +27,10 @@ A megakernel draft sampler that steps on the shards too (the monokernel draft's 
 
 from __future__ import annotations
 
-import os
 import weakref
 
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.speculative import switched_on
 
 __all__ = ["ENV_STEP_LOGITS"]
 
@@ -43,13 +43,6 @@ _running: "_Shards | None" = None
 # the sampler whose megakernel steps SGLang is building
 _building = None
 _SHARDS: "weakref.WeakKeyDictionary[object, _Shards | None]" = weakref.WeakKeyDictionary()
-
-
-def _enabled() -> bool:
-    value = os.environ.get(ENV_STEP_LOGITS) or "1"
-    if value not in ("0", "1"):
-        raise ValueError(f"{ENV_STEP_LOGITS}={value!r}: expected '1' or '0'")
-    return value == "1"
 
 
 class _Shards:
@@ -126,7 +119,7 @@ def _shards(sampler) -> "_Shards | None":
         from sglang.srt.runtime_context import get_parallel
 
         taken = (
-            _enabled()
+            switched_on(ENV_STEP_LOGITS)
             and not sampler.greedy_draft
             and sampler.markov_head.vocab_shard is not None
             # a megakernel sampler writes the step logits of the batch sizes it serves itself, whole,

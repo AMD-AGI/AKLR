@@ -31,6 +31,7 @@ import os
 import sys
 
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.speculative import switched_on
 
 __all__ = ["ENV_VERIFY_LOGITS"]
 
@@ -50,13 +51,6 @@ _OBSERVERS = (
 )
 # a shard's columns a block of the first launch
 _BLOCK = 4096
-
-
-def _enabled() -> bool:
-    value = os.environ.get(ENV_VERIFY_LOGITS) or "1"
-    if value not in ("0", "1"):
-        raise ValueError(f"{ENV_VERIFY_LOGITS}={value!r}: expected '1' or '0'")
-    return value == "1"
 
 
 def _observed() -> bool:
@@ -212,7 +206,7 @@ def _epilogue_init(
         deferred_commit=deferred_commit,
         post_fold=post_fold,
     )
-    if _enabled():
+    if switched_on(ENV_VERIFY_LOGITS):
         _STATE.__init__()
         _STATE.epilogue = self
     return result
