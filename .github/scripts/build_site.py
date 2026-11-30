@@ -214,9 +214,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", type=Path, required=True, help="site-data checkout")
     parser.add_argument("--out", type=Path, required=True, help="new site directory")
     parser.add_argument("--commit", required=True, help="the site-data commit being deployed")
+    parser.add_argument(
+        "--hide",
+        action="append",
+        default=[],
+        metavar="SECTION",
+        help="section id to leave out of the site; repeatable",
+    )
     args = parser.parse_args(argv)
     try:
-        sections = read_sections(args.data)
+        sections = [section for section in read_sections(args.data) if section["id"] not in args.hide]
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

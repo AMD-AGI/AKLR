@@ -9,13 +9,14 @@ This guide covers the AKLR AgentX performance pipeline, GitHub triggers, local C
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) contains four jobs:
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["Manual, PR label, or scheduled trigger"] --> P["plan: check recipes and add run-layer fields"]
+    T["Manual, PR label,<br>or scheduled trigger"] --> P["plan<br>check recipes, add<br>run-layer fields"]
     X["InferenceX / cookbook"] -.->|"reviewed PR"| L["serving.#lt;model#gt;.json"] --> P
-    P --> S["sweep: prepare the environment, test models and points serially, save results"]
-    S --> R["report: validate results, summarize outcomes"]
-    R -->|"main, publishing enabled"| D["publish: replace this run's targets in site-data/agentx"]
-    D -.->|"workflow_run"| W["site.yaml: deploy site-data to Pages"]
+    P --> S["sweep<br>prepare the environment,<br>test models and points<br>serially, save results"]
+    S --> R["report<br>validate results,<br>summarize outcomes"]
+    R -->|"main, publishing<br>enabled"| D["publish<br>replace this run's<br>targets in agentx/"]
+    D -.->|"workflow_run"| W["site.yaml<br>deploy site-data<br>to Pages"]
     P -.->|"Upload"| A["agentx-plan artifact"]
     A -.->|"Read serving.json"| S
     A -.->|"Read manifest.json"| R
@@ -343,7 +344,14 @@ The script downloads the Linux x64 runner, registers it with `config.sh --unatte
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_AGENTX_DISPLAY_ENABLED` | To hide the AgentX section | Set to `false` (any case) to omit the AgentX section from the deployed site. Unset or any other value shows it. |
 
 The selected target's `runner_label` in `agentx.yaml` must match registration's `--label`; both are `conductor-mi355x` in this example.
 
-2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job pushes as the `aklr-agentx-ci` GitHub App. It reads the secrets `AKLR_AGENTX_BOT_APP_ID` and `AKLR_AGENTX_BOT_PRIVATE_KEY` and the variable `AKLR_AGENTX_BOT_LOGIN` (`aklr-agentx-ci[bot]`) from the `agentx-bot` environment, whose deployment branches allow only `main`.
+2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `agentx-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-agentx-ci` GitHub App:
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `AKLR_AGENTX_BOT_APP_ID` | `agentx-bot` environment secret | App ID for `actions/create-github-app-token` (token with `contents: write`) |
+| `AKLR_AGENTX_BOT_PRIVATE_KEY` | `agentx-bot` environment secret | The App's private key |
+| `AKLR_AGENTX_BOT_LOGIN` | `agentx-bot` environment variable | Bot login used as the commit author (`aklr-agentx-ci[bot]`) |
