@@ -39,8 +39,9 @@ and both were reverted *(field, E4)*.
 
 The two numbers come from different rulers, and the description's number is a mean over shapes.
 
-- **AKLR CI's `speedup` for a Point** is the one-sided 95% Student-t lower bound of the mean log ratio of baseline
-  to candidate time over 32 rounds (S2). Each round's reading is the median of 10 graph replays of the per-call
+- **AKLR CI's `speedup` for a Point** was, in these runs, the one-sided 95% Student-t lower bound of the mean log ratio of baseline
+  to candidate time over 32 rounds (S2); today it is the geometric mean of 3 trials' ratios
+  (`harness/skills/read-validation/references/ruler.md`). Each round's reading is the median of 10 graph replays of the per-call
   GPU kernel time recorded by Kineto, every call preceded by a 1 GiB read that flushes L2 and MALL (S3); the arms
   run in a seeded random order each round (S4).
 - **The baseline is the contract's baseline class**, here `GemmA8w8BlockwiseScaledBaseline`, which calls
@@ -99,6 +100,6 @@ The two numbers come from different rulers, and the description's number is a me
 - S2 aklr/core/validation/stages/_bench/_report.py:85: `speedup` is the graph ratio lower bound against the baseline, `ratio_lower_bound` at aklr/core/validation/stages/_measure.py:144, 32 rounds
 - S3 aklr/core/utils/testing.py:136: `bench_cudagraph`, the flush at :70-82, the median of 10 replays
 - S4 aklr/core/validation/stages/_measure.py:286: a seeded shuffle of the participants every round
-- S5 aklr/plugins/aiter/gemm/baseline.py:58 `GemmA8w8BlockwiseScaledBaseline` relays out a row-major `a_scale` (`a_scale.T.contiguous().T`, :59) inside the timed call
+- S5 aklr/plugins/aiter/provider/gemm/baseline.py:58 `GemmA8w8BlockwiseScaledBaseline` relays out a row-major `a_scale` (`a_scale.T.contiguous().T`, :59) inside the timed call
 - S6 `pip install --no-build-isolation --no-deps -e .` in the image `AKLR_CI_IMAGE`
 - S7 setup.py, in the repository before this one: an editable install (`is_develop_mode`) without `AITER_TRITON_ONLY` runs `pip install flydsl==0.3.2` (`FLYDSL_VERSION`) whenever another FlyDSL version is installed; the parents of the four runs of E1 carry the same block and pin and install the checkout as S6 does

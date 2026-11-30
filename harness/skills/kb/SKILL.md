@@ -107,15 +107,14 @@ wins. Check a plan against this table before writing code.
 - **The aiter these cards describe is the baseline**, ROCm/aiter at the commit `aiter`
   in `stack.json`: AKLR does not ship, patch or fall back to it, so its `aiter/` paths are that
   revision's, read as reference code. Price aiter through the contract's baseline class
-  (`aklr/plugins/aiter/<op>/baseline.py`), the call bench times. At a Point no kernel serves, the api returns a
+  (`aklr/plugins/aiter/provider/<op>/baseline.py`), the call bench times. At a Point no kernel serves, the api returns a
   `FallbackReason` and its caller runs its own path. AKLR's plugins route a model to plugin ops and to some
   `aklr/plugins/aiter` ops (vLLM's GEMM and MoE layers, sglang's DSA paged MQA logits; `aklr/plugins/README.md`), so an
   `aklr/plugins/aiter` kernel runs in a model only where such a route or the engine calls its api.
 - **Workflow** (`aklr/plugins/aiter/README.md` § Workflow): export the Points, fill `kernel.sources`, then
   `python -m aklr export check` and `python -m aklr validate --base origin/main`. The local result does not
-  count; CI measures. A `platform_failure` whose message names rocprofiler-sdk or the graph replays, or says "the
-  kernel tracer failed" or "calibration could not restore", is a tracer fault, already measured again in fresh
-  processes: rerun (`aklr/core/validation/stages/_measure.py`, `pitfalls/profiler_misses_kernels.md`).
+  count; CI measures. A `platform_fault` whose detail says `tracer:` is a tracer fault, already read once
+  more: rerun (`aklr/core/validation/validators/bench/_measure/_op_bench.py`, `pitfalls/profiler_misses_kernels.md`).
 - **A short kernel sits on AKLR's timing floor.** Up to measurement profile 18 (Kineto, with
   `GPU_FORCE_QUEUE_PROFILING` forced) AKLR read about 4 µs per kernel however little it did, so a short kernel and
   its baseline read about the same. Main's profile 19 (its own rocprofiler-sdk tracer, queue profiling not forced)

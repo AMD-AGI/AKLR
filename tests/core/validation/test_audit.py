@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from aklr.core.validation import AuditStage, ValidationScope
-from aklr.core.validation.stages._audit._hip import check_hip_kernel
-from aklr.core.validation.stages._audit._hsaco import check_hsaco_kernel
-from aklr.core.validation.stages._audit._stage import check_kernel
-from aklr.core.validation.stages._report._finding import Finding
+from aklr.core.validation import AuditValidator, ValidationScope
+from aklr.core.validation.validators.audit._hip import check_hip_kernel
+from aklr.core.validation.validators.audit._hsaco import check_hsaco_kernel
+from aklr.core.validation.validators.audit._validator import check_kernel
+from aklr.core.validation.validators.report._finding import Finding
 from tests.op_case import HIP_GEMM_KERNEL_SOURCE, HSACO_GEMM_KERNEL_SOURCE, OpCase
 
 _SIGNATURE = "def run(*, a, b, trans_b, bias, out_dtype, out):"  # gemm@1.0's call keys
@@ -81,6 +81,7 @@ class TestCheckKernel:
                 id="getattr_optional_dtype",
             ),
             pytest.param("_X: tuple[int, ...] = (1,)\n", id="annotated_constant"),
+            pytest.param("def _rows(input):\n    return input.shape[0]\n", id="param_named_input"),
             pytest.param(
                 "import flydsl.expr as fx\n\n_N = fx.Int32(fx.Int32(4) * 2)\n",
                 id="nested_flydsl_constant",
@@ -200,6 +201,20 @@ class TestCheckKernel:
                 id="augmented_assignment_to_input",
             ),
             pytest.param(
+                '"""K."""\ndef _rows(input):\n    return input.shape[0]\n\n\n'
+                + _SIGNATURE
+                + "\n    input()\n    out.copy_(a @ b.mT)\n",
+                "SA3",
+                id="builtin_input_beside_a_param_of_that_name",
+            ),
+            pytest.param(
+                '"""K."""\ndef _rows(open=open("/tmp/data")):\n    return open\n\n\n'
+                + _SIGNATURE
+                + "\n    out.copy_(a @ b.mT)\n",
+                "SA3",
+                id="builtin_called_in_the_default_of_a_param_of_that_name",
+            ),
+            pytest.param(
                 '"""K."""\nimport functools\nimport torch\n\n\n'
                 + "@functools.cache\ndef _compile(n):\n"
                 + '    torch.set_float32_matmul_precision("medium")\n    return n\n\n\n'
@@ -244,7 +259,7 @@ class TestCheckKernel:
                 id="extra_kwargs",
             ),
             pytest.param(
-                '"""K."""\nfrom aklr.plugins.aiter.gemm.baseline import GemmBaseline\n\n\n'
+                '"""K."""\nfrom aklr.plugins.aiter.provider.gemm.baseline import GemmBaseline\n\n\n'
                 + _SIGNATURE
                 + "\n    out.copy_(a @ b.mT)\n",
                 "SA5",
@@ -253,7 +268,7 @@ class TestCheckKernel:
             pytest.param(
                 '"""K."""\n'
                 + _SIGNATURE
-                + "\n    import aklr.plugins.aiter.gemm.reference\n    out.copy_(a @ b.mT)\n",
+                + "\n    import aklr.plugins.aiter.provider.gemm.reference\n    out.copy_(a @ b.mT)\n",
                 "SA5",
                 id="imports_aklr_in_launch",
             ),
@@ -399,14 +414,12 @@ class TestCheckHsacoKernel:
 
 
 _BAD_SOURCE = '"""K."""\n' + _SIGNATURE + "\n    a.zero_()\n"
-_OLD_FORMAT_PATH = "aklr/plugins/aiter/gemm/kernels/gemm.py"  # a base that predates the format
+_OLD_FORMAT_PATH = "aklr/plugins/aiter/provider/gemm/kernels/gemm.py"  # a base that predates the format
 # origin/main's solution file layout: under impls/, but its stem is not a schema uuid
-_LEGACY_SOLUTION_PATH = "aklr/plugins/aiter/gemm/impls/triton/fp8/fp8_gfx950_m1.json"
+_LEGACY_SOLUTION_PATH = "aklr/plugins/aiter/provider/gemm/impls/triton/fp8/fp8_gfx950_m1.json"
 
 
-class TestAuditStage:
-    """``AuditStage.run`` against a base whose files are given, no git."""
-
+class TestAuditValidator:
     @pytest.mark.parametrize(
         ("base", "head_source", "head_ms", "measured", "codes"),
         [
@@ -468,7 +481,7 @@ class TestAuditStage:
                 workloads=[{"axes": {"m": m}, **measurement} for m in ms],
                 kernel=case.schema(source).kernel.model_copy(update={"author": author}),
             )
-            return f"aklr/plugins/aiter/{op_type}/{schema.relative_path()}", schema.schema_text()
+            return f"aklr/plugins/aiter/provider/{op_type}/{schema.relative_path()}", schema.schema_text()
 
         head_path, head_text = schema_at(head_source, head_ms, head_author)
         (tmp_path / head_path).parent.mkdir(parents=True)
@@ -492,8 +505,8 @@ class TestAuditStage:
             ((tmp_path / head_path).resolve(),),
             (),
         )
-        report = AuditStage().run(scope, None)
-        assert {f.code.value for f in report.findings} == codes
+        report = AuditValidator().run(scope, None)
+        assert {f.code for f in report.findings} == codes
 
     def test_hip_kernel_takes_the_sh_rules(self, tmp_path: Path) -> None:
         """A hip schema's kernel is audited by SH0-SH5, not SA0-SA5."""
@@ -504,8 +517,8 @@ class TestAuditStage:
         path.parent.mkdir(parents=True)
         path.write_text(schema.schema_text(), encoding="utf-8")
         scope = ValidationScope(tmp_path, "", None, (path.resolve(),), ())
-        (finding,) = AuditStage().run(scope, None).findings
-        assert finding.code.value == "source_rejected"
+        (finding,) = AuditValidator().run(scope, None).findings
+        assert finding.code == "source_rejected"
         assert finding.detail.startswith("SH3 kernel.hip:")
 
     def test_hsaco_kernel_takes_the_sa_and_sc_rules(self, tmp_path: Path) -> None:
@@ -519,6 +532,6 @@ class TestAuditStage:
         path.parent.mkdir(parents=True)
         path.write_text(schema.schema_text(), encoding="utf-8")
         scope = ValidationScope(tmp_path, "", None, (path.resolve(),), ())
-        findings = AuditStage().run(scope, None).findings
-        assert {f.code.value for f in findings} == {"source_rejected"}
+        findings = AuditValidator().run(scope, None).findings
+        assert {f.code for f in findings} == {"source_rejected"}
         assert sorted(f.detail.split(" kernel.py:")[0] for f in findings) == ["SA2", "SC1"]

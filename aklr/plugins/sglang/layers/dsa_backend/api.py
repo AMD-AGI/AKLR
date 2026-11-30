@@ -11,18 +11,18 @@ from aklr.plugins.sglang.layers.dsa_backend.contract import (
     DSA_TOPK_TRANSFORM,
 )
 
-__all__ = ["dsa_sparse_mla_decode", "dsa_sparse_mla_prefill", "dsa_topk_transform"]
+__all__ = ["dcp_size", "dsa_sparse_mla_decode", "dsa_sparse_mla_prefill", "dsa_topk_transform"]
 
 # sglang's short-sequence path in triton_sparse_mla_fwd
 _SGLANG_SHORT_TOPK = 512
 
 
 @api(DSA_SPARSE_MLA_DECODE)
-def dsa_sparse_mla_decode(q, kv_cache, topk_indices, sm_scale): ...
+def dsa_sparse_mla_decode(q, kv_cache, topk_indices, sm_scale, native="triton"): ...
 
 
 @api(DSA_SPARSE_MLA_PREFILL)
-def dsa_sparse_mla_prefill(q, kv_cache, topk_indices, sm_scale): ...
+def dsa_sparse_mla_prefill(q, kv_cache, topk_indices, sm_scale, native="triton"): ...
 
 
 @api(DSA_TOPK_TRANSFORM)
@@ -41,7 +41,7 @@ def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_tabl
     q = _whole_query(q_nope, q_rope)
     # speculative decoding's draft steps are decodes too, a query per sequence over its own
     # top-k; a decode context parallel rank holds every dcp_size-th slot under global indices
-    if q is None or self.dcp_size > 1:
+    if q is None or dcp_size(self) > 1:
         return FallbackReason.OUT_OF_CONTRACT
     return dsa_sparse_mla_decode(
         q=q,
@@ -49,29 +49,6 @@ def _forward_triton_decode(self, q_nope, q_rope, kv_cache, v_head_dim, page_tabl
         topk_indices=page_table_1,
         sm_scale=sm_scale,
     )
-
-
-@sglang_route(
-    "sglang.srt.layers.attention.dsa.dsa_indexer.Indexer._get_topk_paged",
-    versions=("0.5.24.dev809",),
-)
-def _get_topk_paged(self, forward_batch, layer_id, q_fp8, *args, **kwargs):
-    """No op: tells AKLR's aiter provider whether the logits this paged top-k asks next are a target
-    verify's, whose rows it scores by request; sglang runs its own top-k. Under decode context parallelism
-    sglang's indexer runs decode and verify alone, and with speculative decoding the target's decode is a
-    verify: speculative_num_draft_tokens rows a request, each passed the request's block table row."""
-    from aklr.plugins.aiter.provider.mla import note_target_verify
-
-    rows, draft_tokens = q_fp8.shape[0], 0
-    if forward_batch.forward_mode.is_target_verify():
-        try:
-            from sglang.srt.runtime_context import get_parallel, get_spec
-        except ImportError:
-            get_parallel = None
-        if get_parallel is not None and get_parallel().attn_dcp_size > 1:
-            draft_tokens = get_spec().speculative_num_draft_tokens or 0
-    note_target_verify(rows if draft_tokens else 0, draft_tokens)
-    return FallbackReason.OUT_OF_CONTRACT
 
 
 # HIP's DSA top-k: sglang turns the v2 paged top-k off there for DSA models
@@ -126,6 +103,16 @@ def _triton_sparse_mla_fwd(
     from aklr.plugins.sglang.layers.sparse_mla.api import triton_sparse_mla_verify
 
     return triton_sparse_mla_verify(q, kv, indices, sm_scale, max_topk_length)
+
+
+def dcp_size(backend):
+    """The DSA backend's decode context parallel ranks: its dcp_size, or attn_dcp_size, as sglang
+    0.5.23.dev20261120 names it; 1 for a backend with neither."""
+    for name in ("dcp_size", "attn_dcp_size"):
+        size = getattr(backend, name, None)
+        if size is not None:
+            return size
+    return 1
 
 
 def _is_new_sequences(tokens):
