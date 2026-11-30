@@ -71,7 +71,6 @@ def _aiter_sparse_decode_fwd(
     **_,
 ):
     import torch
-
     from sglang.srt.layers.attention import hip_flash_mla as hfm
 
     if _MODE == "0" or k_cache.dim() != 4 or k_cache.shape[2] != 1 or k_cache.shape[-1] != 584:
@@ -99,7 +98,11 @@ def _aiter_sparse_decode_fwd(
         return FallbackReason.NO_WORKLOAD
     kwargs = {}
     if extra_k_cache is not None:
-        if extra_k_cache.dim() != 4 or extra_k_cache.shape[2] != 1 or extra_indices_in_kvcache.dtype != torch.int32:
+        if (
+            extra_k_cache.dim() != 4
+            or extra_k_cache.shape[2] != 1
+            or extra_indices_in_kvcache.dtype != torch.int32
+        ):
             return FallbackReason.OUT_OF_CONTRACT
         kwargs.update(
             extra_cache=extra_k_cache.view(torch.uint8).squeeze(2),

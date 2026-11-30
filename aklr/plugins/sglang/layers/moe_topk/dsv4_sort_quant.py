@@ -90,7 +90,11 @@ def _dsv4_sort_quant_kernel(
         tl.store(num_valid_ids_ptr + tl.arange(0, 2), tl.where(tl.arange(0, 2) == 0, num_valid, M))
     elif pid <= num_buf:
         offs = (pid - 1) * BUF_BLOCK + tl.arange(0, BUF_BLOCK)
-        tl.store(moe_buf_ptr + offs, tl.zeros((BUF_BLOCK,), moe_buf_ptr.dtype.element_ty), mask=offs < moe_buf_numel)
+        tl.store(
+            moe_buf_ptr + offs,
+            tl.zeros((BUF_BLOCK,), moe_buf_ptr.dtype.element_ty),
+            mask=offs < moe_buf_numel,
+        )
     elif pid - num_buf - 1 < M:
         t = pid - num_buf - 1
         offs_k = tl.arange(0, K_POW2)
@@ -100,8 +104,13 @@ def _dsv4_sort_quant_kernel(
         before = (e[None, :] == ek[:, None]) & (offs_p[None, :] < pk[:, None])
         rank = tl.sum(before.to(tl.int32), axis=1)
         dest = tl.gather(start_e, ek, 0) + rank
+        wk = tl.load(topk_weights_ptr + pk, mask=mk, other=0.0)
         tl.store(sorted_ids_ptr + dest, (offs_k << 24) | t, mask=mk)
-        tl.store(sorted_weights_ptr + dest, tl.load(topk_weights_ptr + pk, mask=mk, other=0.0), mask=mk)
+        tl.store(sorted_weights_ptr + dest, wk, mask=mk)
+        # as aiter's quant does: a pair of weight zero (a row sglang masked out) gets scale byte 0, and
+        # a token none of whose pairs carries weight gets a zero row
+        live_k = wk != 0.0
+        live = tl.max(live_k.to(tl.int32), axis=0) > 0
         base_sw = (dest // 32) * (SCALEN_PAD * 32) + (dest % 16) * 4 + (dest % 32) // 16
         offs_q = tl.arange(0, QCHUNK)
         offs_g = tl.arange(0, QCHUNK // 32)
@@ -115,15 +124,30 @@ def _dsv4_sort_quant_kernel(
             exp = (bits >> 23) & 0xFF
             exp = tl.where((bits & 0x7FFFFF) != 0, exp + 1, exp)
             scale = (exp << 23).to(tl.float32, bitcast=True)
-            q = tl.clamp(x2 / scale[:, None], -448.0, 448.0)
-            tl.store(qout_ptr + t * N_COLS + c0 + offs_q, tl.reshape(q, (QCHUNK,)).to(qout_ptr.dtype.element_ty))
+            q = tl.where(live, tl.clamp(x2 / scale[:, None], -448.0, 448.0), 0.0)
+            tl.store(
+                qout_ptr + t * N_COLS + c0 + offs_q, tl.reshape(q, (QCHUNK,)).to(qout_ptr.dtype.element_ty)
+            )
             y = c0 // 32 + offs_g
             sw = base_sw[:, None] + ((y // 8) * 256 + (y % 4) * 64 + ((y % 8) // 4) * 2)[None, :]
-            tl.store(qscale_ptr + sw, tl.broadcast_to(exp.to(tl.uint8)[None, :], (K_POW2, QCHUNK // 32)), mask=mk[:, None])
+            scale_bytes = tl.where(live_k[:, None], exp[None, :], 0).to(tl.uint8)
+            tl.store(qscale_ptr + sw, scale_bytes, mask=mk[:, None])
 
 
-def sort_quant(topk_ids, topk_weights, x, sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids, moe_buf,
-               block_size, num_experts, qout, qscale):
+def sort_quant(
+    topk_ids,
+    topk_weights,
+    x,
+    sorted_ids,
+    sorted_weights,
+    sorted_expert_ids,
+    num_valid_ids,
+    moe_buf,
+    block_size,
+    num_experts,
+    qout,
+    qscale,
+):
     import torch
 
     m, topk = topk_ids.shape
@@ -133,11 +157,29 @@ def sort_quant(topk_ids, topk_weights, x, sorted_ids, sorted_weights, sorted_exp
     num_buf = triton.cdiv(max(moe_buf.numel(), 1), buf_block)
     grid = (1 + num_buf + m,)
     _dsv4_sort_quant_kernel[grid](
-        topk_ids, topk_weights, sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids,
-        moe_buf, moe_buf.numel(), x, qout, qscale,
-        torch.empty(2 * triton.next_power_of_2(num_experts + 1), dtype=torch.int32, device=x.device), m,
-        TOPK=topk, K_POW2=triton.next_power_of_2(topk), BLOCK_SIZE=block_size,
-        P_POW2=max(triton.next_power_of_2(p), 16), E_POW2=triton.next_power_of_2(num_experts + 1),
-        PAD_CHUNK=1024, BUF_BLOCK=buf_block, num_buf=num_buf, N_COLS=n_cols, QCHUNK=1024,
-        SCALEN_PAD=((n_cols // 32 + 7) // 8) * 8, num_warps=4,
+        topk_ids,
+        topk_weights,
+        sorted_ids,
+        sorted_weights,
+        sorted_expert_ids,
+        num_valid_ids,
+        moe_buf,
+        moe_buf.numel(),
+        x,
+        qout,
+        qscale,
+        torch.empty(2 * triton.next_power_of_2(num_experts + 1), dtype=torch.int32, device=x.device),
+        m,
+        TOPK=topk,
+        K_POW2=triton.next_power_of_2(topk),
+        BLOCK_SIZE=block_size,
+        P_POW2=max(triton.next_power_of_2(p), 16),
+        E_POW2=triton.next_power_of_2(num_experts + 1),
+        PAD_CHUNK=1024,
+        BUF_BLOCK=buf_block,
+        num_buf=num_buf,
+        N_COLS=n_cols,
+        QCHUNK=1024,
+        SCALEN_PAD=((n_cols // 32 + 7) // 8) * 8,
+        num_warps=4,
     )

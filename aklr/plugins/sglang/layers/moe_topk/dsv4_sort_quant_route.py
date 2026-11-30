@@ -17,12 +17,12 @@ from contextvars import ContextVar
 from aklr.plugins.sglang.hook import sglang_route
 
 _ENABLED = os.environ.get("AKLR_DSV4_SORT_QUANT", "1") == "1"
-_MAX_PAIRS = int(os.environ.get("AKLR_DSV4_SORT_QUANT_MAX_PAIRS", "2016"))
+# 288 rows: past them the kernel measured behind the two launches it replaces
+_MAX_PAIRS = 2016
 _N_COLS = 5120
 _EXPERTS = 385
 _TOPK = 7
 _BLOCK = 32
-_ZERO_SCALES = os.environ.get("AKLR_DSV4_SORT_QUANT_ZERO_SCALES", "0") == "1"
 
 _pending: ContextVar = ContextVar("aklr_dsv4_sort_quant_input", default=None)
 _emitted: ContextVar = ContextVar("aklr_dsv4_sort_quant_out", default=None)
@@ -30,13 +30,17 @@ _installed = []
 
 
 def _install():
-    import torch
     import aiter.fused_moe as fm
+    import torch
     from aiter import dtypes
 
     from aklr.plugins.sglang.layers.moe_topk.dsv4_sort_quant import sort_quant
 
-    inner_fused, inner_sort, inner_quant = fm.fused_moe, fm._moe_sorting_impl, fm.fused_dynamic_mxfp8_quant_moe_sort
+    inner_fused, inner_sort, inner_quant = (
+        fm.fused_moe,
+        fm._moe_sorting_impl,
+        fm.fused_dynamic_mxfp8_quant_moe_sort,
+    )
 
     def fused_moe(hidden_states, w1, w2, topk_weight, topk_ids, *args, **kwargs):
         take = (
@@ -65,9 +69,22 @@ def _install():
             _emitted.reset(token_out)
             _pending.reset(token_in)
 
-    def sorting_impl(topk_ids, topk_weights, num_experts, model_dim, moebuf_dtype, block_size, expert_mask,
-                     num_local_tokens, dispatch_policy, use_opus, return_local_topk_ids=False, accumulate=True,
-                     output_aux=False, **kwargs):
+    def sorting_impl(
+        topk_ids,
+        topk_weights,
+        num_experts,
+        model_dim,
+        moebuf_dtype,
+        block_size,
+        expert_mask,
+        num_local_tokens,
+        dispatch_policy,
+        use_opus,
+        return_local_topk_ids=False,
+        accumulate=True,
+        output_aux=False,
+        **kwargs,
+    ):
         x = _pending.get()
         if (
             x is not None
@@ -92,14 +109,42 @@ def _install():
             num_valid_ids = torch.empty(2, dtype=torch.int32, device=device)
             moe_buf = torch.empty((m, model_dim), dtype=moebuf_dtype, device=device)
             qout = torch.empty(m, _N_COLS, dtype=torch.float8_e4m3fn, device=device)
-            qscale = (torch.zeros if _ZERO_SCALES else torch.empty)(((max_padded + 31) // 32) * 32, _N_COLS // 32, dtype=torch.uint8, device=device)
-            sort_quant(topk_ids, topk_weights, x, sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids,
-                       moe_buf, int(block_size), int(num_experts), qout, qscale)
+            # as aiter's: the scale bytes of the padding rows are whatever the buffer held
+            qscale = torch.empty(
+                ((max_padded + 31) // 32) * 32, _N_COLS // 32, dtype=torch.uint8, device=device
+            )
+            sort_quant(
+                topk_ids,
+                topk_weights,
+                x,
+                sorted_ids,
+                sorted_weights,
+                sorted_expert_ids,
+                num_valid_ids,
+                moe_buf,
+                int(block_size),
+                int(num_experts),
+                qout,
+                qscale,
+            )
             _emitted.set((x, qout, qscale.view(torch.float8_e8m0fnu)))
             return sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids, moe_buf
-        return inner_sort(topk_ids, topk_weights, num_experts, model_dim, moebuf_dtype, block_size, expert_mask,
-                          num_local_tokens, dispatch_policy, use_opus, return_local_topk_ids=return_local_topk_ids,
-                          accumulate=accumulate, output_aux=output_aux, **kwargs)
+        return inner_sort(
+            topk_ids,
+            topk_weights,
+            num_experts,
+            model_dim,
+            moebuf_dtype,
+            block_size,
+            expert_mask,
+            num_local_tokens,
+            dispatch_policy,
+            use_opus,
+            return_local_topk_ids=return_local_topk_ids,
+            accumulate=accumulate,
+            output_aux=output_aux,
+            **kwargs,
+        )
 
     def quant(input, sorted_ids, *args, **kwargs):
         pre = _emitted.get()
@@ -114,11 +159,13 @@ def _install():
 
 
 @sglang_route(
-    "sglang.kernels.ops.moe.moe_sorting_small.apply_aiter_small_moe_sort_patch", versions=("0.5.23",), around=True
+    "sglang.kernels.ops.moe.moe_sorting_small.apply_aiter_small_moe_sort_patch",
+    versions=("0.5.23",),
+    around=True,
 )
-def _apply_small_sort_patch(call):
+def _apply_small_sort_patch(orig):
     """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
-    out = call()
+    out = orig()
     if _ENABLED and not _installed:
         _installed.append(True)
         _install()
