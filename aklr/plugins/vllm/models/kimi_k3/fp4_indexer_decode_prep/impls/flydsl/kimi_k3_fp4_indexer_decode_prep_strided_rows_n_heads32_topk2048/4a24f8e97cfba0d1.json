@@ -1,0 +1,648 @@
+{
+  "schema_version": 5,
+  "name": "kimi_k3_fp4_indexer_decode_prep_strided_rows_n_heads32_topk2048",
+  "contract_id": "kimi_k3_fp4_indexer_decode_prep@1.0",
+  "description": "vLLM's Kimi-K3.1 DSA indexer before the scores of a decode step on one rank, with an MXFP4 index cache (_fp4_indexer's key store, top-k reset and query quantization). Key i is stored at slot s = slots[i] of cache, nothing for a negative slot (vLLM's padding): of page s // 64's 4352 bytes, with o = s % 64, the 16 bytes from g * 1024 + o * 16 hold the key's group g (its values 32g .. 32g + 31) and byte 4096 + g * 64 + (o % 16) * 4 + o // 16 that group's scale (aiter's row-group layout); every other byte of cache is left as it is. Every element of indices becomes -1. q_payload[r, h] holds head h of row r, its four groups in turn; q_scales[r, 0, g, h % 16, h // 16] its group g's scale, and 0 in the slots of no head; q_weights is float32(weights) * float32(weight_scale), one float32 product. A key and a query head are quantized as vLLM's _quantize does, per group of 32 values: the scale is 2^ceil(log2(max(amax / 6, 0.0001))) (amax / 6 in float32, its biased exponent at most 254), stored as that biased exponent (E8M0); each value divided by the scale takes the nearest E2M1 code (0, 0.5, 1, 1.5, 2, 3, 4, 6), a tie the even code, with the sign bit where it is negative and its code is not 0; two codes a byte, the lower nibble first.",
+  "op_type": "fp4_indexer_decode_prep",
+  "axes": {
+    "n_rows": {
+      "type": "var",
+      "description": "Query rows of the step: its decode tokens, graph padding included."
+    },
+    "n_keys": {
+      "type": "var",
+      "description": "Keys the step stores: one per token of vLLM's slot mapping."
+    },
+    "n_heads": {
+      "type": "const",
+      "value": 32,
+      "description": "Index heads: 16, 32 or 64 (aiter's row-group tiles)."
+    },
+    "topk": {
+      "type": "const",
+      "value": 2048,
+      "description": "Top-k entries per row."
+    },
+    "n_pages": {
+      "type": "var",
+      "description": "Pages of 64 keys of the index cache."
+    }
+  },
+  "attrs": {},
+  "inputs": {
+    "q": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's index query heads, wq_index's output."
+    },
+    "keys": {
+      "shape": [
+        "n_keys",
+        128
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each token's index key after its LayerNorm (k_index_norm's output)."
+    },
+    "slots": {
+      "shape": [
+        "n_keys"
+      ],
+      "dtype": "int64",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": "64 * n_pages - 1",
+        "distinct": true
+      },
+      "description": "Each key's slot of the index cache (page slot // 64, offset slot % 64), the ones that are not negative distinct."
+    },
+    "weights": {
+      "shape": [
+        "n_rows",
+        "n_heads"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Each row's head weights, wv_index's output."
+    },
+    "cache": {
+      "shape": [
+        "n_pages",
+        64,
+        68
+      ],
+      "dtype": "uint8",
+      "distribution": {
+        "kind": "int_range",
+        "lo": 0,
+        "hi": 255,
+        "distinct": false
+      },
+      "description": "This layer's index cache, as vLLM views it: pages of 64 keys, a page's 4352 bytes its keys' E2M1 values group by group, then their E8M0 scales. The step's keys are stored into it."
+    },
+    "indices": {
+      "shape": [
+        "n_rows",
+        "topk"
+      ],
+      "dtype": "int32",
+      "distribution": {
+        "kind": "int_range",
+        "lo": -1,
+        "hi": "64 * n_pages - 1",
+        "distinct": false
+      },
+      "description": "The rows' top-k ids (vLLM's topk_indices_buffer rows), reset to -1 before the scores."
+    },
+    "weight_scale": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "The head and softmax scales folded into every weight."
+    }
+  },
+  "outputs": {
+    "q_payload": {
+      "shape": [
+        "n_rows",
+        "n_heads",
+        64
+      ],
+      "dtype": "uint8",
+      "description": "Each row's query heads' E2M1 values, a head's 64 bytes its four groups in turn."
+    },
+    "q_scales": {
+      "shape": [
+        "n_rows",
+        1,
+        4,
+        16,
+        4
+      ],
+      "dtype": "uint8",
+      "description": "Each row's query heads' E8M0 scales, a group's 64 head slots in aiter's transposed 16 x 4 order."
+    },
+    "q_weights": {
+      "shape": [
+        "n_rows",
+        "n_heads"
+      ],
+      "dtype": "float32",
+      "description": "Each row's head weights in float32, times weight_scale."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_rows": 5,
+        "n_keys": 5,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 10,
+        "n_keys": 10,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 15,
+        "n_keys": 15,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 20,
+        "n_keys": 20,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 25,
+        "n_keys": 25,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 30,
+        "n_keys": 30,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 35,
+        "n_keys": 35,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 40,
+        "n_keys": 40,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 45,
+        "n_keys": 45,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 50,
+        "n_keys": 50,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 55,
+        "n_keys": 55,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 60,
+        "n_keys": 60,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 65,
+        "n_keys": 65,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 70,
+        "n_keys": 70,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 75,
+        "n_keys": 75,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 80,
+        "n_keys": 80,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 85,
+        "n_keys": 85,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 90,
+        "n_keys": 90,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 95,
+        "n_keys": 95,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 100,
+        "n_keys": 100,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 105,
+        "n_keys": 105,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 110,
+        "n_keys": 110,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 115,
+        "n_keys": 115,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 120,
+        "n_keys": 120,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 125,
+        "n_keys": 125,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 130,
+        "n_keys": 130,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 135,
+        "n_keys": 135,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 140,
+        "n_keys": 140,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 145,
+        "n_keys": 145,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 150,
+        "n_keys": 150,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 155,
+        "n_keys": 155,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 160,
+        "n_keys": 160,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 165,
+        "n_keys": 165,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 170,
+        "n_keys": 170,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 175,
+        "n_keys": 175,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 180,
+        "n_keys": 180,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 185,
+        "n_keys": 185,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 190,
+        "n_keys": 190,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 195,
+        "n_keys": 195,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 200,
+        "n_keys": 200,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 205,
+        "n_keys": 205,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 210,
+        "n_keys": 210,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 215,
+        "n_keys": 215,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 220,
+        "n_keys": 220,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 225,
+        "n_keys": 225,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    },
+    {
+      "axes": {
+        "n_rows": 230,
+        "n_keys": 230,
+        "n_pages": 2048
+      },
+      "scalars": {
+        "weight_scale": 0.015625
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "strided_rows": {
+        "layouts": {
+          "cache": {
+            "kind": "strided_rows"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "storage",
+            "expected_value": "strided_rows"
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.3.2"
+    },
+    "author": "kyle-256",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Kimi-K3.1's indexer before a decode step's scores (kimi_k3_fp4_indexer_decode_prep@1.0) in FlyDSL for gfx950: the\nstep's keys stored into the index cache, the top-k rows reset and the queries quantized with their head weights\nscaled, in one launch (vLLM's store_keys, out.fill_(-1) and quantize_queries_and_weights).\n\nA wave runs every instruction any of its lanes runs, so the work is spread over the lanes of a few waves a row: a\nworkgroup is one wave, a row takes QUERY_WAVES + 1 of them, and a lane quantizes one part of a group of 32 values\n(half a group of a query head, a quarter of a group of the key).\n\n- A query wave: lane L of the row's query waves is part p = L % parts of group g of head h. It reads the group (four\n  16-byte loads, its own part first), takes the group's scale from all 32 values, quantizes its own 32 / parts\n  values and stores their bytes of q_payload (int32 words); the lane of part 0 stores the group's scale byte of\n  q_scales, at [r, 0, g, h % 16, h // 16]. Lane L also stores the 16-byte vectors L, L + lanes, .. of -1 of the\n  top-k row (lanes: the row's query lanes).\n- The row's last wave: lane l stores float32(weights[r, l]) * weight_scale (l a head) and the 0 of the scale slots\n  of no head ([r, 0, l // 16, l % 16, heads // 16 ..]); its first 16 lanes store key r (r < n_keys, slot >= 0), a\n  quarter of a group each as the query's, by byte stores at 64-bit offsets from the cache's first byte (page * page\n  stride + ..), so that pages any distance apart and past 2 GiB are reached at any page stride.\n\nEvery byte of q_scales and of a key's page is written by one lane, as its own byte: a 32-bit word of scales holds\nthose of other heads (q_scales) or other keys (a page), which other lanes write.\n\nThe values are read as int32 words, two bf16 a word, and widened to float32 bit patterns by shifts and masks. A\ngroup's largest magnitude is taken on the words with their sign bits cleared (the largest high half and the largest\nlow half, each a 32-bit max). The scale's biased exponent, vLLM's\nmin(exponent(max(amax / 6, 1e-4)) + (its mantissa != 0), 254), is taken from amax's bits without the division:\namax = m * 2^e with m in [1, 2) of bf16's 7 fraction bits, so amax / 6 = (m / 1.5) * 2^(e - 2) rounds in float32 to a\npower of two only at m = 1.5, and its rounded-up exponent is e - 3 + 1 for m <= 1.5 and e - 2 + 1 past it: with\nt = amax's float32 bits, ((t + 0x3FFFFF) >> 23) - 2, the carry of the mantissa past 1.5 the + 1; under 1e-4 (and for\na zero or subnormal amax) the floor's 114.\n\nA value's E2M1 code is vLLM's nearest of 0, 0.5, 1, 1.5, 2, 3, 4, 6 with a tie to the even code, without its seven\ncompares: with a = |value| / scale (a product by a power of two, exact; a <= 6), the codes are half apart up to 2,\none apart up to 4 and two apart up to 6, so the code is min(2a, a + 2, a / 2 + 4) rounded to the nearest integer, a\ntie to the even one. Each of the three is rounded by adding 2^23 in float32 (a float32 there is an integer, and the\ndefault rounding is to nearest even); rounding keeps their order, so the smallest of the three sums is 2^23 + code,\ntaken as an integer min of their bits, the code its low three bits.\n\nOne build per head count, top-k width and split serves every row count, key count, page count and page stride\n(launch arguments).\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl.compiler import from_c_void_p\nfrom flydsl.expr import range_constexpr\nfrom flydsl.expr.typing import BFloat16, Float32, Int32, Int64, T, Uint8\nfrom flydsl.expr.typing import Vector as Vec\n\n_WAVE = 64\n_HEAD_DIM = 128\n_GROUPS = 4  # groups of 32 values of a head and of a key\n_PAGE_KEYS = 64\n_PAGE_VALUE_BYTES = 4096  # a page's values, four groups of 64 keys' 16 bytes; its scales follow\n_FLOOR_EXPONENT = 114  # 1e-4 rounded up to a power of two: 2^-13\n_ROUND = 8388608.0  # 2^23\n_HEADS = (16, 32, 64)\n# lanes a group of 32 values is split across (parts), each quantizing 32 / parts of them: 1, 2 or 4\n_QUERY_PARTS = 2\n_KEY_PARTS = 4\n_LOG2 = {1: 0, 2: 1, 4: 2}\n\n\ndef _ld(p, off, ty=None):\n    if ty is None:\n        return fx.ptr_load(fx.add_offset(p, off))\n    return fx.ptr_load(fx.add_offset(p, off), ty)\n\n\ndef _st(val, p, off):\n    fx.ptr_store(val, fx.add_offset(p, off))\n\n\ndef _max(a, b):\n    return (a > b).select(a, b)\n\n\ndef _min(a, b):\n    return (a < b).select(a, b)\n\n\ndef scale_exponent(amax_bits):\n    \"\"\"The biased exponent of 2^ceil(log2(amax / 6)) from amax's float32 bits, amax a positive bf16 value: vLLM's\n    exponent(amax / 6) + (its mantissa != 0), before the floor.\"\"\"\n    return ((amax_bits + 0x3FFFFF) >> 23) - 2\n\n\ndef _group_words(ptr, word, part, parts):\n    \"\"\"A group's 16 int32 words (32 bf16 values) from ptr[word], the lane's own part of them (16 / parts words)\n    first, then the other parts in turn.\"\"\"\n    per = 16 // parts\n    words = []\n    for r in range(parts):\n        at = word + Int64(((part + r) & (parts - 1)) * per)\n        for c in range(per // 4):\n            vec = Vec(_ld(ptr, at + 4 * c, T.i32x4))\n            for i in range(4):\n                words.append(Int32(vec[i]))\n    return words\n\n\ndef _scale(words):\n    \"\"\"A group's scale byte (as int32) from its 16 words.\"\"\"\n    high, low = Int32(0), Int32(0)\n    for w in words:\n        magnitudes = w & Int32(0x7FFF7FFF)\n        # the high halves order the words; the low halves, shifted up, are float32 bits themselves\n        high = _max(high, magnitudes)\n        low = _max(low, magnitudes << 16)\n    amax = _max(high & Int32(0x7FFF0000), low)\n    return _max(scale_exponent(amax), Int32(_FLOOR_EXPONENT))\n\n\ndef _rounded(magnitude_bits, inv):\n    \"\"\"The float32 bits of 2^23 + code of one magnitude (float32 bits) times inv: 2a, a + 2 and a / 2 + 4 each\n    rounded to an integer by the sum with 2^23, the smallest of them.\"\"\"\n    a = magnitude_bits.bitcast(Float32) * inv\n    by_half = ((a + a) + Float32(_ROUND)).bitcast(Int32)\n    by_one = (a + Float32(_ROUND + 2.0)).bitcast(Int32)\n    by_two = (a * Float32(0.5) + Float32(_ROUND + 4.0)).bitcast(Int32)\n    return _min(_min(by_half, by_one), by_two)\n\n\ndef _nibble(rounded, sign):\n    \"\"\"The 4-bit code: the low three bits of rounded, and the sign bit (sign: 8 where negative) where they are not\n    0.\"\"\"\n    return (rounded | (sign & (rounded + 7))) & Int32(15)\n\n\ndef _byte(word, inv):\n    \"\"\"A word's two values as their byte: the code of the low half in the lower nibble.\"\"\"\n    low = _nibble(_rounded((word & Int32(0x7FFF)) << 16, inv), (word >> 12) & 8)\n    high = _nibble(_rounded(word & Int32(0x7FFF0000), inv), (word >> 28) & 8)\n    return low | (high << 4)\n\n\ndef _quantize(ptr, word, part, parts):\n    \"\"\"The lane's part of the group at ptr[word]: (the group's scale byte as int32, the part's 16 / parts bytes as\n    int32 values in order).\"\"\"\n    words = _group_words(ptr, word, part, parts)\n    e = _scale(words)\n    # 2^(127 - e): a finite bf16 amax keeps e <= 253, so a normal power of two\n    inv = ((Int32(254) - e) << 23).bitcast(Float32)\n    return e, [_byte(w, inv) for w in words[: 16 // parts]]\n\n\ndef _store_query(q, payload, row, lane, n_heads, parts):\n    \"\"\"A query lane's values: its part of group grp of head head quantized into q_payload. Returns the group's\n    scale byte (as int32).\"\"\"\n    part = lane & (parts - 1)\n    grp = (lane >> _LOG2[parts]) & (_GROUPS - 1)\n    head = Int64(lane >> (_LOG2[parts] + 2))\n    # q in int32 words: (row * heads + head) * 64 + grp * 16\n    e, values = _quantize(q, (row * n_heads + head) * 64 + Int64(grp * 16), part, parts)\n    # q_payload in int32 words: (row * heads + head) * 16 + grp * 4 + part * (4 / parts)\n    at = (row * n_heads + head) * 16 + Int64(grp * 4 + part * (4 // parts))\n    for k in range(4 // parts):\n        b = values[4 * k : 4 * k + 4]\n        _st(b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24), payload, at + k)\n    return e\n\n\ndef _query_scale_at(row, lane, parts):\n    \"\"\"The byte of q_scales of a query lane's group: [row, 0, grp, head % 16, head // 16].\"\"\"\n    grp = (lane >> _LOG2[parts]) & (_GROUPS - 1)\n    head = lane >> (_LOG2[parts] + 2)\n    return row * 256 + Int64(grp * 64 + (head & 15) * 4 + (head >> 4))\n\n\ndef _store_weight(weights, scaled, at, weight_scale):\n    \"\"\"float32(weights) * weight_scale of one head of a row: one float32 product.\"\"\"\n    weight = Vec(_ld(weights, at, T.vec(1, T.bf16))).to(Float32)[0]\n    _st(Float32(weight) * weight_scale, scaled, at)\n\n\ndef _reset(indices, at):\n    \"\"\"Four ids of a top-k row, from indices[at], reset to -1: one 16-byte store.\"\"\"\n    _st(Vec.from_elements([Int32(-1)] * 4, Int32), indices, at)\n\n\ndef _store_key(keys, cache, row, lane, at):\n    \"\"\"A key lane's values: its part of group grp of key row quantized into the page, the key's first byte of group\n    0 at cache[at]. Returns the group's scale byte (as int32).\"\"\"\n    parts = _KEY_PARTS\n    part = lane & (parts - 1)\n    grp = lane >> _LOG2[parts]\n    # keys in int32 words: row * 64 + grp * 16\n    e, values = _quantize(keys, row * 64 + Int64(grp * 16), part, parts)\n    first = at + Int64(grp * 1024 + part * (16 // parts))\n    for b in range(16 // parts):\n        _st(Uint8(values[b]), cache, first + b)\n    return e\n\n\n@functools.cache\ndef _build(n_heads, topk, parts):\n    H = n_heads\n    QUERY_WAVES = H * _GROUPS * parts // _WAVE\n    WAVES = QUERY_WAVES + 1  # of a row\n    QUERY_LANES = QUERY_WAVES * _WAVE\n    VECTORS = topk // 4  # 16-byte vectors of a top-k row\n    KEY_LANES = _GROUPS * _KEY_PARTS\n\n    @flyc.kernel\n    def decode_prep(\n        q,\n        keys,\n        slots,\n        weights,\n        cache,\n        indices,\n        payload,\n        scales,\n        scaled,\n        n_rows: fx.Int32,\n        n_keys: fx.Int32,\n        page_stride: fx.Int64,\n        weight_scale: fx.Float32,\n    ):\n        bid = Int32(fx.block_idx.x)\n        lane = Int32(fx.thread_idx.x)\n        wave = bid % WAVES\n        row = bid // WAVES\n        row64 = Int64(row)\n\n        if (wave < Int32(QUERY_WAVES)) & (row < n_rows):\n            query_lane = wave * _WAVE + lane\n            e = _store_query(q, payload, row64, query_lane, H, parts)\n            if (query_lane & (parts - 1)) == Int32(0):\n                _st(Uint8(e), scales, _query_scale_at(row64, query_lane, parts))\n            # the reset: the whole passes over the row's vectors, then the lanes of the last, partial one\n            for i in range_constexpr(VECTORS // QUERY_LANES):\n                _reset(indices, row64 * topk + Int64((query_lane + QUERY_LANES * i) * 4))\n            for i in range_constexpr(VECTORS // QUERY_LANES, -(-VECTORS // QUERY_LANES)):\n                if query_lane < Int32(VECTORS - QUERY_LANES * i):\n                    _reset(indices, row64 * topk + Int64((query_lane + QUERY_LANES * i) * 4))\n\n        if wave == Int32(QUERY_WAVES):\n            if row < n_rows:\n                if lane < Int32(H):\n                    _store_weight(weights, scaled, row64 * H + Int64(lane), weight_scale)\n                # the scale slots of no head: bytes heads / 16 .. 3 of the word [row, 0, lane // 16, lane % 16]\n                for j in range_constexpr(H // 16, 4):\n                    _st(Uint8(0), scales, row64 * 256 + Int64(lane * 4 + j))\n            if row < n_keys:\n                slot = Int64(_ld(slots, row64))\n                if (slot >= Int64(0)) & (lane < Int32(KEY_LANES)):\n                    offset = Int32(slot & Int64(_PAGE_KEYS - 1))\n                    page = (slot >> 6) * page_stride\n                    key_e = _store_key(keys, cache, row64, lane, page + Int64(offset * 16))\n                    if (lane & (_KEY_PARTS - 1)) == Int32(0):\n                        # the scale: the group's 64 in aiter's transposed 16 x 4 order\n                        scale_at = _PAGE_VALUE_BYTES + (lane >> _LOG2[_KEY_PARTS]) * _PAGE_KEYS\n                        _st(Uint8(key_e), cache, page + Int64(scale_at + (offset & 15) * 4 + (offset >> 4)))\n\n    @flyc.jit\n    def launch(\n        q,\n        keys,\n        slots,\n        weights,\n        cache,\n        indices,\n        payload,\n        scales,\n        scaled,\n        n_rows: fx.Int32,\n        n_keys: fx.Int32,\n        page_stride: fx.Int64,\n        weight_scale: fx.Float32,\n        grid: fx.Int32,\n        stream: fx.Stream,\n    ):\n        decode_prep(\n            q, keys, slots, weights, cache, indices, payload, scales, scaled, n_rows, n_keys, page_stride, weight_scale\n        ).launch(grid=(grid, 1, 1), block=(_WAVE, 1, 1), stream=stream)\n\n    return launch, WAVES\n\n\ndef _p(dtype, t):\n    return from_c_void_p(dtype, t.data_ptr(), assumed_align=16)\n\n\ndef _args(q, keys, slots, weights, cache, indices, weight_scale, q_payload, q_scales, q_weights, waves, stream):\n    \"\"\"The launch's arguments: pointers (the bf16 values and q_payload as int32 words, q_scales and the cache as\n    bytes), the row and key counts, the page stride in bytes, the scale, the grid (waves a row, for the rows or\n    the keys where they are more) and the stream.\"\"\"\n    n_rows, n_keys = q.shape[0], keys.shape[0]\n    return (\n        _p(Int32, q),\n        _p(Int32, keys),\n        _p(Int64, slots),\n        _p(BFloat16, weights),\n        _p(Uint8, cache),\n        _p(Int32, indices),\n        _p(Int32, q_payload),\n        _p(Uint8, q_scales),\n        _p(Float32, q_weights),\n        int(n_rows),\n        int(n_keys),\n        int(cache.stride(0)),\n        float(weight_scale),\n        int(waves * max(n_rows, n_keys)),\n        stream,\n    )\n\n\ndef run(*, q, keys, slots, weights, cache, indices, storage, weight_scale, q_payload, q_scales, q_weights):\n    \"\"\"q_payload, q_scales and q_weights, filled; the keys into cache and -1 into indices, in place.\"\"\"\n    n_heads = q.shape[1]\n    if n_heads not in _HEADS:\n        raise NotImplementedError(f\"{n_heads} index heads: the row-group layout takes 16, 32 or 64\")\n    if indices.shape[1] % 4:\n        raise NotImplementedError(f\"top-k rows of {indices.shape[1]} ids: the reset stores four ids at a time\")\n    assert q.shape[2] == _HEAD_DIM and keys.shape[1] == _HEAD_DIM\n    # dense rows, heads and keys; the cache's pages dense, any distance apart\n    assert q.is_contiguous() and keys.is_contiguous() and slots.is_contiguous() and weights.is_contiguous()\n    assert indices.is_contiguous() and cache.stride()[1:] == (cache.shape[2], 1)\n    launch, waves = _build(n_heads, indices.shape[1], _QUERY_PARTS)\n    stream = fx.Stream(torch.cuda.current_stream(q.device))\n    launch(\n        *_args(q, keys, slots, weights, cache, indices, weight_scale, q_payload, q_scales, q_weights, waves, stream)\n    )\n"
+      }
+    ]
+  }
+}

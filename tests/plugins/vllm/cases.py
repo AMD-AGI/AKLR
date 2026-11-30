@@ -218,4 +218,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3.1's indexer before a decode step's scores at its 32 heads and top 2048: three keys of four rows (a
+    # graph-padded row stores none), the index cache five pages of vLLM's merged cache
+    PointSpec(
+        contract_id="kimi_k3_fp4_indexer_decode_prep@1.0",
+        axes={"n_rows": 4, "n_keys": 3, "n_heads": 32, "topk": 2048, "n_pages": 5},
+        dtypes={
+            "q": "bfloat16",
+            "keys": "bfloat16",
+            "slots": "int64",
+            "weights": "bfloat16",
+            "cache": "uint8",
+            "indices": "int32",
+            "q_payload": "uint8",
+            "q_scales": "uint8",
+            "q_weights": "float32",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
 )
