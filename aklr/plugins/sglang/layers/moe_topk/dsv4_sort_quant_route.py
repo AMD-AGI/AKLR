@@ -22,6 +22,7 @@ _N_COLS = 5120
 _EXPERTS = 385
 _TOPK = 7
 _BLOCK = 32
+_ZERO_SCALES = os.environ.get("AKLR_DSV4_SORT_QUANT_ZERO_SCALES", "0") == "1"
 
 _pending: ContextVar = ContextVar("aklr_dsv4_sort_quant_input", default=None)
 _emitted: ContextVar = ContextVar("aklr_dsv4_sort_quant_out", default=None)
@@ -91,7 +92,7 @@ def _install():
             num_valid_ids = torch.empty(2, dtype=torch.int32, device=device)
             moe_buf = torch.empty((m, model_dim), dtype=moebuf_dtype, device=device)
             qout = torch.empty(m, _N_COLS, dtype=torch.float8_e4m3fn, device=device)
-            qscale = torch.empty(((max_padded + 31) // 32) * 32, _N_COLS // 32, dtype=torch.uint8, device=device)
+            qscale = (torch.zeros if _ZERO_SCALES else torch.empty)(((max_padded + 31) // 32) * 32, _N_COLS // 32, dtype=torch.uint8, device=device)
             sort_quant(topk_ids, topk_weights, x, sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids,
                        moe_buf, int(block_size), int(num_experts), qout, qscale)
             _emitted.set((x, qout, qscale.view(torch.float8_e8m0fnu)))
