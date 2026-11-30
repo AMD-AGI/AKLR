@@ -253,6 +253,8 @@ jobs:
           # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
           TIMEOUT_MINUTES: 960
           SAFE_TIMEOUT_MINUTES: 1080
+          # DeepSeek-V4.1-Flash keeps its 189 GiB engram table in host memory once per rank, past 512Gi.
+          SAFE_MEMORY: 1Ti
           PASS_ENV: GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_HF_HUB E2E_PLAN E2E_EXECUTION
         run: |
           set -euo pipefail

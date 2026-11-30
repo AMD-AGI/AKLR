@@ -43,7 +43,8 @@ def memory_usage():
     if (cgroup / "memory.current").exists():
         stat, events = table("memory.stat"), table("memory.events")
         line = (
-            f"cgroup {gib(read('memory.current'))}/{gib(read('memory.max'))} GiB, anon {gib(stat.get('anon'))}"
+            f"cgroup {gib(read('memory.current'))}/{gib(read('memory.max'))} GiB (high {gib(read('memory.high'))}),"
+            f" anon {gib(stat.get('anon'))}"
             f" file {gib(stat.get('file'))} shmem {gib(stat.get('shmem'))}, oom_kill {events.get('oom_kill', '?')}"
         )
     else:
@@ -156,12 +157,16 @@ class Deployment:
         limit = env.get("SAFE_TIMEOUT_MINUTES", "480")
         if not limit.isdigit() or int(limit) <= 0:
             raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
+        # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
+        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
+        if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
+            raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
         payload = dict(
             workloadId=self.name,
             displayName=self.name,
             workspaceId=self.WORKSPACE,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[self.RESOURCES],
+            resources=[dict(self.RESOURCES, memory=memory)],
             images=[env["IMAGE"]],
             useWorkspaceStorage=storage != "off",
             workspaceStorageReadOnly=storage == "readonly",
