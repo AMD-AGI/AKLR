@@ -182,6 +182,7 @@ jobs:
           path: ${{ runner.temp }}/plan/
 
   sweep:
+    name: sweep (${{ matrix.model }}, ${{ matrix.target }}, ${{ matrix.framework }})
     needs: plan
     if: ${{ needs.plan.outputs.count != '0' && needs.plan.outputs.attempt == github.run_attempt }}
     strategy:
