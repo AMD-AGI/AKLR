@@ -217,9 +217,11 @@ class PeerGather:
     "temperatures", [(0.0, 0.0, 0.0, 0.0, 0.0), (0.7, 0.0, 1.3, 0.2, 1.0)], ids=["greedy", "mixed"]
 )
 @pytest.mark.parametrize("step", [0, 1])
-def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperatures, step):
+@pytest.mark.parametrize("step_dtype", [torch.float32, torch.bfloat16], ids=["fp32 logits", "bf16 logits"])
+def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperatures, step, step_dtype):
     """Two ranks of one process: against SGLang's own step on rank 0 (shard stored, row gathered, token picked
-    from the row), the step here returns the same tokens and, once gathered, the same step logits, bit for bit."""
+    from the row), the step here returns the same tokens and, once gathered, the same step logits, bit for bit;
+    in either dtype a Markov head keeps its step logits in (DeepSeek-V4.1's are bf16)."""
     from sglang.kernels.ops.speculative.dspark import markov_sample
 
     device = torch.device("cuda")
@@ -236,10 +238,10 @@ def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperature
         base[rank][0, 5], bias[rank][0, 5] = 30.0, 0.0
     base[1][1, 7] = base[1][1, 9] = 31.0
     bias[1][1, 7] = bias[1][1, 9] = 0.0
-    common = dict(temperatures=temps, key=noise.key, offset=noise.offset, step=step, step_dtype=torch.float32)
+    common = dict(temperatures=temps, key=noise.key, offset=noise.offset, step=step, step_dtype=step_dtype)
 
     # the peer's (rank 1's) halves of both exchanges
-    peer_local = torch.empty(rows, shard, device=device)
+    peer_local = torch.empty(rows, shard, device=device, dtype=step_dtype)
     markov_sample._launch_partial(
         base[1], bias[1], width=widths[1], store=peer_local, has_sampled_rows=None, select=False, **common
     )
@@ -248,7 +250,7 @@ def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperature
     )
     gather = PeerGather(peer_local, peer_partial)
 
-    sglangs_logits = torch.empty(rows, vocab, device=device)
+    sglangs_logits = torch.empty(rows, vocab, device=device, dtype=step_dtype)
     sglangs = markov_sample.MarkovSampleStep.triton(
         base_logits=base[0],
         bias=bias[0],
@@ -263,7 +265,7 @@ def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperature
     head = SimpleNamespace(
         vocab_shard=SimpleNamespace(start=0, gather=gather),
         step_bias=lambda prev, *, hidden_states, state: (bias[0], state),
-        step_logits_dtype=lambda dtype: torch.float32,
+        step_logits_dtype=lambda dtype: step_dtype,
     )
     monkeypatch.setattr(dsl, "_running", shards)
     tokens, _ = dsl._draft_step(
@@ -282,7 +284,7 @@ def test_a_steps_tokens_and_gathered_logits_are_sglangs(monkeypatch, temperature
     if not any(temperatures):
         assert tokens[:2].tolist() == [5, shard + 7]
 
-    step_logits = torch.full((rows + 1, gamma, vocab), float("nan"), device=device)
+    step_logits = torch.full((rows + 1, gamma, vocab), float("nan"), device=device, dtype=step_dtype)
     shards.settle(step_logits, rows, greedy=False)
     assert torch.equal(step_logits[:rows, step], sglangs_logits)
     assert step_logits[rows].isnan().all()
