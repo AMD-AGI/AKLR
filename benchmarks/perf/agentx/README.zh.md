@@ -340,7 +340,14 @@ unset RUNNER_TOKEN
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
 所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。
 
-2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 以 GitHub App `aklr-agentx-ci` 的身份推送，它从 `agentx-bot` environment（部署分支只允许 `main`）读取 secret `AKLR_AGENTX_BOT_APP_ID`、`AKLR_AGENTX_BOT_PRIVATE_KEY` 和变量 `AKLR_AGENTX_BOT_LOGIN`（`aklr-agentx-ci[bot]`）。
+2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `agentx-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-agentx-ci` 的身份推送：
+
+| 名称 | 类型 | 用途 |
+| --- | --- | --- |
+| `AKLR_AGENTX_BOT_APP_ID` | `agentx-bot` environment secret | `actions/create-github-app-token` 使用的 App ID（token 带 `contents: write`） |
+| `AKLR_AGENTX_BOT_PRIVATE_KEY` | `agentx-bot` environment secret | 该 App 的私钥 |
+| `AKLR_AGENTX_BOT_LOGIN` | `agentx-bot` environment 变量 | 作为 commit 作者的 bot 登录名（`aklr-agentx-ci[bot]`） |
