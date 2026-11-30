@@ -28,7 +28,6 @@ aklr/plugins/
 ├── vllm/                     the vLLM plugin (AKLR_VLLM_PLUGIN=1)
 │   ├── __init__.py           entry: hooks the routes in each worker once its device is bound
 │   ├── hook.py               @vllm_route wraps the function a vLLM function looks up at run time
-│   ├── warmup.py             compiles the AKLR kernels vLLM's own warmup does not reach
 │   ├── stack.py              runs each vLLM step from a CPython frame chunk of its own
 │   ├── layers/               routes from vLLM's layers to aiter's functions, mirrors vLLM's model_executor/layers/
 │   └── models/               routes from the model files vLLM runs uncompiled, mirrors vLLM's models/
@@ -69,7 +68,7 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 
 ## Validation and tests
 
-Validation (`python -m aklr validate`) checks each kernel in two stages:
+Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
 
 - audit: checks the kernel code against the rules, for example that it keeps no state between calls and does not modify read-only inputs.
 - bench: draws several sets of inputs from the contract, and compares the kernel's results with the reference for correctness and with the baseline for performance. After a PR merges, CI writes these results into its JSON files; at runtime, only kernels that passed and are faster than SGLang are used.

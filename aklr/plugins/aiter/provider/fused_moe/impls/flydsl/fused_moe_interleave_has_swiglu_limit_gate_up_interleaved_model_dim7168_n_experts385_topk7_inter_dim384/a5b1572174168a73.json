@@ -168,8 +168,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.193,
-      "microseconds": 37.1
+      "speedup": 1.182,
+      "microseconds": 37.0
     },
     {
       "axes": {
@@ -179,8 +179,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.048,
-      "microseconds": 62.6
+      "speedup": 1.123,
+      "microseconds": 64.3
     },
     {
       "axes": {
@@ -190,8 +190,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.024,
-      "microseconds": 91.2
+      "speedup": 1.018,
+      "microseconds": 89.3
     },
     {
       "axes": {
@@ -201,8 +201,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.015,
-      "microseconds": 111.0
+      "speedup": 1.01,
+      "microseconds": 112.0
     },
     {
       "axes": {
@@ -212,8 +212,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.078,
-      "microseconds": 122.0
+      "speedup": 1.065,
+      "microseconds": 125.0
     },
     {
       "axes": {
@@ -223,8 +223,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.031,
-      "microseconds": 142.0
+      "speedup": 1.033,
+      "microseconds": 146.0
     },
     {
       "axes": {
@@ -234,8 +234,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 1.029,
-      "microseconds": 166.0
+      "speedup": 1.019,
+      "microseconds": 163.0
     },
     {
       "axes": {
@@ -245,8 +245,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 0.997,
-      "microseconds": 182.0
+      "speedup": 0.981,
+      "microseconds": 174.0
     },
     {
       "axes": {
@@ -256,8 +256,8 @@
         "swiglu_limit": 10.0
       },
       "accuracy": "passed",
-      "speedup": 0.957,
-      "microseconds": 208.0
+      "speedup": 0.952,
+      "microseconds": 203.0
     }
   ],
   "layout_variants": {

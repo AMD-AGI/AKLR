@@ -119,7 +119,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
             "output": "bfloat16",
         },
-        attrs={},
+        attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
     # the same shrunk, a new sequence longer than the top-k
@@ -138,7 +138,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "topk_indices": "int32",
             "output": "bfloat16",
         },
-        attrs={},
+        attrs={"native": "triton"},
         layout_variant_name="row_major",
     ),
     # GLM-5's sparse MLA at TP8 (8 heads) with a short top-k, against tilelang and triton
@@ -508,6 +508,24 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "shared_w1": "bfloat16",
             "shared_w2": "bfloat16",
             "shared_gate_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"topk": 10},
+        layout_variant_name="shuffled_16x16",
+    ),
+    # Qwen3.5's AttnFP8-V2 MoE block shrunk: 16 routed experts and the MXFP4 shared one fused
+    # in after them, hidden and intermediate size 256, shuffled as sglang holds them
+    PointSpec(
+        contract_id="qwen2_moe_mxfp4_router_experts@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 16, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "shared_gate_weight": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
             "out": "bfloat16",
         },
         attrs={"topk": 10},
@@ -932,6 +950,7 @@ GFX950_CONTRACT_IDS = frozenset(
         "qwen2_moe_fp8_experts@1.0",
         "qwen2_moe_fp8_router_experts@1.0",
         "qwen2_moe_mxfp4_moe@1.0",
+        "qwen2_moe_mxfp4_router_experts@1.0",
         "qwen2_moe_router@1.0",
         "sparse_mla_verify@1.0",
         "qwen3_moe_fp8_moe@1.0",
