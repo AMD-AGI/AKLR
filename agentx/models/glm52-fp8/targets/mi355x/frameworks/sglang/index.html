@@ -134,42 +134,110 @@ dt { color:var(--muted); overflow-wrap:anywhere; } dd { margin:0; min-width:0; o
 <header>
 <div class="top"><h1>AgentX weekly · GLM-5.2 FP8 · mi355x · sglang</h1>
 <div class="lang-switch" role="group" aria-label="Language"><button type="button" data-set-lang="en" aria-pressed="true">EN</button><button type="button" data-set-lang="zh" aria-pressed="false">中文</button></div></div>
-<div class="meta">run 45607539059 · 2026-11-25T22:18:25Z · host smci355-ccs-aus-m14-09 ·
-AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f7386ef08c4861">3e191a8b60</a> · client SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a> · AKLR on 0/5 · off 0/5 · no previous run</div>
+<div class="meta">run 46277041585 · 2026-11-30T09:11:45Z · host smci355-ccs-aus-m14-09 ·
+AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/b31eee1dfc3d940cd4915be0173bab3b82ee4681">b31eee1dfc</a> · client SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a> · AKLR on 5/5 · off 5/5 · no previous run</div>
 </header>
 <main>
-<div class="warn">Incomplete measurement or failed points. AKLR on: 5 selected points have no result (tp8-ep1-dram-hicache-spec-mtp c16, tp8-ep1-none-spec-mtp c1, tp8-ep1-none-spec-mtp c2, tp8-ep1-none-spec-mtp c4, tp8-ep1-none-spec-mtp c10); the run stopped before they finished. AKLR off: 5 selected points have no result (tp8-ep1-dram-hicache-spec-mtp c16, tp8-ep1-none-spec-mtp c1, tp8-ep1-none-spec-mtp c2, tp8-ep1-none-spec-mtp c4, tp8-ep1-none-spec-mtp c10); the run stopped before they finished.</div>
-<div class="card"><p>Upstream Pareto frontier: 5 points selected; 0/5 succeeded. This validates the selected points, not the full grid.</p><p>Selection <code>4043a012f700</code> · the chart below connects every successful point of this run by its full-response interactivity.</p></div>
+
+<div class="card"><p>Upstream Pareto frontier: 5 points selected; 5/5 succeeded. This validates the selected points, not the full grid.</p><p>Selection <code>4043a012f700</code> · the chart below connects every successful point of this run by its full-response interactivity.</p></div>
 <h2>Throughput vs interactivity</h2>
 <p class="muted">Throughput counts input + output tokens. P90 interactivity matches the InferenceX CSV: 1 / P90(full-response ITL), using the exported ITL in seconds. It excludes time to first token and includes the time from the final content chunk to HTTP completion.</p>
 <div class="card"><svg viewBox="0 0 1000 380" class="chart" role="img" aria-label="AKLR enabled vs disabled">
 <text x="64" y="22" class="chart-title">AKLR enabled vs disabled</text>
 <line x1="64.0" x2="64.0" y1="58" y2="328" class="grid"/>
 <text x="64.0" y="344" class="tick" text-anchor="middle">0</text>
-<line x1="248.0" x2="248.0" y1="58" y2="328" class="grid"/>
-<text x="248.0" y="344" class="tick" text-anchor="middle">0.25</text>
-<line x1="432.0" x2="432.0" y1="58" y2="328" class="grid"/>
-<text x="432.0" y="344" class="tick" text-anchor="middle">0.5</text>
-<line x1="616.0" x2="616.0" y1="58" y2="328" class="grid"/>
-<text x="616.0" y="344" class="tick" text-anchor="middle">0.75</text>
-<line x1="800.0" x2="800.0" y1="58" y2="328" class="grid"/>
-<text x="800.0" y="344" class="tick" text-anchor="middle">1</text>
+<line x1="370.7" x2="370.7" y1="58" y2="328" class="grid"/>
+<text x="370.7" y="344" class="tick" text-anchor="middle">100</text>
+<line x1="677.3" x2="677.3" y1="58" y2="328" class="grid"/>
+<text x="677.3" y="344" class="tick" text-anchor="middle">200</text>
 <line x1="984.0" x2="984.0" y1="58" y2="328" class="grid"/>
-<text x="984.0" y="344" class="tick" text-anchor="middle">1.25</text>
+<text x="984.0" y="344" class="tick" text-anchor="middle">300</text>
 <line x1="64" x2="984" y1="328.0" y2="328.0" class="grid"/>
 <text x="56" y="332.0" class="tick" text-anchor="end">0</text>
 <line x1="64" x2="984" y1="274.0" y2="274.0" class="grid"/>
-<text x="56" y="278.0" class="tick" text-anchor="end">0.25</text>
+<text x="56" y="278.0" class="tick" text-anchor="end">2000</text>
 <line x1="64" x2="984" y1="220.0" y2="220.0" class="grid"/>
-<text x="56" y="224.0" class="tick" text-anchor="end">0.5</text>
+<text x="56" y="224.0" class="tick" text-anchor="end">4000</text>
 <line x1="64" x2="984" y1="166.0" y2="166.0" class="grid"/>
-<text x="56" y="170.0" class="tick" text-anchor="end">0.75</text>
+<text x="56" y="170.0" class="tick" text-anchor="end">6000</text>
 <line x1="64" x2="984" y1="112.0" y2="112.0" class="grid"/>
-<text x="56" y="116.0" class="tick" text-anchor="end">1</text>
+<text x="56" y="116.0" class="tick" text-anchor="end">8000</text>
 <line x1="64" x2="984" y1="58.0" y2="58.0" class="grid"/>
-<text x="56" y="62.0" class="tick" text-anchor="end">1.25</text>
+<text x="56" y="62.0" class="tick" text-anchor="end">10000</text>
 <text x="524.0" y="368" class="axis" text-anchor="middle">P90 Interactivity (tok/s/user)</text>
 <text transform="translate(16 193.0) rotate(-90)" class="axis" text-anchor="middle">Throughput/Chip (tok/s)</text>
+<path d="M202.0,129.4C254.2,129.8 306.4,130.1 358.6,131.3C420.1,132.7 481.6,214.1 543.2,248.4C555.2,255.1 567.3,267.1 579.4,268.0C616.6,270.9 653.9,271.6 691.1,272.3" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="202.0" cy="129.4" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-dram-hicache-spec-mtp
+AKLR disabled · c16
+Throughput/Chip (tok/s): 7353.8
+P90 Interactivity (tok/s/user): 45.0" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-dram-hicache-spec-mtp
+AKLR disabled · c16
+Throughput/Chip (tok/s): 7353.8
+P90 Interactivity (tok/s/user): 45.0"/>
+<circle cx="691.1" cy="272.3" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c1
+Throughput/Chip (tok/s): 2063.0
+P90 Interactivity (tok/s/user): 204.5" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c1
+Throughput/Chip (tok/s): 2063.0
+P90 Interactivity (tok/s/user): 204.5"/>
+<circle cx="579.4" cy="268.0" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c2
+Throughput/Chip (tok/s): 2221.6
+P90 Interactivity (tok/s/user): 168.1" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c2
+Throughput/Chip (tok/s): 2221.6
+P90 Interactivity (tok/s/user): 168.1"/>
+<circle cx="543.2" cy="248.4" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c4
+Throughput/Chip (tok/s): 2948.7
+P90 Interactivity (tok/s/user): 156.2" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c4
+Throughput/Chip (tok/s): 2948.7
+P90 Interactivity (tok/s/user): 156.2"/>
+<circle cx="358.6" cy="131.3" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c10
+Throughput/Chip (tok/s): 7286.1
+P90 Interactivity (tok/s/user): 96.1" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR disabled · c10
+Throughput/Chip (tok/s): 7286.1
+P90 Interactivity (tok/s/user): 96.1"/>
+<path d="M204.2,124.7C270.1,121.1 336.1,117.5 402.1,117.5C489.1,117.5 576.0,218.4 663.0,242.1C701.6,252.7 740.2,259.1 778.8,263.2C796.8,265.1 814.7,266.1 832.6,267.0" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="204.2" cy="124.7" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-dram-hicache-spec-mtp
+AKLR enabled · c16
+Throughput/Chip (tok/s): 7528.6
+P90 Interactivity (tok/s/user): 45.7" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-dram-hicache-spec-mtp
+AKLR enabled · c16
+Throughput/Chip (tok/s): 7528.6
+P90 Interactivity (tok/s/user): 45.7"/>
+<circle cx="832.6" cy="267.0" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c1
+Throughput/Chip (tok/s): 2259.5
+P90 Interactivity (tok/s/user): 250.6" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c1
+Throughput/Chip (tok/s): 2259.5
+P90 Interactivity (tok/s/user): 250.6"/>
+<circle cx="778.8" cy="263.2" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c2
+Throughput/Chip (tok/s): 2399.5
+P90 Interactivity (tok/s/user): 233.1" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c2
+Throughput/Chip (tok/s): 2399.5
+P90 Interactivity (tok/s/user): 233.1"/>
+<circle cx="663.0" cy="242.1" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c4
+Throughput/Chip (tok/s): 3181.3
+P90 Interactivity (tok/s/user): 195.3" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c4
+Throughput/Chip (tok/s): 3181.3
+P90 Interactivity (tok/s/user): 195.3"/>
+<circle cx="402.1" cy="117.5" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c10
+Throughput/Chip (tok/s): 7797.4
+P90 Interactivity (tok/s/user): 110.3" aria-describedby="point-tooltip" data-point-tooltip="Configuration: tp8-ep1-none-spec-mtp
+AKLR enabled · c10
+Throughput/Chip (tok/s): 7797.4
+P90 Interactivity (tok/s/user): 110.3"/>
 <line x1="64.0" x2="82.0" y1="40" y2="40" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="88.0" y="44" class="legend">AKLR disabled</text>
 <line x1="194.4" x2="212.4" y1="40" y2="40" stroke="#16a34a" stroke-width="2"/>
@@ -177,10 +245,11 @@ AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f
 </svg></div>
 <h2>AKLR performance impact</h2>
 <p class="muted">Same run, image, hardware, weights and pinned trace dataset. Short runs can sample different requests. Disabled mode runs first. Higher and farther right is better. Deltas use only arm/concurrency pairs that succeeded in both modes with matching settings. They are not interpolated comparisons at equal interactivity; no statistical significance is implied.</p>
-<p class="notes">Paired comparison unavailable. Curves show available successful measurements. <span class="muted">AKLR modes have different or unverified execution identities.</span></p>
+<p class="card">Throughput geomean over matched pairs, enabled / disabled: <strong class="good" style="font-size:24px">1.069× (+6.9%)</strong> · 5 matched pairs</p>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>Arm</th><th>Concurrency</th><th>Off total tok/s/GPU</th><th>On total tok/s/GPU</th><th>Throughput Δ</th><th>Off P90 tok/s/user</th><th>On P90 tok/s/user</th><th>Interactivity Δ</th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>16</td><td>7353.8</td><td>7528.6</td><td class="">+2.4%</td><td>45.0</td><td>45.7</td><td class="">+1.6%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>1</td><td>2063.0</td><td>2259.5</td><td class="good">+9.5%</td><td>204.5</td><td>250.6</td><td class="good">+22.6%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>2</td><td>2221.6</td><td>2399.5</td><td class="good">+8.0%</td><td>168.1</td><td>233.1</td><td class="good">+38.7%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>4</td><td>2948.7</td><td>3181.3</td><td class="good">+7.9%</td><td>156.2</td><td>195.3</td><td class="good">+25.0%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>10</td><td>7286.1</td><td>7797.4</td><td class="good">+7.0%</td><td>96.1</td><td>110.3</td><td class="good">+14.8%</td></tr></tbody></table></div>
 <h2>Points</h2>
-<table><thead><tr><th>arm</th><th>conc</th><th>point</th><th>status</th><th title='Input + output throughput per GPU'>Total tok/s/GPU</th><th title='P90 interactivity (full response)'>P90 tok/s/user</th><th>serve spec</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr></tbody></table>
-<h3>AKLR disabled points</h3><table><thead><tr><th>arm</th><th>conc</th><th>point</th><th>status</th><th title='Input + output throughput per GPU'>Total tok/s/GPU</th><th title='P90 interactivity (full response)'>P90 tok/s/user</th><th>serve spec</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td>—</td><td class='bad'>No result (run stopped early)</td><td>—</td><td>—</td><td>—</td><td class='muted'>no result recorded</td></tr></tbody></table>
+<table><thead><tr><th>arm</th><th>conc</th><th>point</th><th>status</th><th title='Input + output throughput per GPU'>Total tok/s/GPU</th><th title='P90 interactivity (full response)'>P90 tok/s/user</th><th>serve spec</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td><code>glm52-fp8-tp8-ep1-dram-hicache-spec-mtp-c16</code></td><td class=''>OK</td><td>7528.6</td><td>45.7</td><td><code>665c1d9bfc03</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c1</code></td><td class=''>OK</td><td>2259.5</td><td>250.6</td><td><code>c760896e2b55</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c2</code></td><td class=''>OK</td><td>2399.5</td><td>233.1</td><td><code>f3dae3980f11</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c4</code></td><td class=''>OK</td><td>3181.3</td><td>195.3</td><td><code>e645da98433e</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c10</code></td><td class=''>OK</td><td>7797.4</td><td>110.3</td><td><code>2c862b02416e</code></td><td class='muted'></td></tr></tbody></table>
+<h3>AKLR disabled points</h3><table><thead><tr><th>arm</th><th>conc</th><th>point</th><th>status</th><th title='Input + output throughput per GPU'>Total tok/s/GPU</th><th title='P90 interactivity (full response)'>P90 tok/s/user</th><th>serve spec</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td><code>glm52-fp8-tp8-ep1-dram-hicache-spec-mtp-c16</code></td><td class=''>OK</td><td>7353.8</td><td>45.0</td><td><code>665c1d9bfc03</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c1</code></td><td class=''>OK</td><td>2063.0</td><td>204.5</td><td><code>c760896e2b55</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c2</code></td><td class=''>OK</td><td>2221.6</td><td>168.1</td><td><code>f3dae3980f11</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c4</code></td><td class=''>OK</td><td>2948.7</td><td>156.2</td><td><code>e645da98433e</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c10</code></td><td class=''>OK</td><td>7286.1</td><td>96.1</td><td><code>2c862b02416e</code></td><td class='muted'></td></tr></tbody></table>
 <h2>Provenance</h2>
 <div class="card"><dl>
 <dt>model id</dt><dd>glm52-fp8</dd>
@@ -192,7 +261,7 @@ AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f
 <dt>recipe source</dt><dd>inferencex · <code>glm5.2-fp8-mi355x-sglang-agentic-mtp</code></dd>
 <dt>client</dt><dd>SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a></dd>
 <dt>tp8-ep1-dram-hicache-spec-mtp</dt><dd>c16 · <code>8cd5ffe97a519353</code></dd><dt>tp8-ep1-none-spec-mtp</dt><dd>c1, c2, c4, c10 · <code>e9ff2454ecb22330</code></dd>
-<dt>generated</dt><dd>2026-11-26T06:27:54Z</dd>
+<dt>generated</dt><dd>2026-11-30T09:14:50Z</dd>
 </dl></div>
 </main>
 </div>
@@ -201,42 +270,110 @@ AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f
 <header>
 <div class="top"><h1>AgentX 周报 · GLM-5.2 FP8 · mi355x · sglang</h1>
 <div class="lang-switch" role="group" aria-label="语言"><button type="button" data-set-lang="en" aria-pressed="false">EN</button><button type="button" data-set-lang="zh" aria-pressed="true">中文</button></div></div>
-<div class="meta">运行 45607539059 · 2026-11-25T22:18:25Z · 主机 smci355-ccs-aus-m14-09 ·
-AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f7386ef08c4861">3e191a8b60</a> · 客户端 SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a> · 开启 AKLR 0/5 · 关闭 AKLR 0/5 · 没有上次运行</div>
+<div class="meta">运行 46277041585 · 2026-11-30T09:11:45Z · 主机 smci355-ccs-aus-m14-09 ·
+AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/b31eee1dfc3d940cd4915be0173bab3b82ee4681">b31eee1dfc</a> · 客户端 SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a> · 开启 AKLR 5/5 · 关闭 AKLR 5/5 · 没有上次运行</div>
 </header>
 <main>
-<div class="warn">测量未完成或有失败点。 开启 AKLR：5 个选中的点没有结果（tp8-ep1-dram-hicache-spec-mtp c16, tp8-ep1-none-spec-mtp c1, tp8-ep1-none-spec-mtp c2, tp8-ep1-none-spec-mtp c4, tp8-ep1-none-spec-mtp c10），运行在这些点完成前中止。 关闭 AKLR：5 个选中的点没有结果（tp8-ep1-dram-hicache-spec-mtp c16, tp8-ep1-none-spec-mtp c1, tp8-ep1-none-spec-mtp c2, tp8-ep1-none-spec-mtp c4, tp8-ep1-none-spec-mtp c10），运行在这些点完成前中止。</div>
-<div class="card"><p>上游 Pareto 前沿选点：选中 5 个，成功 0/5。本次只验证选中的点，不代表完整并发矩阵。</p><p>选点 <code>4043a012f700</code> · 下图按本次实测的完整响应交互速度，把每个成功的点连成曲线。</p></div>
+
+<div class="card"><p>上游 Pareto 前沿选点：选中 5 个，成功 5/5。本次只验证选中的点，不代表完整并发矩阵。</p><p>选点 <code>4043a012f700</code> · 下图按本次实测的完整响应交互速度，把每个成功的点连成曲线。</p></div>
 <h2>吞吐与交互速度</h2>
 <p class="muted">吞吐统计输入与输出 token 总量。P90 交互速度与 InferenceX CSV 口径一致：1 / P90（完整响应 ITL），使用导出的秒单位 ITL。不包含首 token 等待时间，包含最后内容块到 HTTP 响应结束的收尾时间。</p>
 <div class="card"><svg viewBox="0 0 1000 380" class="chart" role="img" aria-label="开启与关闭 AKLR">
 <text x="64" y="22" class="chart-title">开启与关闭 AKLR</text>
 <line x1="64.0" x2="64.0" y1="58" y2="328" class="grid"/>
 <text x="64.0" y="344" class="tick" text-anchor="middle">0</text>
-<line x1="248.0" x2="248.0" y1="58" y2="328" class="grid"/>
-<text x="248.0" y="344" class="tick" text-anchor="middle">0.25</text>
-<line x1="432.0" x2="432.0" y1="58" y2="328" class="grid"/>
-<text x="432.0" y="344" class="tick" text-anchor="middle">0.5</text>
-<line x1="616.0" x2="616.0" y1="58" y2="328" class="grid"/>
-<text x="616.0" y="344" class="tick" text-anchor="middle">0.75</text>
-<line x1="800.0" x2="800.0" y1="58" y2="328" class="grid"/>
-<text x="800.0" y="344" class="tick" text-anchor="middle">1</text>
+<line x1="370.7" x2="370.7" y1="58" y2="328" class="grid"/>
+<text x="370.7" y="344" class="tick" text-anchor="middle">100</text>
+<line x1="677.3" x2="677.3" y1="58" y2="328" class="grid"/>
+<text x="677.3" y="344" class="tick" text-anchor="middle">200</text>
 <line x1="984.0" x2="984.0" y1="58" y2="328" class="grid"/>
-<text x="984.0" y="344" class="tick" text-anchor="middle">1.25</text>
+<text x="984.0" y="344" class="tick" text-anchor="middle">300</text>
 <line x1="64" x2="984" y1="328.0" y2="328.0" class="grid"/>
 <text x="56" y="332.0" class="tick" text-anchor="end">0</text>
 <line x1="64" x2="984" y1="274.0" y2="274.0" class="grid"/>
-<text x="56" y="278.0" class="tick" text-anchor="end">0.25</text>
+<text x="56" y="278.0" class="tick" text-anchor="end">2000</text>
 <line x1="64" x2="984" y1="220.0" y2="220.0" class="grid"/>
-<text x="56" y="224.0" class="tick" text-anchor="end">0.5</text>
+<text x="56" y="224.0" class="tick" text-anchor="end">4000</text>
 <line x1="64" x2="984" y1="166.0" y2="166.0" class="grid"/>
-<text x="56" y="170.0" class="tick" text-anchor="end">0.75</text>
+<text x="56" y="170.0" class="tick" text-anchor="end">6000</text>
 <line x1="64" x2="984" y1="112.0" y2="112.0" class="grid"/>
-<text x="56" y="116.0" class="tick" text-anchor="end">1</text>
+<text x="56" y="116.0" class="tick" text-anchor="end">8000</text>
 <line x1="64" x2="984" y1="58.0" y2="58.0" class="grid"/>
-<text x="56" y="62.0" class="tick" text-anchor="end">1.25</text>
+<text x="56" y="62.0" class="tick" text-anchor="end">10000</text>
 <text x="524.0" y="368" class="axis" text-anchor="middle">P90 Interactivity (tok/s/user)</text>
 <text transform="translate(16 193.0) rotate(-90)" class="axis" text-anchor="middle">Throughput/Chip (tok/s)</text>
+<path d="M202.0,129.4C254.2,129.8 306.4,130.1 358.6,131.3C420.1,132.7 481.6,214.1 543.2,248.4C555.2,255.1 567.3,267.1 579.4,268.0C616.6,270.9 653.9,271.6 691.1,272.3" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="202.0" cy="129.4" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-dram-hicache-spec-mtp
+关闭 AKLR · c16
+Throughput/Chip (tok/s): 7353.8
+P90 Interactivity (tok/s/user): 45.0" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-dram-hicache-spec-mtp
+关闭 AKLR · c16
+Throughput/Chip (tok/s): 7353.8
+P90 Interactivity (tok/s/user): 45.0"/>
+<circle cx="691.1" cy="272.3" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c1
+Throughput/Chip (tok/s): 2063.0
+P90 Interactivity (tok/s/user): 204.5" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c1
+Throughput/Chip (tok/s): 2063.0
+P90 Interactivity (tok/s/user): 204.5"/>
+<circle cx="579.4" cy="268.0" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c2
+Throughput/Chip (tok/s): 2221.6
+P90 Interactivity (tok/s/user): 168.1" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c2
+Throughput/Chip (tok/s): 2221.6
+P90 Interactivity (tok/s/user): 168.1"/>
+<circle cx="543.2" cy="248.4" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c4
+Throughput/Chip (tok/s): 2948.7
+P90 Interactivity (tok/s/user): 156.2" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c4
+Throughput/Chip (tok/s): 2948.7
+P90 Interactivity (tok/s/user): 156.2"/>
+<circle cx="358.6" cy="131.3" r="4.5" fill="white" stroke="#64748b" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c10
+Throughput/Chip (tok/s): 7286.1
+P90 Interactivity (tok/s/user): 96.1" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+关闭 AKLR · c10
+Throughput/Chip (tok/s): 7286.1
+P90 Interactivity (tok/s/user): 96.1"/>
+<path d="M204.2,124.7C270.1,121.1 336.1,117.5 402.1,117.5C489.1,117.5 576.0,218.4 663.0,242.1C701.6,252.7 740.2,259.1 778.8,263.2C796.8,265.1 814.7,266.1 832.6,267.0" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="204.2" cy="124.7" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-dram-hicache-spec-mtp
+开启 AKLR · c16
+Throughput/Chip (tok/s): 7528.6
+P90 Interactivity (tok/s/user): 45.7" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-dram-hicache-spec-mtp
+开启 AKLR · c16
+Throughput/Chip (tok/s): 7528.6
+P90 Interactivity (tok/s/user): 45.7"/>
+<circle cx="832.6" cy="267.0" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c1
+Throughput/Chip (tok/s): 2259.5
+P90 Interactivity (tok/s/user): 250.6" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c1
+Throughput/Chip (tok/s): 2259.5
+P90 Interactivity (tok/s/user): 250.6"/>
+<circle cx="778.8" cy="263.2" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c2
+Throughput/Chip (tok/s): 2399.5
+P90 Interactivity (tok/s/user): 233.1" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c2
+Throughput/Chip (tok/s): 2399.5
+P90 Interactivity (tok/s/user): 233.1"/>
+<circle cx="663.0" cy="242.1" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c4
+Throughput/Chip (tok/s): 3181.3
+P90 Interactivity (tok/s/user): 195.3" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c4
+Throughput/Chip (tok/s): 3181.3
+P90 Interactivity (tok/s/user): 195.3"/>
+<circle cx="402.1" cy="117.5" r="4.5" fill="#16a34a" stroke="#16a34a" stroke-width="1.6" tabindex="0" role="img" aria-label="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c10
+Throughput/Chip (tok/s): 7797.4
+P90 Interactivity (tok/s/user): 110.3" aria-describedby="point-tooltip" data-point-tooltip="配置: tp8-ep1-none-spec-mtp
+开启 AKLR · c10
+Throughput/Chip (tok/s): 7797.4
+P90 Interactivity (tok/s/user): 110.3"/>
 <line x1="64.0" x2="82.0" y1="40" y2="40" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="88.0" y="44" class="legend">关闭 AKLR</text>
 <line x1="164.0" x2="182.0" y1="40" y2="40" stroke="#16a34a" stroke-width="2"/>
@@ -244,10 +381,11 @@ AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f
 </svg></div>
 <h2>AKLR 性能收益</h2>
 <p class="muted">同一次运行，使用相同镜像、硬件、权重和固定的请求轨迹数据集。短时运行可能覆盖不同请求。先关闭再开启 AKLR。曲线越靠右上越好。增幅只对两种模式均成功完成且配置一致的相同实验组和并发点计算，不代表相同交互速度下的插值对比，也不代表统计显著性。</p>
-<p class="notes">暂不计算成对增幅。曲线展示已获得的成功测量点。 <span class="muted">两种 AKLR 模式的执行身份不同或未经验证。</span></p>
+<p class="card">匹配点对的吞吐几何平均，开启 / 关闭：<strong class="good" style="font-size:24px">1.069× (+6.9%)</strong> · 5 对匹配测量点</p>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>实验组</th><th>并发</th><th>关闭 总 tok/s/GPU</th><th>开启 总 tok/s/GPU</th><th>吞吐变化</th><th>关闭 P90 tok/s/user</th><th>开启 P90 tok/s/user</th><th>交互速度变化</th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>16</td><td>7353.8</td><td>7528.6</td><td class="">+2.4%</td><td>45.0</td><td>45.7</td><td class="">+1.6%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>1</td><td>2063.0</td><td>2259.5</td><td class="good">+9.5%</td><td>204.5</td><td>250.6</td><td class="good">+22.6%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>2</td><td>2221.6</td><td>2399.5</td><td class="good">+8.0%</td><td>168.1</td><td>233.1</td><td class="good">+38.7%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>4</td><td>2948.7</td><td>3181.3</td><td class="good">+7.9%</td><td>156.2</td><td>195.3</td><td class="good">+25.0%</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>10</td><td>7286.1</td><td>7797.4</td><td class="good">+7.0%</td><td>96.1</td><td>110.3</td><td class="good">+14.8%</td></tr></tbody></table></div>
 <h2>数据点</h2>
-<table><thead><tr><th>实验组</th><th>并发</th><th>数据点</th><th>状态</th><th title='单 GPU 输入+输出吞吐'>总 tok/s/GPU</th><th title='P90 完整响应交互速度'>P90 tok/s/user</th><th>服务配置</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr></tbody></table>
-<h3>关闭 AKLR 数据点</h3><table><thead><tr><th>实验组</th><th>并发</th><th>数据点</th><th>状态</th><th title='单 GPU 输入+输出吞吐'>总 tok/s/GPU</th><th title='P90 完整响应交互速度'>P90 tok/s/user</th><th>服务配置</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td>—</td><td class='bad'>无结果（运行提前中止）</td><td>—</td><td>—</td><td>—</td><td class='muted'>没有记录到结果</td></tr></tbody></table>
+<table><thead><tr><th>实验组</th><th>并发</th><th>数据点</th><th>状态</th><th title='单 GPU 输入+输出吞吐'>总 tok/s/GPU</th><th title='P90 完整响应交互速度'>P90 tok/s/user</th><th>服务配置</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td><code>glm52-fp8-tp8-ep1-dram-hicache-spec-mtp-c16</code></td><td class=''>成功</td><td>7528.6</td><td>45.7</td><td><code>665c1d9bfc03</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c1</code></td><td class=''>成功</td><td>2259.5</td><td>250.6</td><td><code>c760896e2b55</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c2</code></td><td class=''>成功</td><td>2399.5</td><td>233.1</td><td><code>f3dae3980f11</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c4</code></td><td class=''>成功</td><td>3181.3</td><td>195.3</td><td><code>e645da98433e</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c10</code></td><td class=''>成功</td><td>7797.4</td><td>110.3</td><td><code>2c862b02416e</code></td><td class='muted'></td></tr></tbody></table>
+<h3>关闭 AKLR 数据点</h3><table><thead><tr><th>实验组</th><th>并发</th><th>数据点</th><th>状态</th><th title='单 GPU 输入+输出吞吐'>总 tok/s/GPU</th><th title='P90 完整响应交互速度'>P90 tok/s/user</th><th>服务配置</th><th></th></tr></thead><tbody><tr><td>tp8-ep1-dram-hicache-spec-mtp</td><td>c16</td><td><code>glm52-fp8-tp8-ep1-dram-hicache-spec-mtp-c16</code></td><td class=''>成功</td><td>7353.8</td><td>45.0</td><td><code>665c1d9bfc03</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c1</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c1</code></td><td class=''>成功</td><td>2063.0</td><td>204.5</td><td><code>c760896e2b55</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c2</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c2</code></td><td class=''>成功</td><td>2221.6</td><td>168.1</td><td><code>f3dae3980f11</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c4</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c4</code></td><td class=''>成功</td><td>2948.7</td><td>156.2</td><td><code>e645da98433e</code></td><td class='muted'></td></tr><tr><td>tp8-ep1-none-spec-mtp</td><td>c10</td><td><code>glm52-fp8-tp8-ep1-none-spec-mtp-c10</code></td><td class=''>成功</td><td>7286.1</td><td>96.1</td><td><code>2c862b02416e</code></td><td class='muted'></td></tr></tbody></table>
 <h2>来源信息</h2>
 <div class="card"><dl>
 <dt>模型标识</dt><dd>glm52-fp8</dd>
@@ -259,7 +397,7 @@ AKLR <a href="https://github.com/AMD-AGI/AKLR/commit/3e191a8b6049fa74c82af735c4f
 <dt>recipe 来源</dt><dd>inferencex · <code>glm5.2-fp8-mi355x-sglang-agentic-mtp</code></dd>
 <dt>客户端</dt><dd>SemiAnalysisAI/InferenceX <a href="https://github.com/SemiAnalysisAI/InferenceX/commit/8f29d8dc12329bb30a0300cd1c31f4e4cc2a19e4">8f29d8dc12</a></dd>
 <dt>tp8-ep1-dram-hicache-spec-mtp</dt><dd>c16 · <code>8cd5ffe97a519353</code></dd><dt>tp8-ep1-none-spec-mtp</dt><dd>c1, c2, c4, c10 · <code>e9ff2454ecb22330</code></dd>
-<dt>生成时间</dt><dd>2026-11-26T06:27:54Z</dd>
+<dt>生成时间</dt><dd>2026-11-30T09:14:50Z</dd>
 </dl></div>
 </main>
 </div>
