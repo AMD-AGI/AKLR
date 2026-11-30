@@ -1,0 +1,1176 @@
+{
+ "check": "check_1.py",
+ "frozen": "2026-11-30",
+ "runs": 4,
+ "stack": {
+  "torch": "2.11.0+rocm10.0.0",
+  "flydsl": "0.5.0",
+  "aiter": "0.1.30.dev236+ga6c759b1f",
+  "triton": "3.8.0+git4cff872c.rocm10.0.0",
+  "gpu": "AMD Instinct MI355X",
+  "host": "crsuse2-m2m-v3-129",
+  "lane": ""
+ },
+ "points": [
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.71840941991675,
+   "ratio_low": 4.7098997791529245,
+   "ratio_high": 4.726934435527032,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 5.070781876049393,
+   "ratio_low": 5.061777134631217,
+   "ratio_high": 5.079802636617732,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9305092459612612,
+   "ratio_low": 0.929206630797044,
+   "ratio_high": 0.9318136872061473,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.5007020579044186,
+   "ratio_low": 0.5003300528080357,
+   "ratio_high": 0.5010743395938043,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.09
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 4.7292000000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 23.97435
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.38662436560447,
+   "ratio_low": 4.382057582914348,
+   "ratio_high": 4.391195907589452,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 4.468158248836681,
+   "ratio_low": 4.463629064034695,
+   "ratio_high": 4.472692029342,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 0.9817522391348967,
+   "ratio_low": 0.9805081574244215,
+   "ratio_high": 0.9829978993526904,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.501720969721467,
+   "ratio_low": 0.5015220184935301,
+   "ratio_high": 0.5019199998723417,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.481075000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 5.384
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=8 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 8,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 24.04635
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.6175962594507705,
+   "ratio_low": 2.6108219559327113,
+   "ratio_high": 2.6243881402639992,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.665825636497797,
+   "ratio_low": 2.6577204390131457,
+   "ratio_high": 2.6739555522429925,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "unstable",
+   "ratio": 0.9819082777257753,
+   "ratio_low": 0.981296726906612,
+   "ratio_high": 0.9825202096675838,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.4586789982196001,
+   "ratio_low": 0.45846002232076594,
+   "ratio_high": 0.45889807870867544,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.511125
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 8.350150000000001
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=64 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 64,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 22.388424999999998
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.536322650702954,
+   "ratio_low": 1.534128450200788,
+   "ratio_high": 1.5385199894793908,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6232544321480904,
+   "ratio_low": 1.6165895105610373,
+   "ratio_high": 1.629946832064968,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9464459916304694,
+   "ratio_low": 0.942919922743088,
+   "ratio_high": 0.9499852463266335,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.39311686650105104,
+   "ratio_low": 0.39140923481521367,
+   "ratio_high": 0.39483194820521983,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 14.035225
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 13.256125
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=256 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 256,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 21.59205
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.4492654314875941,
+   "ratio_low": 1.4475077062468478,
+   "ratio_high": 1.451025291154298,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.305434724005445,
+   "ratio_low": 1.3042575933975933,
+   "ratio_high": 1.3066129170080834,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1101783986876308,
+   "ratio_low": 1.1088964877612908,
+   "ratio_high": 1.1114617915337364,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.6639233745382692,
+   "ratio_low": 0.6633757519255875,
+   "ratio_high": 0.6644714492183124,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 25.164375
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 27.990425
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=1024 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 1024,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 36.5788
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.6979121870107632,
+   "ratio_low": 1.6959667757024415,
+   "ratio_high": 1.6998598298634835,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.587746772488792,
+   "ratio_low": 1.5868380991645852,
+   "ratio_high": 1.5886559661478776,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.0693847510389123,
+   "ratio_low": 1.06859223891388,
+   "ratio_high": 1.0701778509236581,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.1584760599730437,
+   "ratio_low": 1.1579611917666315,
+   "ratio_high": 1.1589911571070506,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 38.26455
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 40.970600000000005
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=2048 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 2048,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 65.07794999999999
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9334581266334872,
+   "ratio_low": 1.9320420911082739,
+   "ratio_high": 1.9348752000018292,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.0338590453196863,
+   "ratio_low": 2.0327831896389585,
+   "ratio_high": 2.0349354703997733,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9506352621056796,
+   "ratio_low": 0.9499383839621824,
+   "ratio_high": 0.9513326514814369,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 1.9322529269528919,
+   "ratio_low": 1.9307152091992172,
+   "ratio_high": 1.933791869421573,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 59.3178
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 56.412675
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=4096 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 4096,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 114.737775
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", [\"the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel: split-K at small m, its own LDS-pipelined tiles at m 256-1024, a port of aiter's 8-wave kernel from m 2048",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.0959692527993345,
+   "ratio_low": 2.090169521250028,
+   "ratio_high": 2.1017850772471847,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", [\"the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's first kernel: split-K to m 1024 and a port of aiter's 8-wave kernel above",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.1714773893995667,
+   "ratio_low": 2.1642459549164785,
+   "ratio_high": 2.1787329864065885,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", [\"the page's second kernel (k_book)\", \"the page's first kernel (k_nobook)\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "the page's second kernel (k_book)",
+    "the page's first kernel (k_nobook)"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "b",
+   "ratio": 0.9652272977978781,
+   "ratio_low": 0.9642458264463544,
+   "ratio_high": 0.9662097681539994,
+   "median": null
+  },
+  {
+   "key": "[\"comparison\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", [\"aiter's FlyDSL 8-wave kernel through aiter's adapter\", \"aiter baseline function\"], null]",
+   "kind": "comparison",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": [
+    "aiter's FlyDSL 8-wave kernel through aiter's adapter",
+    "aiter baseline function"
+   ],
+   "what": null,
+   "unit": null,
+   "outcome": "a",
+   "ratio": 2.094662107867906,
+   "ratio_low": 2.088678089627901,
+   "ratio_high": 2.1006632701927157,
+   "median": null
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", null, \"the page's second kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's second kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 205.95995
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", null, \"the page's first kernel, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "the page's first kernel, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 198.51785
+  },
+  {
+   "key": "[\"value\", \"op=gemm_a8w8_blockwise_scaled n=3072 k=5120 m=16384 b=16x16 shuffled\", null, \"aiter baseline function, time\"]",
+   "kind": "value",
+   "place": {
+    "op": "gemm_a8w8_blockwise_scaled",
+    "n": 3072,
+    "k": 5120,
+    "m": 16384,
+    "b": "16x16 shuffled"
+   },
+   "labels": null,
+   "what": "aiter baseline function, time",
+   "unit": "us",
+   "outcome": null,
+   "ratio": null,
+   "ratio_low": null,
+   "ratio_high": null,
+   "median": 433.1573
+  }
+ ]
+}
