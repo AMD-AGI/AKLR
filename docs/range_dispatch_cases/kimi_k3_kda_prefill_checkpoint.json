@@ -1,0 +1,207 @@
+{
+  "case": "range dispatch: one kernel serving every token count in a range, for a call whose size the serving does not fix",
+  "contract_id": "kimi_k3_kda_prefill_checkpoint@1.0",
+  "schema_name": "kimi_k3_kda_prefill_checkpoint_strided_rows_n_heads12_head_dim128",
+  "kernel": {
+    "from_schema": "aklr/plugins/vllm/models/kimi_k3/kda_prefill/impls/flydsl/kimi_k3_kda_prefill_checkpoint_strided_rows_n_heads12_head_dim128/bd286108a1d5aa2a.json",
+    "entry_point": "kernel.py::run",
+    "range_safe_because": "n_tokens, n_seqs and cu_seqlens are launch arguments: builds are cached on (n_heads, snapshot) and on (split, NT_WS), which _plan(n_tokens, n_seqs) picks at run time; nothing is compiled per token count"
+  },
+  "range": {
+    "n_tokens": {
+      "lo": 64,
+      "hi": 16384
+    },
+    "n_seqs": {
+      "lo": 1,
+      "hi": 2
+    },
+    "n_offsets": "n_seqs + 1",
+    "n_slots": "any: the state cache's rows, reached through state_indices (an any_size axis in effect)"
+  },
+  "constraints": [
+    "n_seqs <= n_tokens"
+  ],
+  "bench_points": [
+    {
+      "n_tokens": 64,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 128,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 256,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 512,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 1024,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 1280,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 1536,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 2048,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 2432,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 3000,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 3072,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 3584,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 4096,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 4632,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 4712,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 4736,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 5000,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 5888,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 6144,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 6240,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 7040,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 7680,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 7688,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 8192,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 9344,
+      "n_seqs": 2
+    },
+    {
+      "n_tokens": 9472,
+      "n_seqs": 2
+    },
+    {
+      "n_tokens": 12000,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 15360,
+      "n_seqs": 1
+    },
+    {
+      "n_tokens": 16384,
+      "n_seqs": 1
+    }
+  ],
+  "serving_calls": {
+    "source": "Kimi-K3.1-Pro 8K/1K on vLLM's Kimi-K3.1 image, AKLR_EXPORT, concurrency 1-48, all eight ranks",
+    "calls": [
+      {
+        "n_tokens": 9344,
+        "n_seqs": 2,
+        "calls": 78936,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 8192,
+        "n_seqs": 1,
+        "calls": 17664,
+        "dispatch_today": "served"
+      },
+      {
+        "n_tokens": 9472,
+        "n_seqs": 2,
+        "calls": 8280,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 1280,
+        "n_seqs": 1,
+        "calls": 2208,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 2432,
+        "n_seqs": 1,
+        "calls": 1104,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 3584,
+        "n_seqs": 1,
+        "calls": 1104,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 4736,
+        "n_seqs": 1,
+        "calls": 1104,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 5888,
+        "n_seqs": 1,
+        "calls": 1104,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "n_tokens": 7040,
+        "n_seqs": 1,
+        "calls": 1104,
+        "dispatch_today": "no_workload"
+      }
+    ]
+  },
+  "expected_dispatch": {
+    "inside_the_range": "this kernel, where CI's measurement at the bench points qualifies",
+    "outside_the_range": "vLLM's own path (no_workload), as today"
+  },
+  "acceptance": "every bench point passes the contract's accuracy bound; each sub-range is served only where its bench points reach 1.05x over the baseline (split the range where they do not)"
+}
