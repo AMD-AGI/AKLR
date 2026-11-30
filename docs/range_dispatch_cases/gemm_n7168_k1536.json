@@ -1,0 +1,580 @@
+{
+  "case": "range dispatch: one GEMM kernel serving every row count from 1 to 16384 at one (n, k)",
+  "contract_id": "gemm@1.0",
+  "schema_name": "gemm_n7168_k1536",
+  "point": {
+    "n": 7168,
+    "k": 1536,
+    "trans_b": true,
+    "has_bias": false,
+    "dtypes": "bf16 a, b and out"
+  },
+  "kernel": {
+    "from_schema": "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536/1ec47d9f0e1a4a12.json",
+    "entry_point": "kernel.py::run",
+    "range_safe_because": "m is a launch argument: band tile classes serve m 1-1023, runtime-m tile classes 1024-8192 and 8193-16384, each class picked by m at run time (_band_class, _RT_PICK, _RT_L_PICK); warm_up builds every binary an m in [1, 16384] reaches; the kernel file declares RANGE_SAFE = True"
+  },
+  "range": {
+    "m": {
+      "lo": 1,
+      "hi": 16384
+    }
+  },
+  "bench_points": [
+    {
+      "m": 1
+    },
+    {
+      "m": 2
+    },
+    {
+      "m": 3
+    },
+    {
+      "m": 4
+    },
+    {
+      "m": 5
+    },
+    {
+      "m": 6
+    },
+    {
+      "m": 7
+    },
+    {
+      "m": 8
+    },
+    {
+      "m": 9
+    },
+    {
+      "m": 10
+    },
+    {
+      "m": 11
+    },
+    {
+      "m": 12
+    },
+    {
+      "m": 13
+    },
+    {
+      "m": 14
+    },
+    {
+      "m": 15
+    },
+    {
+      "m": 16
+    },
+    {
+      "m": 17
+    },
+    {
+      "m": 18
+    },
+    {
+      "m": 19
+    },
+    {
+      "m": 20
+    },
+    {
+      "m": 21
+    },
+    {
+      "m": 22
+    },
+    {
+      "m": 23
+    },
+    {
+      "m": 24
+    },
+    {
+      "m": 25
+    },
+    {
+      "m": 26
+    },
+    {
+      "m": 27
+    },
+    {
+      "m": 28
+    },
+    {
+      "m": 29
+    },
+    {
+      "m": 30
+    },
+    {
+      "m": 50
+    },
+    {
+      "m": 64
+    },
+    {
+      "m": 80
+    },
+    {
+      "m": 96
+    },
+    {
+      "m": 100
+    },
+    {
+      "m": 112
+    },
+    {
+      "m": 120
+    },
+    {
+      "m": 240
+    },
+    {
+      "m": 320
+    },
+    {
+      "m": 352
+    },
+    {
+      "m": 384
+    },
+    {
+      "m": 475
+    },
+    {
+      "m": 893
+    },
+    {
+      "m": 1030
+    },
+    {
+      "m": 1536
+    },
+    {
+      "m": 2000
+    },
+    {
+      "m": 2100
+    },
+    {
+      "m": 3000
+    },
+    {
+      "m": 4000
+    },
+    {
+      "m": 4096
+    },
+    {
+      "m": 4100
+    },
+    {
+      "m": 6144
+    },
+    {
+      "m": 8000
+    },
+    {
+      "m": 8192
+    },
+    {
+      "m": 8300
+    },
+    {
+      "m": 9397
+    },
+    {
+      "m": 10240
+    },
+    {
+      "m": 12288
+    },
+    {
+      "m": 16000
+    },
+    {
+      "m": 16384
+    }
+  ],
+  "serving_calls": {
+    "source": "Kimi-K3.1-Pro 8K/1K on vLLM's Kimi-K3.1 image, AKLR_EXPORT, concurrency 1-48, all eight ranks",
+    "calls": [
+      {
+        "m": 6,
+        "calls": 1488,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 10,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 15,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 20,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 25,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 30,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 35,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 40,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 45,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 50,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 55,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 60,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 65,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 70,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 75,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 80,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 85,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 90,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 95,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 100,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 105,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 110,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 115,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 120,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 125,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 130,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 135,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 140,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 145,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 150,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 155,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 160,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 165,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 170,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 175,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 180,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 185,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 190,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 195,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 200,
+        "calls": 4464,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 205,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 210,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 215,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 220,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 225,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 230,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 235,
+        "calls": 11904,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 240,
+        "calls": 7440,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 256,
+        "calls": 5952,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 288,
+        "calls": 4464,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 320,
+        "calls": 2976,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 352,
+        "calls": 2976,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 384,
+        "calls": 2976,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 416,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 448,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 480,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 512,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 640,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 768,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 896,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 1024,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 1280,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 1536,
+        "calls": 2976,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 1792,
+        "calls": 2976,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 2048,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 2304,
+        "calls": 5952,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 2560,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 3072,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 3200,
+        "calls": 5952,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 3584,
+        "calls": 8928,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 4096,
+        "calls": 5952,
+        "dispatch_today": "served"
+      },
+      {
+        "m": 4352,
+        "calls": 5952,
+        "dispatch_today": "no_workload"
+      },
+      {
+        "m": 5120,
+        "calls": 7440,
+        "dispatch_today": "served"
+      }
+    ]
+  },
+  "expected_dispatch": {
+    "inside_the_range": "this kernel, where CI's measurement at the bench points qualifies",
+    "outside_the_range": "aiter's own GEMM (no_workload), as today"
+  },
+  "acceptance": "every bench point passes the contract's accuracy bound; each sub-range is served only where its bench points reach 1.05x over the baseline (split the range where they do not)"
+}
