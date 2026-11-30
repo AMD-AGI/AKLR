@@ -831,6 +831,51 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_valid_rows": 2, "write_bank": False},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8-Flash-Next's gated hyper-connection residual shrunk: 4 streams of 256, a 32-wide gate
+    PointSpec(
+        contract_id="hc_combine_norm@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_combine_norm_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_prefill@1.0",
+        axes={"n_tokens": 2048, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
     # GLM-5.2's qkv_a projection shrunk: a 512-wide hidden state into a 512-wide q latent, a
     # 128-wide KV latent and its 64-wide RoPE key
     PointSpec(
@@ -932,6 +977,10 @@ GFX950_CONTRACT_IDS = frozenset(
     {
         "add_attn_res@1.0",
         "attn_res@1.0",
+        "hc_combine_norm@1.0",
+        "hc_combine_norm_prefill@1.0",
+        "hc_mix@1.0",
+        "hc_mix_prefill@1.0",
         "deepseek_v2_fp8_moe@1.0",
         "deepseek_v2_mxfp4_moe@1.0",
         "dsa_indexer_key_prepare@1.0",
