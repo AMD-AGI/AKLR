@@ -111,6 +111,40 @@ def test_a_changed_declaration_benches_the_ops_that_import_it(repo: _Repo) -> No
     assert set(scope.bench_paths) == {gemm, moe, layer, wired}
 
 
+def test_a_changed_module_a_declaration_imports_benches_its_ops_schemas(repo: _Repo) -> None:
+    """A helper of any name, and the ops whose declarations reach that declaration."""
+    gemm = repo.op("aiter/provider/gemm", baseline="from aklr.plugins.aiter.provider.gemm._plan import p\n")
+    moe = repo.op("aiter/provider/moe", reference="import aklr.plugins.aiter.provider.gemm.baseline\n")
+    repo.op("aiter/provider/topk")
+    helper = gemm.parents[3] / "_plan.py"
+    helper.write_text("p = 1\n")
+    base = repo.commit()
+    helper.write_text("p = 2\n")
+    scope = ValidationScope.of_working_tree(base, None)
+    assert set(scope.bench_paths) == {gemm, moe}
+
+
+def test_a_changed_file_a_declaration_names_beside_it_benches_its_ops_schemas(repo: _Repo) -> None:
+    gemm = repo.op("aiter/provider/gemm", baseline='SOURCE = Path(__file__).with_name("verify.hip")\n')
+    repo.op("aiter/provider/topk", baseline='SOURCE = Path(__file__).with_name("verify.hip")\n')
+    source = gemm.parents[3] / "verify.hip"
+    source.write_text("int a;\n")
+    base = repo.commit()
+    source.write_text("int b;\n")
+    scope = ValidationScope.of_working_tree(base, None)
+    assert scope.bench_paths == (gemm,)
+
+
+def test_a_changed_contract_that_imports_a_declaration_benches_nothing(repo: _Repo) -> None:
+    gemm = repo.op("aiter/provider/gemm")
+    contract = gemm.parents[3] / "contract.py"
+    contract.write_text("from aklr.plugins.aiter.provider.gemm.reference import x\n")
+    base = repo.commit()
+    contract.write_text("from aklr.plugins.aiter.provider.gemm.reference import x, y\n")
+    scope = ValidationScope.of_working_tree(base, None)
+    assert scope.bench_paths == ()
+
+
 def test_an_unchanged_declaration_benches_nothing(repo: _Repo) -> None:
     gemm = repo.op("aiter/provider/gemm")
     base = repo.commit()

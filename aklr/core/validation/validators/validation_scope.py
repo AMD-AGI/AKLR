@@ -21,7 +21,7 @@ PathKind = Literal["schema_data", "core", "other"]
 
 SCHEMA_PATH_PATTERN: Final = re.compile(locate.REPOSITORY_SCHEMA_PATH_PATTERN)
 _DECLARATIONS: Final = ("reference.py", "baseline.py")
-_DECLARATION_PATH: Final = re.compile(r"aklr/plugins(?:/[^/]+)+/(?:reference|baseline)\.py")
+_PLUGIN_MODULE: Final = re.compile(r"\baklr\.plugins(?:\.\w+)+")
 _DECLARATION_MODULE: Final = re.compile(r"\baklr\.plugins(?:\.\w+)+\.(?:reference|baseline)\b")
 
 
@@ -48,7 +48,9 @@ class ValidationScope:
         )
         kinds = {p: scope.path_kind(p) for p in scope.changed_paths()}
         is_schema_only = scope.base_sha is not None and "core" not in kinds.values()
-        redeclared = scope._redeclared_schema_paths({p for p in kinds if _DECLARATION_PATH.fullmatch(p)})
+        redeclared = scope._redeclared_schema_paths(
+            {p for p, kind in kinds.items() if kind == "other" and p.startswith("aklr/plugins/")}
+        )
         if schema_paths is not None:
             for path in schema_paths:
                 if not path.is_file() or not path.resolve().is_relative_to(root):
@@ -73,10 +75,17 @@ class ValidationScope:
         return {
             schema
             for op_dir in op_dirs
-            if self._declares_through(op_dir / "contract.py", changed, set())
-            or any(self._declares_through(op_dir / name, changed, set()) for name in _DECLARATIONS)
+            if any(self._declares_through(op_dir / name, changed, set()) for name in _DECLARATIONS)
+            or any(self._declares_through(p, changed, set()) for p in self._declarations_of(op_dir))
             for schema in committed_schema_paths(op_dir)
         }
+
+    def _declarations_of(self, op_dir: Path) -> list[Path]:
+        contract = op_dir / "contract.py"
+        if not contract.is_file():
+            return []
+        modules = _DECLARATION_MODULE.findall(contract.read_text(encoding="utf-8", errors="replace"))
+        return [self.root / f"{module.replace('.', '/')}.py" for module in modules]
 
     def _declares_through(self, file: Path, changed: set[str], seen: set[Path]) -> bool:
         if file.relative_to(self.root).as_posix() in changed:
@@ -84,10 +93,15 @@ class ValidationScope:
         if file in seen or not file.is_file():
             return False
         seen.add(file)
-        modules = _DECLARATION_MODULE.findall(file.read_text(encoding="utf-8", errors="replace"))
+        text = file.read_text(encoding="utf-8", errors="replace")
+        directory = file.parent.relative_to(self.root).as_posix()
+        for path in changed:
+            parent, _, name = path.rpartition("/")
+            if parent == directory and (f'"{name}"' in text or f"'{name}'" in text):
+                return True
         return any(
             self._declares_through(self.root / f"{module.replace('.', '/')}.py", changed, seen)
-            for module in modules
+            for module in _PLUGIN_MODULE.findall(text)
         )
 
     def relative_path(self, path: Path) -> str:
