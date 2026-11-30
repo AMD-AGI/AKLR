@@ -9,7 +9,7 @@
 ```mermaid
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["手动、<br>PR 标签<br>或定时触发"] --> P["plan<br>校验 recipe<br>补运行层字段"]
+    T["手动、PR 标签<br>或定时触发"] --> P["plan<br>校验 recipe<br>补运行层字段"]
     X["InferenceX / cookbook"] -.->|"PR 审核"| L["serving.#lt;model#gt;.json"] --> P
     P --> S["sweep<br>准备环境<br>逐模型逐点<br>测试并保存"]
     S --> R["report<br>校验结果<br>汇总测量结果"]
