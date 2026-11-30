@@ -103,6 +103,53 @@ def test_the_switch_turns_the_steps_back_to_sglangs(sglang, monkeypatch):
         run_block(tail())
 
 
+def build(sampler_, factory):
+    """SGLang building the sampler's megakernel steps, as the route wraps it."""
+
+    def orig(self, megakernel_sampler):
+        self._megakernel_steps = megakernel_sampler()
+        return self._megakernel_steps
+
+    return dsl._build_megakernel_steps(orig, sampler_, factory)
+
+
+def test_a_megakernel_sampler_built_for_a_taken_tail_gets_its_shards_by_row(sglang):
+    sampler_ = tail()
+    sampler_._megakernel_steps = None
+    got = []
+    build(
+        sampler_, lambda: got.append(dsl.megakernel_shards(SHARD, torch.float32, "cpu")) or (lambda bs: None)
+    )
+    (rows,) = got
+    assert rows.shape == (MAX_BS, GAMMA, SHARD)
+    # the megakernel's steps write what a sampled accept's gather reads: one buffer
+    rows[1, 2, 3] = 5.0
+    shards = dsl._SHARDS[sampler_]
+    assert shards.local[2, 1, 3] == 5.0
+    # and the batch sizes the megakernel leaves to SGLang's block keep their shards too
+    assert run_block(sampler_) is shards
+    propose(sampler_, SimpleNamespace(is_all_greedy=False), bs=2)
+    assert sampler_.step_logits[1, 2, 3] == 5.0 and sampler_.step_logits[1, 2, SHARD + 3] == -5.0
+
+
+@pytest.mark.parametrize("refused", ["a greedy draft", "a whole vocabulary", "the switch"])
+def test_a_megakernel_sampler_of_another_tail_gets_none(sglang, monkeypatch, refused):
+    sampler_ = tail(greedy_draft=refused == "a greedy draft", sharded=refused != "a whole vocabulary")
+    sampler_._megakernel_steps = None
+    if refused == "the switch":
+        monkeypatch.setenv(dsl.ENV_STEP_LOGITS, "0")
+    got = []
+    build(
+        sampler_, lambda: got.append(dsl.megakernel_shards(SHARD, torch.float32, "cpu")) or (lambda bs: None)
+    )
+    assert got == [None]
+    assert run_block(sampler_) is None
+
+
+def test_outside_a_build_no_shards_are_handed_out(sglang):
+    assert dsl.megakernel_shards(SHARD, torch.float32, "cpu") is None
+
+
 def step_args(logits_out, head):
     return dict(
         hidden_states=None, state=None, temperatures=None, noise=None, step=0, logits_out=logits_out

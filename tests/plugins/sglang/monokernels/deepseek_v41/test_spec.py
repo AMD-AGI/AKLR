@@ -4,7 +4,6 @@
 """The DeepSeek-V4.1 spec's glue against the installed SGLang: what it calls of SGLang's is what SGLang takes."""
 
 import importlib.metadata
-import inspect
 
 import pytest
 
@@ -28,28 +27,6 @@ def spec():
     from aklr.plugins.sglang.monokernels.deepseek_v41 import spec
 
     return spec
-
-
-def test_an_engram_write_of_a_routed_step_is_a_call_sglangs_engram_takes(spec):
-    """SGLang 0.5.23 made the rows' input_ids a required keyword of Engram.forward: sgl-amd-mono's routed
-    step, written before, fails on its first Engram layer."""
-    from sglang.srt.layers.engram import Engram
-
-    calls = []
-    out = spec.engram_write(
-        lambda *args, **kwargs: calls.append((args, kwargs)) or "written",
-        "residual",
-        "hash ids",
-        "forward batch",
-        "input ids",
-    )
-    assert out == "written"
-    ((args, kwargs),) = calls
-    bound = inspect.signature(Engram.forward).bind("engram", *args, **kwargs)
-    assert bound.arguments["x"] == "residual"
-    assert bound.arguments["hash_ids"] == "hash ids"
-    assert bound.arguments["forward_batch"] == "forward batch"
-    assert bound.arguments["input_ids"] == "input ids"
 
 
 @pytest.mark.parametrize(

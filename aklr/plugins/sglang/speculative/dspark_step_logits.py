@@ -19,7 +19,11 @@ them unwritten, as SGLang's megakernel sampler leaves a temperature-0 row's.
 
 Only the draft graph's tail (``DsparkDraftSampler``, a folded proposal) is taken: its ``step_logits`` are
 one buffer for every batch size, read after ``DraftBlockProposer.propose`` returns. The eager block
-allocates its logits per call and runs SGLang's code. ``AKLR_SGLANG_DSPARK_STEP_LOGITS=0`` turns this off."""
+allocates its logits per call and runs SGLang's code. ``AKLR_SGLANG_DSPARK_STEP_LOGITS=0`` turns this off.
+
+A megakernel draft sampler that steps on the shards too (the monokernel draft's Markov kernels,
+``monokernels/deepseek_v41/draft_sampler.py``) writes the same buffer at the batch sizes it serves
+(``megakernel_shards``): the gather before a sampled accept is the one here at every batch size."""
 
 from __future__ import annotations
 
@@ -36,6 +40,8 @@ _VERSIONS = ("0.5.23",)
 
 # the sampler whose block is running, when its steps keep their shards
 _running: "_Shards | None" = None
+# the sampler whose megakernel steps SGLang is building
+_building = None
 _SHARDS: "weakref.WeakKeyDictionary[object, _Shards | None]" = weakref.WeakKeyDictionary()
 
 
@@ -57,6 +63,16 @@ class _Shards:
         self.gather = None
         self.zeroed = False
 
+    def rows(self, width: int, dtype, device, gather):
+        """The buffer by row, ``[max_bs, gamma, width]``: what a megakernel sampler's steps write."""
+        import torch
+
+        if self.local is None:
+            self.local = torch.empty((self.gamma, self.max_bs, width), device=device, dtype=dtype)
+            self.gather = gather
+        assert self.local.shape[2] == width and self.local.dtype == dtype, (self.local.shape, width, dtype)
+        return self.local.transpose(0, 1)
+
     def step(self, base_logits, bias, *, temperatures, noise, step, step_dtype, shard):
         """One step: the shard's logits stored here, and the token of the whole row."""
         import torch
@@ -65,11 +81,7 @@ class _Shards:
 
         rows, width = bias.shape
         assert shard.start % 4 == 0 and rows <= self.max_bs and 0 <= step < self.gamma
-        if self.local is None:
-            self.local = torch.empty(
-                (self.gamma, self.max_bs, base_logits.shape[1]), device=base_logits.device, dtype=step_dtype
-            )
-        self.gather = shard.gather
+        self.rows(base_logits.shape[1], step_dtype, base_logits.device, shard.gather)
         partial = markov_sample._launch_partial(
             base_logits,
             bias,
@@ -117,13 +129,43 @@ def _shards(sampler) -> "_Shards | None":
             _enabled()
             and not sampler.greedy_draft
             and sampler.markov_head.vocab_shard is not None
-            # a megakernel sampler writes the step logits of the batch sizes it serves itself
+            # a megakernel sampler writes the step logits of the batch sizes it serves itself, whole,
+            # unless it asked for the shards while it was built (``megakernel_shards``, decided then)
             and getattr(sampler, "_megakernel_steps", None) is None
             # the gather after the draft is a collective: with DP attention the ranks hold different rows
             and not get_parallel().attn_dp_enabled
         )
         _SHARDS[sampler] = _Shards(sampler) if taken else None
     return _SHARDS[sampler]
+
+
+@sglang_route(
+    "sglang.srt.speculative.dspark_components.dspark_draft_sampler.DsparkDraftSampler._build_megakernel_steps",
+    versions=_VERSIONS,
+    around=True,
+)
+def _build_megakernel_steps(orig, self, megakernel_sampler):
+    """A megakernel sampler's factory runs here: the sampler it builds for is named to it."""
+    global _building
+    previous, _building = _building, self
+    try:
+        return orig(self, megakernel_sampler)
+    finally:
+        _building = previous
+
+
+def megakernel_shards(width: int, dtype, device):
+    """For the factory of a megakernel sampler SGLang is building: the ``[max_bs, gamma, width]`` step
+    logits of the rank's shard for its steps to write in place of SGLang's whole ``step_logits``, which
+    are then gathered before a sampled accept as the tail's are; None when the whole ones are to be
+    written (the routes are off, or the vocabulary is not split)."""
+    sampler = _building
+    if sampler is None:
+        return None
+    shards = _shards(sampler)  # its _megakernel_steps are not set yet
+    if shards is None:
+        return None
+    return shards.rows(width, dtype, device, sampler.markov_head.vocab_shard.gather)
 
 
 @sglang_route(
