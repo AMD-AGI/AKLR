@@ -200,6 +200,19 @@ def test_a_flagged_model_s_server_gets_the_flag_where_its_spec_accepts_the_setup
     assert "aklr passes --enable-amd-monokernel for Newer" in caplog.text
 
 
+def test_the_flag_aklr_passes_has_a_switch(monkeypatch, flagged, setup_checks, caplog):
+    """An e2e recipe's AKLR-on run without the monokernel: the model runs SGLang's own forward, unless the
+    command line passes the flag itself."""
+    monkeypatch.setenv(monokernels.ENV_PASS_FLAG, "0")
+    args = flagged(architectures=["Newer"])
+    assert args.enable_amd_monokernel is False and setup_checks.calls == 0
+    assert "aklr's monokernel for Newer is off: AKLR_SGLANG_MONOKERNEL=0" in caplog.text
+    assert flagged(architectures=["Newer"], enable_amd_monokernel=True).enable_amd_monokernel is True
+    monkeypatch.setenv(monokernels.ENV_PASS_FLAG, "off")
+    with pytest.raises(ValueError, match="AKLR_SGLANG_MONOKERNEL='off'"):
+        flagged(architectures=["Newer"])
+
+
 @pytest.mark.parametrize("refusal", ["a reason", "a check that raises"])
 def test_a_setup_the_spec_refuses_keeps_sglang_s_forward_and_logs_why(flagged, setup_checks, caplog, refusal):
     """The server did not ask for the monokernel: a setup it cannot run is no reason to stop its start."""

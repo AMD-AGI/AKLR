@@ -31,6 +31,9 @@ SPECS = {
 # is served by DeepSeek-V4.1's class, and has no spec). An e2e recipe is one command for AKLR on and off, and
 # the flag without a spec stops start-up: the recipe cannot pass it
 FLAGGED = {"DeepseekV4ForCausalLM": "deepseek_v41"}
+# "0": aklr passes no flag, so a flagged model's server runs SGLang's own forward unless its command line
+# passes --enable-amd-monokernel (an e2e recipe's AKLR-on run without the monokernel)
+ENV_PASS_FLAG = "AKLR_SGLANG_MONOKERNEL"
 
 
 def register_specs() -> None:
@@ -72,6 +75,9 @@ def _pass_the_flag(flagged: dict) -> None:
 
         cfg, model_config = resolving_view(server_args), model_config_of(server_args)
         if not cfg.enable_amd_monokernel and (served := _flagged(model_config.hf_config, flagged)):
+            if not _passes_the_flag():
+                _LOGGER.warning("aklr's monokernel for %s is off: %s=0", served, ENV_PASS_FLAG)
+                return previous(server_args)
             try:
                 _, reasons = monokernel_disable_reasons(cfg=cfg, model_config=model_config, isa=device_isa())
             except Exception as e:  # noqa: BLE001 - a check that cannot run is a refusal, not a failed start
@@ -88,10 +94,19 @@ def _pass_the_flag(flagged: dict) -> None:
         previous(server_args)
 
 
+def _passes_the_flag() -> bool:
+    value = os.environ.get(ENV_PASS_FLAG) or "1"
+    if value not in ("0", "1"):
+        raise ValueError(ENV_PASS_FLAG + "=" + repr(value) + ": expected '1' or '0'")
+    return value == "1"
+
+
 def _flagged(hf_config, flagged: dict) -> str:
     """The architectures of ``flagged`` this model is, comma-separated."""
     model_type = getattr(hf_config, "model_type", None)
-    return ", ".join(arch for arch in hf_config.architectures or () if flagged.get(arch) == model_type)
+    return ", ".join(
+        arch for arch in hf_config.architectures or () if arch in flagged and flagged[arch] == model_type
+    )
 
 
 def _ask_for_one_plugin(tested: dict) -> None:

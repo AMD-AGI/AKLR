@@ -84,7 +84,8 @@ def test_calls_of_at_most_two_key_tiles_are_one_launch_with_sglangs_result(route
 @pytest.mark.gfx950
 @pytest.mark.parametrize(
     "n, heads, main, extra, inv",
-    [(24, 32, 128, 512, True), (96, 32, 128, 512, True), (192, 32, 128, 512, True), (96, 16, 128, 512, True)]
+    [(24, 32, 128, 512, True), (96, 32, 128, 512, True), (192, 32, 128, 512, True), (288, 32, 128, 512, True)]
+    + [(96, 16, 128, 512, True), (192, 16, 128, 512, True), (288, 16, 128, 512, True)]
     + [(24, 64, 192, 0, False), (48, 64, 192, 0, False)],
 )
 def test_the_split_count_measured_fastest_gives_sglangs_result_to_bf16_rounding(
@@ -99,7 +100,7 @@ def test_the_split_count_measured_fastest_gives_sglangs_result_to_bf16_rounding(
 @pytest.mark.gfx950
 @pytest.mark.parametrize(
     "n, heads, main, extra, inv",
-    [(6, 32, 128, 512, True), (300, 32, 128, 512, True), (48, 16, 128, 512, True)]
+    [(6, 32, 128, 512, True), (400, 32, 128, 512, True), (48, 16, 128, 512, True), (400, 16, 128, 512, True)]
     + [(6, 64, 192, 0, False), (96, 64, 192, 0, False)],
 )
 def test_calls_sglangs_own_path_is_fastest_at_stay_with_it(route, n, heads, main, extra, inv):

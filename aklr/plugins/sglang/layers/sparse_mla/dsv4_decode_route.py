@@ -27,18 +27,20 @@ _BLOCK_K = 64
 
 
 def _splits_topk(heads: int, n: int) -> int | None:
-    """Split count for the SWA + c4 top-k layers (512 extra keys), None for sglang's own path."""
+    """Split count for the layers with 512 extra keys (SWA + ratio-4 top-k, and SWA + ratio-128, whose list
+    is as wide and mostly -1), None for sglang's own path. Past 256 rows sglang's own split count changes
+    and its path slows by a third: one launch stays ahead to 384 rows, the widest verify batch measured."""
     if heads == 32:
         if 13 <= n <= 64:
             return 4
         if 65 <= n <= 128:
             return 2
-        if 129 <= n <= 256:
+        if 129 <= n <= 384:
             return 1
     elif heads == 16:
         if 80 <= n <= 128:
             return 4
-        if 129 <= n <= 256:
+        if 129 <= n <= 384:
             return 2
     return None
 
