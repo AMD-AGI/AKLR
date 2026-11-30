@@ -9,13 +9,14 @@ This guide covers the AKLR AgentX performance pipeline, GitHub triggers, local C
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) contains four jobs:
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
 flowchart TD
-    T["Manual, PR label, or scheduled trigger"] --> P["plan: check recipes and add run-layer fields"]
+    T["Manual, PR label,<br>or scheduled trigger"] --> P["plan<br>check recipes, add<br>run-layer fields"]
     X["InferenceX / cookbook"] -.->|"reviewed PR"| L["serving.#lt;model#gt;.json"] --> P
-    P --> S["sweep: prepare the environment, test models and points serially, save results"]
-    S --> R["report: validate results, summarize outcomes"]
-    R -->|"main, publishing enabled"| D["publish: replace this run's targets in site-data/agentx"]
-    D -.->|"workflow_run"| W["site.yaml: deploy site-data to Pages"]
+    P --> S["sweep<br>prepare the environment,<br>test models and points<br>serially, save results"]
+    S --> R["report<br>validate results,<br>summarize outcomes"]
+    R -->|"main, publishing<br>enabled"| D["publish<br>replace this run's<br>targets in agentx/"]
+    D -.->|"workflow_run"| W["site.yaml<br>deploy site-data<br>to Pages"]
     P -.->|"Upload"| A["agentx-plan artifact"]
     A -.->|"Read serving.json"| S
     A -.->|"Read manifest.json"| R

@@ -9,13 +9,14 @@ This guide covers the AKLR daily end-to-end performance pipeline, GitHub trigger
 [e2e-perf-ci.yaml](../../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. The workflow contains four jobs:
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
 flowchart TD
-    T["Manual, PR label, or scheduled trigger"] --> P["plan: select groups, skip unchanged ones"]
+    T["Manual, PR label,<br>or scheduled trigger"] --> P["plan<br>select groups,<br>skip unchanged ones"]
     L["site-data e2e/latest.json"] -.->|"Published run keys"| P
-    P --> S["sweep: one matrix job per group"]
-    S --> R["report: pair off/on points, render pages"]
-    R -->|"main, schedule or publish checked"| D["publish: replace this run's groups in site-data/e2e"]
-    D -.->|"workflow_run"| W["site.yaml: deploy site-data to Pages"]
+    P --> S["sweep<br>one matrix job<br>per group"]
+    S --> R["report<br>pair off/on points,<br>render pages"]
+    R -->|"main, schedule or<br>publish checked"| D["publish<br>replace this run's<br>groups in e2e/"]
+    D -.->|"workflow_run"| W["site.yaml<br>deploy site-data<br>to Pages"]
     P -.->|"Upload"| A["e2e-plan artifact"]
     A -.->|"Read plan.json"| S
     A -.->|"Read manifest.json"| R

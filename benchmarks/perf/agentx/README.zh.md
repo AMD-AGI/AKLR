@@ -7,6 +7,7 @@
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) 包含四个 job：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
 flowchart TD
     T["手动、<br>PR 标签<br>或定时触发"] --> P["plan<br>校验 recipe<br>补运行层字段"]
     X["InferenceX / cookbook"] -.->|"PR 审核"| L["serving.#lt;model#gt;.json"] --> P

@@ -9,6 +9,7 @@
 报告本身不做任何测量。它读取 `main` 上已提交的 kernel schema 中的测量值。整体流程如下：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
 flowchart TD
     T["推送到 main"] --> G["aiter-test<br>sglang-test<br>vllm-test<br>GPU 节点上<br>测试与验证"]
     G -.->|"validation-report<br>artifact"| M["publish-measurement<br>bot PR<br>aklr-perf/main<br>squash<br>合入 main"]
