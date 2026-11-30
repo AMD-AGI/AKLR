@@ -108,9 +108,33 @@ def test_the_driver_builds_validates_calls_with_this_checkouts_aklr(real_run):
     registry, *_ = driver._aklr()
     parsed = registry.parse_schema(driver._candidate_text()[0].encode(), "schema")
     candidate = driver._load_candidate()
-    for call in calls.values():
-        assert set(call) <= set(parsed.kernel_call_keys)
-        candidate.run(**call)
+    for case in calls.values():
+        for call in case:
+            assert set(call) <= set(parsed.kernel_call_keys)
+            candidate.run(**call)
+
+
+def test_the_driver_times_each_workload_on_the_calls_bench_measures(real_run, monkeypatch):
+    """A workload measured on serving trace calls is timed on each call bench runs a trial on, so the candidate's
+    median over them answers the anchor's over the baseline's trials: here two calls a workload, stood in for traced
+    ones at the workload's own sizes."""
+    run, schema = real_run
+    driver = _import_driver(run)
+    driver._aklr()  # this checkout's AKLR on the path, as the driver imports it
+    from aklr.core.validation import traces
+
+    monkeypatch.setattr(
+        traces, "workload_calls", lambda root, schema, contract, axes, count: ({"axes": {}},) * 2
+    )
+    monkeypatch.setattr(traces, "adapter", lambda schema, contract: NoTensors())
+    calls = driver._calls("cpu")
+    assert set(calls) == {workload.case_id for workload in schema.workloads}
+    assert all(len(case) == 2 for case in calls.values())
+
+
+class NoTensors:
+    def tensors(self, call, generator):
+        return {}
 
 
 def test_the_driver_reads_aklrs_own_report_of_a_wrong_workload(real_run):

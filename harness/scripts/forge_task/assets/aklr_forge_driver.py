@@ -294,8 +294,8 @@ def _aklr_timer():
 
 
 def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
-    """Per workload, the candidate's median time over ``rounds`` readings of AKLR's graph timer on the call
-    validate's bench times."""
+    """Per workload, the candidate's median time over ``rounds`` readings of AKLR's graph timer on each call
+    validate's bench times, the median over its calls: as the anchor is the baseline's median over its trials."""
     import torch
 
     _aklr()
@@ -305,19 +305,23 @@ def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
     profile = _aklr_timer()
     candidate = _load_candidate()
     times = {}
-    for index, (case_id, call) in enumerate(_calls("cuda").items()):
+    first = True
+    for case_id, calls in _calls("cuda").items():
+        per_call = []
+        for call in calls:
 
-        def call_once(call=call) -> None:
-            candidate.run(**call)
+            def call_once(call=call) -> None:
+                candidate.run(**call)
 
-        # At least once, as a model's warm-up does: a per-tensor cache fills here, not in a timed graph.
-        for _ in range(max(1, warmup)):
-            call_once()
-        torch.cuda.synchronize()
-        if index == 0:
-            profile(call_once)  # the process's first profile, not recorded
-        readings = [profile(call_once) for _ in range(rounds)]
-        times[case_id] = statistics.median(readings)
+            # At least once, as a model's warm-up does: a per-tensor cache fills here, not in a timed graph.
+            for _ in range(max(1, warmup)):
+                call_once()
+            torch.cuda.synchronize()
+            if first:
+                profile(call_once)  # the process's first profile, not recorded
+                first = False
+            per_call.append(statistics.median(profile(call_once) for _ in range(rounds)))
+        times[case_id] = statistics.median(per_call)
     return times
 
 
@@ -331,35 +335,43 @@ def _run_bench(warmup: int, iterations: int) -> int:
     return 0
 
 
-def _calls(device: str) -> dict[str, dict]:
-    """Per workload, by its key's text, the call validate's bench times, on the inputs of its first trial, built
-    by AKLR's own bench code: inputs from another draw describe a call nobody scores. The call holds the schema's
-    call keys only, as AKLR's builder hands the kernel: an api call also carries API parameters an attr hides from
-    the kernel. The outputs dispatch would allocate are allocated here, since the candidate is called directly.
+def _calls(device: str) -> dict[str, list[dict]]:
+    """Per workload, by its key's text, the calls validate's bench times, built by AKLR's own bench code: inputs
+    from another draw describe a call nobody scores. A workload measured on serving trace calls (AKLR's
+    assets/traces/) has a call per trace call, its trials'; any other, its first trial's. A call holds the schema's call keys only, as
+    AKLR's builder hands the kernel: an api call also carries API parameters an attr hides from the kernel. The
+    outputs dispatch would allocate are allocated here, since the candidate is called directly.
     """
     import torch
 
     registry, *_ = _aklr()
     from aklr.core.contract import semantics
+    from aklr.core.validation import traces
     from aklr.core.validation.validators.bench import InputSampler
     from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
+    from aklr.core.validation.validators.bench._measure._profile import MeasurementProfile
     from aklr.core.validation.validators.workload_key import WorkloadKey
 
     text, _ = _candidate_text()
     schema = registry.parse_schema(text.encode(), str(SCHEMA_JSON))
-    calls = {}
+    contract = registry.get(schema.contract_id)
+    num_trials = MeasurementProfile().num_trials
+    calls: dict[str, list[dict]] = {}
     for spec in schema.workloads:
         key = WorkloadKey.from_workload(spec)
-        workload = ContractWorkload.of(schema, key.axes)
-        assembled = workload.assemble_call(InputSampler(schema, key.axes).draw(0, 0, device), device)
-        call = {name: assembled[name] for name in schema.kernel_call_keys if name in assembled}
-        for name in workload.contract.allocated_outputs:
-            call[name] = torch.empty(
-                workload.contract.storage_shape_of(name, workload.point),
-                dtype=semantics.torch_dtypes(workload.point.dtypes[name])[0],
-                device=device,
-            )
-        calls[str(key)] = call
+        traced = traces.workload_calls(AKLR_ROOT, schema, contract, key.axes, num_trials)
+        sampler = InputSampler(schema, key.axes, traced)
+        for trial in range(len(traced) or 1):
+            workload = ContractWorkload.of(schema, key.axes, sampler.sizes_of(trial))
+            assembled = workload.assemble_call(sampler.draw(trial, 0, device), device)
+            call = {name: assembled[name] for name in schema.kernel_call_keys if name in assembled}
+            for name in workload.contract.allocated_outputs:
+                call[name] = torch.empty(
+                    workload.contract.storage_shape_of(name, workload.point),
+                    dtype=semantics.torch_dtypes(workload.point.dtypes[name])[0],
+                    device=device,
+                )
+            calls.setdefault(str(key), []).append(call)
     return calls
 
 
@@ -394,8 +406,9 @@ def _run_profile() -> int:
         key=lambda case_id: sum(int(part.split("=")[1]) for part in case_id.split(",")),
     )
     candidate = _load_candidate()
-    for _ in range(6):
-        candidate.run(**calls[largest])
+    for call in calls[largest]:
+        for _ in range(6):
+            candidate.run(**call)
     torch.cuda.synchronize()
     return 0
 
@@ -532,7 +545,12 @@ def _run_stress(device: str = "cuda") -> int:
     determinism = _determinism()
     conditions = _stress_conditions()
     failed = []
-    for case_id, call in _calls(device).items():
+    labelled = {
+        f"{case_id}#{i}" if len(calls) > 1 else case_id: call
+        for case_id, calls in _calls(device).items()
+        for i, call in enumerate(calls)
+    }
+    for case_id, call in labelled.items():
         candidate.run(**call)
         alone = {name: call[name].clone() for name in outputs if name in call}
         # bounded integer outputs alone (the top-k slot selections): a full row's order is the kernel's choice
