@@ -4,8 +4,8 @@
 and the gfx950 K1 / K2 / K2i launches with their host runner) are sgl-amd-mono's
 (https://github.com/sgl-project/sgl-amd-mono) at `48b650ef3c794c4872a83048d5158932e9ac0356` (its main of
 2026-11-29), Apache-2.0: `LICENSE`, `NOTICE`. Portions of it are adapted from ROCm/ATOM (MIT) and from AKLR
-(the glue of sgl-amd-mono#95); each file names its origin in its header. Its tests and its other models are
-not copied.
+(the glue of sgl-amd-mono#95); each file names its origin in its header. Its tests, its other models and
+the runtime modules DeepSeek-V4.1 does not import (`common/code_addr.py`, `common/rocm_codegen.py`) are not copied.
 
 SGLang's `v0.5.23-rocm10-mi35x` image ships sgl-amd-mono at `05e0bb0` (2026-10-23). Since then its main gained,
 for DeepSeek-V4.1: the token-parallel K1 / K2 and the MoE down pipeline, the index query and the DSpark
@@ -28,9 +28,8 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | file | change |
 |---|---|
 | every file | the package path in the imports (`sgl_amd_mono.` -> `aklr.plugins.sglang.monokernels.`), and in `common/plan.py`'s `_TRACED`, which names the packages hashed into a kernel's JIT cache key; the HIP extensions' names (`aklr_dsv41_markov`, `aklr_dsv41_inject`) and `common/hip_ext.py`'s default cache directory, so that they do not meet sgl-amd-mono's own in one process or cache |
-| `deepseek_v41/spec.py`, `draft.py` | the specs' names (`aklr_deepseek_v41_hip`, `aklr_deepseek_v41_dspark_draft_hip`) |
+| `deepseek_v41/spec.py`, `draft.py` | the specs' names (`deepseek_v41_aklr`, `deepseek_v41_dspark_draft_aklr`) |
 | `deepseek_v41/spec.py` `SPEC.requires`, `_index_plane`, `_build`, `SGLANG_READS`; `gfx950/indexer/{score_fp4,k2i,runner}.py`; `gfx950/runner.py` `precompile` | `SGLANG_HIP_DSV41_INDEX_K_PAGE8` is no longer required off. With it SGLang keeps the ratio-1 index-K pool as aiter's row-group 8-slot pages; K2i's key loads (`score_fp4._keys`) are built for the pool's layout, a compile-time choice (`build_k2i(tokens, page8)`), and both variants are compiled at build |
 | `deepseek_v41/spec.py` `_config_disable_reasons` | a setup on FlyDSL 0.5 or later is refused: it traced a launch again at every call when measured, so each graph capture took minutes (0.4, the image's, keeps a compiled launch) |
-| `deepseek_v41/spec.py` `SERVED_ROWS`, `served_rows`, `SPEC.devices` | the rows a target step is routed at are AKLR's to choose (`AKLR_DSV41_MONO_ROWS`, 6 to the launches' 48, the default): the launches' edge over the standard path narrows with the rows |
 | `deepseek_v41/glue/accept.py` `_sample_len` | SGLang 0.5.23's `sample_simulated_acc_len` takes no generator (upstream follows a later SGLang, and fails on the call at the first simulated step): its two methods are drawn here on the seeded stream every rank shares |
 | `deepseek_v41/draft_sampler.py` `_shard_logits`, `disagrees`, `SGLANG_READS` | SGLang 0.5.23 keeps a draft step's logits whole and has no `sharded_accept`, so upstream's Markov kernels, which write the rank's shard, would stay off. The kernels write the shards of AKLR's step-logits routes (`speculative/dspark_step_logits.py` `megakernel_shards`), which gather them before a sampled accept; the start-up comparison with SGLang's block reads this rank's columns of SGLang's whole logits |

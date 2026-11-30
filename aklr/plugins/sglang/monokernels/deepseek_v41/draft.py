@@ -250,7 +250,7 @@ def _build(model, hf_config, ctx) -> _Draft:
 
 
 SPEC = MonoSpec(
-    name="aklr_deepseek_v41_dspark_draft_hip",
+    name="deepseek_v41_dspark_draft_aklr",  # aklr
     devices={
         "gfx950": DeviceLimits(
             widths=tuple(range(1, target.MAX_ROWS + 1)),
