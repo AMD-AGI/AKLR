@@ -9,7 +9,7 @@ This guide covers the Kernels section of the AKLR dashboard: the `publish-kernel
 The report measures nothing itself. It reads the measurements in the kernel schemas committed on `main`. The flow is:
 
 ```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
     T["Push to main"] --> G["aiter-test<br>sglang-test<br>vllm-test<br>test and validate<br>on a GPU node"]
     G -.->|"validation-report<br>artifact"| M["publish-measurement<br>bot PR<br>aklr-perf/main<br>squash-merged<br>into main"]

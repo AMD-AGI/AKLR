@@ -9,7 +9,7 @@ This guide covers the AKLR daily end-to-end performance pipeline, GitHub trigger
 [e2e-perf-ci.yaml](../../../.github/workflows/e2e-perf-ci.yaml) (workflow name `AKLR-e2e-perf-ci`) runs an AKLR on/off ablation across concurrency points for each model × target × framework group. The workflow contains four jobs:
 
 ```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
     T["Manual, PR label,<br>or scheduled trigger"] --> P["plan<br>select groups,<br>skip unchanged ones"]
     L["site-data e2e/latest.json"] -.->|"Published run keys"| P

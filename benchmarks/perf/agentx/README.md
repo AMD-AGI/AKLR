@@ -9,7 +9,7 @@ This guide covers the AKLR AgentX performance pipeline, GitHub triggers, local C
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) contains four jobs:
 
 ```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
     T["Manual, PR label,<br>or scheduled trigger"] --> P["plan<br>check recipes, add<br>run-layer fields"]
     X["InferenceX / cookbook"] -.->|"reviewed PR"| L["serving.#lt;model#gt;.json"] --> P

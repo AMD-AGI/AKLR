@@ -9,7 +9,7 @@
 [e2e-perf-ci.yaml](../../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。workflow 包含四个 job：
 
 ```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
     T["手动、<br>PR 标签<br>或定时触发"] --> P["plan<br>选择测试组<br>跳过未变的组"]
     L["site-data e2e/latest.json"] -.->|"已发布的 run key"| P
