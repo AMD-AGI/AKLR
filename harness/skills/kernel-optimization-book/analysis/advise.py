@@ -101,8 +101,8 @@ def nearest_kernels(schema: dict, root: Path, top: int) -> list[tuple[float, dic
             continue
         if raw.get("contract_id") != schema["contract_id"] or not raw.get("kernel", {}).get("sources"):
             continue
-        if raw.get("name") == schema.get("name"):
-            continue
+        if raw.get("name") == schema.get("name") and raw.get("workloads") == schema.get("workloads"):
+            continue    # the task itself; a kernel of the same shape with other workloads is the nearest there is
         found.append((octaves(mine, named_axes(raw)), raw, path))
     return sorted(found, key=lambda item: (variant(item[1]) != variant(schema), item[0]))[:top]
 
@@ -140,7 +140,7 @@ def case_pages() -> list[dict]:
             continue
         front = text.split("\n---", 1)[0]
 
-        def field(name: str) -> str:
+        def field(name: str, front: str = front) -> str:
             found = re.search(rf"^{name}: (.*)$", front, re.MULTILINE)
             return found.group(1).strip() if found else ""
 
@@ -199,6 +199,20 @@ def case_of(raw: dict) -> str:
     return next((page["path"] for page, states, _ in nearest_cases(raw, 3) if states), "")
 
 
+def aiter_kernels(op: str) -> list[tuple[dict, bool]]:
+    """aiter's own kernels the book names for ``op`` (analysis/aiter_kernels.json), each with whether the file exists
+    in the aiter this Python imports (True when no aiter is importable: nothing to check against)."""
+    table = json.loads((HERE / "aiter_kernels.json").read_text())
+    import importlib.util
+
+    try:
+        spec = importlib.util.find_spec("aiter")
+    except (ImportError, ValueError):
+        spec = None
+    root = Path(list(spec.submodule_search_locations)[0]) if spec and spec.submodule_search_locations else None
+    return [(entry, root is None or (root / entry["path"]).is_file()) for entry in table.get(op, [])]
+
+
 def nearest_points(places: list[dict], op: str) -> list[tuple[float, str, list[tuple[float, dict]]]]:
     """The measured comparisons of the op by decision: (distance of its nearest place to the task, decision, its
     places nearest first), decisions nearest first. Probe kernels are left out: `roofline.py` carries their floors."""
@@ -245,12 +259,30 @@ def main() -> int:
     sys.argv = [sys.argv[0], str(args.schema)] + (["--times", str(args.times)] if args.times else [])
     roofline.main()
     rows = roofline.bounds(args.schema)
+    has_floor = rows[0]["floor_us"] is not None
     by_cause: dict[str, list[str]] = {}
     for row in rows:
-        by_cause.setdefault(row["set_by"], []).append(row["workload"].split(",")[0])
-    for cause, names in by_cause.items():
-        print(f"- the floor is set by {cause} at: {', '.join(names)}")
-    near = [row["workload"].split(",")[0] for row in rows if row["floor_us"] < roofline.KERNEL_US + 2.0]
+        by_cause.setdefault(row["set_by"].split(";")[0], []).append(row["workload"].split(",")[0])
+    if has_floor:
+        for cause, names in by_cause.items():
+            print(f"- the floor is set by {cause} at: {', '.join(names)}")
+        outside = [row for row in rows if row.get("extrapolated")]
+        if outside:
+            print(f"- extrapolated at: {', '.join(row['workload'].split(',')[0] for row in outside)} "
+                  f"({outside[0]['extrapolated']}): there the floor is an estimate; do not rank workloads by "
+                  "attainment across the edge of the fit")
+        above = [row["workload"].split(",")[0] for row in rows if "the formula reads higher" in row["set_by"]]
+        if above:
+            print(f"- the law reads below the formula at: {', '.join(above)}: the law has no term for what grows "
+                  "there (compute, heads); attainment against the law overstates the headroom")
+        if rows[0]["floor_is"] == "formula, not probed":
+            print("- this op was not probed: the floor is the formula alone, an estimate at every workload. Rank the "
+                  "workloads by kernel time over formula and spend the rounds where that ratio is largest")
+    else:
+        print("- no floor for this op: do not compute attainment from the table above. Time the baseline, the "
+              "kernels of part 3 and a kernel that only reads the bytes the call touches, at your shape, and judge "
+              "each workload against the fastest of them")
+    near = [row["workload"].split(",")[0] for row in rows if has_floor and row["floor_us"] < roofline.KERNEL_US + 2.0]
     if near:
         print(f"- within 2 us of the timer's cost of one kernel ({roofline.KERNEL_US} us) at: {', '.join(near)}: there "
               "one launch is the whole budget; a second launch, or anything that delays the first load, costs as "
@@ -292,13 +324,26 @@ def main() -> int:
         print(f"- {raw['name']} [{raw['kernel']['language']}], {distance:.1f} octaves away; {workload_span(raw)}; "
               f"differs in {'; '.join(notes)}\n  source: {path.relative_to(root)}\n  "
               + (f"its case: `{described}` (read it first)" if described else "no case page states this kernel's shape"))
-    print("Each of these is a starting structure to time, not the answer. Read a kernel's case before its source, then "
-          "port the nearest ones with their constants "
-          "changed, and the op's fastest kernel in the container's aiter (the op card names it; for a bf16 GEMM at "
-          "small m, gemm/small_m.md, scope), and time them side by side in the first round (their launch counts and "
-          "reductions differ, and one "
-          "launch costs what the floor table says). A kernel that is octaves away was tuned for other bytes and "
-          "another grid: expect its tables to be wrong here.")
+    listed = bool(nearest_kernels(schema, root, 1))
+    if not listed:
+        print("No delivered kernel of this op has sources in this tree.")
+    own = aiter_kernels(op)
+    if own:
+        print("\naiter's own kernels of this op (files of the container's aiter: `python3 -c \"import aiter, os; "
+              "print(os.path.dirname(aiter.__file__))\"`):")
+        for entry, present in own:
+            print(f"- `{entry['path']}`: {entry['what']}" + ("" if present else " (NOT in the aiter this Python imports)"))
+        print("The baseline is one of aiter's kernels, chosen per shape by a tuned table; another of them can be "
+              "faster at your shape. Time each beside the baseline before writing a structure of your own.")
+    else:
+        print("\nThe book names no kernel of aiter's for this op: look for one yourself under the container's "
+              "`aiter/ops/flydsl/` (and `kernels/` below it) before writing a structure of your own.")
+    if listed:
+        print("Each of these is a starting structure to time, not the answer. Read a kernel's case before its source, "
+              "then port the nearest ones with their constants changed, and aiter's own kernels above, and time them "
+              "side by side in the first round (their launch counts and reductions differ, and one launch costs what "
+              "the floor table says). A kernel that is octaves away was tuned for other bytes and another grid: "
+              "expect its tables to be wrong here.")
 
     print(f"\n## 4. Comparisons measured within {args.within:g} octaves of this shape\n")
     places = [{"op": op, **row["axes"]} for row in rows]

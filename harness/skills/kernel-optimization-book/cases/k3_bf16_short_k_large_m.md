@@ -19,6 +19,11 @@ measured:
 
 # bf16 GEMM at short K or large M only (Kimi-K3): no K loop to split, a persistent grid where M is large
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Four of this page's six FlyDSL kernels for `out = a @ b.T` are the Kimi-K3 set, one kernel per (N, K), each
 built for a list of m. "m" is M. n163840, n2304 and n3072 below are short for N 163840 × K 256, N 2304 × K 1536
 and N 3072 × K 512.

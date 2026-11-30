@@ -17,6 +17,11 @@ measured:
 
 # bf16 GEMM at wide N: a wave per output column at M ≤ 2
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Four FlyDSL kernels for `out = a @ b.T` on GLM-5.2 shapes, one kernel per shape. Two of the shapes also have a
 Triton kernel: N 2624 × K 6144 (the QKV projection) and N 6144 × K 2048 (the output projection). "m" is M.
 

@@ -24,6 +24,11 @@ measured:
 
 # fp8 block-scaled GEMM at N 4096 across K, at large N with K 1024 and 1536, and at N 7168 with K 384
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 ## Applies when
 
 - a (m, k) and b (n, k) fp8 e4m3fn, b in aiter's 16×16 `shuffle_weight` order, one fp32 a-scale per 1×128 of a,

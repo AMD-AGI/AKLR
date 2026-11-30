@@ -22,6 +22,11 @@ measured:
 
 # bf16 GEMM at N 7168, 18432 and 20480 (Kimi-K3): a column band of B per workgroup, then a tiled grid
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Seven of this page's nine FlyDSL kernels for `out = a @ b.T` are the Kimi-K3 set, one kernel per (N, K), each
 built for a list of m. "m" is M. The five N 7168 kernels are named by their K below (k768, k1536, k1792, k3584,
 k4224) and the other two by their N (n18432 for N 18432 × K 1536, n20480 for N 20480 × K 7168).

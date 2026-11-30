@@ -1,0 +1,107 @@
+{
+  "_about": "aiter's own kernels per AKLR op, as files of the aiter the tasks run with (0.1.30.dev236+ga6c759b1f): what a tuning agent can read and port in its container. Paths are relative to the aiter package (python3 -c 'import aiter, os; print(os.path.dirname(aiter.__file__))'). `what` restates the file's own header; nothing here is a timing. maintenance/kb_aiter_names.py checks that every path exists in a given aiter.",
+  "gemm": [
+    {
+      "path": "ops/flydsl/gemm_kernels.py",
+      "what": "entry `flydsl_hgemm`: the bf16 FlyDSL GEMM a tuned row of the baseline's lookup names (policies ft, ht, hti, sk, bs)"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_gfx950.py",
+      "what": "the tiled bf16 kernel behind the ft / ht / hti policies"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py",
+      "what": "the `sk` policy: skinny bf16 GEMM for m <= block_m, B read once (gemm/small_m.md, scope)"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_band_gfx950.py",
+      "what": "the `bs` policy: decode band-stream kernel, 256 workgroups of 64 line-aligned columns, staged LDS DMA"
+    }
+  ],
+  "gemm_a8w8_blockwise_scaled": [
+    {
+      "path": "ops/flydsl/kernels/gemm_a8w8_blockscale_8wave.py",
+      "what": "fp8 block-scaled GEMM, 256x256 workgroup tile, eight waves, ping-pong padded LDS, raw DMA, reads the 16x16-shuffled B; the kernel the baseline's tuned rows name at large m (`flydsl_blockscale_8w_*`), and not what the baseline runs at a shape without a row"
+    },
+    {
+      "path": "ops/flydsl/gemm_a8w8_blockscale.py",
+      "what": "its adapter: how aiter compiles and launches it (tile 256x256x128)"
+    }
+  ],
+  "gemm_a8w8": [
+    {
+      "path": "ops/flydsl/kernels/preshuffle_gemm.py",
+      "what": "preshuffle GEMM (f16 / bf16 / fp8 / int8), ping-pong loop with scheduler hints"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a8w8_8wave.py",
+      "what": "8-wave fp8 matmul with row-wise scaling (gfx950)"
+    }
+  ],
+  "gemm_a4w4_mxfp4": [
+    {
+      "path": "ops/flydsl/kernels/gemm/mxscale_preshuffle.py",
+      "what": "MXFP4 / MXFP6 / MXFP8 preshuffle GEMM (gfx950): per-32 E8M0 scales folded into a scaled 16x16x128 GEMM, A through double-buffered async DMA"
+    }
+  ],
+  "fp8_paged_mqa_logits": [
+    {
+      "path": "ops/flydsl/kernels/mqa_logits/fp8_paged_mqa_logits_gfx950.py",
+      "what": "paged fp8 MQA logits written for 32 heads, head dim 128, 64-token pages: one 8-wave workgroup per (sequence, split-KV slice), four waves compute, four stream the next page. The AKLR baseline runs aiter's Gluon kernel, not this one"
+    },
+    {
+      "path": "paged_mqa_logits.py",
+      "what": "aiter's per-shape dispatch between its Gluon and FlyDSL logits kernels (backends `gluon`, `flydsl`)"
+    }
+  ],
+  "fp8_paged_mqa_logits_verify": [
+    {
+      "path": "ops/flydsl/kernels/mqa_logits/fp8_paged_mqa_logits_gfx950.py",
+      "what": "paged fp8 MQA logits for 32 heads, head dim 128, 64-token pages, up to 8 query rows a sequence (see fp8_paged_mqa_logits)"
+    }
+  ],
+  "fused_moe": [
+    {
+      "path": "ops/flydsl/kernels/mixed_moe_gemm_2stage.py",
+      "what": "the ordinary MoE facades over the shared MXFP4 / MXFP8 stage builders"
+    },
+    {
+      "path": "ops/flydsl/kernels/mxfp4_gemm1.py",
+      "what": "the `flydsl_mxmoe_g1_*` stage-1 kernels (a4w4 and a8w4; fp8-out, SiTUv2 and SwiGLU variants by name)"
+    }
+  ],
+  "situv2_a4w4_moe": [
+    {
+      "path": "ops/flydsl/kernels/mxfp4_gemm1.py",
+      "what": "the `flydsl_mxmoe_g1_*` stage-1 kernels, SiTUv2 variants included"
+    }
+  ],
+  "mla_decode_fwd": [
+    {
+      "path": "ops/flydsl/mla_kernels.py",
+      "what": "`flydsl_mla_pagesize1_fp8_fp8` and `_bf16_bf16`: FlyDSL MLA decode for page size 1, which aiter's `mla.py` can route to"
+    },
+    {
+      "path": "ops/flydsl/kernels/mla_reduce.py",
+      "what": "stage 2 of split-KV MLA decode: the reduce / combine epilogue"
+    }
+  ],
+  "mla_decode_fwd_cprr": [
+    {
+      "path": "ops/flydsl/kernels/mla_reduce.py",
+      "what": "stage 2 of split-KV MLA decode: the reduce / combine epilogue"
+    }
+  ],
+  "paged_attention_decode": [
+    {
+      "path": "ops/flydsl/pa_decode.py",
+      "what": "fp8, bf16 or MXFP4 paged-attention decode (gfx942 / gfx950 / gfx1250)"
+    }
+  ],
+  "mhc_fused_post_pre": [
+    {
+      "path": "ops/flydsl/mega_mhc_kernels.py",
+      "what": "host wrapper of the single-launch FlyDSL Mega-mHC seam (gfx950)"
+    }
+  ]
+}

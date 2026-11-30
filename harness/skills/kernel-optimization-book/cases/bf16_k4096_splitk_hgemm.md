@@ -26,6 +26,11 @@ measured:
 
 # bf16 GEMM at N 256–2048 × K 4096, and kernels built from the same designs: split K, fold in a fixed order
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Four FlyDSL kernels for `out = a @ b.T` on DeepSeek-V4 shapes, one per N, are described in § Applies when through
 § Result. Each other section adds kernels built from the same designs for other shapes or m ranges, with its own
 sizes, numbers and counter-signals. "m" is M.

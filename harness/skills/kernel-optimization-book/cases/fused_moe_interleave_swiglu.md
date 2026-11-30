@@ -58,8 +58,10 @@ expert) pair, 6m per call; how many land on one expert depends on the routing.
   32, 64, 128 and 256 of every shape for the sorted-block kernels, which a separate run read at 1.235 or more
   *(field, E22)*. A token count counts as won from 1.03 over the baseline. No kernel here covers another token count
   of these shapes.
-- The baseline is aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16`, sglang's DeepSeek-V4 setting: below 16 rows
-  aiter keeps bf16 activations, from 16 it runs fp8. It is the yardstick at every token count.
+- The baseline of this page's measurements is aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16`: below 16 rows
+  aiter keeps bf16 activations, from 16 it runs fp8. The baseline a task is timed against sets `AITER_BF16_FP8_MOE_BOUND=0`: fp8 activations at every row
+  count. Below 16 rows the ratios of this page are therefore against another aiter kernel family than a task is
+  judged against; the MoE card reads the re-timed ratios lower.
 
 ## Counter-signals
 

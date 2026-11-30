@@ -49,7 +49,10 @@ The weight layout, gate mode, clamp, comparison and baseline are those of DeepSe
   local). A token count counts as won from a speedup of 1.03 over the baseline. Not covered: m 128 and 256 at
   inter 384 (Counter-signals), expert parallel with 48 local experts (m 1–128) and calls that pass `num_local_tokens`
   (§ Code, entry 1, shows one piece of a kernel for them).
-- The baseline is aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16`: bf16 activations below 16 rows, fp8 from 16.
+- The baseline of this page's measurements is aiter's `fused_moe` with `AITER_BF16_FP8_MOE_BOUND=16`: bf16 activations
+  below 16 rows, fp8 from 16. The baseline a task is timed against sets `AITER_BF16_FP8_MOE_BOUND=0`: fp8 activations at every row
+  count. Below 16 rows the ratios of this page are therefore against another aiter kernel family than a task is
+  judged against; the MoE card reads the re-timed ratios lower.
 
 ## Counter-signals
 

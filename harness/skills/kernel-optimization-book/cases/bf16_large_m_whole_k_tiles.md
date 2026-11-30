@@ -18,6 +18,11 @@ measured:
 
 # bf16 GEMM at m 256–4096: whole-K tiles on one round, persistent past it
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Five FlyDSL kernels for `out = a @ b.T` at m 256–4096, one per (N, K). "m" is M.
 Each reuses the builder of an earlier kernel: N 2048 × K 2048 that of N 512 × K 4096
 ([bf16_k4096_splitk_hgemm.md](bf16_k4096_splitk_hgemm.md)); N 3584 × K 512 that of N 2304 × K 1536 and

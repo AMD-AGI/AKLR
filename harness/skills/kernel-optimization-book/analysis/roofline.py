@@ -12,8 +12,11 @@ Judge a kernel by `floor / time` per workload (attainment), never by its speedup
 
 Two numbers per workload:
 
-- **formula**: max(flops / peak MFMA rate, bytes / peak HBM read rate). No kernel can beat it; at calls of a few
-  microseconds none can reach it either.
+- **formula**: max(flops / an MFMA rate, bytes / peak HBM read rate), for the ops whose flops and bytes this file
+  knows how to count. The bytes term is a bound. The compute term is an estimate: it uses the rates of this file
+  (1749 TF/s bf16, 3200 TF/s fp8 and fp4), and a register-operand microbenchmark read higher (2447-2468 bf16,
+  4899-4949 fp8 `mfma_scaled`, 9382-9591 fp4: triton/gluon/mfma.md), so MFMAs alone can need up to 1.4-1.5x (fp4:
+  2.9x) less than the compute term says. At calls of a few microseconds no kernel reaches the formula.
 - **measured floor**: what probe kernels that do one part of the call and nothing else read on AKLR's own timer
   (kernel time in a replayed graph, caches flushed before each call, rocprofiler-sdk tracer), fitted over a grid
   of shapes. On that timer a kernel that does nothing reads about 4 us and each further launch adds 3.7 us (on
@@ -21,10 +24,13 @@ Two numbers per workload:
   scored against, not what a model step pays. It is the probes' time, not a bound: within about 2 us of the
   timer's cost of one kernel, real kernels have read under it.
 
-The measured floor exists for the ops that were probed: bf16 gemm, fused_moe (fp4 experts) and
-fp8_paged_mqa_logits. Each law names the test case that measures it (`checks/`); outside the grid it was fitted
-on it is an extrapolation and says so. Any other op gets the formula from the bytes of all its tensors, marked
-`generic`.
+The measured floor exists for the ops that were probed: bf16 gemm, fused_moe (fp4 experts, 513 experts, 8-320
+tokens) and fp8_paged_mqa_logits (32 heads, batch 1-48). Outside the grid a law was fitted on, the row is marked
+`extrapolated` and names the grid; where the law then reads below the formula, the row says so and the truth is
+between the two. The other GEMMs (fp8 per-token and block-scaled, MXFP4, bmm) get the formula only, marked `not
+probed`. Every other op gets NO floor: the bytes column counts each tensor whole, and a call reads a fraction of a
+KV pool or of the experts' weights, so that number is above what delivered kernels take (6-35x at the MLA and
+attention shapes delivered) and must not be used as a floor or for attainment.
 """
 
 from __future__ import annotations
@@ -39,7 +45,8 @@ from pathlib import Path
 # 2026-11-26; a whole GEMM reaches 1476-1512), fp8 3150-3320 TF/s at 12288^3-16384^3 (2026-09-04). HBM read: 6.5-6.9
 # TB/s (read-only kernels and the MoE and logits read probes, 2026-11-26).
 BF16_FLOPS, FP8_FLOPS, HBM_READ = 1749e12, 3200e12, 6.59e12
-# AKLR's timer: an empty kernel, and each further launch in the call (checks/probe__gemm_small_m, three probes agree)
+# AKLR's timer: an empty kernel, and each further launch in the call (checks/probe__gemm_large_m reads 4.00-4.03 and
+# 7.75-7.77 us for one and two kernels; the small-m probes these were first read on have no test case in this tree)
 KERNEL_US, EXTRA_LAUNCH_US = 3.95, 3.72
 NODE_US = KERNEL_US
 
@@ -53,7 +60,7 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
     Near the timer's cost of one kernel (m up to a few hundred) this is an estimate, not a bound: an empty kernel
     reads 3.40-4.12 us between processes, a real kernel read under it on one GPU of two, and a probe that reads and
     multiplies (2.47 us + 0.152 us/MB, the law this replaced) was beaten by 13% at 26 MB."""
-    read = 1.20 + megabytes * 1e12 / HBM_READ               # the read probe of probe__gemm_small_m's law shapes
+    read = 1.20 + megabytes * 1e12 / HBM_READ               # a read probe's fixed cost; no test case in this tree
     large = 1.76 + gigaflops / 1.749                        # checks/probe__gemm_large_m
     floor = max(KERNEL_US, read, large)
     return floor, "the timer's cost of one kernel (an estimate)" if floor == KERNEL_US else (
@@ -63,7 +70,8 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
 def moe_floor(megabytes: float) -> tuple[float, str]:
     """fused MoE with fp4 experts: the routed experts' weight bytes at a constant rate; the MFMAs (6% of the read)
     hide under it. Fitted on 8-320 tokens, 513 experts, 284-1717 MB; residuals within 2.7 us."""
-    return max(KERNEL_US, 9.5 + 0.1457 * megabytes), "the routed experts' bytes"   # checks/probe__fused_moe_inter512
+    # fitted on the probes of checks/probe__fused_moe_inter512 (that test case has no frozen result yet)
+    return max(KERNEL_US, 9.5 + 0.1457 * megabytes), "the routed experts' bytes"
 
 
 def logits_floor(megabytes_distinct: float, kilo_references: float) -> tuple[float, str]:
@@ -96,28 +104,46 @@ def _rate(dtype: str) -> float:
 
 def gemm(contract, point, sizes, request):
     axes = point.axes
-    flops = 2 * axes["m"] * axes["n"] * axes["k"]
+    flops = 2 * axes["m"] * axes["n"] * axes["k"] * axes.get("batch", 1)
     byte_count = sum(sizes.values())
     note = "each of a, b (with its scales) and out once"
-    if point.dtypes["a"] in ("bfloat16", "float16"):
-        floor, why = gemm_floor(byte_count / 1e6, flops / 1e9)
-        return flops / BF16_FLOPS, byte_count, note, floor, why
-    return flops / _rate(point.dtypes["a"]), byte_count, note + "; not probed for this dtype", None, None
+    if point.dtypes["a"] in ("bfloat16", "float16") and "batch" not in axes:
+        megabytes, gigaflops = byte_count / 1e6, flops / 1e9
+        floor, why = gemm_floor(megabytes, gigaflops)
+        outside = ""
+        if why == "compute" and not 5 <= gigaflops <= 120:
+            outside = "the compute law was fitted on 5-120 GFLOP (N 2304-6144, K 1024-1536)"
+        elif why.startswith("the bytes") and not 51 <= megabytes <= 110:
+            outside = "the read law was fitted on 51-110 MB"
+        return flops / BF16_FLOPS, byte_count, note, floor, why, outside
+    return flops / _rate(point.dtypes["a"]), byte_count, note + "; not probed for this op and dtype", None, None, ""
 
 
 def fused_moe(contract, point, sizes, request):
     axes = point.axes
     routes = axes["n_tokens"] * axes["topk"]
-    experts = axes["n_experts"] * (1 - (1 - 1 / axes["n_experts"]) ** routes)  # expected experts named by the routes
+    # Under an expert mask the routes name experts of the whole group and this rank drops the others
+    # (aklr/plugins/aiter/fused_moe/contract.py: topk_ids over 0..global_experts-1).
+    masked = bool(point.attrs.get("has_expert_mask"))
+    group = axes["global_experts"] if masked else axes["n_experts"]
+    experts = axes["n_experts"] * (1 - (1 - 1 / group) ** routes)   # expected local experts the routes name
+    local_routes = routes * axes["n_experts"] / group
     share = experts / axes["n_experts"]
     weights = sum(sizes.get(name, 0) for name in ("w1", "w2", "w1_scale", "w2_scale"))
     rest = sum(size for name, size in sizes.items() if name not in ("w1", "w2", "w1_scale", "w2_scale"))
     gate_up = axes.get("gate_up_rows", 2 * axes["inter_dim"])
-    flops = 2 * routes * (axes["model_dim"] * gate_up + axes["inter_dim"] * axes["model_dim"])
+    flops = 2 * local_routes * (axes["model_dim"] * gate_up + axes["inter_dim"] * axes["model_dim"])
     byte_count = share * weights + rest
     note = f"the weights of the {experts:.0f} experts the routes name ({100 * share:.0f}% of them), the rest once"
-    floor, why = moe_floor(byte_count / 1e6)
-    return flops / FP8_FLOPS, byte_count, note, floor, why
+    if masked:
+        note += (f"; expert mask: {axes['n_experts']} of {group} experts are local, about {local_routes:.0f} of the "
+                 f"{routes} routes stay")
+    megabytes = byte_count / 1e6
+    floor, why = moe_floor(megabytes)
+    outside = ""
+    if not (8 <= axes["n_tokens"] <= 320 and 284 <= megabytes <= 1717) or masked:
+        outside = "the law was fitted on 8-320 tokens, 513 experts without a mask, 284-1717 MB"
+    return flops / FP8_FLOPS, byte_count, note, floor, why, outside
 
 
 def paged_logits(contract, point, sizes, request):
@@ -136,15 +162,22 @@ def paged_logits(contract, point, sizes, request):
     note = (f"each of the {distinct} distinct KV pages once; the requests name {named.numel()} pages, {ratio:.2f} "
             f"references a page (read per request that is {named.numel() * page_bytes / 1e6:.0f} MB, not "
             f"{distinct * page_bytes / 1e6:.0f} MB)")
-    floor, why = logits_floor(distinct * page_bytes / 1e6, named.numel() / 1e3)
-    return flops / FP8_FLOPS, distinct * page_bytes + rest, note, floor, why
+    megabytes = distinct * page_bytes / 1e6
+    floor, why = logits_floor(megabytes, named.numel() / 1e3)
+    outside = ""
+    if point.axes["n_heads"] != 32 or lengths.numel() > 48 or not 39 <= megabytes <= 420:
+        outside = "the law was fitted on 32 heads, batch 1-48, 39-420 MB of distinct pages (it has no term in the heads)"
+    return flops / FP8_FLOPS, distinct * page_bytes + rest, note, floor, why, outside
 
 
-MODELS = {"gemm": gemm, "fused_moe": fused_moe, "fp8_paged_mqa_logits": paged_logits}
+MODELS = {"gemm": gemm, "gemm_a8w8": gemm, "gemm_a8w8_blockwise_scaled": gemm, "gemm_a4w4_mxfp4": gemm, "bmm": gemm,
+          "fused_moe": fused_moe, "fp8_paged_mqa_logits": paged_logits}
 
 
 def generic(contract, point, sizes, request):
-    return 0.0, sum(sizes.values()), "generic: every tensor's bytes once, no compute term, not probed", None, None
+    """An op this file has no model for: the bytes of every tensor, whole. Not a floor."""
+    return (0.0, sum(sizes.values()),
+            "generic: every tensor whole (a KV pool, every expert's weights), no compute term: NOT a floor", None, None, "")
 
 
 def bounds(schema_path: Path) -> list[dict]:
@@ -169,17 +202,28 @@ def bounds(schema_path: Path) -> list[dict]:
     for workload in schema.workloads:
         request = TrialRequest.of_workload(str(schema_path), schema, contract, workload, thresholds={}, incumbent=None)
         sizes = tensor_bytes(contract, request.point)
-        compute_seconds, byte_count, note, floor, why = model(contract, request.point, sizes, request)
+        compute_seconds, byte_count, note, floor, why, outside = model(contract, request.point, sizes, request)
         compute, read = compute_seconds * 1e6, byte_count / HBM_READ * 1e6
         formula = max(compute, read)
+        if model is generic:
+            floor_us, floor_is, set_by = None, "none: this op was not probed", "no floor for this op"
+        elif floor is None:
+            floor_us, floor_is = max(formula, KERNEL_US), "formula, not probed"
+            set_by = ("the timer's cost of one kernel (an estimate)" if formula < KERNEL_US
+                      else "compute (an estimate: see the rates)" if compute >= read else "bytes")
+        else:
+            floor_us, floor_is, set_by = floor, "measured law", why
+            if outside:
+                set_by += f"; extrapolated: {outside}"
+            if formula > floor * 1.02:
+                set_by += (f"; the formula reads higher ({formula:.1f} us, "
+                           f"{'compute' if compute >= read else 'bytes'}): the truth is between the two")
         rows.append({
             "workload": ",".join(f"{name}={value}" for name, value in workload.axes.items()),
             "op": schema.contract_id.split("@")[0], "axes": dict(request.point.axes), "bytes": int(byte_count),
             "compute_us": compute, "read_us": read, "formula_us": formula,
-            "floor_us": floor if floor is not None else max(formula, KERNEL_US),
-            "floor_is": "measured law" if floor is not None else "formula, not probed",
-            "set_by": why or ("compute" if compute >= read else "bytes"), "model": model.__name__,
-            "bytes_counted": note,
+            "floor_us": floor_us, "floor_is": floor_is, "set_by": set_by, "model": model.__name__,
+            "extrapolated": outside, "bytes_counted": note,
         })
     return rows
 
@@ -187,6 +231,8 @@ def bounds(schema_path: Path) -> list[dict]:
 def load_times(path: Path) -> tuple[dict[str, float], dict[str, float]]:
     """(kernel, baseline) microseconds by workload from a times file or a KernelForge run_state.json."""
     raw = json.loads(path.read_text())
+    if "case_times" in raw:     # a forge run's baseline.json: one kernel's times
+        raw = raw["case_times"]
     if "best_case_times" in raw:
         return ({k: v * 1e3 for k, v in raw["best_case_times"].items()},
                 {k: v * 1e3 for k, v in raw.get("baseline_case_times", {}).items()})
@@ -205,7 +251,8 @@ def main() -> int:
         for label, times in (("kernel", kernel), ("baseline", baseline)):
             if row["workload"] in times:
                 row[f"{label}_us"] = times[row["workload"]]
-                row[f"{label}_attainment"] = row["floor_us"] / times[row["workload"]]
+                if row["floor_us"] is not None:
+                    row[f"{label}_attainment"] = row["floor_us"] / times[row["workload"]]
     if args.json:
         for row in rows:
             print(json.dumps(row))
@@ -216,20 +263,34 @@ def main() -> int:
     if kernel:
         head = (f"{'workload':>{width}} {'MB':>9} {'formula':>8} {'floor':>8} {'baseline':>9} {'kernel':>9}  "
                 "attainment: baseline, kernel | the floor is set by")
-    print(f"{rows[0]['op']}: microseconds on AKLR's timer; formula = max(flops at the MFMA peak, bytes at "
-          f"{HBM_READ / 1e12:g} TB/s); floor = {rows[0]['floor_is']}")
+    no_floor = rows[0]["floor_us"] is None
+    if no_floor:
+        print(f"{rows[0]['op']}: NO FLOOR for this op (not probed). The MB column counts every tensor whole; a call "
+              "reads a fraction of a KV pool or of the experts' weights, so the 'formula' below is above what "
+              "delivered kernels take and is not a target. Judge a kernel against the fastest kernel measured at the "
+              "shape: the baseline, the op's other kernels in the container's aiter, and a kernel that only reads "
+              "the bytes the call touches.")
+    else:
+        print(f"{rows[0]['op']}: microseconds on AKLR's timer; formula = max(flops at this file's MFMA rate, bytes "
+              f"at {HBM_READ / 1e12:g} TB/s); floor = {rows[0]['floor_is']}")
     print(head)
     for name, row in zip(short, rows, strict=True):
-        text = f"{name:>{width}} {row['bytes'] / 1e6:>9.2f} {row['formula_us']:>8.2f} {row['floor_us']:>8.2f}"
+        floor = f"{row['floor_us']:>8.2f}" if row["floor_us"] is not None else f"{'none':>8}"
+        text = f"{name:>{width}} {row['bytes'] / 1e6:>9.2f} {row['formula_us']:>8.2f} {floor}"
         if "kernel_us" in row:
             base = f"{row['baseline_us']:>9.2f}" if "baseline_us" in row else f"{'':>9}"
-            base_att = f"{100 * row['baseline_attainment']:.0f}%" if "baseline_us" in row else "-"
-            text += f" {base} {row['kernel_us']:>9.2f}  {base_att}, {100 * row['kernel_attainment']:.0f}% |"
+            base_att = f"{100 * row['baseline_attainment']:.0f}%" if "baseline_attainment" in row else "-"
+            kernel_att = f"{100 * row['kernel_attainment']:.0f}%" if "kernel_attainment" in row else "-"
+            text += f" {base} {row['kernel_us']:>9.2f}  {base_att}, {kernel_att} |"
         print(f"{text}  {row['set_by']}")
     print(f"bytes counted: {rows[-1]['bytes_counted']} [{rows[0]['model']}]")
+    if not no_floor:
+        print("compute terms use 1749 TF/s (bf16) and 3200 TF/s (fp8, fp4); a register-operand microbenchmark read "
+              "2447-2468, 4899-4949 and 9382-9591 (triton/gluon/mfma.md): where compute sets the number it is an "
+              "estimate, up to 1.4-1.5x (fp4: 2.9x) above what the MFMAs alone need")
     print(f"one more launch in the call adds {EXTRA_LAUNCH_US} us on this timer "
           "(0-2 us on a replayed graph's wall clock)")
-    if kernel and all("kernel_us" in row and "baseline_us" in row for row in rows):
+    if not no_floor and kernel and all("kernel_us" in row and "baseline_us" in row for row in rows):
         at_floor = sum(row["baseline_us"] / row["floor_us"] for row in rows) / len(rows)
         now = sum(row["baseline_us"] / row["kernel_us"] for row in rows) / len(rows)
         print(f"mean speedup over the baseline: {now:.3f} now, {at_floor:.2f} at the floor")

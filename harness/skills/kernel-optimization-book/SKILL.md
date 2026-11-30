@@ -28,8 +28,8 @@ it in a language is in that language's folder: `flydsl/SKILL.md` (with the FlyDS
 `flydsl/<op>.md`), `triton/SKILL.md`, `hip/SKILL.md`.
 
 Paths below are relative to this folder, except those starting with `aiter/` or `csrc/`, relative to aiter's.
-File and line citations are to ROCm/FlyDSL `v0.3.2` (`dd8373349`), AMD-AGI/Primus-Turbo main `7615a5a2`
-(`ca1fdd67` for the expert GEMM in `moe/`) and ROCm/aiter `dbd8bf5`; check out those revisions to follow them.
+File and line citations are to ROCm/FlyDSL `v0.3.2`, AMD-AGI/Primus-Turbo `7615a5a2` (`ca1fdd67` in `moe/`) and
+ROCm/aiter `dbd8bf5`. A task runs aiter 0.1.30: there, find a cited aiter name with grep, not by its line.
 FlyDSL's own skills are linked at `v0.3.2`, not copied: `flydsl/guides.md` and `profile.md` give each link with
 what this book corrects in it; a `§` marked as FlyDSL's is that skill's own numbering.
 
@@ -51,8 +51,8 @@ Use it like this:
 
 - Spend the rounds on the workloads farthest from their floor; a speedup over the baseline says nothing about what
   is left. The floor is the probes' time, not a bound (at small m real kernels read under it): stop on a workload
-  only near what you measured at its shape, a kernel that only reads the call's bytes and the op's fastest aiter
-  kernel, on the same ruler.
+  only near what you measured at its shape: a kernel that only reads the call's bytes and aiter's own kernels
+  of the op (`advise.py` part 3 lists them), on the same ruler. An op without a floor gets none: part 1 says so.
 - A decision with a measurement near this shape: start from the winner, then confirm it with a paired reading at
   your own shape. One listed as open, or not listed: build both and time them; a page about another shape does
   not decide it.
@@ -63,7 +63,7 @@ Use it like this:
 ## The book over a run
 
 **While rounds still gain a lot:** start from the book. Read the cases `advise.py` lists (when a structure applies,
-why it is fast, what lost), then port the kernels they describe and the op card's first port; time them side by side.
+why it is fast, what lost), then port the kernels they describe and aiter's own (part 3); time them side by side.
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
@@ -143,7 +143,7 @@ chooses the route. Design the structure from your own evidence (trace, final ISA
   in the call before any read, and keep no counter across calls; some delivered kernels do (`gemm/small_m.md` §4).
 - **A caller may capture the call into a CUDA graph.** Then launch code does not synchronize, read back to the
   host or time anything: choose the configuration from the shape, with a table raced offline
-  (`gemm/autotune.md` §1).
+  (`gemm/autotune.md` §6).
 
 ## Folders and adding a page
 

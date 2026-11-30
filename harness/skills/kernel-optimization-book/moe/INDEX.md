@@ -164,8 +164,9 @@ tokens per call. Reuse the mechanism and re-derive the number.
   `../flydsl/kernels/flydsl_kernel_library.md` § FlyDSL MoE kernels described in the case pages.
 - **aiter's FlyDSL MoE families** and their knobs: `../flydsl/kernels/flydsl_kernel_library.md` § Other
   FlyDSL families in the baseline aiter (MoE). aiter is the baseline; price it by calling
-  `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8), with `AITER_BF16_FP8_MOE_BOUND=16` for gate mode
-  interleave, sglang's DeepSeek-V4 setting.
+  `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8) with the environment the task's baseline sets: for
+  gate mode interleave `AITER_BF16_FP8_MOE_BOUND=0`, fp8 activations at every row count. With 16, below 16 rows
+  aiter runs its bf16-activation kernels, another family than the one a task is judged against.
 - **FlyDSL v0.3.2's `kernels/moe/`** and how aiter's copies differ: `../flydsl/moe.md` § grouped_sorted_tokens
   §1.
 - **Primus-Turbo's FlyDSL grouped GEMMs** (group offsets over contiguous rows; NT, NN and K varying per group):

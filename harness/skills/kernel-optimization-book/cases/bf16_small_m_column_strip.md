@@ -15,6 +15,11 @@ measured:
 
 # bf16 GEMM at m 1–128, N 6144 × K 4096 and K 6144: one column strip of B per workgroup
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Two FlyDSL kernels for `out = a @ b.T` on 48 and 72 MiB weights, one per (N, K), each built for m 1, 2, 4, …, 128.
 "m" is M. N 6144 × K 4096 runs a strip builder first written for N 6144 × K 16384 and extended here; N 6144 ×
 K 6144 has a strip kernel of its own and, at m 64 and 128, a split-K kernel. The band kernels of the same sizes,

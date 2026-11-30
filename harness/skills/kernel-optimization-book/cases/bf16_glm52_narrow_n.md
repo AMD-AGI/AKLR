@@ -20,6 +20,11 @@ measured:
 
 # bf16 GEMM at narrow N, K 6144: one dot product per wave at small M
 
+> **Which aiter.** The speedups over aiter on this page were measured against aiter `dbd8bf5`. A task runs aiter
+> 0.1.30, whose tuned tables name FlyDSL kernels at many GEMM shapes (`analysis/advise.py` part 3 lists aiter's
+> kernels of the op), so a margin here is not the margin a task will see, and at some shapes the newer baseline
+> is the faster one. Time the baseline at your shape.
+
 Three of this page's four FlyDSL kernels are the GLM-5.2 set, one kernel per N. "m" is M.
 
 ## Applies when
