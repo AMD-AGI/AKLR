@@ -74,13 +74,26 @@ def _interleaved(config) -> bool:
     )
 
 
+# DeepSeek-V4.1-Flash: hidden 5120, 384 routed experts top 6 for the target and 128 top 3 for
+# DSpark's draft, each with the shared expert fused in. Another model's MoE reaches this runner too,
+# and its call is for its own kernels to measure, not this route's.
+_SHAPES = frozenset({(5120, 385, 7), (5120, 129, 4)})
+
+
 def _falls_back(self, runner_input, quant_info, hooks) -> bool:
     import torch
     from sglang.srt.layers.moe.moe_runner.aiter import AiterQuantType
 
     hidden = runner_input.hidden_states
+    w1 = quant_info.w13_weight
+    shape = (
+        (hidden.shape[-1], w1.shape[0], runner_input.topk_ids.shape[-1])
+        if hidden.dim() == 2 and w1.dim() == 3 and runner_input.topk_ids.dim() == 2
+        else None
+    )
     return (
-        hooks is not None
+        shape not in _SHAPES
+        or hooks is not None
         or self.config.no_combine
         or self.config.activation != "silu"
         or runner_input.quant_type != AiterQuantType.PER_1X32
@@ -88,7 +101,6 @@ def _falls_back(self, runner_input, quant_info, hooks) -> bool:
         or not (quant_info.swiglu_limit > 0)
         or not _interleaved(self.config)
         # the call's own tensors: a plain rank-local call, bf16 rows aiter quantizes itself
-        or hidden.dim() != 2
         or hidden.dtype != torch.bfloat16
         or hidden.shape[0] == 0
         or quant_info.expert_mask is not None
