@@ -9,11 +9,12 @@
 报告本身不做任何测量。它读取 `main` 上已提交的 kernel schema 中的测量值。整体流程如下：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["推送到 main"] --> G["aiter-test / sglang-test / vllm-test：在 GPU 节点上运行测试与验证"]
-    G -.->|"validation-report artifact"| M["publish-measurement：bot PR aklr-perf/main，squash 合入 main"]
-    M --> K["publish-kernels：将数据 push 到 site-data 分支"]
-    K -.->|"workflow_run：AKLR-CI push"| S["site.yaml：把 site-data 部署到 Pages"]
+    T["推送到 main"] --> G["aiter-test<br>sglang-test<br>vllm-test<br>GPU 节点上<br>测试与验证"]
+    G -.->|"validation-report<br>artifact"| M["publish-measurement<br>bot PR<br>aklr-perf/main<br>squash<br>合入 main"]
+    M --> K["publish-kernels<br>push 数据到<br>site-data 分支"]
+    K -.->|"workflow_run<br>AKLR-CI push"| S["site.yaml<br>部署 site-data<br>到 Pages"]
 ```
 
 ## 2. CLI 命令介绍

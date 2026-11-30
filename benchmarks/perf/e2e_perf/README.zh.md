@@ -9,17 +9,18 @@
 [e2e-perf-ci.yaml](../../../.github/workflows/e2e-perf-ci.yaml)（workflow 名称 `AKLR-e2e-perf-ci`）对每个模型 × target × 框架组， 对多个并发点做 AKLR on/off 的消融性能测试。workflow 包含四个 job：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["手动、PR 标签或定时触发"] --> P["plan：选择测试组，跳过未变化的组"]
+    T["手动、PR 标签<br>或定时触发"] --> P["plan<br>选择测试组<br>跳过未变的组"]
     L["site-data e2e/latest.json"] -.->|"已发布的 run key"| P
-    P --> S["sweep：每组一个 matrix job"]
-    S --> R["report：配对测试点，生成页面"]
-    R -->|"main，定时或勾选 publish"| D["publish：在 site-data/e2e 中替换本次运行的组"]
-    D -.->|"workflow_run"| W["site.yaml：把 site-data 部署到 Pages"]
+    P --> S["sweep<br>每组一个<br>matrix job"]
+    S --> R["report<br>配对测试点<br>生成页面"]
+    R -->|"main，定时<br>或勾选 publish"| D["publish<br>替换 e2e/ 中<br>本次运行的组"]
+    D -.->|"workflow_run"| W["site.yaml<br>部署 site-data<br>到 Pages"]
     P -.->|"上传"| A["e2e-plan artifact"]
     A -.->|"读取 plan.json"| S
     A -.->|"读取 manifest.json"| R
-    S -.->|"上传"| E["e2e-results; artifact"] -.-> R
+    S -.->|"上传"| E["e2e-results artifact"] -.-> R
     R -.->|"上传"| F["e2e-site artifact"] -.-> D
 ```
 

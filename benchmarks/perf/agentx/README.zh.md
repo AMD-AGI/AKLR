@@ -7,13 +7,14 @@
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) 包含四个 job：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["手动、PR 标签或定时触发"] --> P["plan：校验 recipe 并补充运行层字段"]
+    T["手动、PR 标签<br>或定时触发"] --> P["plan<br>校验 recipe<br>补运行层字段"]
     X["InferenceX / cookbook"] -.->|"PR 审核"| L["serving.#lt;model#gt;.json"] --> P
-    P --> S["sweep：准备环境，逐模型逐点测试并保存结果"]
-    S --> R["report：校验结果，汇总测量结果"]
-    R -->|"main 且满足发布条件"| D["publish：在 site-data/agentx 中替换本次运行的 target"]
-    D -.->|"workflow_run"| W["site.yaml：把 site-data 部署到 Pages"]
+    P --> S["sweep<br>准备环境<br>逐模型逐点<br>测试并保存"]
+    S --> R["report<br>校验结果<br>汇总测量结果"]
+    R -->|"main 且<br>满足发布条件"| D["publish<br>替换 agentx/ 中<br>本次运行的<br>target"]
+    D -.->|"workflow_run"| W["site.yaml<br>部署 site-data<br>到 Pages"]
     P -.->|"上传"| A["agentx-plan artifact"]
     A -.->|"读取 serving.json"| S
     A -.->|"读取 manifest.json"| R
