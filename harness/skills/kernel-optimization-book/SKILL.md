@@ -43,9 +43,9 @@ It prints, for the op and workloads of the task's schema:
 
 1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels on
    the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload is to it;
-2. the delivered kernels of the same op nearest to these shapes, and what differs;
-3. the comparisons measured near these shapes, by the decision they inform, each with the test case that shows
-   it (`checks/<...>/check_<k>.py`), and the decisions measured only far from here.
+2. the case pages of the same op and dtype nearest to these shapes: read them before any kernel source;
+3. the delivered kernels of the same op nearest to these shapes, each with its case page, and what differs;
+4. the comparisons measured near these shapes, each with its test case (`checks/...`), and the decisions still open.
 
 Use it like this:
 
@@ -62,8 +62,8 @@ Use it like this:
 
 ## The book over a run
 
-**While rounds still gain a lot:** start from the book. Port the nearest delivered kernels and what the op card
-names as the first port at the shape (a case's code, aiter's fastest kernel), time them side by side.
+**While rounds still gain a lot:** start from the book. Read the cases `advise.py` lists (when a structure applies,
+why it is fast, what lost), then port the kernels they describe and the op card's first port; time them side by side.
 
 **The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
 as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build

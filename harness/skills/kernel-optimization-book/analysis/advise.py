@@ -7,9 +7,11 @@ Prints, for the op and workloads of an AKLR schema:
 
 1. the lower bound of each workload and which term sets it (`roofline.py`), with attainment when ``--times``
    gives measured times: where the headroom is, and of which kind (bytes, compute, launches);
-2. the delivered kernels of the same op nearest to this shape, nearest first: what to read for a starting
-   structure, and what differs from this task (a kernel tuned at another shape carries that shape's constants);
-3. the comparisons measured near this shape, by the decision they inform (`checks/maps/points.jsonl`): which
+2. the case pages of the same op and dtype nearest to this shape, nearest first: what to read before any kernel
+   source (when a structure applies, when it does not, why it is fast, what lost against it, its code);
+3. the delivered kernels of the same op nearest to this shape, nearest first, each with the case that describes
+   it: the source to port once its case is read (a kernel tuned at another shape carries that shape's constants);
+4. the comparisons measured near this shape, by the decision they inform (`checks/maps/points.jsonl`): which
    structure won at which shape, by how much, and the test case that shows it. A decision measured only far from
    this task is listed as open: one to measure, not to take from a page.
 
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -104,6 +107,98 @@ def nearest_kernels(schema: dict, root: Path, top: int) -> list[tuple[float, dic
     return sorted(found, key=lambda item: (variant(item[1]) != variant(schema), item[0]))[:top]
 
 
+PRIMARY_DTYPES = (("float4_e2m1", "mxfp4"), ("float8_e4m3fn", "fp8"), ("bfloat16", "bf16"), ("float16", "bf16"))
+
+
+def primary_dtype(raw: dict) -> str:
+    """The lowest-precision operand dtype of a schema, as the case pages name it (``mxfp4``, ``fp8``, ``bf16``)."""
+    present = {spec.get("dtype") for spec in raw.get("inputs", {}).values() if isinstance(spec, dict)}
+    return next((tag for dtype, tag in PRIMARY_DTYPES if dtype in present), "")
+
+
+def _spans(text: str) -> list[tuple[int, int]]:
+    """``"8192 / 32768"`` or ``"256–8192"`` as (low, high) alternatives."""
+    spans = []
+    for part in text.split("/"):
+        numbers = [int(number) for number in re.findall(r"\d+", part)]
+        if numbers:
+            spans.append((min(numbers), max(numbers)))
+    return spans
+
+
+def _axis_gap(value: float, spans: list[tuple[int, int]]) -> float:
+    return min(0.0 if low <= value <= high else min(abs(math.log2(value / low)), abs(math.log2(value / high)))
+               for low, high in spans)
+
+
+def case_pages() -> list[dict]:
+    """Every case page: its path, title, front matter text, ops, dtypes, regimes, toolchain and code entries."""
+    pages = []
+    for path in sorted((BOOK / "cases").glob("*.md")):
+        text = path.read_text()
+        if not text.startswith("---") or "\nkind: case" not in text[:600]:
+            continue
+        front = text.split("\n---", 1)[0]
+
+        def field(name: str) -> str:
+            found = re.search(rf"^{name}: (.*)$", front, re.MULTILINE)
+            return found.group(1).strip() if found else ""
+
+        def listed(name: str) -> list[str]:
+            return [item.strip().strip('"') for item in field(name).strip("[]").split(",") if item.strip()]
+
+        pages.append({
+            "path": path.relative_to(BOOK).as_posix(), "stem": path.stem, "front": front,
+            "title": field("title").strip('"'), "ops": listed("ops"), "dtypes": listed("dtypes"),
+            "regimes": field("regimes").strip("[]").replace('"', ""), "flydsl": bool(field("flydsl")),
+            "code": len(re.findall(r"^### \d+\. ", text, re.MULTILINE)),
+        })
+    return pages
+
+
+def case_fit(raw: dict, page: dict) -> tuple[bool, float, str] | None:
+    """Whether a case page is about the schema's op and dtype, and how near its stated shapes are: (the page states
+    this shape, a distance to sort by, the nearness in words). None when the page is about another op or dtype."""
+    op = raw["contract_id"].split("@")[0]
+    words = op.split("_")
+    about_op = any(case_op == op or case_op in words for case_op in page["ops"]) or (
+        "logits" in words and "indexer_logits" in page["ops"])
+    if not about_op or not page["dtypes"] or page["dtypes"][0] != primary_dtype(raw):
+        return None
+    axes = named_axes(raw)
+    if op.startswith("gemm") and "n" in axes and "k" in axes:
+        boxes = [(_spans(n), _spans(k)) for n, k in re.findall(r"N \(?([\d–\-/ ]+?)\)? × K ([\d–\-/ ]+)", page["front"])]
+        boxes = [(n, k) for n, k in boxes if n and k]
+        if not boxes:
+            return False, 50.0, "its shapes are not stated as N × K"
+        gap = min(_axis_gap(axes["n"], n) + _axis_gap(axes["k"], k) for n, k in boxes)
+        return gap == 0, gap, "this N and K are inside the shapes it states" if gap == 0 else (
+            f"{gap:.1f} octaves from the nearest N × K it states")
+    numbers = set(re.findall(r"\d+", re.sub(r"\d+(?:[x×]\d+)+", " ", page["title"])))   # not the 16x16x128 of an MFMA
+    hits = sorted(name for name, value in axes.items() if str(value) in numbers)
+    same_variant = variant(raw).startswith(page["stem"]) or page["stem"].startswith(variant(raw))
+    missing = len(axes) - len(hits)
+    note = (f"its title states this task's {', '.join(hits)}" if hits else "none of this task's axis values is in its title")
+    if same_variant:
+        note = "the same variant of the op; " + note
+    return same_variant and missing == 0, missing - (0.5 if same_variant else 0.0), note
+
+
+def nearest_cases(raw: dict, top: int) -> list[tuple[dict, bool, str]]:
+    """The case pages about the schema's op and dtype, FlyDSL ones first, then nearest stated shapes first."""
+    found = []
+    for page in case_pages():
+        fit = case_fit(raw, page)
+        if fit is not None:
+            found.append((not page["flydsl"], fit[1], page["stem"], page, fit[0], fit[2]))
+    return [(page, states, note) for _, _, _, page, states, note in sorted(found, key=lambda item: item[:3])[:top]]
+
+
+def case_of(raw: dict) -> str:
+    """The case page that states a delivered kernel's own shape, or '' when none does."""
+    return next((page["path"] for page, states, _ in nearest_cases(raw, 3) if states), "")
+
+
 def nearest_points(places: list[dict], op: str) -> list[tuple[float, str, list[tuple[float, dict]]]]:
     """The measured comparisons of the op by decision: (distance of its nearest place to the task, decision, its
     places nearest first), decisions nearest first. Probe kernels are left out: `roofline.py` carries their floors."""
@@ -138,6 +233,7 @@ def main() -> int:
     parser.add_argument("schema", type=Path)
     parser.add_argument("--times", type=Path)
     parser.add_argument("--top", type=int, default=5, help="how many delivered kernels to list")
+    parser.add_argument("--cases", type=int, default=5, help="how many case pages to list")
     parser.add_argument("--within", type=float, default=2.0, help="how near a measured place must be, in octaves")
     parser.add_argument("--decisions", type=int, default=20, help="how many decisions to list")
     args = parser.parse_args()
@@ -164,7 +260,22 @@ def main() -> int:
               "the column-strip kernel of cases/bf16_n2560_k5120_whole_k_strip.md and aiter's FlyDSL skinny kernel: "
               "gemm/small_m.md, scope), and judge against the faster of the two")
 
-    print("\n## 2. Nearest delivered kernels of this op\n")
+    print("\n## 2. Cases to read first\n")
+    cases = nearest_cases(schema, args.cases)
+    for page, _, note in cases:
+        code = f"; code: §1–{page['code']}" if page["code"] > 1 else ("; code: §1" if page["code"] else "")
+        print(f"- `{page['path']}`: {page['title']}\n  regimes: {page['regimes']}; {note}{code}")
+    if cases:
+        print("Read these before any kernel source. `## Applies when` and `## Counter-signals` say whether the "
+              "structure fits this shape, `## Mechanism` why it is fast and what lost against it, `## Code` what to "
+              "copy; the source of part 3 alone carries another shape's constants and none of the reasons. In the "
+              "round's notes, leave `KB: matched cases/<page> §<section>` for each part used and `KB: no-match "
+              "<question>` for what the page did not answer.")
+    else:
+        print("No case page is about this op and dtype: the op card and part 3 are the starting point; leave "
+              "`KB: no-match <question>` in the round's notes for what a case should have answered.")
+
+    print("\n## 3. Nearest delivered kernels of this op (the source to port, after its case)\n")
     root = repository_root()
     mine, mine_traits = named_axes(schema), traits(schema)
     for distance, raw, path in nearest_kernels(schema, root, args.top):
@@ -177,16 +288,19 @@ def main() -> int:
             notes.append("another variant of the op")
         if other:
             notes.append(f"attrs and dtypes: {other}")
+        described = case_of(raw)
         print(f"- {raw['name']} [{raw['kernel']['language']}], {distance:.1f} octaves away; {workload_span(raw)}; "
-              f"differs in {'; '.join(notes)}\n  {path.relative_to(root)}")
-    print("Each of these is a starting structure to time, not the answer: port the nearest ones with their constants "
+              f"differs in {'; '.join(notes)}\n  source: {path.relative_to(root)}\n  "
+              + (f"its case: `{described}` (read it first)" if described else "no case page states this kernel's shape"))
+    print("Each of these is a starting structure to time, not the answer. Read a kernel's case before its source, then "
+          "port the nearest ones with their constants "
           "changed, and the op's fastest kernel in the container's aiter (the op card names it; for a bf16 GEMM at "
           "small m, gemm/small_m.md, scope), and time them side by side in the first round (their launch counts and "
           "reductions differ, and one "
           "launch costs what the floor table says). A kernel that is octaves away was tuned for other bytes and "
           "another grid: expect its tables to be wrong here.")
 
-    print(f"\n## 3. Comparisons measured within {args.within:g} octaves of this shape\n")
+    print(f"\n## 4. Comparisons measured within {args.within:g} octaves of this shape\n")
     places = [{"op": op, **row["axes"]} for row in rows]
     ranked = nearest_points(places, op)
     near = [item for item in ranked if item[0] <= args.within]
