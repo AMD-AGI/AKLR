@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160",
+  "name": "deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices80",
   "contract_id": "deepseek_v4_hc_boundary_post@1.0",
   "description": "With the pending post of x: residual_out[:, k] = post[k] * x + sum_j comb[j, k] * residual[:, j] (fp32, multiplies and adds in that order, none contracted), rounded to bf16; then y, part_mix and part_sq as deepseek_v4_hc_boundary's on residual_out.",
   "op_type": "deepseek_v4_hc_boundary",
@@ -26,7 +26,7 @@
     },
     "n_slices": {
       "type": "const",
-      "value": 160,
+      "value": 80,
       "description": "Partials per row: hidden columns of every copy in slices of hidden_size // n_slices."
     },
     "flat_size": {
@@ -145,91 +145,228 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 1
-      },
-      "accuracy": "passed",
-      "speedup": 1.457,
-      "microseconds": 5.97
+        "n_tokens": 30
+      }
     },
     {
       "axes": {
-        "n_tokens": 2
-      },
-      "accuracy": "passed",
-      "speedup": 1.481,
-      "microseconds": 5.94
+        "n_tokens": 32
+      }
     },
     {
       "axes": {
-        "n_tokens": 3
-      },
-      "accuracy": "passed",
-      "speedup": 1.471,
-      "microseconds": 6.03
+        "n_tokens": 36
+      }
     },
     {
       "axes": {
-        "n_tokens": 4
-      },
-      "accuracy": "passed",
-      "speedup": 1.493,
-      "microseconds": 5.96
+        "n_tokens": 42
+      }
     },
     {
       "axes": {
-        "n_tokens": 6
-      },
-      "accuracy": "passed",
-      "speedup": 1.488,
-      "microseconds": 6.02
+        "n_tokens": 48
+      }
     },
     {
       "axes": {
-        "n_tokens": 8
-      },
-      "accuracy": "passed",
-      "speedup": 1.487,
-      "microseconds": 6.06
+        "n_tokens": 60
+      }
     },
     {
       "axes": {
-        "n_tokens": 10
-      },
-      "accuracy": "passed",
-      "speedup": 1.465,
-      "microseconds": 6.18
+        "n_tokens": 64
+      }
     },
     {
       "axes": {
-        "n_tokens": 12
-      },
-      "accuracy": "passed",
-      "speedup": 1.472,
-      "microseconds": 6.16
+        "n_tokens": 72
+      }
     },
     {
       "axes": {
-        "n_tokens": 16
-      },
-      "accuracy": "passed",
-      "speedup": 1.498,
-      "microseconds": 6.06
+        "n_tokens": 84
+      }
     },
     {
       "axes": {
-        "n_tokens": 20
-      },
-      "accuracy": "passed",
-      "speedup": 1.348,
-      "microseconds": 6.71
+        "n_tokens": 96
+      }
     },
     {
       "axes": {
-        "n_tokens": 24
-      },
-      "accuracy": "passed",
-      "speedup": 1.394,
-      "microseconds": 6.54
+        "n_tokens": 108
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 120
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 132
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 144
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 156
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 160
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 168
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 180
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 193
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 224
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 240
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 264
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 288
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 312
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 320
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 336
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 360
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 384
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 432
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 448
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 480
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 512
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 528
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 576
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 624
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 640
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 672
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 720
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 768
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 1024
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8192
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16384
+      }
     }
   ],
   "layout_variants": {

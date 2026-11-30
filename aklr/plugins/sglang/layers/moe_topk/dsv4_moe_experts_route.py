@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Route: DeepSeek-V4.1's MoE experts as one ``fused_moe`` call of AKLR's own.
+
+``fused_moe@1.0`` is an op of the AITER provider, which AKLR serves through ``aiter.plugin``. The
+AITER the DeepSeek-V4.1 recipes serve on (the SGLang image's) has no such plugin, so no call of
+aiter's fused MoE reaches AKLR there, and the layer that weighs most in a decode step runs on
+aiter alone. This route takes the call on SGLang's side instead: ``AiterRunnerCore.run`` hands its
+expert weights, routing and tokens to the same op, and returns what it returns.
+
+Only the plain DeepSeek-V4.1 call is taken: MXFP4 experts with gate and up rows interleaved, a
+clamped SwiGLU, bf16 tokens aiter quantizes to MXFP8, every expert on this rank, no bias, no
+activation scale from a dispatcher, and no output buffer of a peer's arena. Expert parallelism,
+MORI's EP fields, SiTUv2 and gpt-oss's separated gate stay on sglang.
+
+SGLang pads each rank's intermediate size up to a multiple of 128 for the fp4 kernels (``fp8.py``,
+``layer.intermediate_pad``) and zeroes both the padded weights and their scales, then tells aiter
+the real size so it can skip those columns. The op takes the padded weights as they are: a padded
+column's gate and up are zero, so SwiGLU gives zero, and w2's padded column is zero as well, so
+every padded column adds zero to the result. The op computes them, which aiter does not; the
+schema's measurements decide whether it still pays at a row count.
+
+With ``AKLR_AITER_PLUGIN=1`` on an AITER that has the plugin, aiter's own call offers the same op
+to AKLR, so the route stands back and lets it. ``AKLR_DSV4_MOE_EXPERTS=0`` turns the route off.
+"""
+
+from __future__ import annotations
+
+import functools
+import os
+
+from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
+from aklr.plugins.sglang.hook import sglang_route
+
+__all__ = ["ENV_MOE_EXPERTS"]
+
+ENV_MOE_EXPERTS = "AKLR_DSV4_MOE_EXPERTS"
+
+
+@functools.cache
+def _aiter_serves_its_own() -> bool:
+    """Whether aiter asks AKLR about its own ops here: then this route must not take the call
+    twice."""
+    import importlib.util
+
+    from aklr.core.platform.env import RuntimeEnv
+
+    if not RuntimeEnv().is_aiter_plugin_enabled:
+        return False
+    return importlib.util.find_spec("aiter.plugin") is not None
+
+
+def _drop_presort() -> None:
+    """A sort a caller registered for aiter's next fused MoE: this call does not reach aiter, and
+    the next one aiter computes often holds this call's routing buffers."""
+    try:
+        from aiter.presorted_moe import pop_presorted_moe
+    except ImportError:
+        return
+    pop_presorted_moe()
+
+
+def _interleaved(config) -> bool:
+    """Whether sglang would hand aiter gate and up rows interleaved, as its gfx95 weights are."""
+    from sglang.srt.environ import envs
+    from sglang.srt.utils import is_gfx95_supported
+
+    return bool(
+        is_gfx95_supported()
+        and config.gate_up_interleaved
+        and envs.SGLANG_USE_AITER_MOE_GU_ITLV.get()
+    )
+
+
+def _falls_back(self, runner_input, quant_info, hooks) -> bool:
+    import torch
+    from sglang.srt.layers.moe.moe_runner.aiter import AiterQuantType
+
+    hidden = runner_input.hidden_states
+    return (
+        hooks is not None
+        or self.config.no_combine
+        or self.config.activation != "silu"
+        or runner_input.quant_type != AiterQuantType.PER_1X32
+        or not quant_info.fp8_activations
+        or not (quant_info.swiglu_limit > 0)
+        or not _interleaved(self.config)
+        # the call's own tensors: a plain rank-local call, bf16 rows aiter quantizes itself
+        or hidden.dim() != 2
+        or hidden.dtype != torch.bfloat16
+        or hidden.shape[0] == 0
+        or quant_info.expert_mask is not None
+        or quant_info.b13 is not None
+        or quant_info.b2 is not None
+        or quant_info.a13_scale is not None
+        or quant_info.a2_scale is not None
+        or quant_info.hidden_pad
+        or quant_info.fused_moe_kwargs
+        or runner_input.a1_scale is not None
+        or runner_input.num_local_tokens is not None
+        or runner_input.output is not None
+        or runner_input.output_dtype is not None
+        or quant_info.w13_scale is None
+        or quant_info.w2_scale is None
+    )
+
+
+@sglang_route("sglang.srt.layers.moe.moe_runner.aiter.AiterRunnerCore.run", versions=("0.5.23",))
+def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None):
+    """DeepSeek-V4.1's MoE experts as one ``fused_moe`` op call, returned as an
+    ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
+    from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
+
+    if os.environ.get(ENV_MOE_EXPERTS, "1") != "1" or _aiter_serves_its_own():
+        return FallbackReason.OUT_OF_CONTRACT
+    if _falls_back(self, runner_input, quant_info, hooks):
+        return FallbackReason.OUT_OF_CONTRACT
+    arguments = {
+        "hidden_states": runner_input.hidden_states,
+        "w1": quant_info.w13_weight,
+        "w2": quant_info.w2_weight,
+        "topk_weights": runner_input.topk_weights,
+        "topk_ids": runner_input.topk_ids,
+        "activation": "silu",
+        "quant_type": "per_1x32",
+        "doweight_stage1": quant_info.doweight_stage1,
+        "w1_scale": quant_info.w13_scale,
+        "w2_scale": quant_info.w2_scale,
+        "swiglu_limit": quant_info.swiglu_limit,
+        "gate_mode": "interleave",
+    }
+    reason = fused_moe.fallback_reason(**arguments)
+    if reason is not None:
+        return reason
+    # first, so that no failure below leaves it registered for aiter's next call
+    _drop_presort()
+    out = fused_moe(**arguments)
+    if isinstance(out, FallbackReason):
+        return out
+    return AiterRunnerOutput(hidden_states=out)

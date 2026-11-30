@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "name": "deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices80",
+  "name": "deepseek_v4_hc_boundary_post_hc_mult4_hidden_size5120_n_mix24_n_slices160",
   "contract_id": "deepseek_v4_hc_boundary_post@1.0",
   "description": "With the pending post of x: residual_out[:, k] = post[k] * x + sum_j comb[j, k] * residual[:, j] (fp32, multiplies and adds in that order, none contracted), rounded to bf16; then y, part_mix and part_sq as deepseek_v4_hc_boundary's on residual_out.",
   "op_type": "deepseek_v4_hc_boundary",
@@ -26,7 +26,7 @@
     },
     "n_slices": {
       "type": "const",
-      "value": 80,
+      "value": 160,
       "description": "Partials per row: hidden columns of every copy in slices of hidden_size // n_slices."
     },
     "flat_size": {
@@ -145,139 +145,63 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 32
-      },
-      "accuracy": "passed",
-      "speedup": 1.274,
-      "microseconds": 7.08
+        "n_tokens": 1
+      }
     },
     {
       "axes": {
-        "n_tokens": 48
-      },
-      "accuracy": "passed",
-      "speedup": 1.279,
-      "microseconds": 7.22
+        "n_tokens": 2
+      }
     },
     {
       "axes": {
-        "n_tokens": 64
-      },
-      "accuracy": "passed",
-      "speedup": 1.248,
-      "microseconds": 8.32
+        "n_tokens": 3
+      }
     },
     {
       "axes": {
-        "n_tokens": 96
-      },
-      "accuracy": "passed",
-      "speedup": 1.186,
-      "microseconds": 8.74
+        "n_tokens": 4
+      }
     },
     {
       "axes": {
-        "n_tokens": 128
-      },
-      "accuracy": "passed",
-      "speedup": 1.176,
-      "microseconds": 10.6
+        "n_tokens": 6
+      }
     },
     {
       "axes": {
-        "n_tokens": 160
-      },
-      "accuracy": "passed",
-      "speedup": 1.135,
-      "microseconds": 11.3
+        "n_tokens": 8
+      }
     },
     {
       "axes": {
-        "n_tokens": 192
-      },
-      "accuracy": "passed",
-      "speedup": 1.125,
-      "microseconds": 11.7
+        "n_tokens": 10
+      }
     },
     {
       "axes": {
-        "n_tokens": 224
-      },
-      "accuracy": "passed",
-      "speedup": 1.196,
-      "microseconds": 12.8
+        "n_tokens": 12
+      }
     },
     {
       "axes": {
-        "n_tokens": 256
-      },
-      "accuracy": "passed",
-      "speedup": 1.142,
-      "microseconds": 13.8
+        "n_tokens": 16
+      }
     },
     {
       "axes": {
-        "n_tokens": 288
-      },
-      "accuracy": "passed",
-      "speedup": 1.148,
-      "microseconds": 14.1
+        "n_tokens": 18
+      }
     },
     {
       "axes": {
-        "n_tokens": 320
-      },
-      "accuracy": "passed",
-      "speedup": 1.25,
-      "microseconds": 17.0
+        "n_tokens": 20
+      }
     },
     {
       "axes": {
-        "n_tokens": 384
-      },
-      "accuracy": "passed",
-      "speedup": 1.145,
-      "microseconds": 19.4
-    },
-    {
-      "axes": {
-        "n_tokens": 448
-      },
-      "accuracy": "passed",
-      "speedup": 1.203,
-      "microseconds": 20.6
-    },
-    {
-      "axes": {
-        "n_tokens": 512
-      },
-      "accuracy": "passed",
-      "speedup": 1.115,
-      "microseconds": 22.9
-    },
-    {
-      "axes": {
-        "n_tokens": 640
-      },
-      "accuracy": "passed",
-      "speedup": 1.218,
-      "microseconds": 26.1
-    },
-    {
-      "axes": {
-        "n_tokens": 768
-      },
-      "accuracy": "passed",
-      "speedup": 1.214,
-      "microseconds": 29.7
-    },
-    {
-      "axes": {
-        "n_tokens": 1024
-      },
-      "accuracy": "passed",
-      "speedup": 1.152,
-      "microseconds": 37.8
+        "n_tokens": 24
+      }
     }
   ],
   "layout_variants": {
