@@ -971,6 +971,51 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_valid_rows": 2, "write_bank": False},
         layout_variant_name="row_major",
     ),
+    # Qwen3.8-Flash-Next's gated hyper-connection residual shrunk: 4 streams of 256, a 32-wide gate
+    PointSpec(
+        contract_id="hc_combine_norm@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_combine_norm_prefill@1.0",
+        axes={"n_tokens": 300, "streams_width": 1024},
+        dtypes={
+            "residual": "bfloat16",
+            "block_output": "bfloat16",
+            "x_normed": "bfloat16",
+            "w_inject": "bfloat16",
+            "norm_weight": "bfloat16",
+            "residual_out": "bfloat16",
+            "normed_out": "bfloat16",
+        },
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix@1.0",
+        axes={"n_tokens": 4, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="hc_mix_prefill@1.0",
+        axes={"n_tokens": 2048, "streams_width": 1024, "lowrank": 32},
+        dtypes={"x": "bfloat16", "w_down": "bfloat16", "w_up": "bfloat16", "out": "bfloat16"},
+        attrs={"hc_count": 4},
+        layout_variant_name="row_major",
+    ),
     # GLM-5.2's qkv_a projection shrunk: a 512-wide hidden state into a 512-wide q latent, a
     # 128-wide KV latent and its 64-wide RoPE key
     PointSpec(
@@ -1404,4 +1449,56 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             (3, 2, 1, 5, 4, 2, False),
         )
     ),
+)
+# test_backend_matches_reference's: aiter runs Kimi-K3's latent MoE only at the expert shapes it has
+# tuned (kimik3_a8w4_tuned_fmoe.csv), any other on a CK build that has no SiTU
+BACKEND_POINTS: tuple[PointSpec, ...] = tuple(
+    point.model_copy(update={"axes": {**point.axes, "latent_dim": 3584, "n_routed": 896, "inter_dim": 384}})
+    if point.contract_id == "kimi_k3_latent_moe@1.0"
+    else point
+    for point in SMALL_POINTS
+)
+# whose baseline runs only on gfx950
+GFX950_CONTRACT_IDS = frozenset(
+    {
+        "add_attn_res@1.0",
+        "attn_res@1.0",
+        "hc_combine_norm@1.0",
+        "hc_combine_norm_prefill@1.0",
+        "hc_mix@1.0",
+        "hc_mix_prefill@1.0",
+        "deepseek_v2_fp8_moe@1.0",
+        "deepseek_v2_mxfp4_moe@1.0",
+        "dsa_indexer_key_prepare@1.0",
+        "dsa_indexer_prepare@1.0",
+        "dsa_sparse_mla_decode@1.0",
+        "dsa_sparse_mla_prefill@1.0",
+        "dsa_topk_transform@1.0",
+        "gdn_prefill_group_fp8_quant@1.0",
+        "gdn_prefill@1.0",
+        "kimi_k3_latent_moe@1.0",
+        "kimi_k3_mla_decode@1.0",
+        "kimi_k3_mla_prefill_gate@1.0",
+        "kimi_k3_mla_vc_output_gate@1.0",
+        "minimax_m2_fp8_moe@1.0",
+        "minimax_m2_mxfp4_moe@1.0",
+        "qwen2_moe_fp8_experts@1.0",
+        "qwen2_moe_fp8_router_experts@1.0",
+        "qwen2_moe_mxfp4_moe@1.0",
+        "qwen2_moe_mxfp4_router_experts@1.0",
+        "qwen2_moe_router@1.0",
+        "sparse_mla_verify@1.0",
+        "qwen3_moe_fp8_moe@1.0",
+        "gdn_decode_group_fp8_quant@1.0",
+        "qwen3_next_gdn_prefill_group_fp8_quant@1.0",
+        "qwen3_next_gdn_decode_group_fp8_quant@1.0",
+        "gated_attention_decode_group_fp8_quant@1.0",
+        "qwen3_next_gated_attention_decode_group_fp8_quant@1.0",
+        "gated_attention_decode@1.0",
+        "gated_attention_prefill_group_fp8_quant@1.0",
+        "gated_attention_prefill@1.0",
+        "mla_qkv_a_norm@1.0",
+        "kda_chain_verify_ring@1.0",
+        "deepseek_v4_router@1.0",
+    }
 )
