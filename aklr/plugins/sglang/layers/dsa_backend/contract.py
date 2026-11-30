@@ -50,12 +50,10 @@ _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _FINITE = FiniteDistribution()
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
-# The KV pool bytes the kernels address. The decode's: its FlyDSL kernels' buffer descriptors hold
-# the pool's size and its offsets as unsigned 32-bit values, so 4 GiB (its Triton kernels take
-# 64-bit offsets past 2 GiB). The prefill's: its kernels' 32-bit signed buffer offsets, 2 GiB, until
-# they take 64-bit ones.
-_DECODE_POOL_BYTES = 2**32 - 1
-_PREFILL_POOL_BYTES = 2**31 - 2
+# The KV pool bytes the kernels address: the decode's FlyDSL kernels' buffer descriptors hold the
+# pool's size and its offsets as unsigned 32-bit values, so 4 GiB; the decode's and the prefill's
+# Triton kernels take 64-bit offsets past 2 GiB.
+_POOL_BYTES = 2**32 - 1
 # The DSA models' context, 2^20 tokens, and room for the draft tokens sglang's tables add past it
 _CONTEXT_LIMIT = 2**20 + 4096
 # GLM-5's softmax scale, 1 / sqrt(nope_dim + rope_dim): the default bench's inputs take
@@ -100,7 +98,7 @@ DSA_SPARSE_MLA_DECODE = OpContract(
         "kv_lora_rank % 128 == 0",
         # distinct top-k entries, -1 among them
         "topk <= n_slots + 1",
-        f"n_slots * kv_dim <= {_DECODE_POOL_BYTES}",
+        f"n_slots * kv_dim <= {_POOL_BYTES}",
     ),
     inputs={
         "q": TensorSpec(
@@ -161,10 +159,7 @@ DSA_SPARSE_MLA_PREFILL = OpContract(
     op_type="dsa_backend",
     axes=DSA_SPARSE_MLA_DECODE.axes,
     attrs=_NATIVE,
-    constraints=(
-        *DSA_SPARSE_MLA_DECODE.constraints[:-1],
-        f"n_slots * kv_dim <= {_PREFILL_POOL_BYTES}",
-    ),
+    constraints=DSA_SPARSE_MLA_DECODE.constraints,
     inputs={
         **DSA_SPARSE_MLA_DECODE.inputs,
         "topk_indices": TensorSpec(
