@@ -9,11 +9,12 @@ This guide covers the Kernels section of the AKLR dashboard: the `publish-kernel
 The report measures nothing itself. It reads the measurements in the kernel schemas committed on `main`. The flow is:
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["Push to main"] --> G["aiter-test / sglang-test / vllm-test: tests and validation on a GPU node"]
-    G -.->|"validation-report artifact"| M["publish-measurement: bot PR aklr-perf/main, squash-merged into main"]
-    M --> K["publish-kernels: push the data to the site-data branch"]
-    K -.->|"workflow_run: AKLR-CI push"| S["site.yaml: deploy site-data to Pages"]
+    T["Push to main"] --> G["aiter-test<br>sglang-test<br>vllm-test<br>test and validate<br>on a GPU node"]
+    G -.->|"validation-report<br>artifact"| M["publish-measurement<br>bot PR<br>aklr-perf/main<br>squash-merged<br>into main"]
+    M --> K["publish-kernels<br>push the data to<br>the site-data branch"]
+    K -.->|"workflow_run<br>AKLR-CI push"| S["site.yaml<br>deploy site-data<br>to Pages"]
 ```
 
 ## 2. CLI Commands
