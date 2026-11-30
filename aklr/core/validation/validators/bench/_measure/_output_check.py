@@ -19,8 +19,10 @@ __all__ = ["OutputCheck"]
 
 
 class OutputCheck:
-    def __init__(self, schema: OpContract, axes: Mapping[str, int]) -> None:
-        self.workload = workload = ContractWorkload.of(schema, axes)
+    def __init__(
+        self, schema: OpContract, axes: Mapping[str, int], sizes: Mapping[str, int] | None = None
+    ) -> None:
+        self.workload = workload = ContractWorkload.of(schema, axes, sizes)
         contract, point = workload.contract, workload.point
         self.declared = {
             o: (
