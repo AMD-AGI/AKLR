@@ -283,7 +283,7 @@ When no op fits, create one first. An op is five files under `aklr/plugins/aiter
 
 5. **`__init__.py`**: exports the api functions.
 
-6. **Tests**: add a small-shaped `PointSpec` (written like `point` in step 2's script) to `SMALL_POINTS` in `tests/plugins/aiter/provider/cases.py`, in contract order, then run `AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/provider/test_contracts.py` to regenerate `tests/plugins/aiter/names.txt`, and commit it too.
+6. **Tests**: add a small-shaped `PointSpec` (written like `point` in step 2's script) to `SMALL_POINTS` in `tests/plugins/aiter/provider/cases.py`, in contract order. The kernel, the reference and the baseline get no unit test (`tests/AGENTS.md`): validation checks them.
 
 An op several GPUs call together (expert parallelism, for example) sets the contract's `ranks`, and its reference and baseline are a `DistOpReference` and a `DistOpBaseline` (`aklr/plugins/aiter/README.md`).
 

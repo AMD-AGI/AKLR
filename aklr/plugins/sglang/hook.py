@@ -10,19 +10,28 @@ import logging
 import pkgutil
 from collections.abc import Callable
 from importlib.metadata import version
+from typing import NamedTuple
 
 import torch
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
-from aklr.core.runtime.dispatch import FallbackReason
-from aklr.core.runtime.dispatch._trace import trace
+from aklr.core.runtime.dispatch import FallbackReason, trace
 
-__all__ = ["install", "sglang_route", "sglang_version", "sglang_version_matches"]
+__all__ = ["Route", "install", "routes", "sglang_route", "sglang_version", "sglang_version_matches"]
 
 _LOGGER = logging.getLogger(__name__)
 
-_ROUTES: list[tuple[str, tuple[str, ...], Callable]] = []
+
+class Route(NamedTuple):
+    """A declared route: sglang's ``target`` reaches AKLR ops through ``route`` on ``versions``."""
+
+    target: str
+    versions: tuple[str, ...]
+    route: Callable
+
+
+_ROUTES: list[Route] = []
 # routes that run even where Dynamo compiles their caller, outside its graph
 _EAGER: set[Callable] = set()
 
@@ -37,12 +46,17 @@ def sglang_route(
     code cannot run what another route set up then runs outside the compiled graph."""
 
     def declare(route: Callable) -> Callable:
-        _ROUTES.append((target, versions, route))
+        _ROUTES.append(Route(target, versions, route))
         if eager:
             _EAGER.add(route)
         return route
 
     return declare
+
+
+def routes() -> tuple[Route, ...]:
+    """Every route declared so far, in declaration order."""
+    return tuple(_ROUTES)
 
 
 def sglang_version() -> str:

@@ -1,32 +1,35 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from aklr.core.validation import AuditValidator, ValidationScope
-from aklr.core.validation.validators.audit._hip import check_hip_kernel
-from aklr.core.validation.validators.audit._hsaco import check_hsaco_kernel
-from aklr.core.validation.validators.audit._validator import check_kernel
-from aklr.core.validation.validators.report._finding import Finding
+from aklr.core.validation import AuditValidator, Finding, ValidationScope
 from tests.op_case import HIP_GEMM_KERNEL_SOURCE, HSACO_GEMM_KERNEL_SOURCE, OpCase
 
 _SIGNATURE = "def run(*, a, b, trans_b, bias, out_dtype, out):"  # gemm@1.0's call keys
 _PLAIN_SOURCE = '"""K."""\n' + _SIGNATURE + "\n    out.copy_(a @ b.mT)\n"
 
 
-def _findings(source: str) -> tuple[Finding, ...]:
-    """``check_kernel`` on a gemm@1.0 schema whose ``kernel.py`` is ``source``."""
-    case = OpCase.of("gemm@1.0")
-    schema, contract = case.schema(source), case.contract
-    return check_kernel(
-        str(schema.relative_path()),
-        schema.kernel,
-        call_keys=schema.kernel_call_keys,
-        tensor_names=tuple(contract.tensors()),
-        mutable_names=tuple(contract.mutable_tensors),
-    )
+@pytest.fixture
+def audit(tmp_path: Path) -> Callable[..., tuple[Finding, ...]]:
+    """``AuditValidator``'s findings on a gemm@1.0 schema whose kernel is ``source`` in ``language``, beside
+    ``other_sources``."""
+
+    def findings(
+        source: str, *, language: str = "flydsl", other_sources: dict[str, str] | None = None
+    ) -> tuple[Finding, ...]:
+        case = OpCase.of("gemm@1.0")
+        schema = case.schema(source, language=language, other_sources=other_sources)
+        path = tmp_path / "aklr/plugins/aiter" / case.contract.op_type / schema.relative_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(schema.schema_text(), encoding="utf-8")
+        scope = ValidationScope(tmp_path, "", None, (path.resolve(),), ())
+        return tuple(AuditValidator().run(scope, None).findings)
+
+    return findings
 
 
 class TestCheckKernel:
@@ -57,9 +60,9 @@ class TestCheckKernel:
             ),
         ],
     )
-    def test_plain_kernel_passes(self, source: str) -> None:
+    def test_plain_kernel_passes(self, audit: Callable[..., tuple[Finding, ...]], source: str) -> None:
         """A plain gemm has no finding."""
-        assert _findings(source) == ()
+        assert audit(source) == ()
 
     @pytest.mark.parametrize(
         "source",
@@ -103,9 +106,9 @@ class TestCheckKernel:
             ),
         ],
     )
-    def test_allowed_source_passes(self, source: str) -> None:
+    def test_allowed_source_passes(self, audit: Callable[..., tuple[Finding, ...]], source: str) -> None:
         """Sources the README allows have no finding."""
-        assert _findings('"""K."""\n' + source + "\n\n" + _SIGNATURE + "\n    out.copy_(a @ b.mT)\n") == ()
+        assert audit('"""K."""\n' + source + "\n\n" + _SIGNATURE + "\n    out.copy_(a @ b.mT)\n") == ()
 
     @pytest.mark.parametrize(
         "header",
@@ -118,7 +121,9 @@ class TestCheckKernel:
             pytest.param("from triton.experimental import gluon\n\n@gluon.jit", id="gluon_jit"),
         ],
     )
-    def test_device_body_is_not_launch_code(self, header: str) -> None:
+    def test_device_body_is_not_launch_code(
+        self, audit: Callable[..., tuple[Finding, ...]], header: str
+    ) -> None:
         """An ``.item()`` inside a jitted device function is not an SA3 sync in launch."""
         source = (
             '"""K."""\nimport triton.language as tl\n'
@@ -127,9 +132,9 @@ class TestCheckKernel:
             + _SIGNATURE
             + "\n    _k[(1,)](a, out)\n"
         )
-        assert _findings(source) == ()
+        assert audit(source) == ()
 
-    def test_triton_jit_body_is_device_code(self) -> None:
+    def test_triton_jit_body_is_device_code(self, audit: Callable[..., tuple[Finding, ...]]) -> None:
         """A ``.to`` inside ``@triton.jit`` converts a tl value; it is no host copy."""
         source = (
             '"""K."""\nimport triton\nimport triton.language as tl\n\n\n'
@@ -138,15 +143,7 @@ class TestCheckKernel:
             + _SIGNATURE
             + "\n    _copy[(1,)](a, out)\n"
         )
-        case = OpCase.of("gemm@1.0")
-        schema = case.schema(source)
-        findings = check_kernel(
-            str(schema.relative_path()),
-            schema.kernel,
-            call_keys=schema.kernel_call_keys,
-            tensor_names=tuple(case.contract.tensors()),
-            mutable_names=tuple(case.contract.mutable_tensors),
-        )
+        findings = audit(source)
         assert findings == ()
 
     @pytest.mark.parametrize(
@@ -274,32 +271,28 @@ class TestCheckKernel:
             ),
         ],
     )
-    def test_rejects_rule_violation(self, source: str, rule: str) -> None:
+    def test_rejects_rule_violation(
+        self, audit: Callable[..., tuple[Finding, ...]], source: str, rule: str
+    ) -> None:
         """Every finding names ``kernel.py``, and their rules are exactly ``{rule}``."""
-        findings = _findings(source)
+        findings = audit(source)
         assert all(" kernel.py:" in f.detail for f in findings)
         assert {f.detail.split()[0] for f in findings} == {rule}
-
-
-def _hip_findings(source: str, other_sources: dict[str, str] | None = None) -> tuple[Finding, ...]:
-    """``check_hip_kernel`` on a gemm@1.0 hip schema."""
-    schema = OpCase.of("gemm@1.0").schema(source, language="hip", other_sources=other_sources)
-    return check_hip_kernel(str(schema.relative_path()), schema.kernel)
 
 
 _LAUNCH = "    gemm<<<"
 
 
 class TestCheckHipKernel:
-    def test_plain_kernel_passes(self) -> None:
+    def test_plain_kernel_passes(self, audit: Callable[..., tuple[Finding, ...]]) -> None:
         """The hip gemm has no finding, nor with a header that includes a sibling."""
-        assert _hip_findings(HIP_GEMM_KERNEL_SOURCE) == ()
+        assert audit(HIP_GEMM_KERNEL_SOURCE, language="hip") == ()
         source = HIP_GEMM_KERNEL_SOURCE.replace("#include <optional>\n", '#include "common/util.h"\n')
         headers = {
             "common/util.h": '#pragma once\n#include "../common/math.h"\n',
             "common/math.h": "#pragma once\n#include <optional>\n",
         }
-        assert _hip_findings(source, headers) == ()
+        assert audit(source, language="hip", other_sources=headers) == ()
 
     @pytest.mark.parametrize(
         ("old", "new", "rule"),
@@ -336,11 +329,13 @@ class TestCheckHipKernel:
             "no_leading_comment",
         ],
     )
-    def test_rejects_rule_violation(self, old: str, new: str, rule: str) -> None:
+    def test_rejects_rule_violation(
+        self, audit: Callable[..., tuple[Finding, ...]], old: str, new: str, rule: str
+    ) -> None:
         """Every finding names ``kernel.hip``, and their rules are exactly ``{rule}``."""
         source = HIP_GEMM_KERNEL_SOURCE.replace(old, new)
         assert source != HIP_GEMM_KERNEL_SOURCE
-        findings = _hip_findings(source)
+        findings = audit(source, language="hip")
         assert findings
         assert all(" kernel.hip:" in f.detail for f in findings)
         assert {f.detail.split()[0] for f in findings} == {rule}
@@ -349,27 +344,13 @@ class TestCheckHipKernel:
 _CODE_OBJECTS = {"codeobjects.py": '"""The gemm."""\n\nGEMM = b""\n'}
 
 
-def _hsaco_findings(source: str) -> tuple[Finding, ...]:
-    """``check_kernel`` and ``check_hsaco_kernel`` on a gemm@1.0 hsaco schema."""
-    case = OpCase.of("gemm@1.0")
-    schema, contract = case.schema(source, language="hsaco", other_sources=_CODE_OBJECTS), case.contract
-    schema_path = str(schema.relative_path())
-    return check_kernel(
-        schema_path,
-        schema.kernel,
-        call_keys=schema.kernel_call_keys,
-        tensor_names=tuple(contract.tensors()),
-        mutable_names=tuple(contract.mutable_tensors),
-    ) + check_hsaco_kernel(schema_path, schema.kernel)
-
-
 _HSACO_LAUNCH = "    kernarg = "
 
 
 class TestCheckHsacoKernel:
-    def test_plain_kernel_passes(self) -> None:
+    def test_plain_kernel_passes(self, audit: Callable[..., tuple[Finding, ...]]) -> None:
         """The hsaco gemm has no finding."""
-        assert _hsaco_findings(HSACO_GEMM_KERNEL_SOURCE) == ()
+        assert audit(HSACO_GEMM_KERNEL_SOURCE, language="hsaco", other_sources=_CODE_OBJECTS) == ()
 
     @pytest.mark.parametrize(
         ("old", "new", "rule"),
@@ -404,11 +385,13 @@ class TestCheckHsacoKernel:
             "the_sa_rules_too",
         ],
     )
-    def test_rejects_rule_violation(self, old: str, new: str, rule: str | None) -> None:
+    def test_rejects_rule_violation(
+        self, audit: Callable[..., tuple[Finding, ...]], old: str, new: str, rule: str | None
+    ) -> None:
         """Every finding names ``kernel.py``, and their rules are exactly ``{rule}`` (none for None)."""
         source = HSACO_GEMM_KERNEL_SOURCE.replace(old, new, 1)
         assert source != HSACO_GEMM_KERNEL_SOURCE
-        findings = _hsaco_findings(source)
+        findings = audit(source, language="hsaco", other_sources=_CODE_OBJECTS)
         assert all(" kernel.py:" in f.detail for f in findings)
         assert {f.detail.split()[0] for f in findings} == ({rule} if rule else set())
 

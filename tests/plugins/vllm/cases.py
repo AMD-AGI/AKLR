@@ -194,7 +194,3 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         layout_variant_name="strided_rows",
     ),
 )
-# whose baseline runs only on gfx950
-GFX950_CONTRACT_IDS = frozenset(
-    {"muse_spark_moe@1.0", "kimi_k3_kda_prefill@1.0", "kimi_k3_kda_prefill_checkpoint@1.0"}
-)

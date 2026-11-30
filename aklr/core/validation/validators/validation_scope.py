@@ -20,6 +20,9 @@ __all__ = ["SCHEMA_PATH_PATTERN", "PathKind", "ValidationScope"]
 PathKind = Literal["schema_data", "core", "other"]
 
 SCHEMA_PATH_PATTERN: Final = re.compile(locate.REPOSITORY_SCHEMA_PATH_PATTERN)
+_DECLARATIONS: Final = ("reference.py", "baseline.py")
+_DECLARATION_PATH: Final = re.compile(r"aklr/plugins(?:/[^/]+)+/(?:reference|baseline)\.py")
+_DECLARATION_MODULE: Final = re.compile(r"\baklr\.plugins(?:\.\w+)+\.(?:reference|baseline)\b")
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,7 @@ class ValidationScope:
         )
         kinds = {p: scope.path_kind(p) for p in scope.changed_paths()}
         is_schema_only = scope.base_sha is not None and "core" not in kinds.values()
+        redeclared = scope._redeclared_schema_paths({p for p in kinds if _DECLARATION_PATH.fullmatch(p)})
         if schema_paths is not None:
             for path in schema_paths:
                 if not path.is_file() or not path.resolve().is_relative_to(root):
@@ -52,15 +56,39 @@ class ValidationScope:
             paths = tuple(p.resolve() for p in schema_paths)
         elif is_schema_only:
             changed = (root / p for p, kind in kinds.items() if kind == "schema_data")
-            paths = tuple(sorted(p for p in changed if p.is_file()))
+            paths = tuple(sorted({*(p for p in changed if p.is_file()), *redeclared}))
         else:
             op_dirs = [p.parent for p in (root / "aklr/plugins").rglob("contract.py")]
             paths = tuple(p for op_dir in sorted(op_dirs) for p in committed_schema_paths(op_dir))
         bench_paths = paths
         if is_schema_only:
             at_base = set(scope.paths_at_schema_roots())
-            bench_paths = tuple(p for p in paths if scope.relative_path(p) not in at_base)
+            bench_paths = tuple(p for p in paths if p in redeclared or scope.relative_path(p) not in at_base)
         return replace(scope, schema_paths=paths, bench_paths=bench_paths)
+
+    def _redeclared_schema_paths(self, changed: set[str]) -> set[Path]:
+        if not changed:
+            return set()
+        op_dirs = [p.parent for p in (self.root / "aklr/plugins").rglob("contract.py")]
+        return {
+            schema
+            for op_dir in op_dirs
+            if self._declares_through(op_dir / "contract.py", changed, set())
+            or any(self._declares_through(op_dir / name, changed, set()) for name in _DECLARATIONS)
+            for schema in committed_schema_paths(op_dir)
+        }
+
+    def _declares_through(self, file: Path, changed: set[str], seen: set[Path]) -> bool:
+        if file.relative_to(self.root).as_posix() in changed:
+            return True
+        if file in seen or not file.is_file():
+            return False
+        seen.add(file)
+        modules = _DECLARATION_MODULE.findall(file.read_text(encoding="utf-8", errors="replace"))
+        return any(
+            self._declares_through(self.root / f"{module.replace('.', '/')}.py", changed, seen)
+            for module in modules
+        )
 
     def relative_path(self, path: Path) -> str:
         return Path(path).resolve().relative_to(self.root.resolve()).as_posix()
