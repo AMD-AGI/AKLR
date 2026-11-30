@@ -29,11 +29,12 @@ def _wv_split_krc(a, b, cu_count, bias=None):
 @vllm_route(
     "vllm.model_executor.layers.utils.rocm_unquantized_gemm_impl",
     "vllm._custom_ops.wvSplitK",
-    versions=("0.34.0",),
+    versions=("0.34.0", "0.0.0+kk31.020490a.rocm100.rocm100"),
 )
 def _wv_split_k(a, b, cu_count, bias=None):
     """vLLM's skinny GEMM on gfx9 for at most 5 tokens (a the weight, b the token rows) as aiter's GEMM, which
-    AKLR's aiter provider answers: the rows vLLM never hands to aiter's GEMM."""
+    AKLR's aiter provider answers: the rows vLLM never hands to aiter's GEMM. On vLLM's Kimi-K3.1 image these are
+    every dense GEMM of a one-request decode step (5 rows: one request's token and its 4 draft tokens)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     return gemm_a16w16(b, a, bias)
