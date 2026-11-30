@@ -161,7 +161,8 @@ def main() -> int:
               "much as the work itself. The floor there is an estimate, not a bound (real kernels have read under "
               "it): do not stop on a workload for being near it. Time a kernel that only reads the call's bytes at "
               "your shape, and the fastest public kernel of the op on the same ruler (for a bf16 GEMM at small m, "
-              "aiter's FlyDSL skinny kernel: gemm/small_m.md, scope), and judge against the faster of the two")
+              "the column-strip kernel of cases/bf16_n2560_k5120_whole_k_strip.md and aiter's FlyDSL skinny kernel: "
+              "gemm/small_m.md, scope), and judge against the faster of the two")
 
     print("\n## 2. Nearest delivered kernels of this op\n")
     root = repository_root()

@@ -22,6 +22,7 @@ sources:
   - cases/bf16_glm52_narrow_n.md
   - cases/bf16_glm52_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
+  - cases/bf16_n2560_k5120_whole_k_strip.md
   - cases/bf16_n6144_k16384_counter_fold.md
   - cases/bf16_small_m_column_strip.md
   - cases/biased_topk_eager_host_time.md
@@ -45,6 +46,9 @@ sources:
 > `8f4fe9e50`) also has a FlyDSL skinny kernel for m ≤ its block_m, `aiter/ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py`
 > (full K per workgroup, K split over its waves, a wave-private LDS ring filled by DMA): if the container has it,
 > port it and time it at your shape in the first round, beside the delivered kernels (§ Unverified records, §3).
+> For m ≤ 16 the first kernel to port is a whole one with a column strip per workgroup and whole K, written for
+> N 2560 × K 5120 (`../cases/bf16_n2560_k5120_whole_k_strip.md` §1): change its strip width to your N and time it,
+> before the delivered split-K kernels.
 >
 > Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end. The
 > mechanisms carry over between kernels; the configurations do not. Each technique marked **Not in the current
