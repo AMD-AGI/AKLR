@@ -123,7 +123,7 @@ def test_glm53_reference_over_two_ranks_is_one_ranks(contract_id: str) -> None:
     case = OpCase.of(contract_id)
     args = case.inputs()
     whole = case.reference_outputs(args)
-    call = case.request.reference_call(args, "cpu")
+    call = case.contract_workload.reference_call(args, "cpu")
     group = [_glm53_rank_call(call, case.point, rank, 2) for rank in range(2)]
     out = "out" if "out" in whole else "layer_out"
     for rank in range(2):
@@ -134,7 +134,7 @@ def test_glm53_reference_over_two_ranks_is_one_ranks(contract_id: str) -> None:
 
 def _vocab_split(case: OpCase, args: dict, name: str) -> list[dict]:
     """Two ranks' calls of ``args``, ``name``'s rows (the vocabulary's) split between them, the rest on both."""
-    call = case.request.reference_call(args, "cpu")
+    call = case.contract_workload.reference_call(args, "cpu")
     rows = case.point.axes["vocab_rows"] // 2
     return [{**call, name: call[name][r * rows : (r + 1) * rows], "tp_size": 2} for r in range(2)]
 
