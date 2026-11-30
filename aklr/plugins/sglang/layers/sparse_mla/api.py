@@ -7,6 +7,7 @@ import functools
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version
+from aklr.plugins.sglang.layers.sparse_mla import dsv4_decode_route  # noqa: F401
 from aklr.plugins.sglang.layers.sparse_mla.contract import ROPE_DIM, SPARSE_MLA_VERIFY
 
 __all__ = ["sparse_mla_verify", "triton_sparse_mla_verify"]
