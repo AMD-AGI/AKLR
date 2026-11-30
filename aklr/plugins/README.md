@@ -93,6 +93,9 @@ A step here is an `around` route with no op behind it: it changes when SGLang's 
   - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off; `AKLR_SGLANG_DSPARK_STEP_LOGITS=0` turns it off.
   - The eager draft block (no captured graph) allocates its logits per call and runs SGLang's code.
   - A megakernel draft sampler that steps on the shards (the monokernel draft's Markov kernels) is handed the same buffer (`megakernel_shards`), so the gather before a sampled accept is this one at every batch size.
+- `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
+  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 monokernel's glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits; `AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0` turns it off.
+  - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
 
 ## Validation and tests
 
