@@ -93,7 +93,7 @@
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "n_positions - 1",
+        "hi": "n_positions - 3",
         "distinct": false
       },
       "description": "Each row's temporal, height and width positions."
@@ -206,8 +206,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.251,
-      "microseconds": 82.5
+      "speedup": 1.39,
+      "microseconds": 78.1
     }
   ],
   "layout_variants": {

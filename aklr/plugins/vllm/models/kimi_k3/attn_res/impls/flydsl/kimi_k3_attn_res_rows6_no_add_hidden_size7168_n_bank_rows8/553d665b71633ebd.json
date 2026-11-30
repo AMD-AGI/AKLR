@@ -110,7 +110,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.967,
+      "microseconds": 24.2
     },
     {
       "axes": {
@@ -119,7 +122,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.61,
+      "microseconds": 47.7
     },
     {
       "axes": {
@@ -128,7 +134,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.672,
+      "microseconds": 64.2
     },
     {
       "axes": {
@@ -137,7 +146,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.751,
+      "microseconds": 83.7
     },
     {
       "axes": {
@@ -146,7 +158,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.775,
+      "microseconds": 119.0
     },
     {
       "axes": {
@@ -155,7 +170,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.803,
+      "microseconds": 145.0
     },
     {
       "axes": {
@@ -164,7 +182,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.787,
+      "microseconds": 156.0
     },
     {
       "axes": {
@@ -173,7 +194,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.83,
+      "microseconds": 280.0
     },
     {
       "axes": {
@@ -182,7 +206,10 @@
       "scalars": {
         "score_eps": 9.999999747378752e-06,
         "norm_eps": 9.999999747378752e-06
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.841,
+      "microseconds": 297.0
     }
   ],
   "layout_variants": {
