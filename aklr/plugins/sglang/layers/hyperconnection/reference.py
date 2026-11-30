@@ -8,7 +8,12 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["HcCombineNormReference", "HcMixReference"]
+__all__ = [
+    "HcCombineNormDownReference",
+    "HcCombineNormReference",
+    "HcMixReference",
+    "HcMixUpReference",
+]
 
 _CHUNK_TOKENS = 4096  # float32 [4096, 4 * 8192] is 0.5 GB
 
@@ -47,3 +52,25 @@ class HcCombineNormReference(OpReference):
             rms = torch.rsqrt(streams.square().mean(dim=-1, keepdim=True) + eps)
             normed_out[rows] = (streams * rms * weight).view(-1, width).to(residual.dtype)
         return {"residual_out": residual_out, "normed_out": normed_out}
+
+
+class HcCombineNormDownReference(OpReference):
+    def reference(self, *, w_down, hc_count, **kwargs):
+        """hc_combine_norm's outputs, then the down projection of normed_out as the next mix reads it."""
+        outs = HcCombineNormReference().reference(hc_count=hc_count, **kwargs)
+        t = torch.nn.functional.silu((outs["normed_out"].float() @ w_down.float().T) / hc_count)
+        return {**outs, "t_out": t.to(outs["normed_out"].dtype)}
+
+
+class HcMixUpReference(OpReference):
+    def reference(self, *, x, t, w_up, hc_count, **_):
+        """The gated mean of the streams given the gate's low-rank activation, chunked over tokens."""
+        n, width = x.shape
+        hs = width // hc_count
+        up = w_up.float()
+        out = torch.empty((n, hs), dtype=torch.float32, device=x.device)
+        for start in range(0, n, _CHUNK_TOKENS):
+            rows = slice(start, start + _CHUNK_TOKENS)
+            gate = torch.sigmoid(t[rows].float() @ up.T)
+            out[rows] = (gate * x[rows].float()).view(-1, hc_count, hs).mean(dim=1)
+        return {"out": out.to(x.dtype)}

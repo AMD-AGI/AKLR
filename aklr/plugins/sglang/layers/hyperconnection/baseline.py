@@ -3,7 +3,10 @@
 
 """What sglang runs on ROCm: ``GatedResidual.mix`` given the normalized streams, and
 ``GatedResidual.combine`` followed by the next sublayer's ``GroupedGemmaRMSNorm`` (sglang's
-fused write-back-and-norm is CUDA-only). Both run sglang's own module code on these weights."""
+fused write-back-and-norm is CUDA-only). Both run sglang's own module code on these weights.
+
+Across a sublayer boundary the two are split differently (the down projection moves to the write-back); sglang runs
+the mix's projections inside one compiled function, so those halves run its operations eagerly."""
 
 import functools
 
@@ -11,7 +14,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["HcCombineNormBaseline", "HcMixBaseline"]
+__all__ = ["HcCombineNormBaseline", "HcCombineNormDownBaseline", "HcMixBaseline", "HcMixUpBaseline"]
 
 
 @functools.cache
@@ -59,3 +62,29 @@ class HcCombineNormBaseline(OpBaseline):
         combined = module.combine(block_output, (residual, x_normed, None))
         normed = module.hc_norm(combined)
         return {"residual_out": combined, "normed_out": normed}
+
+
+class HcCombineNormDownBaseline(OpBaseline):
+    def baseline(
+        self, *, residual, block_output, x_normed, w_inject, norm_weight, w_down, eps=1e-6, hc_count=4,
+        residual_out=None, normed_out=None, t_out=None,
+    ):  # fmt: skip
+        """sglang's combine and grouped norm, then the down half of its mix's operations."""
+        outs = HcCombineNormBaseline().baseline(
+            residual=residual,
+            block_output=block_output,
+            x_normed=x_normed,
+            w_inject=w_inject,
+            norm_weight=norm_weight,
+            eps=eps,
+            hc_count=hc_count,
+        )
+        t = torch.nn.functional.silu(torch.nn.functional.linear(outs["normed_out"], w_down) / hc_count)
+        return {**outs, "t_out": t}
+
+
+class HcMixUpBaseline(OpBaseline):
+    def baseline(self, *, x, t, w_up, hc_count=4, out=None):
+        """The up half of sglang's mix operations, given their down half's activation."""
+        gate = torch.sigmoid(torch.nn.functional.linear(t, w_up)).unflatten(-1, (hc_count, -1))
+        return {"out": (gate * x.unflatten(-1, (hc_count, -1))).mean(dim=-2)}

@@ -30,10 +30,28 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.layers.hyperconnection.baseline import HcCombineNormBaseline, HcMixBaseline
-from aklr.plugins.sglang.layers.hyperconnection.reference import HcCombineNormReference, HcMixReference
+from aklr.plugins.sglang.layers.hyperconnection.baseline import (
+    HcCombineNormBaseline,
+    HcCombineNormDownBaseline,
+    HcMixBaseline,
+    HcMixUpBaseline,
+)
+from aklr.plugins.sglang.layers.hyperconnection.reference import (
+    HcCombineNormDownReference,
+    HcCombineNormReference,
+    HcMixReference,
+    HcMixUpReference,
+)
 
-__all__ = ["CONTRACTS", "HC_COMBINE_NORM", "HC_COMBINE_NORM_PREFILL", "HC_MIX", "HC_MIX_PREFILL"]
+__all__ = [
+    "CONTRACTS",
+    "HC_COMBINE_NORM",
+    "HC_COMBINE_NORM_DOWN",
+    "HC_COMBINE_NORM_PREFILL",
+    "HC_MIX",
+    "HC_MIX_PREFILL",
+    "HC_MIX_UP",
+]
 
 _FLOAT32_LARGEST = DTYPE_TRAITS["float32"].largest_finite_value
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -48,6 +66,7 @@ _AXES = {
 _HC_COUNT = {
     "hc_count": attr("Residual streams.", 4, default=4, param_name="hc_count", abbrev="hc"),
 }
+_LOWRANK = {"lowrank": axis("Width of the gate's low-rank projection.", 32, 2048, multiple_of=32)}
 _LAYOUTS = LayoutVariantsSpec(by_name={"row_major": LayoutVariant()})
 
 HC_MIX = OpContract(
@@ -58,7 +77,7 @@ HC_MIX = OpContract(
         "mean over s of sigmoid(gate[:, s * hidden_size + j]) * x[:, s * hidden_size + j]."
     ),
     op_type="hyperconnection",
-    axes={**_AXES, "lowrank": axis("Width of the gate's low-rank projection.", 32, 2048, multiple_of=32)},
+    axes={**_AXES, **_LOWRANK},
     attrs=_HC_COUNT,
     inputs={
         "x": TensorSpec(
@@ -189,4 +208,72 @@ HC_COMBINE_NORM_PREFILL = HC_COMBINE_NORM.model_copy(
     }
 )
 
-CONTRACTS = (HC_COMBINE_NORM, HC_COMBINE_NORM_PREFILL, HC_MIX, HC_MIX_PREFILL)
+
+# Across a sublayer boundary: the write-back and the next sublayer's norm also take the down projection of that
+# sublayer's mix, so the mix that follows only runs its up projection. Both write what the separate ops write.
+HC_COMBINE_NORM_DOWN = OpContract(
+    contract_id="hc_combine_norm_down@1.0",
+    description=(
+        "hc_combine_norm's residual_out and normed_out, and t_out = silu((normed_out @ w_down.T) / hc_count): the "
+        "low-rank gate activation of the next sublayer's mix (w_down is that mix's down projection)."
+    ),
+    op_type="hyperconnection",
+    axes={**HC_COMBINE_NORM.axes, **_LOWRANK},
+    attrs=_HC_COUNT,
+    inputs={
+        **HC_COMBINE_NORM.inputs,
+        "w_down": TensorSpec(
+            description="The next sublayer's mix's down projection, as nn.Linear holds it.",
+            shape=("lowrank", "streams_width"),
+            dtype=_SAME_AS_RESIDUAL,
+            distribution=LecunNormalDistribution(fan_in="streams_width"),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        **HC_COMBINE_NORM.outputs,
+        "t_out": TensorSpec(
+            description="silu of normed_out's down projection over hc_count: what the next mix's up projection reads.",
+            shape=("n_tokens", "lowrank"),
+            dtype=_SAME_AS_RESIDUAL,
+            error_bounds=GEMM_BF16_SNR,
+        ),
+    },
+    layout_variants=_LAYOUTS,
+    reference=HcCombineNormDownReference(),
+    baseline=HcCombineNormDownBaseline(),
+)
+
+HC_MIX_UP = OpContract(
+    contract_id="hc_mix_up@1.0",
+    description=(
+        "hc_mix given t = silu((x @ w_down.T) / hc_count): out[:, j] = mean over s of "
+        "sigmoid((t @ w_up.T)[:, s * hidden_size + j]) * x[:, s * hidden_size + j]."
+    ),
+    op_type="hyperconnection",
+    axes={**_AXES, **_LOWRANK},
+    attrs=_HC_COUNT,
+    inputs={
+        "x": HC_MIX.inputs["x"],
+        "t": TensorSpec(
+            description="The gate's low-rank activation, silu((x @ w_down.T) / hc_count).",
+            shape=("n_tokens", "lowrank"),
+            dtype=_SAME_AS_X,
+            distribution=FiniteDistribution(),
+        ),
+        "w_up": HC_MIX.inputs["w_up"],
+    },
+    outputs=HC_MIX.outputs,
+    layout_variants=_LAYOUTS,
+    reference=HcMixUpReference(),
+    baseline=HcMixUpBaseline(),
+)
+
+CONTRACTS = (
+    HC_COMBINE_NORM,
+    HC_COMBINE_NORM_DOWN,
+    HC_COMBINE_NORM_PREFILL,
+    HC_MIX,
+    HC_MIX_PREFILL,
+    HC_MIX_UP,
+)

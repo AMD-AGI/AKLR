@@ -5,9 +5,18 @@
 
 from aklr.plugins.sglang.layers.hyperconnection.api import (
     hc_combine_norm,
+    hc_combine_norm_down,
     hc_combine_norm_prefill,
     hc_mix,
     hc_mix_prefill,
+    hc_mix_up,
 )
 
-__all__ = ["hc_combine_norm", "hc_combine_norm_prefill", "hc_mix", "hc_mix_prefill"]
+__all__ = [
+    "hc_combine_norm",
+    "hc_combine_norm_down",
+    "hc_combine_norm_prefill",
+    "hc_mix",
+    "hc_mix_prefill",
+    "hc_mix_up",
+]

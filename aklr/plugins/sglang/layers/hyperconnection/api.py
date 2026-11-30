@@ -3,18 +3,36 @@
 
 from __future__ import annotations
 
+import weakref
+
+import torch
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.hyperconnection.contract import (
     HC_COMBINE_NORM,
+    HC_COMBINE_NORM_DOWN,
     HC_COMBINE_NORM_PREFILL,
     HC_MIX,
     HC_MIX_PREFILL,
+    HC_MIX_UP,
 )
 
-__all__ = ["hc_combine_norm", "hc_combine_norm_prefill", "hc_mix", "hc_mix_prefill"]
+__all__ = [
+    "hc_combine_norm",
+    "hc_combine_norm_down",
+    "hc_combine_norm_prefill",
+    "hc_mix",
+    "hc_mix_prefill",
+    "hc_mix_up",
+]
 
 _GATED_RESIDUAL = "sglang.srt.layers.hyperconnection.GatedResidual"
+# The mixer each grouped norm belongs to (its hc_norm), recorded as each mixer's mix runs: a write-back handed a
+# next norm finds there the mix that reads the norm's output, whose down projection it can then take over.
+_MIXER_OF_NORM: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# The attribute of a normed tensor carrying its next mix's down projection: (weakref to the mixer, t).
+_PENDING_T = "_aklr_hc_t"
 
 
 @api(HC_MIX)
@@ -36,6 +54,26 @@ def hc_combine_norm(
     hc_count=4,
     residual_out=None,
     normed_out=None,
+): ...
+
+
+@api(HC_MIX_UP)
+def hc_mix_up(x, t, w_up, hc_count=4, out=None): ...
+
+
+@api(HC_COMBINE_NORM_DOWN)
+def hc_combine_norm_down(
+    residual,
+    block_output,
+    x_normed,
+    w_inject,
+    norm_weight,
+    w_down,
+    eps=1e-6,
+    hc_count=4,
+    residual_out=None,
+    normed_out=None,
+    t_out=None,
 ): ...
 
 
@@ -77,6 +115,14 @@ def _mix(self, hyper_input, normalized_input=None):
     ):
         return FallbackReason.OUT_OF_CONTRACT
     down, up = self.input_mix_weight_down.weight, self.input_mix_weight_up.weight
+    if self.hc_norm not in _MIXER_OF_NORM:
+        _MIXER_OF_NORM[self.hc_norm] = weakref.ref(self)
+    # the write-back before already took this mix's down projection: only its up projection is left
+    pending = getattr(normalized_input, _PENDING_T, None)
+    if pending is not None and pending[0]() is self and normalized_input.shape == hyper_input.shape:
+        mixed = hc_mix_up(normalized_input, pending[1], up, hc_count=self.hc_count)
+        if not isinstance(mixed, FallbackReason):
+            return mixed, (hyper_input, normalized_input, None)
     # confirm an op takes the call before the norm's launch
     op = _first_served((hc_mix, hc_mix_prefill), hyper_input, down, up, hc_count=self.hc_count)
     if isinstance(op, FallbackReason):
@@ -108,6 +154,9 @@ def _combine_and_normalize(self, block_output, residuals, next_norm):
         next_norm.weight,
         next_norm.variance_epsilon,
     )
+    across = _combine_norm_down(self, next_norm, args)
+    if across is not None:
+        return across
     op = _first_served((hc_combine_norm, hc_combine_norm_prefill), *args, hc_count=self.hc_count)
     if isinstance(op, FallbackReason):
         return op
@@ -116,3 +165,34 @@ def _combine_and_normalize(self, block_output, residuals, next_norm):
         return result
     # sglang's function returns the written-back streams and their next norm
     return result
+
+
+def _combine_norm_down(self, next_norm, args):
+    """The write-back and next norm with the next mix's down projection, its t left on the normed tensor for that
+    mix, if both ops serve; else None (the write-back and norm alone)."""
+    owner = _MIXER_OF_NORM.get(next_norm)
+    mixer = owner() if owner is not None else None
+    if (
+        mixer is None
+        or mixer.hc_count != self.hc_count
+        or mixer._gate_stream is not None
+        or not mixer.config.hc_per_branch_norm
+        or not hasattr(mixer, "input_mix_weight_down")
+    ):
+        return None
+    down, up = mixer.input_mix_weight_down.weight, mixer.input_mix_weight_up.weight
+    hyper_input = args[0]
+    t = torch.empty((hyper_input.shape[0], down.shape[0]), dtype=hyper_input.dtype, device=hyper_input.device)
+    # the mix must take t, or the down projection is spent for nothing
+    if (
+        hc_combine_norm_down.fallback_reason(*args[:5], down, args[5], hc_count=self.hc_count, t_out=t)
+        is not None
+        or hc_mix_up.fallback_reason(hyper_input, t, up, hc_count=self.hc_count) is not None
+    ):
+        return None
+    result = hc_combine_norm_down(*args[:5], down, args[5], hc_count=self.hc_count, t_out=t)
+    if isinstance(result, FallbackReason):
+        return None
+    residual_out, normed_out, t = result
+    setattr(normed_out, _PENDING_T, (owner, t))
+    return residual_out, normed_out
