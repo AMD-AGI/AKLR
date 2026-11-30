@@ -343,7 +343,14 @@ The script downloads the Linux x64 runner, registers it with `config.sh --unatte
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_AGENTX_DISPLAY_ENABLED` | To hide the AgentX section | Set to `false` (any case) to omit the AgentX section from the deployed site. Unset or any other value shows it. |
 
 The selected target's `runner_label` in `agentx.yaml` must match registration's `--label`; both are `conductor-mi355x` in this example.
 
-2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job pushes as the `aklr-agentx-ci` GitHub App. It reads the secrets `AKLR_AGENTX_BOT_APP_ID` and `AKLR_AGENTX_BOT_PRIVATE_KEY` and the variable `AKLR_AGENTX_BOT_LOGIN` (`aklr-agentx-ci[bot]`) from the `agentx-bot` environment, whose deployment branches allow only `main`.
+2. To publish reports, set the build and deployment source to **GitHub Actions** under **Settings → Pages**. The publish job runs in the `agentx-bot` environment (deployment branches allow only `main`) and pushes as the `aklr-agentx-ci` GitHub App:
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `AKLR_AGENTX_BOT_APP_ID` | `agentx-bot` environment secret | App ID for `actions/create-github-app-token` (token with `contents: write`) |
+| `AKLR_AGENTX_BOT_PRIVATE_KEY` | `agentx-bot` environment secret | The App's private key |
+| `AKLR_AGENTX_BOT_LOGIN` | `agentx-bot` environment variable | Bot login used as the commit author (`aklr-agentx-ci[bot]`) |
