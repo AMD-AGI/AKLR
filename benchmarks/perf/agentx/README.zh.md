@@ -2,7 +2,7 @@
 
 本文介绍 AKLR 的 AgentX 性能测试流程、GitHub 触发方式、本地 CLI、模型配置和 GitHub runner 注册。
 
-## 1. Github Runner Pipeline 介绍
+## 1. GitHub Runner Pipeline 介绍
 
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) 包含四个 job：
 
@@ -21,21 +21,21 @@ flowchart TD
 
 实线表示 job 的执行顺序；虚线表示 artifact 的上传或读取。`agentx-plan` 只上传一次，分别供 sweep 和 report 读取。report 等待 plan 和 sweep 结束后运行；sweep 失败时仍可依据计划生成失败报告。sweep 遍历完所选数据点后，只要至少一次测量成功，job 就正常结束。有其他点失败时，摘要显示**部分成功**，全部测量失败时 sweep 才因测点结果报失败。
 
-### 1.1 使用 Github runner 触发
+### 1.1 通过 GitHub Runner 手动触发
 
-打开 [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml)，点击 **Run workflow**，只有 `main` 上 `allowlist.yaml` 中的 reviewer 可以手动运行或 re-run，且只能选择 `main`；重跑请用 **Re-run all jobs**，沿用旧 plan 的重跑会跳过 sweep。填写下面的参数，再点击表单中的 **Run workflow**。runner 的注册与准备见第 4 节。
+打开 [AKLR-agentx-ci workflow](https://github.com/AMD-AGI/AKLR/actions/workflows/agentx-ci.yaml)，点击 **Run workflow**，填写以下参数后再点击表单中的 **Run workflow** 即可启动。仅 `main` 分支 `allowlist.yaml` 中的 reviewer 有权手动触发或重跑，且必须选择 `main` 分支；重跑时请使用 **Re-run all jobs**（沿用旧 plan 的重跑会跳过 sweep）。runner 的注册与准备参见第 4 节。
 
-表单共有 **6 个 workflow 输入项**，另有 GitHub 提供的 **Branch / Use workflow from** 选择器，合计 7 项设置；6 个输入项均可保留默认值。
+表单包含 **6 个 workflow 输入项**，加上 GitHub 自带的 **Branch / Use workflow from** 选择器，共 7 项设置；6 个输入项均可保留默认值。
 
 | 页面设置 / 输入名 | 默认值 | 含义 |
 | --- | --- | --- |
 | Branch / Use workflow from | 默认分支 `main` | 必须为 `main`；选择其他分支时 plan 报错 |
-| `models` | `all` | 选择已启用的模型 ID；多个用英文逗号分隔，例如 `glm52-fp4`；`all` 选择全部已启用模型 |
-| `targets` | `all` | 在所选模型中选择已启用的 target ID，例如 `mi355x`；多个用英文逗号分隔，所选运行按计划顺序串行执行 |
-| `frameworks` | `all` | 在所选 target 中选择已启用的服务框架：`sglang`、`vllm`，多个用英文逗号分隔 |
-| `points` | 留空 | 单点冒烟：从 recipe 的点中选择 `ARM:CONC`，例如 `tp8-ep1-none-spec-mtp:1`；多个用英文逗号分隔；要求只选中一个模型/target/框架运行；留空跑 recipe 中的全部 Pareto 点 |
-| `duration_s` | 留空 | 覆盖每个点的测量时长，单位秒，必须为正整数，例如 `60`；留空继承 recipe 中的时长，当前 AgentX 默认 `3600` 秒 |
-| `publish` | `false`，不勾选 | 勾选后用本次测量的 target 替换站点上的对应内容（见 1.4 节） |
+| `models` | `all` | 选择已启用的模型 ID；多个以英文逗号分隔，例如 `glm52-fp4`；`all` 表示全部已启用模型 |
+| `targets` | `all` | 在所选模型中选择已启用的 target ID，例如 `mi355x`；多个以英文逗号分隔，所选运行按计划顺序串行执行 |
+| `frameworks` | `all` | 在所选 target 中选择已启用的服务框架：`sglang`、`vllm`，多个以英文逗号分隔 |
+| `points` | 留空 | 单点冒烟：从 recipe 中选择 `ARM:CONC` 测点，例如 `tp8-ep1-none-spec-mtp:1`；多个以英文逗号分隔；要求仅选中单个模型/target/框架运行；留空则运行 recipe 中的全部 Pareto 点 |
+| `duration_s` | 留空 | 覆盖每个点的测量时长（单位：秒，须为正整数，例如 `60`）；留空则继承 recipe 中的时长（当前 AgentX 默认为 `3600` 秒） |
+| `publish` | `false`（不勾选） | 勾选后用本次测量的 target 替换站点上的对应内容（见 1.4 节） |
 
 ### 1.2 通过 PR 标签触发
 
@@ -48,7 +48,7 @@ flowchart TD
 注意：
 - PR 创建、更新提交、重新打开时，如果保留该标签，就会触发运行。添加标签时，只有新增的标签正是 `ci:agentx-mi355x` 才会启动 AgentX 测试。
 - 保留标签后推送新提交会触发新的 run，该 PR 正在运行或排队的 AgentX run 会被自动取消。
-- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发评论授权并指定模型：评论第一行以 `/agentx-mi355x` 开头，后面跟 `agentx.yaml` 中的模型 id（不区分大小写），以逗号或空格分隔，例如 `/agentx-mi355x glm52-fp4, glm52-fp8`；只写 `/agentx-mi355x all`（`all` 是唯一的名字）则运行全部已启用模型。
+- 由 `allowlist.yaml` 中的 reviewer 在 PR 下发表评论授权并指定模型：评论首行以 `/agentx-mi355x` 开头，后接 `agentx.yaml` 中的模型 ID（不区分大小写），以逗号或空格分隔，例如 `/agentx-mi355x glm52-fp4, glm52-fp8`；仅写 `/agentx-mi355x all`（`all` 为唯一参数）则运行全部已启用模型。
 - 评论本身不会触发运行。reviewer 评论后，需要 Re-run all jobs 或推送新提交。授权以 `main` 上的 `allowlist.yaml` 为准，PR 中对名单的修改合入后才生效。授权跟随 PR，之后的提交沿用同一请求，直到 reviewer 再次评论。
 
 ### 1.3 定时运行
@@ -233,7 +233,7 @@ models:
 | `hardware.gpu_arch`（target 内） | 要求的 GPU 架构，例如 `gfx950` |
 | `hardware.gpu_count`（target 内） | 目标主机的 GPU 数量；当前配置为 `8` |
 | `runner_label`（target 内） | GitHub 调度该 target 使用的 runner 标签，需与注册时的 `--label` 一致 |
-| `recipe_source.kind`（框架内） | recipe 模块从哪里取该框架的 recipe：`inferencex` 或 `cookbook`。显式填写，切换来源需经审核。`plan` 要求 recipe 的 `source` 与之一致：`kind` 相同；`inferencex` 还要求 `config_key` 相同，`cookbook` 要求 `url` 相同 |
+| `recipe_source.kind`（框架内） | recipe 模块获取该框架 recipe 的来源：`inferencex` 或 `cookbook`。须显式填写，切换来源须经审核。`plan` 要求 recipe 的 `source` 与之一致：`kind` 相同；`inferencex` 还要求 `config_key` 相同，`cookbook` 要求 `url` 相同 |
 | `recipe_source.*`（框架内其余键） | 供 recipe 模块读取的来源定位信息。`inferencex`：`repo`、`ref`、`config_key`（上游 master 配置中的条目键）、`expect`（`config_file`、`recipe`、`model`、`model-prefix`、`framework`、`runner_pattern`，须与上游一致）；`cookbook`：例如 `framework`、`url` |
 | `weights.repo` | Hugging Face 模型仓库，每个模型独立设置 |
 | `weights.revision` | 固定的权重 commit SHA；服务从该 snapshot 路径加载；与 srtctl 一致，不传 `--revision` |
@@ -291,12 +291,12 @@ models:
 
 然后将 InferenceX 或 SGLang/vLLM cookbook 的 recipe 转成 target 下每个已启用框架一份的 `recipes/<family>/<target-id>/<framework>/serving.<model-id>.json`，其中 `<family>` 是模型在 `agentx.yaml` 中的 `family`（`GLM`、`MiniMax` 等），`<framework>` 为 `sglang` 或 `vllm`，每个点的 `client_env.FRAMEWORK` 必须与之一致。文件通过 PR 更新，经审核后入库。约定见 [recipes/serving.schema.json](recipes/serving.schema.json)：
 
-recipe 需要手动填写的字段如下:
+recipe 需要手动填写的字段如下：
 
-| 字段 | 由 recipe 填写 |
+| 字段 | 填写说明 |
 | --- | --- |
-| `source` | `kind`（`inferencex` 或 `cookbook`）、优先添加 inferencex 已有的配置，若 inferencex 没有对应的配置，参考 cookbook 添加测试的配置点。只填 `kind` 和一个与 `agentx.yaml` `recipe_source` 相同的定位键：`inferencex` 填 `config_key`，`cookbook` 填 `url`，不能有其他键 |
-| `points[]` | 需要测试的配置点，plan 会全部运行：`arm`(每个点的配置，只能含字母、数字、`.`、`_`、`-`；plan 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`)、`conc`(并发数)、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`(与 inferencex 或者 cookbook 中保持一致)、`client_env`（必须包含与 `conc` 相同的 `CONC`）、`runtime`（参考其他文件即可） |
+| `source` | 填写 `kind`（`inferencex` 或 `cookbook`），优先复用 InferenceX 已有配置；若 InferenceX 无对应配置，再参考 cookbook 添加测点。除 `kind` 外，仅填写一个与 `agentx.yaml` 中 `recipe_source` 一致的定位键：`inferencex` 填 `config_key`，`cookbook` 填 `url`，不得包含其他键 |
+| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致）、`client_env`（必须包含与 `conc` 一致的 `CONC`）、`runtime`（参考其他 recipe 文件填写） |
 
 
 ## 4. 注册 runner
@@ -323,14 +323,14 @@ unset RUNNER_TOKEN
 
 | 参数 | 默认值 | 作用 |
 | --- | --- | --- |
-| `--repo` | `AMD-AGI/AKLR` | 注册到哪个仓库；token 必须来自该仓库 |
-| `--label` | `conductor-mi355x` | workflow 用来调度的自定义标签 |
+| `--repo` | `AMD-AGI/AKLR` | 目标注册仓库；token 必须来自该仓库 |
+| `--label` | `conductor-mi355x` | workflow 调度所用的自定义标签 |
 | `--version` | `2.338.2` | 下载的 GitHub Actions runner 版本，可显式覆盖 |
 | `--dir` | `/opt/agentx-runner` | runner 安装目录 |
 | `--name` | `<hostname>-agentx` | GitHub 上显示的 runner 名称 |
-| `--hf-hub-dir` | 无 | 可选：检查目录存在并打印后续变量设置提示 |
+| `--hf-hub-dir` | 无 | 可选：检查目录是否存在并打印后续变量配置提示 |
 
-脚本会下载 Linux x64 runner、调用 `config.sh --unattended --replace` 注册，然后使用 `svc.sh install/start` 安装并启动服务。`--replace` 会替换目标仓库中同名 runner 的注册，给新主机选择独立名称。
+脚本会下载 Linux x64 runner、调用 `config.sh --unattended --replace` 完成注册，再通过 `svc.sh install/start` 安装并启动服务。`--replace` 会覆盖目标仓库中同名 runner 的注册，请为新主机指定独立名称。
 
 ### 4.2 设置仓库变量并验证
 
@@ -340,7 +340,14 @@ unset RUNNER_TOKEN
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
 所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。
 
-2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 以 GitHub App `aklr-agentx-ci` 的身份推送，它从 `agentx-bot` environment（部署分支只允许 `main`）读取 secret `AKLR_AGENTX_BOT_APP_ID`、`AKLR_AGENTX_BOT_PRIVATE_KEY` 和变量 `AKLR_AGENTX_BOT_LOGIN`（`aklr-agentx-ci[bot]`）。
+2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `agentx-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-agentx-ci` 的身份推送：
+
+| 名称 | 类型 | 用途 |
+| --- | --- | --- |
+| `AKLR_AGENTX_BOT_APP_ID` | `agentx-bot` environment secret | `actions/create-github-app-token` 使用的 App ID（token 带 `contents: write`） |
+| `AKLR_AGENTX_BOT_PRIVATE_KEY` | `agentx-bot` environment secret | 该 App 的私钥 |
+| `AKLR_AGENTX_BOT_LOGIN` | `agentx-bot` environment 变量 | 作为 commit 作者的 bot 登录名（`aklr-agentx-ci[bot]`） |
