@@ -8,6 +8,7 @@ from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.moe_topk.contract import (
     DEEPSEEK_V4_ROUTER,
 )
+from aklr.plugins.sglang.layers.moe_topk import dsv4_sort_quant_route  # noqa: F401
 from aklr.plugins.sglang.models import moe_blocks
 
 __all__ = ["deepseek_v4_router"]
