@@ -16,7 +16,7 @@ from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope
 from aklr.core.validation.report import PlatformRecord
-from aklr.core.validation.validators.bench import BenchValidator, OpBench
+from aklr.core.validation.validators.bench import BenchValidator, InputSampler, OpBench
 from tests.op_case import GEMM_KERNEL_SOURCE, OpCase
 
 _TARGET = DeviceTarget.from_names("gfx950", "MI355X")
@@ -592,3 +592,11 @@ def test_a_contracts_ranks_are_its_benchs_unless_the_op_type_registers_its_own(t
     schema = _tp_schema(tp_size)
     bench = OpBench.for_op(schema.op_type)
     assert (bench.ranks(schema), bench.isolate(schema)) == (tp_size, tp_size > 1)
+
+
+def test_a_trial_draws_its_workloads_own_scalars() -> None:
+    case = OpCase.of("rmsnorm@1.0")
+    workload = case.contract.workload_for(case.point, {"epsilon": 1e-3})
+    schema = case.contract.narrow(case.point, workloads=[workload], kernel=_kernel())
+    inputs = InputSampler(schema, workload.axes).draw(0, 0, "cpu")
+    assert inputs["epsilon"] == workload.scalars["epsilon"] != 1e-6
