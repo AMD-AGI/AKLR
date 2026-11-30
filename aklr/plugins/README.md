@@ -72,7 +72,7 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 
 ## Rules for monokernels
 
-A monokernel runs a model's decode or verify step as a few persistent launches per decoder layer, through SGLang's `--enable-amd-monokernel` (RFC sgl-project/sglang#43949) instead of routes. Each model has one package under `sglang/monokernels/` (`deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4; a target step of up to 36 rows, six DSpark requests, and a draft step of up to 40).
+A monokernel runs a model's decode or verify step as a few persistent launches per decoder layer, through SGLang's `--enable-amd-monokernel` (RFC sgl-project/sglang#43949) instead of routes. Each model has one package under `sglang/monokernels/` (`deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4; a target step of up to 48 rows, eight DSpark requests, and a draft step of up to 40).
 
 - On only when all hold:
   - `AKLR_SGLANG_PLUGIN=1` (the routes' switch too), not `AKLR_DISABLE=1`, and not `AKLR_SGLANG_MONOKERNEL=0`;
@@ -83,7 +83,7 @@ A monokernel runs a model's decode or verify step as a few persistent launches p
 - Kernels: `monokernels/common` and `monokernels/deepseek_v41` are vendored from sgl-amd-mono; `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. They are stateful launches on SGLang's weights, caches and peer buffers, not schema ops: no contract, no `aklr validate`. They are checked by running the model.
 - Glue: `deepseek_v41/glue/`, `fused.py` and `draft_sampler.py` (sgl-amd-mono#95) run the DSpark step's small launches around the layers in fewer: a verify step's and a draft block's attention metadata, the committed KV's store into the draft stages, the accept without its TP broadcast, the owed mHC post, the sampled draft's Markov block. Each piece wraps an SGLang function, compares itself with SGLang's at its first eager call on every rank, and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log). Two of its kernels are HIP C++ built at the first start (hipcc and torch's headers; cached under `SGLANG_AMD_MONO_CACHE_DIR`). `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
 - What the vendored modules read of SGLang is listed in their `SGLANG_READS`; `tests/plugins/sglang/monokernels/test_contract.py` checks it against the installed SGLang without a GPU.
-- Fallback: prefill, and a step wider than the spec's rows, run SGLang's code, with AKLR's routes. The target's rows are where its launches measured ahead of that path (`SERVED_ROWS`; `AKLR_DSV41_MONO_ROWS` sets them, 6 to the launches' 48).
+- Fallback: prefill, and a step wider than the spec's rows, run SGLang's code, with AKLR's routes. The target's rows are where its launches measured ahead of that path (`SERVED_ROWS`, the launches' 48; `AKLR_DSV41_MONO_ROWS` sets them, from 6).
 
 ## Rules for steps around SGLang's speculative decoding
 

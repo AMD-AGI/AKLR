@@ -77,9 +77,11 @@ from aklr.plugins.sglang.monokernels.deepseek_v41 import CANDIDATES, HF_CONFIG, 
 MAX_ROWS = 48  # the rows a launch takes at most (``layer.MAX_TOKENS``)
 # aklr: the rows a target step is routed at, at most (requests x 6 with DSpark). The
 # launches' edge over SGLang's standard path narrows with the rows; past these the
-# standard path, with AKLR's routes, runs the step. The draft's launches stay ahead at
-# every width they take.
-SERVED_ROWS = 36
+# standard path, with AKLR's routes, runs the step. On MI355X at TP2 (8k context,
+# stack.json's image) the launches stay ahead up to the 48 rows they take: throughput
+# per GPU at 48 against 36 served rows, 8542 / 8259 at 7 requests (42 rows), 9057 /
+# 8916 at 8 (48). The kernels at sgl-amd-mono 05e0bb0 were behind past 36.
+SERVED_ROWS = MAX_ROWS
 # the switch for it: 6 to MAX_ROWS
 ENV_ROWS = "AKLR_DSV41_MONO_ROWS"
 
