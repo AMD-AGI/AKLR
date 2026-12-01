@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Write each planned group's execution.json, its image as the registry reports it, for a sweep on SaFE.
 
-A SaFE pod runs the pinned image itself and has no Docker to inspect it with, as the Docker launcher does.
+A SaFE pod runs the pinned image itself and has no Docker to inspect it with.
 """
 
 from __future__ import annotations

@@ -82,44 +82,20 @@ Run the commands in this section from `benchmarks/perf` in the repository.
 # Start at the repository root
 cd benchmarks/perf
 python3 -m pip install pyyaml==6.0.3
-python3 -m e2e_perf pipeline --help
+python3 -m e2e_perf plan --help
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `pipeline` | Run one model/target/framework through plan → sweep → report → cleanup |
 | `plan` | Select groups, compute run keys, skip unchanged ones, and write a `plan.json` per group plus `manifest.json` |
-| `sweep` | Measure one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, then AKLR off and on. Before each mode's server starts, it waits until `amd-smi` reads 0% VRAM use on every GPU; after 300 seconds it aborts |
+| `sweep` | Measure one group, AKLR off then on, in the group's pinned image with the checkout installed by `scripts/install_aklr.sh`; CI runs it in the group's SaFE pod. Before each mode's server starts, it waits until `amd-smi` reads 0% VRAM use on every GPU; after 300 seconds it aborts |
 | `report` | Pair AKLR off/on points and render the index, one page per measured group, and `manifest.json` |
 | `publish` | Merge a `report` site into `e2e/` of a `site-data` checkout (section 1.4) |
 | `rerender` | Re-render the pages in `e2e/` of a `site-data` checkout from the results it holds, with this checkout's code |
 
-### 2.2 Run One Group with pipeline
+### 2.2 Run the Stages
 
-`pipeline` tests one model/target/framework at a time and requires `--model <id>`. `--commit` is the AKLR commit to measure. The example assumes the pinned weight snapshot is already cached in `/data/hf/hub` (section 4).
-
-```bash
-python3 -m e2e_perf pipeline \
-  --model glm52-fp4 \
-  --framework sglang \
-  --commit "$(git rev-parse HEAD)" \
-  --hub /data/hf/hub \
-  --out /data/e2e/local-001
-```
-
-| Option | Description |
-| --- | --- |
-| `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
-| `--model` | Required model ID |
-| `--target` | Target ID; optional only when the model has one target |
-| `--framework` | `sglang` or `vllm`; optional only when that target has one framework |
-| `--commit` | Required: the AKLR commit to measure; part of the run key |
-| `--hub` | Required: host HF hub cache, mounted read-only and used offline |
-| `--out` | Required: a fresh run directory containing `plan/`, `results/` and `site/` |
-
-### 2.3 Run the Stages
-
-The example assumes the pinned weight snapshot is already cached in `/data/hf/hub` (section 4). Run, work and cache directories must be outside the source checkout, and plan and sweep must use the same `--run-id`.
+`plan` and `report` run anywhere. `sweep` runs where the CI's SaFE pod runs it: in the group's pinned image (`image.run` in its `plan.json`) on a matching 8-GPU node, after `scripts/install_aklr.sh <cache> <framework> <aiter>` and sourcing `<cache>/aklr.env`, with `HF_HUB_CACHE` naming an HF hub cache that holds the pinned weight snapshot. Plan and sweep must use the same `--run-id`.
 
 ```bash
 python3 -m e2e_perf plan \
@@ -131,7 +107,6 @@ python3 -m e2e_perf plan \
 
 python3 -m e2e_perf sweep \
   --plan /data/e2e/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
-  --hub /data/hf/hub \
   --run-id local-001 \
   --out /data/e2e/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
 
@@ -146,18 +121,16 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
 | `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to measure; part of the run key |
-| `plan` | `--gpu-runner` | `aklr-gpu` (default) or `aklr-safe`: the backend that measures; part of the run key |
 | `plan` | `--latest` | `site-data` `e2e/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Measure every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |
 | `plan` | `--pr-comments` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI authorization (sections 1.1 and 1.2); `--allowlist` defaults to `../allowlist.yaml` |
 | `sweep` | `--plan` / `--out` | Required: one group's `plan.json` and its result directory |
-| `sweep` | `--hub` | Host HF hub cache, mounted read-only and used offline |
-| `sweep` | `--cache` / `--work` | Host kernel cache and work directory; default to `<out>/cache` and `<out>/work` |
+| `sweep` | `--work` | Work directory; defaults to `<out>/work` |
 | `sweep` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local`; must match the plan's for report to accept the results |
 | `report` | `--run-url` | CI run link shown in the pages |
 
-### 2.4 Output Directory
+### 2.3 Output Directory
 
 ```text
 <run>/
@@ -165,10 +138,8 @@ python3 -m e2e_perf report \
 │   ├── manifest.json
 │   └── models/<model-id>/targets/<target-id>/frameworks/<framework>/plan.json
 ├── results/models/<model-id>/targets/<target-id>/frameworks/<framework>/
-│   ├── launcher.log
-│   ├── install.log
+│   ├── install.log            # In CI, the output of scripts/install_aklr.sh
 │   ├── results.json
-│   ├── cache/                 # Default --cache
 │   ├── work/                  # Default --work; holds the pinned InferenceX client
 │   └── attempts/<attempt-id>/<mode>/
 │       ├── server.log
@@ -217,7 +188,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [sglang]
   # glm52-fp8, musespark-fp4, dsv41flash-fp4 and kimik3-fp4 follow the same shape
 ```
@@ -238,7 +208,6 @@ models:
 | `concurrency` | Non-empty list of distinct positive integers; every workload runs at each |
 | `targets.<target-id>` | Hardware target, with the same ID rules, such as `mi355x` |
 | Target-level `hardware.gpu_name_pattern` / `gpu_arch` / `gpu_count` | Every visible GPU must match the name regex and architecture, and the GPU count must equal `gpu_count` |
-| Target-level `runner_label` | GitHub runner label the sweep job runs on |
 | Target-level `frameworks` | List of `sglang` and/or `vllm`; each is one group with its own recipe |
 
 Every configured group is measured; there is no `enabled` flag. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json).
@@ -258,7 +227,7 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
 | `notes` | Where the command comes from and what was changed |
 
-Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
+Any change to a recipe, the weights, the workloads or the client changes the group's run key, so the next scheduled run measures it again.
 
 ## 4. Repository Settings
 
@@ -266,7 +235,7 @@ Any change to a recipe, the weights, the workloads, the client or the GPU backen
 
 | Repository variable | Required | Value and purpose |
 | --- | --- | --- |
-| `AKLR_E2E_PERF_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub`; the sweep fails without it |
+| `AKLR_SHARED_HF_HUB_DIR` | Yes | Absolute path to the HF hub cache under `/shared_nfs` that each group's SaFE pod reads the weights from, mounted read-only; the sweep fails without it |
 | `AKLR_E2E_PERF_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
 | `AKLR_E2E_PERF_DISPLAY_ENABLED` | To hide the e2e section | Set to `false` (any case) to omit the e2e section from the deployed site. Unset or any other value shows it. The results stay in `site-data`. |
 
