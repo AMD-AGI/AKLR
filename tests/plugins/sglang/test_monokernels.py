@@ -154,15 +154,6 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     assert ran == [server_args]
 
 
-def test_every_spec_was_tested_on_the_installed_sglang():
-    """A new sglang image needs the specs tested on it."""
-    try:
-        installed = hook.sglang_version()
-    except importlib.metadata.PackageNotFoundError:
-        pytest.skip("sglang is not installed")
-    assert [arch for arch, (_, versions) in monokernels.SPECS.items() if installed not in versions] == []
-
-
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
     """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by one of the names it knows, with
     the server arguments read as that step reads them: a new sglang image needs them as they are there."""

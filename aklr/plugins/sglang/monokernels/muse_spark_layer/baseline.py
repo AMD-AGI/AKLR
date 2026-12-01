@@ -150,13 +150,16 @@ def muse_spark_layer_baseline(
     next_v=None,
 ):
     """sgl-amd-mono's Muse Spark whole-layer launch, which SGLang's ROCm images install as
-    their monokernel plugin (CI installs the commit `sgl_amd_mono` in stack.json over the
-    image's), on every rank of the group: its attention, K2, K3 and the next layer's K1 in
-    one launch."""
+    their monokernel plugin, on every rank of the group: its attention, K2, K3 and the next
+    layer's K1 in one launch. The image's own copy is the one timed; an image without it, or
+    whose copy has no Muse Spark, has no baseline."""
     import torch
 
-    _aiter_kernel_signature()
-    from sgl_amd_mono.muse_spark.gfx950 import config
+    try:
+        _aiter_kernel_signature()
+        from sgl_amd_mono.muse_spark.gfx950 import config
+    except ImportError as e:
+        raise NotImplementedError("the baseline needs the image's sgl-amd-mono, with its Muse Spark") from e
 
     # the launch is built for Muse Spark's shapes at TP8 alone
     muse = (residual.shape[1], q.shape[1], k_cache.shape[1], w13.shape[0], pooler.shape[0], w2.shape[2] * 2)
