@@ -1271,6 +1271,8 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "n_rows": 16,
             "n_requests": 2,
             "n_slots": 256,
+            "n_next_slots": 256,
+            "n_map_slots": 256,
             "max_blocks": 4,
             "n_positions": 32,
             "model_dim": 128,

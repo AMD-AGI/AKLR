@@ -92,13 +92,20 @@ def test_registers_the_specs_tested_on_the_installed_release_and_logs_the_others
     assert "Older" in caplog.text and "Newer" not in caplog.text and "0.5.23" in caplog.text
 
 
-@pytest.fixture
-def resolution_steps(monkeypatch):
+@pytest.fixture(params=["handle_amd_monokernel", "handle_monokernel"], ids=["0.5.23", "1.0.0"])
+def resolution_steps(monkeypatch, request):
     """SGLang's server-argument resolution: the steps plugins wrap, by name, on server arguments that name
-    the model's architectures."""
+    the model's architectures. A release takes a wrapper for the steps it has alone, and names the step that
+    reads --enable-amd-monokernel its own way."""
     steps = {}
+
+    def register_resolution_hook(name):
+        if name != request.param:
+            raise ValueError(f"{name!r} is not an overridable resolution hook")
+        return lambda step: steps.setdefault("the flag's", step)
+
     hooks = ModuleType(_RESOLUTION_HOOKS_MODULE)
-    hooks.register_resolution_hook = lambda name: lambda step: steps.setdefault(name, step)
+    hooks.register_resolution_hook = register_resolution_hook
     overrides = ModuleType(_OVERRIDES_MODULE)
     overrides.resolving_view = lambda server_args: server_args
     overrides.model_config_of = lambda server_args: SimpleNamespace(
@@ -122,7 +129,7 @@ def test_beside_sgl_amd_mono_the_flag_on_a_model_it_has_a_spec_for_asks_for_one_
     assert registered == []
     ran = []
     with pytest.raises(ValueError, match="aklr.*Newer.*sgl_amd_mono.*SGLANG_PLUGINS"):
-        resolution_steps["handle_amd_monokernel"](
+        resolution_steps["the flag's"](
             SimpleNamespace(enable_amd_monokernel=True, architectures=["Newer"]), ran.append
         )
     assert ran == []
@@ -143,7 +150,7 @@ def test_beside_sgl_amd_mono_any_other_start_up_runs_sglang_s_own_step(
     monokernels.register_specs()
     server_args = SimpleNamespace(enable_amd_monokernel=flag, architectures=architectures)
     ran = []
-    resolution_steps["handle_amd_monokernel"](server_args, ran.append)
+    resolution_steps["the flag's"](server_args, ran.append)
     assert ran == [server_args]
 
 
@@ -157,12 +164,20 @@ def test_every_spec_was_tested_on_the_installed_sglang():
 
 
 def test_the_flag_s_resolution_step_is_overridable_on_the_installed_sglang():
-    """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by its name, with the server
-    arguments read as that step reads them: a new sglang image needs them as they are there."""
+    """Beside sgl-amd-mono, aklr wraps SGLang's --enable-amd-monokernel step by one of the names it knows, with
+    the server arguments read as that step reads them: a new sglang image needs them as they are there."""
     hooks = pytest.importorskip(_RESOLUTION_HOOKS_MODULE)
     overrides = pytest.importorskip(_OVERRIDES_MODULE)
-    # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
-    hooks.register_resolution_hook("handle_amd_monokernel")
+
+    def overridable(name):
+        # SGLang checks the name before it takes a wrapper, so naming the step wraps nothing
+        try:
+            hooks.register_resolution_hook(name)
+        except ValueError:
+            return False
+        return True
+
+    assert any(overridable(name) for name in monokernels.FLAG_STEPS)
     assert callable(overrides.model_config_of) and callable(overrides.resolving_view)
 
 

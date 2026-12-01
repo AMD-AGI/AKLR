@@ -15,7 +15,15 @@
     },
     "n_slots": {
       "type": "var",
-      "description": "Rows of each KV cache, 16 a page."
+      "description": "Rows of the layer's KV caches, 16 a page."
+    },
+    "n_next_slots": {
+      "type": "var",
+      "description": "Rows of the next layer's KV caches."
+    },
+    "n_map_slots": {
+      "type": "var",
+      "description": "Rows of the slot table."
     },
     "max_blocks": {
       "type": "var",
@@ -450,27 +458,27 @@
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "n_slots - 1",
+        "hi": "min(n_next_slots, n_map_slots) - 1",
         "distinct": true
       },
       "description": "Each row's slot in the next layer's caches."
     },
     "swa_map": {
       "shape": [
-        "n_slots"
+        "n_map_slots"
       ],
       "dtype": "int64",
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "n_slots - 1",
+        "hi": "n_next_slots - 1",
         "distinct": true
       },
-      "description": "The sliding pool's row of each slot."
+      "description": "The sliding pool's row of each slot; read at slots alone."
     },
     "next_k_cache": {
       "shape": [
-        "n_slots",
+        "n_next_slots",
         "n_kv_heads",
         64
       ],
@@ -482,7 +490,7 @@
     },
     "next_v_cache": {
       "shape": [
-        "n_slots",
+        "n_next_slots",
         "n_kv_heads",
         64
       ],
@@ -547,6 +555,8 @@
         "n_rows": 8,
         "n_requests": 1,
         "n_slots": 1048576,
+        "n_next_slots": 1048576,
+        "n_map_slots": 1048576,
         "max_blocks": 8192,
         "n_positions": 4096
       },
@@ -562,6 +572,8 @@
         "n_rows": 16,
         "n_requests": 2,
         "n_slots": 1048576,
+        "n_next_slots": 1048576,
+        "n_map_slots": 1048576,
         "max_blocks": 8192,
         "n_positions": 4096
       },

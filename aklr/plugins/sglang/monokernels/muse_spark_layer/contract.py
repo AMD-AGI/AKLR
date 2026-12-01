@@ -102,7 +102,7 @@ def _kv_cache(description: str) -> TensorSpec:
 def _next_kv_cache(description: str) -> TensorSpec:
     return TensorSpec(
         description=description,
-        shape=("n_slots", "n_kv_heads", _HEAD_DIM),
+        shape=("n_next_slots", "n_kv_heads", _HEAD_DIM),
         dtype=_FP8,
         distribution=_FINITE,
         mutable=True,
@@ -150,8 +150,14 @@ MUSE_SPARK_LAYER = OpContract(
         "n_requests": axis("Requests of the step.", 1, 8, is_var=True),
         # the kernels read the caches and the rotary table through indices: any size serves
         "n_slots": axis(
-            "Rows of each KV cache, 16 a page.", 16, 2**30, multiple_of=16, is_var=True, any_size=True
+            "Rows of the layer's KV caches, 16 a page.", 16, 2**30, multiple_of=16, is_var=True, any_size=True
         ),
+        # SGLang keeps the full and the sliding layers' caches in pools of different sizes, and its slot
+        # table has a row a slot of the full pool and one more
+        "n_next_slots": axis(
+            "Rows of the next layer's KV caches.", 16, 2**30, multiple_of=16, is_var=True, any_size=True
+        ),
+        "n_map_slots": axis("Rows of the slot table.", 16, 2**30 + 17, is_var=True, any_size=True),
         "max_blocks": axis("Pages a request in the page table.", 1, 2**26, is_var=True, any_size=True),
         "n_positions": axis("Rows of the rotary table.", 1, 2**24, is_var=True, any_size=True),
         "model_dim": axis("Hidden size.", 64, 16384, multiple_of=64),
@@ -319,14 +325,15 @@ MUSE_SPARK_LAYER = OpContract(
             description="Each row's slot in the next layer's caches.",
             shape=("n_rows",),
             dtype=_INT64,
-            distribution=IntRangeDistribution(lo="0", hi="n_slots - 1", distinct=True),
+            distribution=IntRangeDistribution(lo="0", hi="min(n_next_slots, n_map_slots) - 1", distinct=True),
             shared=True,
         ),
         "swa_map": TensorSpec(
-            description="The sliding pool's row of each slot.",
-            shape=("n_slots",),
+            description="The sliding pool's row of each slot; read at slots alone.",
+            shape=("n_map_slots",),
             dtype=_INT64,
-            distribution=IntRangeDistribution(lo="0", hi="n_slots - 1", distinct=True),
+            # distinct, so the step's rows are: a draw has n_map_slots <= n_next_slots
+            distribution=IntRangeDistribution(lo="0", hi="n_next_slots - 1", distinct=True),
             lifetime="weight",
             shared=True,
         ),
