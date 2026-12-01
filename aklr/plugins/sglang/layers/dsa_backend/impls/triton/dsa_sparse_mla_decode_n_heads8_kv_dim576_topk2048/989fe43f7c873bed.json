@@ -98,10 +98,16 @@
       },
       "scalars": {
         "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 128,
+        "n_slots": 3799616
       },
-      "accuracy": "passed",
-      "speedup": 1.342,
-      "microseconds": 33.0
+      "scalars": {
+        "sm_scale": 0.0625
+      }
     },
     {
       "axes": {
@@ -110,10 +116,16 @@
       },
       "scalars": {
         "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 256,
+        "n_slots": 3799616
       },
-      "accuracy": "passed",
-      "speedup": 0.973,
-      "microseconds": 61.6
+      "scalars": {
+        "sm_scale": 0.0625
+      }
     }
   ],
   "layout_variants": {

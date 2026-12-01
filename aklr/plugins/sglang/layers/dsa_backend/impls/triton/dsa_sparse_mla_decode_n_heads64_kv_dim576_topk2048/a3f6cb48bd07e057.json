@@ -98,10 +98,16 @@
       },
       "scalars": {
         "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_slots": 3799616
       },
-      "accuracy": "passed",
-      "speedup": 2.164,
-      "microseconds": 19.0
+      "scalars": {
+        "sm_scale": 0.0625
+      }
     }
   ],
   "layout_variants": {
