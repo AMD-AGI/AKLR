@@ -19,6 +19,8 @@ from aklr.plugins.sglang.layers.sparse_mla import api
 
 HEADS, WIDTH, LATENT, TOPK, SLOTS = 2, 576, 512, 64, 128
 TARGET = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_tilelang"
+TRITON_DECODE = "sglang.srt.layers.attention.dsa_backend.DeepseekSparseAttnBackend._forward_triton_decode"
+ROUTES = {declared.target: declared.route for declared in hook.routes()}
 
 
 class Op:
@@ -66,6 +68,7 @@ def sglang(monkeypatch):
         module.__dict__.update(attrs)
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    monkeypatch.setattr(hook, "version", lambda dist: "0.5.23")
     return state
 
 
@@ -82,7 +85,7 @@ def call(backend, tokens):
     q_all = torch.randn(tokens, HEADS, WIDTH, dtype=torch.bfloat16)
     kv_cache = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
     page_table_1 = torch.randint(0, SLOTS, (tokens, TOPK), dtype=torch.int32)
-    output = api._forward_tilelang(backend, q_all, kv_cache, LATENT, page_table_1, 0.0625)
+    output = ROUTES[TARGET](backend, q_all, kv_cache, LATENT, page_table_1, 0.0625)
     return output, q_all, kv_cache, page_table_1
 
 
@@ -169,9 +172,8 @@ def test_the_triton_decode_route_reads_attn_dcp_size(sglang, monkeypatch):
     q = torch.zeros(2, HEADS, WIDTH, dtype=torch.float8_e4m3fn)
     kv_cache = torch.zeros(SLOTS, 1, WIDTH, dtype=torch.float8_e4m3fn)
     table = torch.zeros(2, TOPK, dtype=torch.int32)
+    triton_decode = ROUTES[TRITON_DECODE]
     args = (q[..., :LATENT], q[..., LATENT:], kv_cache, LATENT, table, 0.0625)
-    assert dsa_api._forward_triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
-    assert dsa_api._forward_triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (
-        FallbackReason.OUT_OF_CONTRACT
-    )
+    assert triton_decode(Backend([1, 1], 9000), *args).shape == (2, HEADS, LATENT)
+    assert triton_decode(Backend([1, 1], 9000, attn_dcp_size=2), *args) is (FallbackReason.OUT_OF_CONTRACT)
     assert len(decode.calls) == 1

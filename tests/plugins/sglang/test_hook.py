@@ -6,6 +6,7 @@
 import importlib
 import importlib.metadata
 import inspect
+import itertools
 import pkgutil
 import sys
 from types import ModuleType, SimpleNamespace
@@ -20,17 +21,83 @@ from aklr.core.platform.env import ENV_DISABLE, ENV_SGLANG_PLUGIN, ENV_TRACE
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 
-# at collection, as the plugin does at start-up: before any test empties hook._ROUTES
+# at collection, as the plugin does at start-up: importing an api module declares its routes
 for package in op_packages():
     if package.startswith("aklr.plugins.sglang."):
         importlib.import_module(f"{package}.api")
-DECLARED = list(hook._ROUTES)
-INSTALLED = "0.5.22"
+DECLARED = hook.routes()  # before any test declares its own
 
 
 def test_no_two_routes_take_one_target():
-    targets = [target for target, _, _ in DECLARED]
+    targets = [declared.target for declared in DECLARED]
     assert targets and len(set(targets)) == len(targets)
+
+
+def installed_sglang():
+    try:
+        return hook.sglang_version()
+    except importlib.metadata.PackageNotFoundError:
+        pytest.skip("sglang is not installed")
+
+
+def model_image_only(versions):
+    """A route declared only for development builds: a model image's sglang, where it was tested."""
+    return all(not v.startswith(("<", ">", "=", "!", "~")) and Version(v).is_devrelease for v in versions)
+
+
+def test_every_route_was_tested_on_the_installed_sglang():
+    """A new sglang image needs the routes adapted."""
+    installed = installed_sglang()
+    untested = [
+        declared.target
+        for declared in DECLARED
+        if not hook.sglang_version_matches(installed, declared.versions)
+        and not model_image_only(declared.versions)
+    ]
+    assert untested == []
+
+
+# aiter's options that pick a kernel's schedule, not its result
+SCHEDULING_OPTIONS = frozenset({"config", "kernel_type", "backend", "persistent"})
+
+
+def parameters(fn, *, defaults=True):
+    return [
+        (p.name, p.kind, *((p.default,) if defaults else ()))
+        for p in inspect.signature(fn).parameters.values()
+    ]
+
+
+@pytest.mark.parametrize("declared", DECLARED, ids=[declared.target for declared in DECLARED])
+def test_every_route_takes_its_targets_parameters(declared):
+    target, versions, route = declared
+    if not hook.sglang_version_matches(installed_sglang(), versions):
+        pytest.skip("declared for another sglang, which holds its target")
+    if not target.startswith("aiter."):
+        assert parameters(route) == parameters(pkgutil.resolve_name(target))
+        return
+    # A newer aiter than the installed one adds parameters at the end, which the route takes too.
+    aiters = pkgutil.resolve_name(target)
+    taken = parameters(aiters, defaults=False)
+    assert parameters(route, defaults=False)[: len(taken)] == taken
+    # Defaults that shape the result match, all but aiter's own types (enums the route modules cannot import) and
+    # the scheduling options the routes do not take.
+    routes = {p.name: p.default for p in inspect.signature(route).parameters.values()}
+    for p in inspect.signature(aiters).parameters.values():
+        if p.name not in SCHEDULING_OPTIONS and type(p.default).__module__ in (
+            "builtins",
+            "torch",
+            "inspect",
+        ):
+            assert routes[p.name] == p.default, p.name
+
+
+def test_routes_lists_a_route_as_it_was_declared():
+    def route(x):
+        return x
+
+    hook.sglang_route("aklr_test.listed", versions=("0.0.0.dev1",))(route)
+    assert hook.routes()[-1] == hook.Route("aklr_test.listed", ("0.0.0.dev1",), route)
 
 
 @pytest.mark.parametrize(
@@ -58,63 +125,6 @@ def test_deepseek_moe_hook_from_minimum_version(monkeypatch, installed, supporte
     assert any(name == target for name, _, _ in registered) is supported
 
 
-def installed_sglang():
-    try:
-        return hook.sglang_version()
-    except importlib.metadata.PackageNotFoundError:
-        pytest.skip("sglang is not installed")
-
-
-def model_image_only(versions):
-    """A route declared only for development builds: a model image's sglang, where it was tested."""
-    return all(not v.startswith(("<", ">", "=", "!", "~")) and Version(v).is_devrelease for v in versions)
-
-
-def test_every_route_was_tested_on_the_installed_sglang():
-    """A new sglang image needs the routes adapted."""
-    installed = installed_sglang()
-    untested = [
-        target
-        for target, versions, _ in DECLARED
-        if not hook.sglang_version_matches(installed, versions) and not model_image_only(versions)
-    ]
-    assert untested == []
-
-
-# aiter's options that pick a kernel's schedule, not its result
-_SCHEDULING_OPTIONS = frozenset({"config", "kernel_type", "backend", "persistent"})
-
-
-def parameters(fn, *, defaults=True):
-    return [
-        (p.name, p.kind, *((p.default,) if defaults else ()))
-        for p in inspect.signature(fn).parameters.values()
-    ]
-
-
-@pytest.mark.parametrize(("target", "versions", "route"), DECLARED, ids=[t for t, _, _ in DECLARED])
-def test_every_route_takes_its_targets_parameters(target, versions, route):
-    if not hook.sglang_version_matches(installed_sglang(), versions):
-        pytest.skip("declared for another sglang, which holds its target")
-    if not target.startswith("aiter."):
-        assert parameters(route) == parameters(pkgutil.resolve_name(target))
-        return
-    # A newer aiter than the installed one adds parameters at the end, which the route takes too.
-    aiters = pkgutil.resolve_name(target)
-    taken = parameters(aiters, defaults=False)
-    assert parameters(route, defaults=False)[: len(taken)] == taken
-    # Defaults that shape the result match, all but aiter's own types (enums the route modules cannot import) and
-    # the scheduling options the routes do not take.
-    routes = {p.name: p.default for p in inspect.signature(route).parameters.values()}
-    for p in inspect.signature(aiters).parameters.values():
-        if p.name not in _SCHEDULING_OPTIONS and type(p.default).__module__ in (
-            "builtins",
-            "torch",
-            "inspect",
-        ):
-            assert routes[p.name] == p.default, p.name
-
-
 @pytest.mark.parametrize(
     ("installed", "release"),
     [("0.5.22+rocm7.0", "0.5.22"), ("0.5.22.dev20260906+g5bebe7a", "0.5.22.dev20260906")],
@@ -130,40 +140,45 @@ def original(x):
 
 
 TARGET = f"{__name__}.original"
+_VERSIONS = itertools.count()
+
+
+class _Hooks:
+    """What install() hooks on a sglang of a version no other route is declared for, as sglang's
+    HookRegistry records it: routes declare for the process, so a version of its own keeps a test's apart."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.installed = f"0.0.{next(_VERSIONS)}"
+        self.registered: list[tuple] = []
+        registry = ModuleType("sglang.srt.plugins.hook_registry")
+        registry.HookType = SimpleNamespace(AROUND="around")
+        registry.HookRegistry = SimpleNamespace(register=lambda *args: self.registered.append(args))
+        monkeypatch.setitem(sys.modules, registry.__name__, registry)
+        monkeypatch.setattr(hook, "version", lambda dist: self.installed)
+
+    def declare(self, route, target: str = TARGET, **options):
+        return hook.sglang_route(target, versions=(self.installed,), **options)(route)
+
+    def install(self):
+        """The wrapper install() hooks TARGET with."""
+        hook.install()
+        (around,) = [w for t, w, kind in self.registered if t == TARGET and kind == "around"]
+        return around
 
 
 @pytest.fixture
 def hooks(monkeypatch):
-    """No route declared; what install() hooks, as sglang's HookRegistry records it."""
-    registered = []
-    registry = ModuleType("sglang.srt.plugins.hook_registry")
-    registry.HookType = SimpleNamespace(AROUND="around")
-    registry.HookRegistry = SimpleNamespace(register=lambda *args: registered.append(args))
-    monkeypatch.setitem(sys.modules, registry.__name__, registry)
-    monkeypatch.setattr(hook, "_ROUTES", [])
-    monkeypatch.setattr(hook, "sglang_version", lambda: INSTALLED)
-    return registered
-
-
-def declare(route):
-    hook.sglang_route(TARGET, versions=(INSTALLED,))(route)
-
-
-def wrapper(hooks):
-    (around,) = [w for t, w, kind in hooks if t == TARGET and kind == "around"]
-    return around
+    return _Hooks(monkeypatch)
 
 
 def test_a_route_serves(hooks):
-    declare(lambda x: f"aklr({x})")
-    hook.install()
-    assert wrapper(hooks)(original, 1) == "aklr(1)"
+    hooks.declare(lambda x: f"aklr({x})")
+    assert hooks.install()(original, 1) == "aklr(1)"
 
 
 def test_a_fallback_reason_runs_sglang(hooks):
-    declare(lambda x: FallbackReason.NOT_MEASURED)
-    hook.install()
-    assert wrapper(hooks)(original, 1) == "sglang(1)"
+    hooks.declare(lambda x: FallbackReason.NOT_MEASURED)
+    assert hooks.install()(original, 1) == "sglang(1)"
 
 
 @pytest.mark.parametrize(
@@ -171,10 +186,8 @@ def test_a_fallback_reason_runs_sglang(hooks):
 )
 def test_trace_names_the_route_and_its_result_once(hooks, monkeypatch, caplog, mode, is_traced):
     monkeypatch.setenv(ENV_TRACE, mode)
-    route = lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED
-    declare(route)
-    hook.install()
-    around = wrapper(hooks)
+    route = hooks.declare(lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED)
+    around = hooks.install()
     assert [around(original, x) for x in (1, 1, 0, 0)] == ["aklr(1)", "aklr(1)", "sglang(0)", "sglang(0)"]
     lines = [r.message for r in caplog.records if r.name == "aklr.trace.plugin"]
     if not is_traced:
@@ -192,29 +205,29 @@ def test_a_raising_route_raises(hooks):
     def boom(x):
         raise RuntimeError("boom")
 
-    declare(boom)
-    hook.install()
+    hooks.declare(boom)
+    around = hooks.install()
     with pytest.raises(RuntimeError, match="boom"):
-        wrapper(hooks)(original, 1)
+        around(original, 1)
 
 
 def test_a_route_untested_on_the_installed_sglang_is_neither_resolved_nor_hooked(hooks):
-    hook.sglang_route(f"{__name__}.missing", versions=("0.5.21",))(lambda x: x)
+    hook.sglang_route(f"{__name__}.missing", versions=("0.0.0.dev0",))(lambda x: x)
     hook.install()
-    assert hooks == []
+    assert hooks.registered == []
 
 
 def test_a_target_that_does_not_resolve_raises(hooks):
-    hook.sglang_route(f"{__name__}.missing", versions=(INSTALLED,))(lambda x: x)
-    with pytest.raises((AttributeError, ImportError)):
+    hooks.declare(lambda x: x, f"{__name__}.missing")
+    with pytest.raises(AttributeError, match="missing"):
         hook.install()
 
 
 def test_a_target_in_a_package_that_is_not_installed_is_left_unhooked(hooks, caplog):
-    hook.sglang_route("aklr_absent_package.fused_moe.fused_moe", versions=(INSTALLED,))(lambda x: x)
-    declare(lambda x: f"aklr({x})")
-    hook.install()
-    assert [t for t, *_ in hooks] == [TARGET]
+    hooks.declare(lambda x: x, "aklr_absent_package.fused_moe.fused_moe")
+    hooks.declare(lambda x: f"aklr({x})")
+    hooks.install()
+    assert [t for t, *_ in hooks.registered] == [TARGET]
     assert "aklr_absent_package.fused_moe.fused_moe (aklr_absent_package is not installed)" in caplog.text
 
 
@@ -225,46 +238,41 @@ def test_a_target_whose_module_needs_a_missing_part_of_an_installed_package_rais
         "import json.aklr_absent_part\n\ndef f(x):\n    return x\n"
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    hook.sglang_route("aklr_test_needs_json_part.f", versions=(INSTALLED,))(lambda x: x)
+    hooks.declare(lambda x: x, "aklr_test_needs_json_part.f")
     with pytest.raises(ModuleNotFoundError, match="json.aklr_absent_part"):
         hook.install()
 
 
+@pytest.fixture
+def compiler():
+    """Dynamo with nothing compiled, before the test and after it."""
+    torch.compiler.reset()
+    yield
+    torch.compiler.reset()
+
+
+def sglangs(x):
+    return x * 2
+
+
+@pytest.mark.usefixtures("compiler")
 def test_inside_a_compiled_region_the_route_is_not_traced(hooks):
     traced = []
-    declare(lambda x: traced.append(x) or x + 10)
-    hook.install()
-    around = wrapper(hooks)
-
-    def sglangs(x):
-        return x * 2
-
-    torch._dynamo.reset()
-    try:
-        compiled = torch.compile(lambda x: around(sglangs, x), backend="eager")
-        assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 2.0))
-    finally:
-        torch._dynamo.reset()
+    hooks.declare(lambda x: traced.append(x) or x + 10)
+    around = hooks.install()
+    compiled = torch.compile(lambda x: around(sglangs, x), backend="eager")
+    assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 2.0))
     assert traced == []
     assert torch.equal(around(sglangs, torch.ones(2)), torch.full((2,), 11.0))
 
 
-def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks, monkeypatch):
+@pytest.mark.usefixtures("compiler")
+def test_inside_a_compiled_region_an_eager_route_serves_outside_the_graph(hooks):
     served = []
-    monkeypatch.setattr(hook, "_EAGER", set())
-    hook.sglang_route(TARGET, versions=(INSTALLED,), eager=True)(lambda x: served.append(x) or x + 10)
-    hook.install()
-    around = wrapper(hooks)
-
-    def sglangs(x):
-        return x * 2
-
-    torch._dynamo.reset()
-    try:
-        compiled = torch.compile(lambda x: around(sglangs, x), backend="eager")
-        assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 11.0))
-    finally:
-        torch._dynamo.reset()
+    hooks.declare(lambda x: served.append(x) or x + 10, eager=True)
+    around = hooks.install()
+    compiled = torch.compile(lambda x: around(sglangs, x), backend="eager")
+    assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 11.0))
     assert len(served) == 1
 
 

@@ -887,6 +887,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # GLM-5.3's block-fp8 qkv_a projection shrunk the same way, its weight preshuffled as sglang
+    # holds it for aiter's GEMM
+    PointSpec(
+        contract_id="mla_qkv_a_norm_fp8@1.0",
+        axes={
+            "n_tokens": 4,
+            "hidden_dim": 512,
+            "q_lora_rank": 512,
+            "kv_lora_rank": 128,
+            "latent_dim": 704,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w_qkv_a": "float8_e4m3fn",
+            "w_qkv_a_scale": "float32",
+            "q_norm_weight": "bfloat16",
+            "kv_norm_weight": "bfloat16",
+            "q_latent": "bfloat16",
+            "q_fp8": "float8_e4m3fn",
+            "q_scale": "float32",
+            "kv_latent": "bfloat16",
+            "k_rope": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     PointSpec(
         contract_id="mla_v_absorb@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
@@ -1158,62 +1184,4 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
-)
-# test_backend_matches_reference's: aiter runs Kimi-K3's latent MoE only at the expert shapes it has
-# tuned (kimik3_a8w4_tuned_fmoe.csv), any other on a CK build that has no SiTU; the glm53 layers'
-# baselines sum over a TP group of more than one rank (sglang's fused all-reduce + RMSNorm), which a
-# small Point's one rank has not
-_TP_GROUP_ONLY = frozenset(
-    {"glm53_moe_layer@1.0", "glm53_moe_index_layer@1.0", "glm53_dense_index_layer@1.0"}
-)
-BACKEND_POINTS: tuple[PointSpec, ...] = tuple(
-    point.model_copy(update={"axes": {**point.axes, "latent_dim": 3584, "n_routed": 896, "inter_dim": 384}})
-    if point.contract_id == "kimi_k3_latent_moe@1.0"
-    else point
-    for point in SMALL_POINTS
-    if point.contract_id not in _TP_GROUP_ONLY
-)
-# whose baseline runs only on gfx950
-GFX950_CONTRACT_IDS = frozenset(
-    {
-        "add_attn_res@1.0",
-        "attn_res@1.0",
-        "deepseek_v2_fp8_moe@1.0",
-        "deepseek_v2_mxfp4_moe@1.0",
-        "dsa_indexer_key_prepare@1.0",
-        "dsa_indexer_prepare@1.0",
-        "dsa_indexer_writer_prepare@1.0",
-        "dsa_sparse_mla_decode@1.0",
-        "dsa_sparse_mla_prefill@1.0",
-        "dsa_topk_transform@1.0",
-        "gdn_prefill_group_fp8_quant@1.0",
-        "gdn_prefill@1.0",
-        "kimi_k3_latent_moe@1.0",
-        "kimi_k3_mla_decode@1.0",
-        "kimi_k3_mla_prefill_gate@1.0",
-        "kimi_k3_mla_vc_output_gate@1.0",
-        "minimax_m2_fp8_moe@1.0",
-        "minimax_m2_mxfp4_moe@1.0",
-        "qwen2_moe_fp8_experts@1.0",
-        "qwen2_moe_fp8_router_experts@1.0",
-        "qwen2_moe_mxfp4_moe@1.0",
-        "qwen2_moe_mxfp4_router_experts@1.0",
-        "qwen2_moe_router@1.0",
-        "sparse_mla_verify@1.0",
-        "qwen3_moe_fp8_moe@1.0",
-        "gdn_decode_group_fp8_quant@1.0",
-        "qwen3_next_gdn_prefill_group_fp8_quant@1.0",
-        "qwen3_next_gdn_decode_group_fp8_quant@1.0",
-        "gated_attention_decode_group_fp8_quant@1.0",
-        "qwen3_next_gated_attention_decode_group_fp8_quant@1.0",
-        "gated_attention_decode@1.0",
-        "gated_attention_prefill_group_fp8_quant@1.0",
-        "gated_attention_prefill@1.0",
-        "mla_qkv_a_norm@1.0",
-        "kda_chain_verify_ring@1.0",
-        "deepseek_v4_router@1.0",
-        "glm53_head@1.0",
-        "glm53_nextn_entry@1.0",
-        "glm53_embed@1.0",
-    }
 )

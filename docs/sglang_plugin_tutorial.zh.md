@@ -105,13 +105,7 @@ PointSpec(
 ),
 ```
 
-由于该算子的 baseline 仅支持在 gfx950 上运行，还需将其 contract ID 加入同一文件的 `GFX950_CONTRACT_IDS`。随后更新 `tests/plugins/sglang/names.txt`：
-
-```bash
-AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/provider/test_contracts.py
-```
-
-route 无需单独编写挂载测试：`tests/plugins/sglang/test_hook.py` 会自动校验每个 route，确认其目标函数在当前安装的 SGLang 中存在、参数签名一致，且未被其他 route 重复替换。
+kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由下一步的 validation 检查。
 
 ### 6. 编写 kernel 并验证
 
