@@ -84,5 +84,5 @@ def one_line(text: str, limit: int = 200) -> str:
 def schema_short_name(schema_path: str) -> str:
     match = SCHEMA_PATH_PATTERN.fullmatch(schema_path)
     if match is None:
-        return escape(schema_path)
-    return escape(f"{match['language']}/{match['name']}/{match['uuid'][:8]}")
+        return schema_path
+    return f"{match['language']}/{match['name']}/{match['uuid'][:8]}"
