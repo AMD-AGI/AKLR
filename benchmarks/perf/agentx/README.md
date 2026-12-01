@@ -56,7 +56,7 @@ Notes:
 
 ### 1.3 Scheduled Runs
 
-Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable the weekly schedule. Scheduled runs use the default branch and its recipe files.
+Set the repository variable `AKLR_AGENTX_SCHEDULE_ENABLED` to `true` to enable scheduled runs. `AKLR_AGENTX_SCHEDULE_CRON` is the time, in GitHub Actions' five-field cron (minute hour day-of-month month day-of-week, UTC); when unset it is `0 2 * * 6` (02:00 UTC on Saturdays).
 
 | Trigger | Model / target scope | Points | Duration per AKLR off/on measurement | Publish Pages |
 | --- | --- | --- | --- | --- |
@@ -343,6 +343,7 @@ The script downloads the Linux x64 runner, registers it with `config.sh --unatte
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | Yes | Absolute path to the weights hub on the runner, such as `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | To enable scheduled runs | Set to the string `true`; controls scheduled triggers only, independently of manual or PR label triggers |
+| `AKLR_AGENTX_SCHEDULE_CRON` | Optional | Five-field cron, UTC, such as `0 2 * * 6`. When unset, 02:00 UTC on Saturdays |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | To hide the AgentX section | Set to `false` (any case) to omit the AgentX section from the deployed site. Unset or any other value shows it. |
 
 The selected target's `runner_label` in `agentx.yaml` must match registration's `--label`; both are `conductor-mi355x` in this example.

@@ -53,7 +53,7 @@ flowchart TD
 
 ### 1.3 定时运行
 
-将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true`，即可启用每周定时运行。定时使用默认分支及其 recipe 文件。
+将仓库变量 `AKLR_AGENTX_SCHEDULE_ENABLED` 设为 `true` 即可启用定时。时刻由 `AKLR_AGENTX_SCHEDULE_CRON` 指定，语法与 GitHub Actions 的 5 段 cron 相同（分 时 日 月 周，UTC）；未设置时为 `0 2 * * 6`（每周六 02:00 UTC）。
 
 | 触发方式 | 模型 / target 范围 | 测量点 | AKLR off/on 每次测量时长 | 发布 Pages |
 | --- | --- | --- | --- | --- |
@@ -340,6 +340,7 @@ unset RUNNER_TOKEN
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_AGENTX_SCHEDULE_CRON` | 可选 | 5 段 cron，UTC，例如 `0 2 * * 6`。未设置时每周六 02:00 UTC |
 | `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
 所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。
