@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+import sys
+from types import ModuleType, SimpleNamespace
+
 import pytest
 import torch
 
+from aklr.core.platform.device import DeviceTarget
+from aklr.plugins.vllm.models.muse_spark import configuration
 from aklr.plugins.vllm.models.muse_spark.qkvo import supports_qkvo
 
 
@@ -32,8 +37,6 @@ def test_only_verified_dense_native_points_are_selected(
 
 @pytest.mark.parametrize("selected_rows", [(8, 256), ()])
 def test_qualified_rows_require_aklr_selection(selected_rows):
-    from types import SimpleNamespace
-
     from aklr.plugins.vllm.models.muse_spark.qkvo import qualified_rows
 
     def explain(op, x, weight):
@@ -53,42 +56,80 @@ def test_qualified_rows_require_aklr_selection(selected_rows):
     assert qualified_rows(SimpleNamespace(explain=explain), weight) == frozenset(selected_rows)
 
 
-@pytest.mark.gfx950
-def test_muse_layers_use_only_provider_qualified_rows(monkeypatch):
-    from types import SimpleNamespace
+class FakeTensor:
+    """What the route reads of a GPU tensor: the GPU and its driver are the boundary this test replaces."""
 
-    import aiter
-    from aiter import tuned_gemm
-    from vllm.model_executor.layers.linear import UnquantizedLinearMethod
-    from vllm.models.muse_spark.amd.model import MuseSparkAttention
+    device = SimpleNamespace(type="cuda")
+    dtype = torch.bfloat16
 
-    from aklr.plugins.vllm.models.muse_spark.qkvo import configure_qkvo
+    def __init__(self, *shape):
+        self.shape, self.ndim = shape, len(shape)
 
-    # The AITER interface is external. Exercise the real vLLM layer methods and GPU tensors.
+    def is_contiguous(self):
+        return True
+
+    def new_empty(self, shape):
+        return FakeTensor(*shape)
+
+
+@pytest.fixture
+def muse_worker(monkeypatch):
+    """A Muse Spark TP8 worker on MI355X whose attention holds vLLM's unquantized QKV and output layers, with
+    aiter selecting AKLR's kernel for the QKV projection at 8 rows only; and the calls of aiter's GEMM."""
     calls = []
 
-    def gemm(x, w):
-        calls.append(x.shape[0])
-        return torch.nn.functional.linear(x, w)
+    def native(layer, x, weight, bias):
+        return "native"
 
-    def explain(op, x, w):
+    class UnquantizedLinearMethod:
+        _gemm_impl = staticmethod(native)
+
+        def apply(self, layer, x, bias=None):
+            return self._gemm_impl(layer, x, layer.weight, bias)
+
+    class MuseSparkAttention(torch.nn.Module):
+        pass
+
+    def explain(op, x, weight):
         assert op == "gemm_a16w16"
-        choice = w.shape[0] == 2304 and x.shape[0] == 8
-        return SimpleNamespace(
-            decision=SimpleNamespace(
-                route="provider" if choice else "native", provider="aklr" if choice else None
-            )
+        chosen = weight.shape[0] == 2304 and x.shape[0] == 8
+        decision = SimpleNamespace(
+            route="provider" if chosen else "native", provider="aklr" if chosen else None
         )
+        return SimpleNamespace(decision=decision)
 
-    plugin = SimpleNamespace(status=lambda: {"routed_ops": {"gemm_a16w16": {}}}, explain=explain)
-    monkeypatch.setattr(aiter, "plugin", plugin, raising=False)
-    monkeypatch.setattr(tuned_gemm, "gemm_a16w16", gemm)
-    model = MuseSparkAttention.__new__(MuseSparkAttention)
-    torch.nn.Module.__init__(model)
-    model.qkv_proj = torch.nn.Linear(8192, 2304, bias=False, device="cuda", dtype=torch.bfloat16)
-    model.o_proj = torch.nn.Linear(1024, 8192, bias=False, device="cuda", dtype=torch.bfloat16)
+    modules = {
+        "aiter": {},
+        "aiter.plugin": {"status": lambda: {"routed_ops": {"gemm_a16w16": {}}}, "explain": explain},
+        "aiter.tuned_gemm": {"gemm_a16w16": lambda x, w: calls.append(x.shape[0]) or "aiter"},
+        "vllm": {},
+        "vllm.model_executor": {},
+        "vllm.model_executor.layers": {},
+        "vllm.model_executor.layers.linear": {"UnquantizedLinearMethod": UnquantizedLinearMethod},
+        "vllm.model_executor.layers.utils": {"rocm_unquantized_gemm": native},
+        "vllm.models": {},
+        "vllm.models.muse_spark": {},
+        "vllm.models.muse_spark.amd": {},
+        "vllm.models.muse_spark.amd.model": {"MuseSparkAttention": MuseSparkAttention},
+    }
+    for name, attrs in modules.items():
+        module = ModuleType(name)
+        module.__path__ = []
+        vars(module).update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+        parent, _, child = name.rpartition(".")
+        if parent:
+            monkeypatch.setattr(sys.modules[parent], child, module, raising=False)
+    monkeypatch.setattr(configuration, "version", lambda name: "0.34.0+rocm100")
+    monkeypatch.setattr(
+        DeviceTarget, "current", classmethod(lambda cls: DeviceTarget(arch="gfx950", hardware="MI355X"))
+    )
+    attention = MuseSparkAttention()
     original = UnquantizedLinearMethod()
-    model.qkv_proj.quant_method = model.o_proj.quant_method = original
+    for role, shape in (("qkv_proj", (2304, 8192)), ("o_proj", (8192, 1024))):
+        layer = torch.nn.Module()
+        layer.weight, layer.quant_method = FakeTensor(*shape), original
+        attention.add_module(role, layer)
     parallel = SimpleNamespace(
         tensor_parallel_size=8,
         pipeline_parallel_size=1,
@@ -106,18 +147,18 @@ def test_muse_layers_use_only_provider_qualified_rows(monkeypatch):
         model_config=SimpleNamespace(hf_text_config=SimpleNamespace(model_type="muse_spark_text")),
     )
     worker = SimpleNamespace(
-        rank=0, vllm_config=config, model_runner=SimpleNamespace(get_model=lambda: model)
+        rank=0, vllm_config=config, model_runner=SimpleNamespace(get_model=lambda: attention)
     )
-    configure_qkvo(worker)
-    assert model.o_proj.quant_method is original
-    assert model.qkv_proj.quant_method is not original
-    for m in (8, 128, 384):
-        x = torch.ones((m, 8192), dtype=torch.bfloat16, device="cuda")
-        out = model.qkv_proj.quant_method.apply(model.qkv_proj, x)
-        expected = (
-            torch.nn.functional.linear(x, model.qkv_proj.weight)
-            if m == 8
-            else original.apply(model.qkv_proj, x)
-        )
-        assert torch.equal(out, expected)
-    assert calls == [8]
+    return SimpleNamespace(worker=worker, attention=attention, original=original, calls=calls)
+
+
+def test_muse_layers_use_only_provider_qualified_rows(muse_worker):
+    from aklr.plugins.vllm.models.muse_spark.qkvo import configure_qkvo
+
+    configure_qkvo(muse_worker.worker)
+    qkv, o = muse_worker.attention.qkv_proj, muse_worker.attention.o_proj
+    assert o.quant_method is muse_worker.original
+    assert qkv.quant_method is not muse_worker.original
+    served = [qkv.quant_method.apply(qkv, FakeTensor(m, 8192)) for m in (8, 128, 384)]
+    assert served == ["aiter", "native", "native"]
+    assert muse_worker.calls == [8]
