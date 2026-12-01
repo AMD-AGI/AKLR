@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+"""The launch's entry function."""
+
 from __future__ import annotations
 
 from aklr.core.runtime.dispatch import api
-from aklr.plugins.sglang.models.muse_spark_layer.contract import MUSE_SPARK_LAYER
+from aklr.plugins.sglang.monokernels.muse_spark_layer.contract import MUSE_SPARK_LAYER
 
 __all__ = ["muse_spark_layer"]
 

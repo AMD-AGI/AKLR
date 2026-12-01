@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
+"""Muse Spark's launch on one rank of the TP group: ``muse_spark_layer``, a decoder layer from its projected
+queries to the next layer's. It has ``ranks="tp_size"``, as ``glm53``'s: every rank of the group calls it once
+a step, and its sums run over the group in rank order. Unlike ``glm53``'s, the ranks pass the same values for
+the inputs declared ``shared`` (the residual stream and the replicated weights)."""
+
 from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
@@ -25,8 +30,8 @@ from aklr.core.contract.spec import (
     axis,
     derived_axis,
 )
-from aklr.plugins.sglang.models.muse_spark_layer.baseline import MuseSparkLayerBaseline
-from aklr.plugins.sglang.models.muse_spark_layer.reference import MuseSparkLayerReference
+from aklr.plugins.sglang.monokernels.muse_spark_layer.baseline import MuseSparkLayerBaseline
+from aklr.plugins.sglang.monokernels.muse_spark_layer.reference import MuseSparkLayerReference
 
 __all__ = ["CONTRACTS", "MUSE_SPARK_LAYER"]
 
