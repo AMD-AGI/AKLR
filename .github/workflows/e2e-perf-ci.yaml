@@ -149,7 +149,8 @@ jobs:
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
           python3 -m e2e_perf plan --models "$MODELS" --frameworks "$FRAMEWORKS" \
-            --commit "$GITHUB_SHA" --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
+            --commit "$GITHUB_SHA" --gpu-runner aklr-safe \
+            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
             ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
             ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
             ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
@@ -207,8 +208,8 @@ jobs:
             echo "E2E_PLAN=$(base64 -w0 "$plan/plan.json")"
             echo "E2E_EXECUTION=$(base64 -w0 "$plan/execution.json")"
           } >> "$GITHUB_ENV"
-      # The pod checks out this commit, installs AKLR into the image as it ships and measures, reading
-      # the weights from the workspace storage, mounted read-only.
+      # The pod checks out this commit, installs AKLR into the image as it ships and measures as the Docker
+      # launcher's container does, reading the weights from the workspace storage, mounted read-only.
       - name: Measure one group on SaFE, AKLR off then on
         id: safe
         working-directory: .
@@ -242,7 +243,7 @@ jobs:
           scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
-          (cd benchmarks/perf && python3 -m e2e_perf sweep --plan "$state/plan.json" \
+          (cd benchmarks/perf && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
           # The reports return through the pod's log, which the node rotates past about 10 MiB: past
           # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.

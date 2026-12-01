@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import plan
+from e2e_perf import launcher, plan
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_json
@@ -84,6 +84,7 @@ def test_only_the_changed_group_runs(tmp_path):
     "change",
     [
         {"aklr_sha": "d" * 40},
+        {"gpu_runner": "aklr-safe"},
         {"image": "example.invalid/x@sha256:" + "e" * 64},
         {"recipe": {"launch": {"command": ["other"]}}},
         {"workloads": [{"id": "8k1k", "isl": 4096}]},
@@ -95,6 +96,7 @@ def test_only_the_changed_group_runs(tmp_path):
 def test_run_key_changes_with_every_input(change):
     base = {
         "aklr_sha": COMMIT,
+        "gpu_runner": "aklr-gpu",
         "image": "example.invalid/x@sha256:" + "a" * 64,
         "recipe": {"launch": {"command": ["sglang"]}},
         "workloads": [{"id": "8k1k", "isl": 8192}],
@@ -120,18 +122,12 @@ def test_a_missing_recipe_fails_only_its_group(tmp_path, monkeypatch):
 
 
 def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
-    """The recipe names the AITER its two modes serve on; the SaFE pod hands it to the install script."""
+    """The recipe names the AITER its two modes serve on; the launcher hands it to the install script."""
     run_plan(tmp_path)
     for framework in ("vllm", "sglang"):
         spec = read_json(tmp_path / f"plan/models/kimik3-fp4/targets/mi355x/frameworks/{framework}/plan.json")
         assert spec["recipe"]["aiter"] == "stack"
-    steps = {step.get("name"): step for step in e2e_workflow()["jobs"]["sweep"]["steps"]}
-    assert (
-        """E2E_AITER=$(jq -er '.recipe.aiter // "image"'"""
-        in steps["Hand the group to its SaFE workload"]["run"]
-    )
-    measure = steps["Measure one group on SaFE, AKLR off then on"]["run"]
-    assert 'install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER"' in measure
+    assert 'scripts/install_aklr.sh /e2e/cache "$E2E_FRAMEWORK" "$E2E_AITER"' in launcher.CONTAINER_COMMAND
     glm = read_json(tmp_path / "plan/models/glm52-fp8/targets/mi355x/frameworks/sglang/plan.json")
     assert "aiter" not in glm["recipe"]  # the image's own
 

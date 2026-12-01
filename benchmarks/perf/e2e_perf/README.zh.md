@@ -81,20 +81,44 @@ flowchart TD
 # 从仓库根目录开始
 cd benchmarks/perf
 python3 -m pip install pyyaml==6.0.3
-python3 -m e2e_perf plan --help
+python3 -m e2e_perf pipeline --help
 ```
 
 | 子命令 | 用途 |
 | --- | --- |
+| `pipeline` | 单个模型/target/框架一键 plan → sweep → report → 清理 |
 | `plan` | 选择测试组、计算 run key、跳过未变化的组，为每组写出 `plan.json`，并生成 `manifest.json` |
-| `sweep` | 测量一组，依次测 AKLR off 和 on：在该组固定版本的镜像中运行，当前 checkout 已由 `scripts/install_aklr.sh` 装好；CI 在该组的 SaFE pod 里运行它。每种模式启动服务前，等到 `amd-smi` 显示所有 GPU 的显存利用率都为 0%；超过 300 秒则中止 |
+| `sweep` | 在固定版本的 Docker 镜像中测量一组：用 `scripts/install_aklr.sh` 安装当前 checkout，然后依次测 AKLR off 和 on。每种模式启动服务前，等到 `amd-smi` 显示所有 GPU 的显存利用率都为 0%；超过 300 秒则中止 |
 | `report` | 配对 AKLR off/on 测点，生成总览、每个已测组的页面和 `manifest.json` |
 | `publish` | 把 `report` 生成的站点合并进 `site-data` checkout 的 `e2e/`（见 1.4 节） |
 | `rerender` | 用本 checkout 的代码，根据 `site-data` checkout 中 `e2e/` 已有的结果重新生成页面 |
 
-### 2.2 分阶段测试
+### 2.2 使用 pipeline 一键测试
 
-`plan` 和 `report` 在哪里都能运行。`sweep` 要在 CI 的 SaFE pod 那样的环境中运行：使用该组固定版本的镜像（其 `plan.json` 中的 `image.run`），在匹配的 8 卡节点上，先执行 `scripts/install_aklr.sh <cache> <framework> <aiter>` 并 source `<cache>/aklr.env`，再让 `HF_HUB_CACHE` 指向存有固定版本权重 snapshot 的 HF hub 缓存。plan 与 sweep 必须使用同一 `--run-id`。
+`pipeline` 每次只测试一个模型/target/框架，必须使用 `--model <id>`, `--commit` 是要测量的 AKLR commit。以下示例假定固定版本权重 snapshot 已经放在 `/data/hf/hub`。
+
+```bash
+python3 -m e2e_perf pipeline \
+  --model glm52-fp4 \
+  --framework sglang \
+  --commit "$(git rev-parse HEAD)" \
+  --hub /data/hf/hub \
+  --out /data/e2e/local-001
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--config` | 自定义 YAML 路径；默认使用本目录的 `e2e.yaml` |
+| `--model` | 必填，模型 ID |
+| `--target` | target ID；仅当模型只有一个 target 时可省略 |
+| `--framework` | `sglang` 或 `vllm`；仅当该 target 只有一个框架时可省略 |
+| `--commit` | 必填，要测量的 AKLR commit；计入 run key |
+| `--hub` | 必填，主机上的 HF hub 缓存，只读挂载并离线使用 |
+| `--out` | 必填，新的运行目录，内含 `plan/`、`results/` 和 `site/` |
+
+### 2.3 分阶段测试
+
+以下示例假定固定版本权重 snapshot 已经放在 `/data/hf/hub`。运行、work 和 cache 目录必须位于源码 checkout 之外；plan 与 sweep 必须使用同一 `--run-id`。
 
 ```bash
 python3 -m e2e_perf plan \
@@ -106,6 +130,7 @@ python3 -m e2e_perf plan \
 
 python3 -m e2e_perf sweep \
   --plan /data/e2e/local-001/plan/models/glm52-fp4/targets/mi355x/frameworks/sglang/plan.json \
+  --hub /data/hf/hub \
   --run-id local-001 \
   --out /data/e2e/local-001/results/models/glm52-fp4/targets/mi355x/frameworks/sglang
 
@@ -120,16 +145,18 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | 自定义 YAML 路径；默认使用本目录的 `e2e.yaml` |
 | `plan` | `--models` / `--frameworks` | 逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填，要测量的 AKLR commit；计入 run key |
+| `plan` | `--gpu-runner` | `aklr-gpu`（默认，Docker sweep）或 `aklr-safe`（CI 的 SaFE pod），负责测量的后端；计入 run key |
 | `plan` | `--latest` | `site-data` 的 `e2e/latest.json`；文件不存在或为空视为尚无已发布结果 |
 | `plan` | `--force` | 测量所有选中的组，不跳过任何组 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |
 | `plan` | `--pr-comments` / `--allowlist` / `--manual-actor` / `--manual-ref` | CI 授权用（见 1.1、1.2 节）；`--allowlist` 默认 `../allowlist.yaml` |
 | `sweep` | `--plan` / `--out` | 必填，单个组的 `plan.json` 及其结果目录 |
-| `sweep` | `--work` | 工作目录；默认 `<out>/work` |
+| `sweep` | `--hub` | 主机上的 HF hub 缓存，只读挂载并离线使用 |
+| `sweep` | `--cache` / `--work` | 主机上的 kernel 缓存与工作目录；默认 `<out>/cache` 与 `<out>/work` |
 | `sweep` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local`；须与 plan 一致，report 才接受结果 |
 | `report` | `--run-url` | 页面中显示的 CI 运行链接 |
 
-### 2.3 输出目录
+### 2.4 输出目录
 
 ```text
 <run>/
@@ -137,8 +164,10 @@ python3 -m e2e_perf report \
 │   ├── manifest.json
 │   └── models/<model-id>/targets/<target-id>/frameworks/<framework>/plan.json
 ├── results/models/<model-id>/targets/<target-id>/frameworks/<framework>/
-│   ├── install.log            # CI 中 scripts/install_aklr.sh 的输出
+│   ├── launcher.log
+│   ├── install.log
 │   ├── results.json
+│   ├── cache/                 # 默认 --cache
 │   ├── work/                  # 默认 --work；存放固定版本的 InferenceX 客户端
 │   └── attempts/<attempt-id>/<mode>/
 │       ├── server.log
@@ -226,7 +255,7 @@ models:
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
 | `notes` | 命令来源及所做的修改 |
 
-recipe、权重、workload 或客户端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
+recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
 
 ## 4. 仓库设置
 

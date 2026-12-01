@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Measure one planned group where AKLR is installed: in its SaFE pod, after scripts/install_aklr.sh."""
+"""Measure one planned group in its verified Docker image."""
 
 from __future__ import annotations
 
@@ -50,6 +50,8 @@ def summarize(out: Path, exit_code: int) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m e2e_perf sweep", description=__doc__)
     parser.add_argument("--plan", type=Path, help="plan.json of one group; required unless --summarize")
+    parser.add_argument("--hub", type=Path, help="host HF hub cache; required unless --in-container")
+    parser.add_argument("--in-container", action="store_true", help="measure inside the prepared container")
     parser.add_argument(
         "--summarize",
         type=int,
@@ -57,15 +59,22 @@ def main(argv: list[str] | None = None) -> int:
         help="only summarize the results in --out, measured elsewhere (on SaFE) with this exit code",
     )
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--work", type=Path, help="work directory; defaults to <out>/work")
+    parser.add_argument("--cache", type=Path, help="host kernel cache; defaults to <out>/cache")
+    parser.add_argument("--work", type=Path, help="host work directory; defaults to <out>/work")
     parser.add_argument("--run-id")
     args = parser.parse_args(argv)
     if args.summarize is not None:
         return summarize(args.out, args.summarize)
     if args.plan is None:
         parser.error("--plan is required")
-    from e2e_perf import runtime
-
     options = ["--run-id", args.run_id] if args.run_id is not None else []
-    work = args.work or args.out / "work"
-    return runtime.main([*options, "--plan", str(args.plan), "--out", str(args.out), "--work", str(work)])
+    if args.in_container:
+        if args.hub is not None or args.cache is not None:
+            parser.error("--hub and --cache configure Docker and cannot be used with --in-container")
+        from e2e_perf import runtime
+
+        work = args.work or args.out / "work"
+        return runtime.main([*options, "--plan", str(args.plan), "--out", str(args.out), "--work", str(work)])
+    from e2e_perf import launcher
+
+    return summarize(args.out, launcher.run(args, options))
