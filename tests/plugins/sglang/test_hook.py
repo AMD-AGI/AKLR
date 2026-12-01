@@ -70,11 +70,15 @@ def parameters(fn, *, defaults=True):
 
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.target for declared in DECLARED])
 def test_every_route_takes_its_targets_parameters(declared):
-    target, versions, route = declared
+    target, versions, route, around = declared
     if not hook.sglang_version_matches(installed_sglang(), versions):
         pytest.skip("declared for another sglang, which holds its target")
     if not target.startswith("aiter."):
-        assert parameters(route) == parameters(pkgutil.resolve_name(target))
+        taken = parameters(route)
+        if around:  # it takes sglang's own call first, then the target's parameters
+            assert taken[0][0] == "orig", taken[0]
+            taken = taken[1:]
+        assert taken == parameters(pkgutil.resolve_name(target))
         return
     # A newer aiter than the installed one adds parameters at the end, which the route takes too.
     aiters = pkgutil.resolve_name(target)
