@@ -102,62 +102,7 @@
   "workloads": [
     {
       "axes": {
-        "n_tokens": 30
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 32
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 36
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 42
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 48
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 60
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 64
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 72
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 84
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 96
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 108
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 120
       }
     },
     {
@@ -167,32 +112,7 @@
     },
     {
       "axes": {
-        "n_tokens": 132
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 144
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 156
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 160
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 168
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 180
       }
     },
     {
@@ -222,16 +142,6 @@
     },
     {
       "axes": {
-        "n_tokens": 264
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 288
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 312
       }
     },
@@ -247,16 +157,6 @@
     },
     {
       "axes": {
-        "n_tokens": 360
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 384
-      }
-    },
-    {
-      "axes": {
         "n_tokens": 432
       }
     },
@@ -268,11 +168,6 @@
     {
       "axes": {
         "n_tokens": 480
-      }
-    },
-    {
-      "axes": {
-        "n_tokens": 512
       }
     },
     {
