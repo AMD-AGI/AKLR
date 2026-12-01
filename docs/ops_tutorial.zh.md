@@ -283,7 +283,7 @@ PR 合入后，CI 会在 `main` 上重新测量，并由机器人在 `aklr-perf/
 
 5. **`__init__.py`**：导出 api 函数。
 
-6. **单元测试**：在 `tests/plugins/aiter/provider/cases.py` 的 `SMALL_POINTS` 中按 contract 顺序添加小规模 `PointSpec`（写法同第 2 节脚本中的 `point`），随后运行 `AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/provider/test_contracts.py` 重新生成 `tests/plugins/aiter/names.txt` 并一并提交。
+6. **测试**：在 `tests/plugins/aiter/provider/cases.py` 的 `SMALL_POINTS` 里，按 contract 的顺序加一个小形状的 `PointSpec`（写法同第 2 步脚本里的 `point`）。kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由 validation 检查。
 
 多卡协同算子（如专家并行）须在 contract 中声明 `ranks`，且 reference 与 baseline 改用 `DistOpReference` 和 `DistOpBaseline`，详见 `aklr/plugins/aiter/README.md`。
 

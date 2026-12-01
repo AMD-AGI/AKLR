@@ -16,8 +16,7 @@ from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope
 from aklr.core.validation.report import PlatformRecord
-from aklr.core.validation.validators.bench import BenchValidator, OpBench
-from aklr.core.validation.validators.bench._measure._input_sampler import InputSampler
+from aklr.core.validation.validators.bench import BenchValidator, InputSampler, OpBench
 from tests.op_case import GEMM_KERNEL_SOURCE, OpCase
 
 _TARGET = DeviceTarget.from_names("gfx950", "MI355X")

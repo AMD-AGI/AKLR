@@ -854,6 +854,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # GLM-5.3's block-fp8 qkv_a projection shrunk the same way, its weight preshuffled as sglang
+    # holds it for aiter's GEMM
+    PointSpec(
+        contract_id="mla_qkv_a_norm_fp8@1.0",
+        axes={
+            "n_tokens": 4,
+            "hidden_dim": 512,
+            "q_lora_rank": 512,
+            "kv_lora_rank": 128,
+            "latent_dim": 704,
+        },
+        dtypes={
+            "hidden_states": "bfloat16",
+            "w_qkv_a": "float8_e4m3fn",
+            "w_qkv_a_scale": "float32",
+            "q_norm_weight": "bfloat16",
+            "kv_norm_weight": "bfloat16",
+            "q_latent": "bfloat16",
+            "q_fp8": "float8_e4m3fn",
+            "q_scale": "float32",
+            "kv_latent": "bfloat16",
+            "k_rope": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="shuffled_16x16",
+    ),
     PointSpec(
         contract_id="mla_v_absorb@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
@@ -918,70 +944,6 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_beta",
     ),
-    # DeepSeek-V4.1's wo_a with its MXFP8 epilogue shrunk to two groups, o rows of a wider buffer
-    PointSpec(
-        contract_id="deepseek_v4_wo_a_mxfp8@1.0",
-        axes={"n_tokens": 6, "n_groups": 2, "o_lora_rank": 64, "group_dim": 512},
-        dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
-        attrs={},
-        layout_variant_name="strided_rows",
-    ),
-    # DeepSeek-V4's compressed-cache metadata with a 4-page table of 256-slot pages
-    PointSpec(
-        contract_id="dsv4_compression_metadata@1.0",
-        axes={"n_rows": 6, "n_write": 6, "max_pages": 4, "c128_width": 8},
-        dtypes={
-            "seq_lens": "int32",
-            "positions": "int32",
-            "raw_out_loc": "int32",
-            "page_table": "int32",
-            "c4_out_loc": "int64",
-            "c4_positions": "int32",
-            "c4_seq_lens_raw": "int32",
-            "c4_seq_lens_clamp1": "int32",
-            "c128_out_loc": "int64",
-            "c128_positions": "int32",
-            "c128_seq_lens_raw": "int32",
-            "c128_seq_lens_clamp1": "int32",
-            "c128_page_indices": "int32",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # DeepSeek-V4's mHC boundary at a 256-wide hidden size in 64-column slices, without and with a pending post
-    PointSpec(
-        contract_id="deepseek_v4_hc_boundary@1.0",
-        axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
-        dtypes={
-            "residual": "bfloat16",
-            "pre_prev": "float32",
-            "hc_fn": "float32",
-            "y": "bfloat16",
-            "part_mix": "float32",
-            "part_sq": "float32",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    PointSpec(
-        contract_id="deepseek_v4_hc_boundary_post@1.0",
-        axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
-        dtypes={
-            "x": "bfloat16",
-            "residual": "bfloat16",
-            "post": "float32",
-            "comb": "float32",
-            "pre_prev": "float32",
-            "hc_fn": "float32",
-            "residual_out": "bfloat16",
-            "y": "bfloat16",
-            "part_mix": "float32",
-            "part_sq": "float32",
-        },
-        attrs={},
-        layout_variant_name="row_major",
-    ),
-    # DeepSeek-V4's mHC boundary with no pending post and the norm after it, at a 256-wide hidden size
     # GLM-5.3's MoE layer reading the previous top-k shrunk, one rank, its fp8 weights shuffled as
     # sglang holds them for aiter, its KV pool in E4M3; its heads and intermediates split over two
     # ranks in whole 128-blocks (test_reference.py)
@@ -1189,62 +1151,4 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
-)
-# test_backend_matches_reference's: aiter runs Kimi-K3's latent MoE only at the expert shapes it has
-# tuned (kimik3_a8w4_tuned_fmoe.csv), any other on a CK build that has no SiTU; the glm53 layers'
-# baselines sum over a TP group of more than one rank (sglang's fused all-reduce + RMSNorm), which a
-# small Point's one rank has not
-_TP_GROUP_ONLY = frozenset(
-    {"glm53_moe_layer@1.0", "glm53_moe_index_layer@1.0", "glm53_dense_index_layer@1.0"}
-)
-BACKEND_POINTS: tuple[PointSpec, ...] = tuple(
-    point.model_copy(update={"axes": {**point.axes, "latent_dim": 3584, "n_routed": 896, "inter_dim": 384}})
-    if point.contract_id == "kimi_k3_latent_moe@1.0"
-    else point
-    for point in SMALL_POINTS
-    if point.contract_id not in _TP_GROUP_ONLY
-)
-# whose baseline runs only on gfx950
-GFX950_CONTRACT_IDS = frozenset(
-    {
-        "add_attn_res@1.0",
-        "attn_res@1.0",
-        "deepseek_v2_fp8_moe@1.0",
-        "deepseek_v2_mxfp4_moe@1.0",
-        "dsa_indexer_key_prepare@1.0",
-        "dsa_indexer_prepare@1.0",
-        "dsa_sparse_mla_decode@1.0",
-        "dsa_sparse_mla_prefill@1.0",
-        "dsa_topk_transform@1.0",
-        "gdn_prefill_group_fp8_quant@1.0",
-        "gdn_prefill@1.0",
-        "kimi_k3_latent_moe@1.0",
-        "kimi_k3_mla_decode@1.0",
-        "kimi_k3_mla_prefill_gate@1.0",
-        "kimi_k3_mla_vc_output_gate@1.0",
-        "minimax_m2_fp8_moe@1.0",
-        "minimax_m2_mxfp4_moe@1.0",
-        "qwen2_moe_fp8_experts@1.0",
-        "qwen2_moe_fp8_router_experts@1.0",
-        "qwen2_moe_mxfp4_moe@1.0",
-        "qwen2_moe_mxfp4_router_experts@1.0",
-        "qwen2_moe_router@1.0",
-        "sparse_mla_verify@1.0",
-        "qwen3_moe_fp8_moe@1.0",
-        "gdn_decode_group_fp8_quant@1.0",
-        "qwen3_next_gdn_prefill_group_fp8_quant@1.0",
-        "qwen3_next_gdn_decode_group_fp8_quant@1.0",
-        "gated_attention_decode_group_fp8_quant@1.0",
-        "qwen3_next_gated_attention_decode_group_fp8_quant@1.0",
-        "gated_attention_decode@1.0",
-        "gated_attention_prefill_group_fp8_quant@1.0",
-        "gated_attention_prefill@1.0",
-        "mla_qkv_a_norm@1.0",
-        "kda_chain_verify_ring@1.0",
-        "deepseek_v4_router@1.0",
-        "deepseek_v4_wo_a_mxfp8@1.0",
-        "glm53_head@1.0",
-        "glm53_nextn_entry@1.0",
-        "glm53_embed@1.0",
-    }
 )

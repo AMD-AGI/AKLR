@@ -10,23 +10,32 @@ import logging
 import pkgutil
 from collections.abc import Callable
 from importlib.metadata import version
+from typing import NamedTuple
 
 import torch
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
-from aklr.core.runtime.dispatch import FallbackReason
-from aklr.core.runtime.dispatch._trace import trace
+from aklr.core.runtime.dispatch import FallbackReason, trace
 
-__all__ = ["install", "sglang_route", "sglang_version", "sglang_version_matches"]
+__all__ = ["Route", "install", "routes", "sglang_route", "sglang_version", "sglang_version_matches"]
 
 _LOGGER = logging.getLogger(__name__)
 
-_ROUTES: list[tuple[str, tuple[str, ...], Callable]] = []
+
+class Route(NamedTuple):
+    """A declared route: sglang's ``target`` reaches AKLR ops through ``route`` on ``versions``;
+    an ``around`` route takes sglang's own call as its first argument."""
+
+    target: str
+    versions: tuple[str, ...]
+    route: Callable
+    around: bool = False
+
+
+_ROUTES: list[Route] = []
 # routes that run even where Dynamo compiles their caller, outside its graph
 _EAGER: set[Callable] = set()
-# routes that are a step around sglang's own call rather than an op asked for in its place
-_AROUND: set[Callable] = set()
 
 
 def sglang_route(
@@ -44,14 +53,17 @@ def sglang_route(
     what sglang's own code produces -- one that compares the two at its first call before taking over."""
 
     def declare(route: Callable) -> Callable:
-        _ROUTES.append((target, versions, route))
+        _ROUTES.append(Route(target, versions, route, around))
         if eager:
             _EAGER.add(route)
-        if around:
-            _AROUND.add(route)
         return route
 
     return declare
+
+
+def routes() -> tuple[Route, ...]:
+    """Every route declared so far, in declaration order."""
+    return tuple(_ROUTES)
 
 
 def sglang_version() -> str:
@@ -75,7 +87,8 @@ def install() -> None:
 
     installed = sglang_version()
     untested, absent = [], []
-    for target, versions, route in _ROUTES:
+    for declared in _ROUTES:
+        target, versions, route = declared.target, declared.versions, declared.route
         if not sglang_version_matches(installed, versions):
             untested.append(target)
             continue
@@ -90,7 +103,7 @@ def install() -> None:
                 raise
             absent.append(f"{target} ({package} is not installed)")
             continue
-        step = _step(route) if route in _AROUND else _around(route, target)
+        step = _step(route) if declared.around else _around(route, target)
         HookRegistry.register(target, step, HookType.AROUND)
     # a warning, so that the line shows at any sglang log level
     _LOGGER.warning(

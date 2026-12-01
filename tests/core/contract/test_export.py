@@ -9,7 +9,6 @@ import pytest
 from aklr.core.contract import export
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.contract.registry import ContractRegistry
-from aklr.core.contract.spec._sources import write_bytes_atomically
 from tests.op_case import KERNEL_TARGET, OpCase
 
 
@@ -124,20 +123,3 @@ class TestExport:
         kernel = ContractRegistry.default().parse_schema(path.read_bytes(), str(path)).kernel
         assert (kernel.language, kernel.entry_point) == (language, entry_point)
         assert added.relative_path.parts[2] == language
-
-
-class TestWriteBytesAtomically:
-    """A failed write keeps the old file and leaves no temporary file behind."""
-
-    def test_failed_replace_keeps_old_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        target = tmp_path / "schema.json"
-        target.write_bytes(b"old")
-
-        def fail(self: Path, _target: Path) -> None:
-            raise OSError("disk gone")
-
-        monkeypatch.setattr(Path, "replace", fail)
-        with pytest.raises(OSError, match="disk gone"):
-            write_bytes_atomically(target, b"new")
-        assert target.read_bytes() == b"old"
-        assert sorted(p.name for p in tmp_path.iterdir()) == ["schema.json"]

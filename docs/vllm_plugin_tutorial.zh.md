@@ -135,13 +135,7 @@ PointSpec(
 ),
 ```
 
-同一文件中的 `GFX950_CONTRACT_IDS` 用于声明 baseline 仅支持 gfx950 的 contract；本例的 Triton kernel 无此限制，无需添加。随后更新 `tests/plugins/vllm/names.txt`：
-
-```bash
-AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/provider/test_contracts.py
-```
-
-`tests/plugins/vllm/test_hook.py` 会自动校验每个 route 的目标函数是否存在、参数签名是否一致以及是否存在重复替换。由于 `test_hook.py` 无法校验参数映射逻辑，还需在 `tests/plugins/vllm/test_kimi_k3_attn_res.py` 中补充单元测试：验证要求 fp8 输出或在非末尾行写 bank 的调用直接回退至 vLLM；验证受支持的调用将各操作数正确映射至算子；验证 baseline 所用 Triton kernel 副本的输出以及更新后的 `prefix`、`bank` 与 vLLM 逐位一致。
+kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由下一步的 validation 检查。
 
 ### 6. 编写 kernel 并验证
 
