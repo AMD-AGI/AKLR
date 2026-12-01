@@ -4,7 +4,8 @@
 """What sglang 0.5.23 runs on HIP (SGLANG_USE_AITER=1, aiter's preshuffled index-K pages) for
 the indexer's preparation in Indexer.forward_cuda's standard path (_get_q_k_bf16, act_quant,
 _store_index_k_cache, _get_logits_head_gate) and in _forward_cuda_k_only (_get_k_bf16,
-_store_index_k_cache), call for call."""
+_store_index_k_cache), call for call; with block-fp8 wq_b and wk, their linears are
+Fp8LinearMethod's aiter_w8a8_block_fp8_linear."""
 
 import functools
 from types import SimpleNamespace
@@ -14,7 +15,12 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE, ROPE_DIM
 
-__all__ = ["DsaIndexerKeyPrepareBaseline", "DsaIndexerPrepareBaseline", "replicated_linear"]
+__all__ = [
+    "DsaIndexerKeyPrepareBaseline",
+    "DsaIndexerPrepareBaseline",
+    "DsaIndexerPrepareFp8Baseline",
+    "replicated_linear",
+]
 
 # Indexer's quantization: block_size and scale_fmt as deepseek_v2 builds it
 _QUANT_BLOCK = 128
@@ -37,6 +43,17 @@ def replicated_linear(x, weight):
     if unquant._is_gfx95 and unquant._prefer_triton_a16w16(x, weight):
         return unquant._aiter_triton_a16w16(x, weight, None, dtype=x.dtype)
     return unquant.tgemm.mm(x, weight, None, otype=x.dtype)
+
+
+def _linear(x, weight, weight_scale):
+    """wq_b or wk as ReplicatedLinear applies it: Fp8LinearMethod's aiter_w8a8_block_fp8_linear
+    (aiter's per-1x128 quantization, then its block-scale GEMM) on block-fp8 weights, else
+    replicated_linear."""
+    if weight_scale is None:
+        return replicated_linear(x, weight)
+    from sglang.srt.layers.quantization import fp8_utils
+
+    return fp8_utils.aiter_w8a8_block_fp8_linear(x, weight, [128, 128], weight_scale)
 
 
 def _layer_norm(x, weight, bias, eps):
@@ -74,10 +91,12 @@ def _rotate_activation(x):
     return rotate_activation(x)
 
 
-def _key(x, wk, k_norm_weight, k_norm_bias, k_norm_eps, positions, cos_cache, sin_cache, query=None):
+def _key(
+    x, wk, k_norm_weight, k_norm_bias, k_norm_eps, positions, cos_cache, sin_cache, query=None, wk_scale=None
+):
     """The bf16 key, and the query when given (_get_q_k_bf16), else with a dummy query's RoPE
     (_get_k_bf16): wk, k_norm, RoPE on both in place, the Hadamard transform on each."""
-    key = _layer_norm(replicated_linear(x, wk), k_norm_weight, k_norm_bias, k_norm_eps)
+    key = _layer_norm(_linear(x, wk, wk_scale), k_norm_weight, k_norm_bias, k_norm_eps)
     k_rope = key[..., :ROPE_DIM]
     q_rope = torch.empty_like(k_rope) if query is None else query[..., :ROPE_DIM]
     _rope(positions, q_rope, k_rope, cos_cache, sin_cache)
@@ -131,18 +150,96 @@ class DsaIndexerPrepareBaseline(OpBaseline):
     ):
         """forward_cuda's standard path up to the scores: (q_fp8, head_weights), the keys stored;
         act_quant is sglang's tilelang kernel on HIP."""
-        from sglang.kernels.ops.quantization.act_quant_tilelang import act_quant
-
-        _check_aiter_path()
-        n_heads = weights_proj.shape[0]
-        query = replicated_linear(q_lora, wq_b).view(-1, n_heads, HEAD_DIM)
-        key, query = _key(
-            x, wk, k_norm_weight, k_norm_bias, k_norm_eps, positions, cos_cache, sin_cache, query
+        return _prepare(
+            x,
+            q_lora,
+            wq_b,
+            wk,
+            weights_proj,
+            k_norm_weight,
+            k_norm_bias,
+            cos_cache,
+            sin_cache,
+            positions,
+            out_cache_loc,
+            index_k_cache,
+            k_norm_eps,
         )
-        quantized, q_scale = act_quant(query, _QUANT_BLOCK, _SCALE_FMT)
-        _store(key, index_k_cache, out_cache_loc)
-        weights = _head_gate()(replicated_linear(x, weights_proj), q_scale, n_heads**-0.5, HEAD_DIM**-0.5)
-        return {"q_fp8": quantized, "head_weights": weights.squeeze(-1)}
+
+
+def _prepare(
+    x,
+    q_lora,
+    wq_b,
+    wk,
+    weights_proj,
+    k_norm_weight,
+    k_norm_bias,
+    cos_cache,
+    sin_cache,
+    positions,
+    out_cache_loc,
+    index_k_cache,
+    k_norm_eps,
+    wq_b_scale=None,
+    wk_scale=None,
+):
+    """forward_cuda's standard path up to the scores, on bf16 or block-fp8 wq_b and wk."""
+    from sglang.kernels.ops.quantization.act_quant_tilelang import act_quant
+
+    _check_aiter_path()
+    n_heads = weights_proj.shape[0]
+    query = _linear(q_lora, wq_b, wq_b_scale).view(-1, n_heads, HEAD_DIM)
+    key, query = _key(
+        x, wk, k_norm_weight, k_norm_bias, k_norm_eps, positions, cos_cache, sin_cache, query, wk_scale
+    )
+    quantized, q_scale = act_quant(query, _QUANT_BLOCK, _SCALE_FMT)
+    _store(key, index_k_cache, out_cache_loc)
+    weights = _head_gate()(replicated_linear(x, weights_proj), q_scale, n_heads**-0.5, HEAD_DIM**-0.5)
+    return {"q_fp8": quantized, "head_weights": weights.squeeze(-1)}
+
+
+class DsaIndexerPrepareFp8Baseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        x,
+        q_lora,
+        wq_b,
+        wk,
+        weights_proj,
+        k_norm_weight,
+        k_norm_bias,
+        cos_cache,
+        sin_cache,
+        positions,
+        out_cache_loc,
+        index_k_cache,
+        wq_b_scale,
+        wk_scale,
+        k_norm_eps=1e-6,
+        q_fp8=None,
+        head_weights=None,
+    ):
+        """forward_cuda's standard path up to the scores on the fp8 checkpoints: wq_b and wk
+        through aiter_w8a8_block_fp8_linear, the rest as DsaIndexerPrepareBaseline."""
+        return _prepare(
+            x,
+            q_lora,
+            wq_b,
+            wk,
+            weights_proj,
+            k_norm_weight,
+            k_norm_bias,
+            cos_cache,
+            sin_cache,
+            positions,
+            out_cache_loc,
+            index_k_cache,
+            k_norm_eps,
+            wq_b_scale,
+            wk_scale,
+        )
 
 
 class DsaIndexerKeyPrepareBaseline(OpBaseline):

@@ -5,10 +5,14 @@ from __future__ import annotations
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.dsa_indexer.contract import DSA_INDEXER_KEY_PREPARE, DSA_INDEXER_PREPARE
+from aklr.plugins.sglang.layers.dsa_indexer.contract import (
+    DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_PREPARE,
+    DSA_INDEXER_PREPARE_FP8,
+)
 from aklr.plugins.sglang.layers.dsa_indexer.reference import HEAD_DIM, PAGE_SIZE, ROPE_DIM
 
-__all__ = ["dsa_indexer_key_prepare", "dsa_indexer_prepare"]
+__all__ = ["dsa_indexer_key_prepare", "dsa_indexer_prepare", "dsa_indexer_prepare_fp8"]
 
 # Indexer's quantization, as deepseek_v2 builds it: one scale per 128 values, rounded up to a
 # power of two
@@ -36,6 +40,28 @@ def dsa_indexer_prepare(
 ): ...
 
 
+@api(DSA_INDEXER_PREPARE_FP8)
+def dsa_indexer_prepare_fp8(
+    x,
+    q_lora,
+    wq_b,
+    wk,
+    weights_proj,
+    k_norm_weight,
+    k_norm_bias,
+    cos_cache,
+    sin_cache,
+    positions,
+    out_cache_loc,
+    index_k_cache,
+    wq_b_scale,
+    wk_scale,
+    k_norm_eps=1e-6,
+    q_fp8=None,
+    head_weights=None,
+): ...
+
+
 @api(DSA_INDEXER_KEY_PREPARE)
 def dsa_indexer_key_prepare(
     x,
@@ -57,9 +83,10 @@ def _forward_cuda(
     self, x, q_lora, positions, forward_batch, layer_id, return_indices=True, use_cuda_graph=True
 ):
     """forward_cuda's standard path with its preparation (_get_q_k_bf16, act_quant,
-    _store_index_k_cache, _get_logits_head_gate) as the op, then sglang's scores and top-k.
-    sglang keeps every other branch: the key-only one (routed on _forward_cuda_k_only), its
-    gfx950 fused decode, the graph split ops, the fused writers, dual streams and CP."""
+    _store_index_k_cache, _get_logits_head_gate) as the op (dsa_indexer_prepare_fp8 with
+    block-fp8 wq_b and wk), then sglang's scores and top-k. sglang keeps every other branch: the
+    key-only one (routed on _forward_cuda_k_only), its gfx950 fused decode, the graph split ops,
+    the fused writers, dual streams and CP."""
     import torch
     from sglang.srt.layers.attention.dsa import dsa_indexer as indexer
     from sglang.srt.model_executor.forward_context import get_attn_backend
@@ -90,16 +117,24 @@ def _forward_cuda(
     pool, index_k_cache = _index_k_cache(layer_id)
     if metadata is None or index_k_cache is None:
         return FallbackReason.OUT_OF_CONTRACT
-    arguments = _key_arguments(self, hidden, positions, forward_batch, index_k_cache) | {
-        "q_lora": q_lora,
-        "wq_b": self.wq_b.weight,
-        "weights_proj": self.weights_proj.weight,
-    }
-    reason = dsa_indexer_prepare.fallback_reason(**arguments)
+    linears = _linears(self)
+    if linears is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    op, scales = linears
+    arguments = (
+        _key_arguments(self, hidden, positions, forward_batch, index_k_cache)
+        | scales
+        | {
+            "q_lora": q_lora,
+            "wq_b": self.wq_b.weight,
+            "weights_proj": self.weights_proj.weight,
+        }
+    )
+    reason = op.fallback_reason(**arguments)
     if reason is not None:
         return reason
     _invalidate(pool, layer_id)
-    result = dsa_indexer_prepare(**arguments)
+    result = op(**arguments)
     if isinstance(result, FallbackReason):
         return result
     q_fp8, head_weights = result
@@ -187,6 +222,56 @@ def _hidden_bf16(x):
     if not isinstance(x, torch.Tensor) or x.dtype != torch.bfloat16:
         return None
     return x
+
+
+def _linears(module):
+    """(the op, wq_b's and wk's scales) for the layer's projections: dsa_indexer_prepare_fp8 and
+    their weight_scale_inv for block-fp8 wq_b and wk beside an unquantized bf16 weights_proj
+    (None beside another), else dsa_indexer_prepare and none, whose contract takes bf16."""
+    if _block_fp8(module.wq_b) and _block_fp8(module.wk):
+        if not _unquantized_bf16(module.weights_proj):
+            return None
+        scales = {"wq_b_scale": module.wq_b.weight_scale_inv, "wk_scale": module.wk.weight_scale_inv}
+        return dsa_indexer_prepare_fp8, scales
+    return dsa_indexer_prepare, {}
+
+
+def _unquantized_bf16(layer) -> bool:
+    """Whether a linear is unquantized, bf16 and unbiased: what replicated_linear replays."""
+    import torch
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    return (
+        type(getattr(layer, "quant_method", None)) is UnquantizedLinearMethod
+        and layer.weight.dtype == torch.bfloat16
+        and getattr(layer, "bias", None) is None
+    )
+
+
+def _block_fp8(layer) -> bool:
+    """Whether a linear is block-fp8 through aiter_w8a8_block_fp8_linear (128 x 128
+    weight_scale_inv; no Marlin, mxfp8, e8m0 or row-wise copy) and unbiased."""
+    import torch
+    from sglang.srt.layers.quantization import fp8_utils
+    from sglang.srt.layers.quantization.fp8 import Fp8LinearMethod
+
+    method = getattr(layer, "quant_method", None)
+    scale = getattr(layer, "weight_scale_inv", None)
+    return (
+        type(method) is Fp8LinearMethod
+        and method.block_quant
+        and list(method.weight_block_size) == [128, 128]
+        and not method.use_marlin
+        and not method.use_mxfp8
+        and not method.block_fp8_as_mxfp8
+        and method.w8a8_block_fp8_linear is fp8_utils.aiter_w8a8_block_fp8_linear
+        and layer.weight.dtype == torch.float8_e4m3fn
+        and getattr(layer.weight, "_ptpc_weight", None) is None
+        and getattr(layer.weight, "_mxscale_w_scale", None) is None
+        and isinstance(scale, torch.Tensor)
+        and scale.dtype == torch.float32
+        and getattr(layer, "bias", None) is None
+    )
 
 
 def _module_falls_back(module, linears) -> bool:
