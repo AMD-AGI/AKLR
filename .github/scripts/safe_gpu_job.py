@@ -175,6 +175,8 @@ class Deployment:
             # SaFE counts from the dispatch, the wait for a node included, and the pod limits the
             # tests itself: this only stops a Deployment no job deleted, at the job's own limit.
             timeout=int(limit) * 60,
+            # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
+            lowUtilizationExempt=True,
             env=dict(
                 passed,
                 TIMEOUT_MINUTES=env["TIMEOUT_MINUTES"],
