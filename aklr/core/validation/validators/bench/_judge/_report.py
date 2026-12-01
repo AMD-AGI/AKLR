@@ -69,7 +69,7 @@ class BenchReport(ValidatorReport, name="bench"):
             c = r.comparison
             rows.append(
                 (
-                    schema_short_name(r.schema_path),
+                    escape(schema_short_name(r.schema_path)),
                     escape(str(r.workload)) or "-",
                     escape(r.verdict) + (" (demoted)" if r.is_demoted else ""),
                     escape(r.versus if c is None else f"{r.versus} {r.versus_name}"),

@@ -427,6 +427,13 @@ class TestVerdict:
         ((evaluation,),) = [list(e.values()) for e in report.evaluations.values()]
         assert (evaluation.accuracy, evaluation.speedup) == ("passed", 1.5)
 
+    def test_a_finished_task_is_reported_under_its_schemas_plain_name(
+        self, repo: _Repo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = repo.write(_schema(), "2", name="gemm_n2048_k2048")
+        repo.run(_Tasks({1: _timed(1.5)}), None, path)
+        assert "bench: triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
+
     def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo) -> None:
         path = repo.write(_schema(n=2), "2")
         report = repo.run(_Tasks({1: "numeric_mismatch", 2: _timed(1.5)}), None, path)
