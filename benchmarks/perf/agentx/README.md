@@ -129,7 +129,7 @@ The pipeline produces this directory structure:
 └── cache/                 # Temporary build and other caches
 ```
 
-`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). Logs appear only after the corresponding stage has started. The default `work/` and `cache/` directories are removed when the local pipeline finishes. Directories supplied explicitly with `--work` and `--cache` are retained.
+`<mode>` is `disabled` (AKLR off) or `enabled` (AKLR on). AKLR on turns on the framework's plugin (`AKLR_SGLANG_PLUGIN=1` or `AKLR_VLLM_PLUGIN=1`) and the aiter plugin (`AKLR_AITER_PLUGIN=1`), with `AKLR_DISABLE=0`; AKLR off sets both plugin switches to `0` and `AKLR_DISABLE=1`. Logs appear only after the corresponding stage has started. The default `work/` and `cache/` directories are removed when the local pipeline finishes. Directories supplied explicitly with `--work` and `--cache` are retained.
 
 Common options:
 
@@ -243,7 +243,7 @@ models:
 | `advisory_env` | Optional global additional server environment; use string values |
 | `models.<id>.advisory_env` | Model-level environment overriding global values. Conflicts with keys already set in the recipe's `launch.env` are rejected; `plan` sets device variables itself |
 | `models.<id>.targets.<target-id>.advisory_env` | Target-level environment overriding model and global values; conflicts with the recipe's `launch.env` keys are also rejected |
-| `...frameworks.<framework>.advisory_env` | Framework-level environment overriding the levels above. Do not set the AKLR plugin switch here; the executor sets it per mode. The same conflict rule applies |
+| `...frameworks.<framework>.advisory_env` | Framework-level environment overriding the levels above. Do not set AKLR's switches here (`AKLR_DISABLE`, the framework's plugin switch and `AKLR_AITER_PLUGIN`); the executor sets them per mode. The same conflict rule applies |
 
 Targets and frameworks within a model share its `weights` and `precision`. Plan takes the server image from the framework's CI image in [`stack.json`](../../../stack.json); see section 3.2.
 
@@ -299,7 +299,7 @@ Fill in these recipe fields by hand:
 | Field | Filled in by the recipe |
 | --- | --- |
 | `source` | `kind` (`inferencex` or `cookbook`). Prefer an existing InferenceX config; when InferenceX has none, add the points to test from a cookbook. Fill in only `kind` and the one locator that matches `agentx.yaml` `recipe_source`: `config_key` for `inferencex`, `url` for `cookbook`; no other keys |
-| `points[]` | The points to test, all of which plan runs: `arm` (each point's serving scheme, of letters, digits, `.`, `_` or `-`; plan names each point's result directory `exp_name` = `<model>-<arm>-c<conc>` from it), `conc` (concurrency), `served_model_name`, `gpus` (at most `hardware.gpu_count`), `launch.command` / `launch.env` (the same as in InferenceX or the cookbook), `client_env` (must include `CONC` equal to `conc`), `runtime` (follow the other recipe files) |
+| `points[]` | The points to test, all of which plan runs: `arm` (each point's serving scheme, of letters, digits, `.`, `_` or `-`; plan names each point's result directory `exp_name` = `<model>-<arm>-c<conc>` from it), `conc` (concurrency), `served_model_name`, `gpus` (at most `hardware.gpu_count`), `launch.command` / `launch.env` (the same as in InferenceX or the cookbook; a separate draft model in vLLM's `--speculative-config` needs a pinned 40-character `revision`, and the executor checks that its snapshot is in the hub before serving, since servers run offline), `client_env` (must include `CONC` equal to `conc`), `runtime` (follow the other recipe files) |
 
 
 ## 4. Register a Runner
