@@ -31,6 +31,7 @@ class IncumbentPool:
     target: DeviceTarget
     min_speedup: float
     baseline: str
+    kept_kernels: frozenset[str]
 
     @classmethod
     def read(
@@ -44,9 +45,10 @@ class IncumbentPool:
     ) -> IncumbentPool:
         registry = ContractRegistry.default()
         contract = registry.get(schema.contract_id)
+        directory = str(PurePosixPath(path).parents[2])
         schemas = {}
         if scope.base_sha is not None:
-            for base_path in scope.paths_at_base(str(PurePosixPath(path).parents[2])):
+            for base_path in scope.paths_at_base(directory):
                 is_schema = ValidationScope.path_kind(base_path) == "schema_data"
                 if not is_schema or PurePosixPath(base_path).parent.name != schema.name:
                     continue
@@ -63,7 +65,16 @@ class IncumbentPool:
                 except ValueError:
                     continue
                 schemas[base_path] = base
-        return cls(schema, schemas, target, min_speedup, baseline)
+        kept = set()
+        for kept_file in sorted((scope.root / directory).glob(f"*/{schema.name}/*.json")):
+            kept_path = scope.relative_path(kept_file)
+            if ValidationScope.path_kind(kept_path) != "schema_data":
+                continue
+            try:
+                kept.add(registry.parse_schema(kept_file.read_bytes(), kept_path).kernel.content_hash)
+            except ValueError:
+                continue
+        return cls(schema, schemas, target, min_speedup, baseline, frozenset(kept))
 
     def _served(self, base: Schema, workload: Workload) -> Workload | None:
         if not base.kernel.sources:
@@ -101,6 +112,8 @@ class IncumbentPool:
         for path, base in self.schemas.items():
             served = self._served(base, workload)
             if served is None or base.kernel.content_hash == own:
+                continue
+            if base.kernel.content_hash not in self.kept_kernels:
                 continue
             if not (self._runs_here(base) and served.qualifies(self.min_speedup)):
                 continue

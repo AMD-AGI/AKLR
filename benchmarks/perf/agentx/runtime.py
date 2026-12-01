@@ -7,6 +7,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -38,10 +39,10 @@ from agentx.serving_config import (
 )
 from agentx.utils import (
     INTERACTIVITY_METRIC,
+    aklr_switches,
     begin_attempt,
     full_response_interactivity,
     pending_results,
-    plugin_switch,
     points_framework,
     read_json,
     sha256_json,
@@ -284,14 +285,47 @@ def client_packages(host: dict) -> dict:
     )
 
 
+def hub_cache() -> Path:
+    return Path(os.environ.get("HF_HUB_CACHE", Path.home() / ".cache/huggingface/hub"))
+
+
+def draft_models(points: list[dict]) -> list[tuple[str, str | None]]:
+    """The separate draft models that the points' vLLM --speculative-config names, with their revisions."""
+    drafts = set()
+    for point in points:
+        command = point["launch"]["command"]
+        for flag, value in zip(command, command[1:]):
+            if flag == "--speculative-config":
+                config = json.loads(value)
+                if isinstance(config, dict) and config.get("model"):
+                    drafts.add((config["model"], config.get("revision")))
+    return sorted(drafts, key=str)
+
+
+def check_draft_models(points: list[dict], hub: Path) -> None:
+    """Servers run offline against a read-only hub, so each draft model must already be there at a pinned
+    revision."""
+    for repo, revision in draft_models(points):
+        if Path(repo).is_absolute():
+            if not Path(repo).is_dir():
+                raise RuntimeError(f"draft model {repo} not found")
+            continue
+        if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise RuntimeError(
+                f"draft model {repo} needs a pinned 40-character revision in --speculative-config"
+            )
+        snapshot = hub / ("models--" + repo.replace("/", "--")) / "snapshots" / revision
+        if not snapshot.is_dir():
+            raise RuntimeError(f"draft model snapshot {snapshot} not found; prefill the HF hub cache")
+
+
 def host_settings(args: argparse.Namespace, serving: dict) -> dict:
     weights = serving["weights"]
     trace_hub = args.work / "hf-traces-hub"
     trace_hub.mkdir(parents=True, exist_ok=True)
     model_path, tokenizer = args.model_path, args.model_path
     if model_path is None:
-        hub = Path(os.environ.get("HF_HUB_CACHE", Path.home() / ".cache/huggingface/hub"))
-        model_dir = hub / ("models--" + weights["repo"].replace("/", "--"))
+        model_dir = hub_cache() / ("models--" + weights["repo"].replace("/", "--"))
         model_path = model_dir / "snapshots" / weights["revision"]
         # Offline tokenizers require refs/main at the pinned revision.
         tokenizer = weights["repo"]
@@ -386,7 +420,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         validate_runtime(points)
         framework = points_framework(points)
-        switch = plugin_switch(framework)
         execution, image_defaults = execution_identity(serving)
         hardware = observed_hardware()
         validate_hardware(hardware, serving["hardware"])
@@ -395,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         for target in (results, results["control"]):
             target["run"].update(execution=execution, hardware=hardware)
         host = host_settings(args, serving)
+        check_draft_models(points, hub_cache())
         host["server_image_env"] = image_defaults
         print(f"[{utc_now()}] preparing the AgentX traces", flush=True)
         prepare_traces(host, points, args.out / "prepare_traces.log")
@@ -421,9 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         measurements = {}
         for planned in points:
             point = copy.deepcopy(planned)
-            point["launch"]["env"].update(
-                {switch: "1" if mode == "enabled" else "0", "AKLR_DISABLE": "0" if mode == "enabled" else "1"}
-            )
+            point["launch"]["env"].update(aklr_switches(framework, mode))
             measurement = {
                 "environment_policy": ENVIRONMENT_POLICY,
                 "server_image_env_sha256": execution["server_environment"]["defaults_sha256"],

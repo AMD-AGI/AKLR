@@ -60,3 +60,55 @@ models:
                 model-prefix: glm5.2
                 framework: sglang
                 runner_pattern: mi355x
+  dsv41flash-fp4:
+    enabled: true
+    display_name: DeepSeek-V4.1-Flash
+    family: DeepSeek
+    precision: fp4
+    weights:
+      repo: deepseek-ai/DeepSeek-V4.1-Flash
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks:
+          vllm:
+            recipe_source:
+              kind: inferencex
+              repo: SemiAnalysisAI/InferenceX
+              ref: main
+              config_key: dsv41flash-fp4-mi355x-vllm-agentic-dspark
+              expect:
+                config_file: inferencex-e2e/configs/amd-master.yaml
+                recipe: inferencex-e2e/benchmarks/single_node/srt-slurm-recipes/dsv41flash/vllm/mi355x-fp4-mtp/agentic.yaml
+                model: deepseek-ai/DeepSeek-V4.1-Flash
+                model-prefix: dsv41flash
+                framework: vllm
+                runner_pattern: mi355x
+  musespark-fp4:
+    enabled: true
+    display_name: Muse Spark Open MXFP4
+    family: Muse
+    precision: mxfp4
+    weights:
+      repo: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
+      revision: 17159bf7d2e7d6c79961efe1530ff40aea608ae2
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks:
+          # InferenceX serves this model only with SGLang and TokenSpeed; the vLLM recipe moves its
+          # SGLang points onto the vLLM cookbook's MI355X DSpark command.
+          vllm:
+            recipe_source:
+              kind: cookbook
+              framework: vllm
+              url: https://recipes.vllm.ai/amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4.json

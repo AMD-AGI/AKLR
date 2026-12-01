@@ -159,15 +159,15 @@
         "n_tokens": 1
       },
       "accuracy": "passed",
-      "speedup": 2.526,
-      "microseconds": 10.6
+      "speedup": 2.463,
+      "microseconds": 10.8
     },
     {
       "axes": {
         "n_tokens": 2
       },
       "accuracy": "passed",
-      "speedup": 2.011,
+      "speedup": 1.948,
       "microseconds": 14.9
     },
     {
@@ -175,24 +175,24 @@
         "n_tokens": 4
       },
       "accuracy": "passed",
-      "speedup": 0.107,
-      "microseconds": 241.0
+      "speedup": 0.106,
+      "microseconds": 243.0
     },
     {
       "axes": {
         "n_tokens": 8
       },
       "accuracy": "passed",
-      "speedup": 0.931,
-      "microseconds": 41.0
+      "speedup": 0.918,
+      "microseconds": 41.4
     },
     {
       "axes": {
         "n_tokens": 16
       },
       "accuracy": "passed",
-      "speedup": 0.18,
-      "microseconds": 294.0
+      "speedup": 0.177,
+      "microseconds": 295.0
     },
     {
       "axes": {
@@ -207,7 +207,7 @@
         "n_tokens": 64
       },
       "accuracy": "passed",
-      "speedup": 0.825,
+      "speedup": 0.823,
       "microseconds": 126.0
     },
     {
@@ -216,7 +216,7 @@
       },
       "accuracy": "passed",
       "speedup": 0.304,
-      "microseconds": 372.0
+      "microseconds": 373.0
     },
     {
       "axes": {
@@ -232,14 +232,14 @@
       },
       "accuracy": "passed",
       "speedup": 0.362,
-      "microseconds": 406.0
+      "microseconds": 407.0
     },
     {
       "axes": {
         "n_tokens": 1024
       },
       "accuracy": "passed",
-      "speedup": 0.41,
+      "speedup": 0.416,
       "microseconds": 462.0
     },
     {
@@ -247,15 +247,15 @@
         "n_tokens": 2048
       },
       "accuracy": "passed",
-      "speedup": 0.779,
-      "microseconds": 355.0
+      "speedup": 0.804,
+      "microseconds": 356.0
     },
     {
       "axes": {
         "n_tokens": 4096
       },
       "accuracy": "passed",
-      "speedup": 0.71,
+      "speedup": 0.727,
       "microseconds": 601.0
     }
   ],

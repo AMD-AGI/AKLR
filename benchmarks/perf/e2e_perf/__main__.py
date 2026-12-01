@@ -8,6 +8,7 @@ import sys
 
 COMMANDS = {
     "plan": ("e2e_perf.plan", "main"),
+    "inspect-images": ("e2e_perf.registry", "main"),
     "sweep": ("e2e_perf.sweep", "main"),
     "pipeline": ("e2e_perf.pipeline", "main"),
     "report": ("e2e_perf.report", "main"),

@@ -25,6 +25,7 @@ APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parents[2]
 DEFAULT_CONFIG = APP_DIR / "agentx.yaml"
 SCHEMA = 4
+AITER_PLUGIN_SWITCH = "AKLR_AITER_PLUGIN"
 
 
 def plugin_switch(framework: str) -> str:
@@ -33,6 +34,19 @@ def plugin_switch(framework: str) -> str:
     if name is None:
         raise ValueError(f"unsupported serving framework {framework!r}")
     return name
+
+
+def aklr_switches(framework: str, mode: str) -> dict[str, str]:
+    """AKLR's server environment for a mode: enabled turns on AKLR, the framework's plugin and AKLR's place
+    among aiter's providers; disabled turns the three off."""
+    if mode not in ("enabled", "disabled"):
+        raise ValueError(f"unknown AKLR mode {mode!r}")
+    on = "1" if mode == "enabled" else "0"
+    return {
+        plugin_switch(framework): on,
+        AITER_PLUGIN_SWITCH: on,
+        "AKLR_DISABLE": "0" if mode == "enabled" else "1",
+    }
 
 
 def points_framework(points: list[dict]) -> str:
