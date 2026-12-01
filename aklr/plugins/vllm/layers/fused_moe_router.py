@@ -9,7 +9,7 @@ from __future__ import annotations
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
-from aklr.plugins.vllm.hook import _original, vllm_route
+from aklr.plugins.vllm.hook import original, vllm_route
 
 __all__: list[str] = []
 
@@ -51,4 +51,4 @@ def _keeps_vllms(hidden_states, router_weight) -> FallbackReason | None:
 
 def _native_can_use(hidden_states, router_weight) -> bool:
     """vLLM's own answer: whether its fp32 router kernel takes the call."""
-    return _original(_can_use_rocm_fp32_router_gemm)(hidden_states, router_weight)
+    return original(_can_use_rocm_fp32_router_gemm)(hidden_states, router_weight)

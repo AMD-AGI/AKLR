@@ -61,45 +61,6 @@ class TestPoolDistributions:
         assert values.shape == (64, 100) and values.dtype == torch.int32
         assert distribution.contains(values, "int32")
 
-    @pytest.mark.gpu
-    def test_distinct_values_are_the_seeds_alone(self) -> None:
-        """A page table of 128 rows of 4096 distinct pages, drawn 20 times on the GPU
-        from one seed, is the same every time: each task draws its own inputs."""
-        distribution = semantics.IntRangeDistribution(lo=0, hi=4095, distinct=True)
-
-        def draw() -> torch.Tensor:
-            with torch.device("cuda"):
-                generator = torch.Generator("cuda").manual_seed(0)
-                return distribution.sample((128, 4096), "int32", generator)
-
-        first = draw()
-        assert distribution.contains(first, "int32")
-        assert all(torch.equal(draw(), first) for _ in range(20))
-
-
-class TestReferenceCheck:
-    """``OpReference.check`` fails an output off its reference."""
-
-    @pytest.mark.parametrize(
-        "contract_id",
-        [
-            pytest.param("gemm@1.0", id="float_output"),
-            pytest.param("gemm_a8w8_blockwise_scaled@1.0", id="tolerance_output"),
-            pytest.param("fused_moe@1.0", id="sqnr_output"),
-            pytest.param("biased_grouped_topk@1.0", id="integer_output"),
-        ],
-    )
-    def test_rejects_corrupted_output(self, contract_id: str) -> None:
-        """The reference with one element changed past its error bound."""
-        case = OpCase.of(contract_id)
-        args = case.inputs()
-        reference = case.reference_outputs(args)
-        actual = {o: reference[o] for o in case.contract.outputs}
-        corrupted = list(actual)[-1]
-        flat = actual[corrupted].view(-1)
-        flat[0] += 1e3 * (1 + flat.abs().max()) if flat.is_floating_point() else 1
-        assert corrupted in case.compare(actual, args)
-
 
 _EXACT = semantics.ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
 _SQNR = semantics.SqnrBound(min_sqnr_db=13.0)

@@ -67,9 +67,17 @@ jobs:
           python-version: '3.12'
       - name: Build the site
         if: steps.data.outputs.exists == 'true'
+        # Repository variables that hide a section from the site when set to false (any case); unset shows it.
+        # The section's results stay in site-data, so setting the variable back and re-running shows them again.
+        env:
+          SHOW_AGENTX: ${{ vars.AKLR_AGENTX_DISPLAY_ENABLED }}
+          SHOW_E2E_PERF: ${{ vars.AKLR_E2E_PERF_DISPLAY_ENABLED }}
         run: |
+          hide=()
+          if [[ ${SHOW_AGENTX,,} == false ]]; then hide+=(--hide agentx); fi
+          if [[ ${SHOW_E2E_PERF,,} == false ]]; then hide+=(--hide e2e); fi
           python3 .github/scripts/build_site.py --data "$RUNNER_TEMP/site-data" --out "$RUNNER_TEMP/site" \
-            --commit "$(git -C "$RUNNER_TEMP/site-data" rev-parse HEAD)"
+            --commit "$(git -C "$RUNNER_TEMP/site-data" rev-parse HEAD)" "${hide[@]}"
       - uses: actions/upload-pages-artifact@v3
         if: steps.data.outputs.exists == 'true'
         with:

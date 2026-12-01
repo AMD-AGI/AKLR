@@ -3,7 +3,7 @@
 Mock at **system boundaries** only:
 
 - Environment variables (`AKLR_*`, `HIP_VISIBLE_DEVICES`)
-- The GPU and its driver (sometimes - prefer a real GPU)
+- The GPU, its driver and the compilers (always: `tests/` runs without a GPU, `tests/AGENTS.md`)
 - git (sometimes - prefer a real repository in `tmp_path`)
 - Time/randomness
 - File system (sometimes - prefer `tmp_path`)

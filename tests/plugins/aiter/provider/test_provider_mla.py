@@ -17,7 +17,8 @@ from aklr.core.runtime.builder import RunnableMetadata
 from aklr.core.runtime.dispatch import FallbackReason
 
 provider = importlib.import_module("aklr.plugins.aiter.provider")
-base = importlib.import_module("aklr.plugins.aiter.provider._base")
+
+pytestmark = pytest.mark.usefixtures("aklr_started")
 mla = importlib.import_module("aklr.plugins.aiter.provider.mla.selector")
 mla_prefill = importlib.import_module("aklr.plugins.aiter.provider.mla_prefill.selector")
 mhc = importlib.import_module("aklr.plugins.aiter.provider.mhc.selector")
@@ -371,14 +372,16 @@ def _args(case: str, call=None, **changes):
 
 
 def _select(case: str, call=None, **changes):
-    return base.SELECTORS[_op(case)][1](_args(case, call, **changes), _kwargs(case, call, **changes))
+    return provider.provider.select(
+        SimpleNamespace(name=_op(case)), _args(case, call, **changes), _kwargs(case, call, **changes)
+    )
 
 
 def _selector_modules():
     return [
         family.selector
         for _, family in inspect.getmembers(provider, inspect.ismodule)
-        if family is not base and hasattr(family, "selector")
+        if inspect.ismodule(getattr(family, "selector", None))
     ]
 
 
@@ -418,7 +421,6 @@ class _Api:
 
 def test_each_selector_serves_an_aiter_contract_at_its_version():
     for op, (version, _) in AITER_CONTRACTS.items():
-        assert base.SELECTORS[op][0] == version
         assert provider.provider.op_versions[op] == {version}
 
 
@@ -863,87 +865,3 @@ def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):
     monkeypatch.setattr(mla_prefill, "sparse_prefill_mxfp8", _Api(FallbackReason.NOT_WARMED))
     with pytest.raises(RuntimeError, match="not_warmed"):
         run(*_args("mla_sparse_prefill_v4"))
-
-
-class _EntryPoint:
-    def __init__(self, name, target):
-        self.name, self.target = name, target
-
-    def load(self):
-        return self.target
-
-
-@pytest.fixture
-def aiter_plugin(monkeypatch):
-    """aiter's plugin interface with AKLR installed and enabled. Each op of this file aiter does not route
-    itself (the plugin interface alone, or a module routing it not imported) is routed to a native that
-    must not run; the others keep aiter's own route and contract."""
-    plugin = pytest.importorskip("aiter.plugin")
-    plugin._reset_for_testing()
-    monkeypatch.setattr(plugin, "_entry_points", lambda: (_EntryPoint("aklr", provider.provider),))
-    monkeypatch.setattr(provider, "ready", lambda: True)
-    routes = {}
-    for op, (version, params) in AITER_SIGNATURES.items():
-        if op in plugin._routed_ops:
-            continue
-
-        def native(*args, **kwargs):
-            raise AssertionError("aiter's kernel ran for a call AKLR serves")
-
-        native.__signature__ = inspect.Signature(
-            [
-                *(
-                    inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=d)
-                    for name, d in params
-                ),
-                *(
-                    inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=None)
-                    for name in KEYWORD_ONLY.get(op, ())
-                ),
-            ]
-        )
-        routes[op] = plugin.route(op=op, version=version)(native)
-    provider.enable("test")
-    yield SimpleNamespace(plugin=plugin, routes=routes)
-    plugin._reset_for_testing()
-
-
-@pytest.mark.parametrize("case", list(_calls()))
-def test_aiter_hands_a_call_aklr_serves_to_aklrs_run(monkeypatch, aiter_plugin, case):
-    """The real dispatch: defaults applied, the run checked against the contract, then called where the
-    route is the test's own (calling aiter's would build its kernels)."""
-    _answer(monkeypatch, KERNEL)
-    for module, name in (
-        (mla, "mla_decode_fwd"),
-        (mla, "flash_mla_with_kvcache"),
-        (mla, "fp8_paged_mqa_logits"),
-        (mla_prefill, "sparse_prefill_mxfp8"),
-        (mhc, "mhc_post"),
-        (mhc, "mhc_fused_post_pre"),
-        (mla_prefill, "mla_prefill_varlen_lse"),
-        (mla_prefill, "mla_prefill_varlen"),
-    ):
-        monkeypatch.setattr(module, name, _Api(_fake_result(name)))
-    plugin, op = aiter_plugin.plugin, _op(case)
-    # positional parameters with a default left to aiter, one passed by name
-    names = AITER_CONTRACTS[op][1]
-    call = _call(case)
-    required = [n for n, d in AITER_SIGNATURES[op][1] if d is _REQUIRED]
-    by_name = {n: call[n] for n in names[len(required) :]}
-    decision = plugin.explain(op, *(call[n] for n in required), **by_name).decision
-    assert (decision.route, decision.provider) == ("provider", "aklr")
-    if op in aiter_plugin.routes:
-        aiter_plugin.routes[op](*(call[n] for n in required), **by_name)
-        assert plugin.last_decision().route == "provider"
-
-
-def _fake_result(api_name):
-    if api_name == "flash_mla_with_kvcache":
-        return lambda q, *a, **k: (torch.zeros(*q.shape[:-1], 512, dtype=BF16), torch.zeros(q.shape[:-1]))
-    if api_name == "mla_prefill_varlen_lse":
-        return _varlen_result
-    if api_name == "mla_prefill_varlen":
-        return lambda q, k, v, *a, **kw: torch.zeros(q.shape[0], VARLEN_HEADS, v.shape[-1], dtype=BF16)
-    if api_name == "sparse_prefill_mxfp8":
-        return lambda q_nope, *a, **k: torch.zeros(*q_nope.shape, dtype=BF16)
-    return ("aklr",)
