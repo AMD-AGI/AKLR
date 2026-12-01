@@ -9,9 +9,10 @@ import math
 
 from agentx.preflight import comparison_identity
 from agentx.utils import (
+    AITER_PLUGIN_SWITCH,
     METRIC_AXES,
     PLUGIN_SWITCHES,
-    plugin_switch,
+    aklr_switches,
     valid_measurement_points,
     valid_metrics,
 )
@@ -77,21 +78,25 @@ def _point_settings(results: dict, point: dict, *, aklr_mode: str | None = None)
     measurement = point["measurement"]
     if aklr_mode is not None:
         measurement = copy.deepcopy(measurement)
-        expected = ("1", "0") if aklr_mode == "enabled" else ("0", "1")
-        if _pop_switches(measurement) != expected:
+        if not _pop_switches(measurement, aklr_mode):
             return None
     return spec, measurement
 
 
-def _pop_switches(measurement: dict) -> tuple | None:
-    """Remove and return the framework's AKLR plugin switch and AKLR_DISABLE."""
+def _pop_switches(measurement: dict, mode: str) -> bool:
+    """Remove AKLR's switches and report whether they match the mode. Results recorded before AgentX set
+    AKLR_AITER_PLUGIN have no aiter switch; their other switches must still match."""
     launch = measurement.get("launch")
     env = launch.get("env") if isinstance(launch, dict) else None
     client_env = measurement.get("client_env")
     framework = client_env.get("FRAMEWORK") if isinstance(client_env, dict) else None
     if not isinstance(env, dict) or framework not in PLUGIN_SWITCHES:
-        return None
-    return env.pop(plugin_switch(framework), None), env.pop("AKLR_DISABLE", None)
+        return False
+    expected = aklr_switches(framework, mode)
+    found = {name: env.pop(name, None) for name in expected}
+    if found[AITER_PLUGIN_SWITCH] is None:
+        found[AITER_PLUGIN_SWITCH] = expected[AITER_PLUGIN_SWITCH]
+    return found == expected
 
 
 def measured(results: dict, arm: str | None = None) -> list[dict]:
@@ -371,11 +376,11 @@ def aklr_pairing_error(results: dict) -> str | None:
     if results["run"].get("points_expected") != control["run"].get("points_expected"):
         return "AKLR modes selected different points."
     settings = {}
-    for mode, plugin, disable in ((results, "1", "0"), (control, "0", "1")):
+    for mode, aklr_mode in ((results, "enabled"), (control, "disabled")):
         for record in mode["points"]:
             key = (record["arm"], record["conc"])
             measurement = copy.deepcopy(record.get("measurement", {}))
-            if _pop_switches(measurement) != (plugin, disable):
+            if not _pop_switches(measurement, aklr_mode):
                 return "AKLR mode switches do not match their labels."
             if key in settings and settings[key] != measurement:
                 return "Settings other than the AKLR switches differ between modes."
