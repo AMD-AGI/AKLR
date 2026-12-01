@@ -93,6 +93,42 @@
   "workloads": [
     {
       "axes": {
+        "n_tokens": 12,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12,
+        "n_slots": 3799616
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 24,
+        "n_slots": 3799616
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
         "n_tokens": 32,
         "n_slots": 65536
       },
@@ -103,6 +139,42 @@
     {
       "axes": {
         "n_tokens": 32,
+        "n_slots": 3799616
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 40,
+        "n_slots": 3799616
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
+        "n_slots": 65536
+      },
+      "scalars": {
+        "sm_scale": 0.0625
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 48,
         "n_slots": 3799616
       },
       "scalars": {
