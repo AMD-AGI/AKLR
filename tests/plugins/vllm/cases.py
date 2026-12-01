@@ -71,6 +71,38 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"n_valid_rows": 2, "write_bank": True, "has_addend": True, "has_norm": True},
         layout_variant_name="row_major",
     ),
+    # the same with the per-token fp8 out the linear after it takes
+    PointSpec(
+        contract_id="kimi_k3_attn_res_fp8@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "n_bank_rows": 4},
+        dtypes={
+            "prefix": "bfloat16",
+            "addend": "bfloat16",
+            "bank": "bfloat16",
+            "score_norm_weight": "bfloat16",
+            "score_proj_weight": "bfloat16",
+            "norm_weight": "bfloat16",
+            "quantized": "float8_e4m3fn",
+            "scale": "float32",
+        },
+        attrs={"n_valid_rows": 2, "write_bank": True, "has_addend": True, "has_norm": True},
+        layout_variant_name="row_major",
+    ),
+    # Kimi-K3's latent-MoE tail shrunk, a one-rank group (the generic tests draw one rank's inputs; the CPU tests of
+    # the op run its eight ranks)
+    PointSpec(
+        contract_id="kimi_k3_latent_moe_tail@1.0",
+        axes={"n_tokens": 4, "hidden_size": 256, "latent_size": 128},
+        dtypes={
+            "routed": "bfloat16",
+            "shared": "bfloat16",
+            "up_weight": "bfloat16",
+            "norm_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
     # them for aiter
     PointSpec(
@@ -97,6 +129,68 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="shuffled_16x16",
     ),
+    # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
+    # token, two drafts)
+    PointSpec(
+        contract_id="kimi_k3_kda_decode_spec@1.0",
+        axes={"n_seqs": 2, "n_tokens": 6, "n_slots": 9, "n_heads": 2, "head_dim": 128},
+        dtypes={
+            "qkv": "bfloat16",
+            "raw_g": "bfloat16",
+            "raw_beta": "bfloat16",
+            "a_log": "float32",
+            "g_bias": "float32",
+            "state_cache": "float32",
+            "state_indices": "int32",
+            "num_accepted_tokens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's KDA prefill shrunk to two heads: two sequences in vLLM's paged state cache
+    PointSpec(
+        contract_id="kimi_k3_kda_prefill@1.0",
+        axes={"n_tokens": 70, "n_seqs": 2, "n_offsets": 3, "n_slots": 3, "n_heads": 2, "head_dim": 128},
+        dtypes={
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "v": "bfloat16",
+            "raw_g": "bfloat16",
+            "raw_beta": "bfloat16",
+            "a_log": "float32",
+            "g_bias": "float32",
+            "state_cache": "float32",
+            "state_indices": "int32",
+            "has_initial_state": "bool",
+            "cu_seqlens": "int32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # and with a snapshot mid-prefill, as vLLM takes under prefix caching: one sequence, so that the drawn point (0,
+    # or 64 tokens in) is one vLLM asks for
+    PointSpec(
+        contract_id="kimi_k3_kda_prefill_checkpoint@1.0",
+        axes={"n_tokens": 70, "n_seqs": 1, "n_offsets": 2, "n_slots": 3, "n_heads": 2, "head_dim": 128},
+        dtypes={
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "v": "bfloat16",
+            "raw_g": "bfloat16",
+            "raw_beta": "bfloat16",
+            "a_log": "float32",
+            "g_bias": "float32",
+            "state_cache": "float32",
+            "state_indices": "int32",
+            "has_initial_state": "bool",
+            "cu_seqlens": "int32",
+            "checkpoint_chunks": "int32",
+            "checkpoint_state": "float32",
+            "out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
 )
-# whose baseline runs only on gfx950
-GFX950_CONTRACT_IDS = frozenset({"muse_spark_moe@1.0"})

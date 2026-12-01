@@ -1,59 +1,59 @@
-# Ops 教程：给 AKLR 的算子加一个 kernel
+# Ops 教程：为 AKLR 算子编写 Kernel
 
-本教程讲怎样给 `aklr/plugins/aiter/` 里已有的算子写一个 kernel：生成文件、写 kernel、验证、提 PR，直到推理时用上它。例子是 bf16 矩阵乘（`gemm@1.0`），n=1024、k=4096。最后一节讲没有现成算子时怎么新建。
+本教程介绍如何为 `aklr/plugins/aiter/` 中已有的算子添加 kernel，涵盖生成 schema、编写 kernel、本地验证、提交 PR 以及推理生效的完整流程。示例采用 bf16 矩阵乘（`gemm@1.0`，`n=1024`、`k=4096`）。如果尚无对应算子，参见第 6 节的新建步骤。
 
-完整规则见 [`aklr/plugins/aiter/README.md`](../aklr/plugins/aiter/README.md)。
+完整规范参见 [`aklr/plugins/aiter/README.md`](../aklr/plugins/aiter/README.md)。
 
 ## 0. 基本概念
 
-一个算子由五部分组成：
+每个算子由五个部分组成：
 
-| 部分 | 在哪里 | 是什么 |
+| 组成部分 | 位置 | 说明 |
 |---|---|---|
-| contract | `aklr/plugins/aiter/<op>/contract.py`，一个 `OpContract` | 算子的定义：输入、输出、形状、dtype，每个输出允许多大误差，以及下面的 reference 和 baseline |
-| reference | `reference.py`，一个 `OpReference` 类 | 用 torch 按数学定义算出的正确答案 |
-| baseline | `baseline.py`，一个 `OpBaseline` 类 | 推理引擎（aiter、sglang、vLLM）现在对这个算子实际跑的代码 |
-| api | `api.py`，一个 `@api` 函数 | 推理引擎调用 AKLR 的入口 |
-| schema | `impls/<语言>/<场景名>/<uuid>.json` | 一个 kernel：它的源码，以及它负责哪些形状 |
+| contract | `aklr/plugins/aiter/provider/<op>/contract.py`（`OpContract`） | 算子契约：定义输入、输出、形状、dtype、各输出的误差界，以及对应的 reference 和 baseline |
+| reference | `reference.py`（`OpReference` 类） | 基于 PyTorch 按数学定义实现的参考结果 |
+| baseline | `baseline.py`（`OpBaseline` 类） | 推理引擎（AITER、SGLang、vLLM）当前对该算子的实际实现 |
+| api | `api.py`（`@api` 函数） | 推理引擎调用 AKLR 的统一入口 |
+| schema | `impls/<语言>/<场景名>/<uuid>.json` | 单个 kernel 的描述文件，包含源码及其覆盖的形状列表 |
 
-kernel 要过两关：
+每个 kernel 必须通过两项校验：
 
-- **对**：输出和 reference 的差别，不超过 contract 规定的范围（叫误差界）。
-- **快**：比 baseline 快。验证时默认要快 1.05 倍以上；推理时的门槛由环境变量 `AKLR_MIN_SPEEDUP` 设置，默认也是 1.05。
+- **正确性**：输出与 reference 的偏差不超过 contract 规定的范围（误差界）。
+- **性能**：相对 baseline 有足够加速。验证阶段默认要求加速比 ≥ 1.05；推理阶段的阈值由环境变量 `AKLR_MIN_SPEEDUP` 控制，默认同样为 1.05。
 
-几个词：
+核心术语：
 
-- **轴**：描述形状的整数，比如 gemm 的 `m`、`n`、`k`。每次调用都可能变的叫 **var 轴**（gemm 的 `m`，即 token 数）。
-- **场景**：除了 var 轴，其余都定下来的一组取值（n、k、dtype、有没有 bias 等）。一个 schema 文件对应一个场景。
-- **workload**：var 轴的一个取值，比如 `m=256`。schema 里列出 kernel 负责的所有 workload。
+- **轴（axis）**：描述张量形状的整数维度，例如 gemm 的 `m`、`n`、`k`。每次调用都可能变化的轴称为 **var 轴**（例如 gemm 中代表 token 数的 `m`）。
+- **场景（scenario）**：除 var 轴外其余维度与属性均固定的配置（如 `n`、`k`、dtype、是否包含 bias 等）。一个 schema 文件对应一个场景。
+- **workload**：var 轴的具体取值，例如 `m=256`。schema 中列出该 kernel 负责的所有 workload。
 
-推理时，api 收到一次调用，看它是哪个场景、哪个 workload：有对、又够快的 kernel，就运行它；没有，就返回一个 `FallbackReason`，推理引擎运行自己的代码。
+推理阶段，api 收到调用后会先确定其所属的场景与 workload：若存在通过正确性校验且满足加速阈值的 kernel，则直接调度执行；否则返回 `FallbackReason`，由推理引擎回退至原有实现。
 
-## 1. 找到算子和场景
+## 1. 确定算子与场景
 
-在 `aklr/plugins/aiter/<op>/contract.py` 里找到对应的 contract。gemm 在 `aklr/plugins/aiter/gemm/contract.py`：
+在 `aklr/plugins/aiter/provider/<op>/contract.py` 中查找目标算子的 contract。以 gemm 为例，其定义位于 `aklr/plugins/aiter/provider/gemm/contract.py`：
 
 ```python
 GEMM = OpContract(
     contract_id="gemm@1.0",
     description="16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
-    axes={"m": ..., "n": ..., "k": ...},  # m 是 var 轴
-    attrs={"trans_b": ..., "has_bias": ...},  # b 是不是 (n, k)；有没有 bias
+    axes={"m": ..., "n": ..., "k": ...},  # m 为 var 轴
+    attrs={"trans_b": ..., "has_bias": ...},  # b 是否为 (n, k)；是否包含 bias
     inputs={"a": ..., "b": ..., "bias": ...},
-    outputs=...,  # out；bf16 输出的误差界：信噪比（SQNR）不低于 45 dB
+    outputs=...,  # out；bf16 输出的误差界为信噪比（SQNR）不低于 45 dB
     ...
 )
 ```
 
-然后定场景。本教程用：`n=1024`、`k=4096`；`a`、`b`、`out` 都是 bf16；`b` 的形状是 `(n, k)`（`trans_b=True`）；没有 bias；`m` 取 1、2、4……4096。
+随后确定具体场景。本教程使用的配置为：`n=1024`、`k=4096`；`a`、`b`、`out` 均为 bf16；`b` 的形状为 `(n, k)`（`trans_b=True`）；无 bias；`m` 取值范围为 1、2、4 …… 4096。
 
-实际工作中，场景和 `m` 应该来自真实模型：设 `AKLR_EXPORT=1` 跑一次模型，再运行 `python -m aklr export --language <语言>`，就能得到模型实际用到的所有场景（见 `aklr/plugins/aiter/README.md` 的 Workflow）。本教程直接写死。
+实际开发中，场景与 `m` 的取值应取自真实模型：设置 `AKLR_EXPORT=1` 运行一次模型后，执行 `python -m aklr export --language <语言>` 即可导出模型实际触发的全部场景（详见 `aklr/plugins/aiter/README.md` 的 Workflow 一节）。本教程为简化演示直接硬编码。
 
-没有对应的算子，先看第 6 节。
+若仓库中尚无对应的算子，请先阅读第 6 节。
 
 ## 2. 生成 schema 文件
 
-schema 文件不手写，用脚本从 contract 生成。把下面的脚本存成 `~/make_gemm_schema.py`（放在仓库外）：
+schema 文件无需手写，应通过脚本基于 contract 自动生成。将以下脚本保存至仓库外的 `~/make_gemm_schema.py`：
 
 ```python
 import sys
@@ -65,22 +65,22 @@ from aklr.core.contract.spec import PointSpec, SourceFile
 
 contract = ContractRegistry.default().get("gemm@1.0")
 
-# 场景：除了 m，其余全部定下来
+# 场景：除 m 外其余维度与属性全部固定
 point = PointSpec(
     contract_id="gemm@1.0",
-    axes={"m": 1, "n": 1024, "k": 4096},  # m 是 var 轴，这里的 1 只是占位
-    dtypes={"a": "bfloat16", "b": "bfloat16", "bias": None, "out": "bfloat16"},  # None：没有这个输入
+    axes={"m": 1, "n": 1024, "k": 4096},  # m 为 var 轴，此处的 1 仅作占位
+    dtypes={"a": "bfloat16", "b": "bfloat16", "bias": None, "out": "bfloat16"},  # None 表示无此输入
     attrs={"trans_b": True, "has_bias": False},
-    layout_variant_name="row_major",  # 数据布局：普通的按行存放
+    layout_variant_name="row_major",  # 数据布局：行主序
 )
 
-# 要负责的 m：每个值一个 workload
+# 目标 m 值列表：每个取值对应一个 workload
 workloads = [
     contract.workload_for(point.model_copy(update={"axes": {**point.axes, "m": m}}), {})
     for m in (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
 ]
 
-# kernel：带一个目录时，读入目录下的 .py；不带时 sources 为空
+# kernel：传入目录参数时读取其中的 .py 文件；否则 sources 为空
 sources = []
 if len(sys.argv) > 1:
     sources = [SourceFile(path=f.name, content=f.read_text(encoding="utf-8")) for f in sorted(Path(sys.argv[1]).glob("*.py"))]
@@ -88,14 +88,14 @@ kernel = {
     "language": "triton",
     "targets": [{"arch": "gfx950", "hardware": "MI355X"}],
     "entry_point": "kernel.py::run",
-    "requires": {"triton": ">=3.8"} if sources else {},  # 没有 kernel 时不写
+    "requires": {"triton": ">=3.8"} if sources else {},  # 无 kernel 源码时不填
     "author": "<你的名字>",
     "sources": sources,
 }
-schema = contract.narrow(point, workloads=workloads, kernel=kernel)  # 用 contract 生成这个场景的 schema
+schema = contract.narrow(point, workloads=workloads, kernel=kernel)  # 基于 contract 生成该场景的 schema
 print("run 的参数：", ", ".join(schema.kernel_call_keys))
 if not sources:
-    sys.exit()  # 还没有 kernel：只打印参数，不写文件
+    sys.exit()  # 尚未提供 kernel：仅打印参数列表，不写文件
 
 path = op_dir(contract.op_package) / schema.relative_path()
 path.parent.mkdir(parents=True, exist_ok=True)
@@ -103,24 +103,24 @@ path.write_text(schema.schema_text(), encoding="utf-8")
 print(path)
 ```
 
-在仓库根目录运行，**一定要加 `PYTHONPATH=.`**。不加的话，Python 可能用上别处安装的 aklr，文件也会写到那里去。
+在仓库根目录执行时**必须指定 `PYTHONPATH=.`**，否则 Python 可能加载其他路径下安装的 `aklr`，导致文件写入错误位置。
 
 ```bash
 PYTHONPATH=. python ~/make_gemm_schema.py
 # run 的参数： a, b, trans_b, bias, out_dtype, out
 ```
 
-`kernel` 里各项：
+`kernel` 字段说明：
 
-- `language`：`triton`、`flydsl`、`hip` 或 `hsaco`。
-- `targets`：kernel 能跑的 GPU。别的 GPU 上不会加载它。
-- `entry_point`：入口函数，写成 `<文件>::<函数>`，一般是 `kernel.py::run`。
-- `requires`：必填。写 kernel 用的语言（`triton`、`flydsl`……）的最低版本，填你开发时用的版本；import 了 torch 以外的库，也要写上。机器上的版本不够时，不会加载这个 kernel。
-- `author`：作者，可以不写。
+- `language`：实现语言，支持 `triton`、`flydsl`、`hip` 或 `hsaco`。
+- `targets`：kernel 适用的目标 GPU 列表；在其他型号 GPU 上不会加载。
+- `entry_point`：入口函数，格式为 `<文件>::<函数>`，通常为 `kernel.py::run`。
+- `requires`：必填，声明 kernel 所依赖语言（如 `triton`、`flydsl`）的最低版本（填写开发时的版本）；若引入了 PyTorch 之外的第三方库，也须在此列出。运行环境版本不满足时不会加载该 kernel。
+- `author`：作者信息，选填。
 
-## 3. 写 kernel
+## 3. 编写 kernel
 
-在 `~/gemm_kernel/` 下写 `kernel.py`。下面是一个能跑的 Triton kernel：把 `out` 切成 64×64 的块，每块由 GPU 上的一份并行计算负责，沿 `k` 每次累加 64 列。
+在 `~/gemm_kernel/` 目录下创建 `kernel.py`。以下是一个可运行的 Triton kernel 示例：将 `out` 划分为 64×64 的分块，每个分块由一个 program 负责计算，沿 `k` 维度每次步进累加 64 列。
 
 ```python
 """bf16 gemm out = a @ b.T, b as (n, k): one program per 64 x 64 tile of out, k in steps of 64."""
@@ -150,45 +150,45 @@ def run(*, a, b, trans_b, bias, out_dtype, out):
     _gemm[grid](a, b, out, m, n, k, BLOCK_M=64, BLOCK_N=64, BLOCK_K=64)
 ```
 
-`run` 必须遵守的规则（验证时会自动检查，完整版见 `aklr/plugins/aiter/README.md` 的 "The kernel section and ABI"）：
+`run` 函数须遵守以下规范（验证时会自动检查，完整说明见 `aklr/plugins/aiter/README.md` 的 "The kernel section and ABI"）：
 
-1. **参数**：就是第 2 步打印出来的那些，全部按名字传入。场景里没有的输入（这里的 `bias`）传 `None`。
-2. **结果写进 `out`**：`out` 已经分配好，`run` 把结果写进去，不返回值。
-3. **只写输出**：输入只能读，不能改。例外是 contract 里标了 `mutable`（可写）的输入，比如 KV cache。
-4. **不留状态**：不把参数算出来的东西留到下一次调用，比如重排过的权重；不用 `global`、`nonlocal`。编译好的 kernel 可以按形状缓存（放在一个 `@functools.cache` 函数里）。
-5. **不等 GPU**：只往当前的 torch stream 里提交计算，不调用要等 GPU 算完的操作（`.item()`、`.cpu()`、`torch.cuda.synchronize()` 等）。推理引擎会把调用录成 CUDA graph 反复重放，这类操作在录制时会出错。
-6. **没有副作用**：不 `print`，不读写文件，不读环境变量，不改 torch 的全局设置。
-7. **临时显存**在 `run` 里面分配（`torch.empty` 等）。
-8. **不 import aklr**：只允许 `aklr.core.jit`。
-9. **入口文件开头有一段 docstring**，说明这个 kernel 怎么算。
+1. **参数签名**：与第 2 步打印的参数名完全一致，且全部以关键字参数传入。当前场景未使用的可选输入（如本例的 `bias`）传入 `None`。
+2. **原地写入 `out`**：`out` 由调用方预先分配，`run` 将结果写入 `out`，无需返回值。
+3. **仅写输出**：输入张量只读不可修改，除非 contract 中显式标记为 `mutable`（可写输入，如 KV cache）。
+4. **无跨调用状态**：不得缓存依赖输入参数计算的中间结果（如重排后的权重），不得使用 `global` 或 `nonlocal`。编译产物可按形状缓存（例如通过 `@functools.cache` 修饰辅助函数）。
+5. **禁止主机同步**：仅向当前 torch stream 提交异步计算，禁止调用触发 GPU 同步的操作（如 `.item()`、`.cpu()`、`torch.cuda.synchronize()` 等）。推理引擎会将调用录制为 CUDA graph 反复重放，同步操作会导致录制失败。
+6. **无副作用**：禁止 `print`、文件读写、读取环境变量或修改 PyTorch 全局状态。
+7. **临时显存**：在 `run` 内部按需分配（如 `torch.empty`）。
+8. **禁止导入 `aklr`**：唯一例外是 `aklr.core.jit`。
+9. **文件头 docstring**：入口文件开头须包含说明该 kernel 计算方式的 docstring。
 
-kernel 写好后，再运行一次脚本，这次带上 kernel 目录：
+kernel 编写完成后，携带 kernel 目录参数重新运行脚本以生成 schema 文件：
 
 ```bash
 PYTHONPATH=. python ~/make_gemm_schema.py ~/gemm_kernel
 # run 的参数： a, b, trans_b, bias, out_dtype, out
-# aklr/plugins/aiter/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
+# aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
 ```
 
-文件名 `<uuid>` 由文件内容算出：改了 kernel、workload 或作者后再运行，会得到新文件名，旧文件要自己删掉。仓库里已经有这个场景的一个 FlyDSL kernel（`aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/`），可以对照：除了 `kernel` 一段，以及已提交文件里 CI 写入的测量结果（`accuracy`、`speedup`、`microseconds`），两个文件完全一样。
+文件名 `<uuid>` 根据文件内容计算生成：修改 kernel 源码、workload 列表或作者信息后重新运行会产生新文件，旧文件需手动删除。仓库中该场景下已有一个 FlyDSL kernel（`aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/`）可供对照：除 `kernel` 字段及 CI 写入的测量结果（`accuracy`、`speedup`、`microseconds`）外，两者的结构完全一致。
 
 ## 4. 本地验证
 
-验证分两步：audit 检查文件格式、和 contract 是否一致、第 3 步的规则，不需要 GPU；bench 在 GPU 上检查对不对、快不快。先只跑 audit：
+验证包含两个相互独立的 validator：`audit` 负责检查文件格式、与 contract 的一致性以及第 3 节的各项编码规范，无需 GPU；`bench` 在 GPU 上检验正确性与性能。建议先运行 `audit`：
 
 ```bash
-python -m aklr validate --stages audit aklr/plugins/aiter/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
+python -m aklr validate --validators audit aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
 ```
 
-再在 MI355X 上跑 audit 和 bench。bench 对每个 workload 生成输入，比较 kernel 和 reference 的输出，再把 kernel 和 baseline（这里是 aiter 的 `gemm_a16w16`）交替运行、计时：
+随后在 MI355X 上同时运行 `audit` 和 `bench`。`bench` 会为每个 workload 生成输入，校验 kernel 与 reference 的数值一致性，再将 kernel 与 baseline（本例为 AITER 的 `gemm_a16w16`）交替运行并计时：
 
 ```bash
-python -m aklr validate --base origin/main --stages audit,bench aklr/plugins/aiter/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
+python -m aklr validate --base origin/main --validators audit,bench aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n1024_k4096/<uuid>.json
 ```
 
-`--base origin/main` 表示按新 kernel 的标准判：要达到对 baseline 的门槛（默认 1.05），也不能比 main 上同一目录里已有的 kernel 慢。不加的话门槛会松一些，本地过了，CI 也可能不过。
+`--base origin/main` 表示按新合入 kernel 的标准校验：除满足相对 baseline 的加速阈值（默认 1.05）外，还不得慢于 `main` 分支同目录下已有的 kernel。若省略该参数，本地校验标准会放宽，可能导致本地通过但 CI 失败。
 
-结果写在 `aklr_validation/report.md`。上面这个 kernel 在 MI355X 上的结果（节选）：
+验证报告输出在 `aklr_validation/report.md`。上述示例 kernel 在 MI355X 上的结果节选如下：
 
 ```text
 ## AKLR validation: failed (bench)
@@ -199,51 +199,51 @@ python -m aklr validate --base origin/main --stages audit,bench aklr/plugins/ait
 - `no_qualifying_workload` triton/gemm_n1024_k4096/<uuid>: no workload both passes correctness and has a graph/baseline speedup >= 1.05
 ```
 
-`graph/baseline` 是相对 aiter 的加速比，由多轮计时得出，取偏保守的估计；每一轮的比值限定在 0.5 到 2 之间，所以 0.5 表示只有 aiter 一半快，甚至更慢。这个 kernel 13 个 workload 的输出都对，但没有一个够快（默认要 1.05），所以全部不能用，整个文件不合格。
+`graph/baseline` 表示相对 AITER 的加速比，取多轮计时的保守估计值；单轮比值截断在 `[0.5, 2.0]` 区间内，因此 `0.5` 代表速度仅为 AITER 的一半或更慢。该示例 kernel 的 13 个 workload 均通过了正确性检查，但无一达到 1.05 倍加速门槛，因此全部降级，整个文件验证不通过。
 
-结果分三种：
+验证结果分为三种情况：
 
-| 结果 | 意思 | 怎么办 |
+| 结果 | 含义 | 处理方式 |
 |---|---|---|
-| 通过 | 每个 workload 都对，也够快 | 提 PR |
-| 部分 workload 标了 `(demoted)`（降级） | 这些 workload 不对（如 `numeric_mismatch`）或不够快（`not_faster`）。推理时它们不用这个 kernel；验证本身不算失败 | 改 kernel，或者从脚本里删掉这些 `m`，重新生成 |
-| `no_qualifying_workload` | 没有一个 workload 又对又快，验证失败 | 改 kernel |
+| 通过 | 所有 workload 均满足正确性与加速比要求 | 提交 PR |
+| 部分 workload 标记为 `(demoted)`（降级） | 对应 workload 精度不达标（如 `numeric_mismatch`）或加速不足（`not_faster`）。推理时不会对其启用该 kernel；验证整体仍视为通过 | 优化 kernel，或从脚本中移除这些 `m` 值后重新生成 |
+| `no_qualifying_workload` | 没有任何 workload 同时满足正确性与加速比要求，验证失败 | 优化 kernel |
 
-精度错误怎么读、慢是不是机器波动造成的，见 `harness/skills/read-validation/SKILL.md`。怎么把 kernel 写快，见 `harness/skills/kernel-optimization-book/SKILL.md`。
+精度误差排查与性能波动分析详见 `harness/skills/read-validation/SKILL.md`；kernel 性能优化指南详见 `harness/skills/kernel-optimization-book/SKILL.md`。
 
-## 5. 提 PR，合入后什么时候生效
+## 5. 提交 PR 与生效流程
 
-- PR 正文按 `.github/pull_request_template.md` 写，贴上第 4 步的结果，写明场景和 `m` 从哪里来。
-- 加 `ci:gpu` 标签，CI 才会在 GPU 上验证。
-- 不要自己在文件里写 `accuracy`、`speedup`、`microseconds`：这些只能由 CI 写，手写的话验证会报 `perf_edited`。
+- PR 描述须按 `.github/pull_request_template.md` 填写，附上第 4 节的验证结果，并说明场景与 `m` 值的来源。
+- 添加 `ci:gpu` 标签以触发 GPU CI 验证。
+- 禁止手动填写 `accuracy`、`speedup`、`microseconds` 字段：这些字段仅允许由 CI 写入，手动修改会触发 `perf_edited` 验证错误。
 
-PR 合入后，CI 在 main 上再测一遍，由机器人在 `aklr-perf/main` 分支上开（或更新）一个 PR，把测量结果写进文件。**这个 PR 合入后**，推理时才会用上你的 kernel。
+PR 合入后，CI 会在 `main` 上重新测量，并由机器人在 `aklr-perf/main` 分支创建（或更新）PR，将测量结果写入 schema 文件。**该结果 PR 合入后**，推理时才会实际启用对应 kernel。
 
-推理时，一次调用同时满足下面几条，才会运行你的 kernel：推理引擎打开了 AKLR 插件，调用才会到达 api（见 `aklr/plugins/README.md`）；机器符合 `targets` 和 `requires`；调用的形状是文件里的某个 workload；这个 workload 的 `accuracy` 不是 `failed`；`speedup` 不低于 `AKLR_MIN_SPEEDUP`（默认 1.05）。否则 api 返回 `FallbackReason`，推理引擎运行自己的代码：
+推理阶段，单次调用须同时满足以下全部条件才会调度该 kernel：推理引擎已启用 AKLR 插件（详见 `aklr/plugins/README.md`）；当前设备满足 `targets` 与 `requires` 约束；调用形状命中 schema 中的某个 workload；该 workload 的 `accuracy` 不为 `failed`；`speedup` 不低于 `AKLR_MIN_SPEEDUP`（默认 1.05）。不满足任一条件时，api 返回对应的 `FallbackReason`，由推理引擎执行原有实现：
 
-| `FallbackReason` | 原因 |
+| `FallbackReason` | 说明 |
 |---|---|
-| `no_schema` | 没有加载任何 schema |
-| `disabled` | 被 `AKLR_DISABLE` 关掉了 |
-| `out_of_contract` | 这次调用超出了 contract 定义的范围 |
-| `no_workload` | 这个形状不在任何 schema 的 workload 里 |
-| `not_measured` | 还没有测量结果 |
-| `inaccurate` | 测量结果是 `failed` |
-| `not_qualified` | 测过、也对，但 `speedup` 不到 `AKLR_MIN_SPEEDUP` |
-| `not_warmed` | 正在录制 CUDA graph，而这个形状之前没有在录制之外运行过 |
+| `no_schema` | 未加载任何 schema |
+| `disabled` | 已被 `AKLR_DISABLE` 禁用 |
+| `out_of_contract` | 当前调用超出 contract 定义范围 |
+| `no_workload` | 当前形状未命中任何 schema 的 workload |
+| `not_measured` | 尚未写入 CI 测量结果 |
+| `inaccurate` | 测量结果标记为 `failed` |
+| `not_qualified` | 精度通过但 `speedup` 低于 `AKLR_MIN_SPEEDUP` |
+| `not_warmed` | 正在录制 CUDA graph，且该形状此前未在录制外运行过 |
 
-## 6. 新建一个算子
+## 6. 新建算子
 
-没有对应的算子时，先新建。一个算子就是 `aklr/plugins/aiter/<op>/` 下的五个文件。下面以 gemm 为例，完整代码见 `aklr/plugins/aiter/gemm/`。
+当目标算子尚未存在时，需先在 `aklr/plugins/aiter/provider/<op>/` 下新建包含五个文件的算子包。以下以 gemm 为例（完整实现见 `aklr/plugins/aiter/provider/gemm/`）：
 
-1. **`contract.py`**：定义 `OpContract`，并把它放进文件里的 `CONTRACTS`（AKLR 会自动找到，不用另外注册）。
-   - `op_type` 写目录名 `<op>`。
-   - 轴、输入、输出按数学含义命名，不按 baseline 的参数名。输出一般只有一个，叫 `out`；有多个输出时，都不能叫 `out`。
-   - 每个输出、每个可写的输入，都要有误差界 `error_bounds`。尽量用 `aklr/core/contract/semantics/_error_bounds.py` 里现成的（`tolerance(...)`、`GEMM_BF16_SNR` 等）。
-   - `compare=CompareSpec(determinism=...)`：同样的输入跑两次，结果是否必须完全一样。默认 `bitwise`（完全一样）；kernel 用了原子加、结果随执行顺序变化时，用 `bounded`（每次都在误差界内即可）。
-   - 最后写上 `reference=` 和 `baseline=`，即下面两个类的实例。
+1. **`contract.py`**：定义 `OpContract` 实例并将其加入模块级 `CONTRACTS` 列表（AKLR 会自动发现，无需额外注册）。
+   - `op_type` 与目录名 `<op>` 保持一致。
+   - 轴、输入、输出按数学语义命名，不照搬 baseline 的参数名。单输出算子的输出通常命名为 `out`；多输出算子均不使用 `out`。
+   - 每个输出及可写输入均须指定误差界 `error_bounds`，优先复用 `aklr/core/contract/semantics/_error_bounds.py` 中的预定义常量（如 `tolerance(...)`、`GEMM_BF16_SNR` 等）。
+   - `compare=CompareSpec(determinism=...)` 指定相同输入多次运行是否须逐位一致。默认为 `bitwise`（逐位一致）；若 kernel 使用原子加导致结果随执行顺序略有差异，可设为 `bounded`（每次结果在误差界内即可）。
+   - 绑定 `reference=` 与 `baseline=`，即下方两个类的实例。
 
-2. **`reference.py`**：每个 contract 一个 `OpReference` 类。
+2. **`reference.py`**：为每个 contract 定义一个 `OpReference` 子类。
 
    ```python
    class GemmReference(OpReference):
@@ -252,12 +252,12 @@ PR 合入后，CI 在 main 上再测一遍，由机器人在 `aklr-perf/main` �
            return {"out": _out(a.float() @ _weight(b, trans_b).mT, bias).to(out_dtype)}
    ```
 
-   - 参数和 kernel 一样，按名字传入；用不到的参数由 `**_` 接住。
-   - 返回一个字典：每个输出（以及被改写的可写输入）一项，**都转成 contract 规定的 dtype**。
-   - 按数学定义写，不要照抄 kernel 或 baseline。目前中间一律用 float32 算，不做多余的舍入。
-   - 有误差界表达不了的规则（比如 top-k 的结果可以是任意顺序），重写 `check` 方法。
+   - 参数签名与 kernel 保持一致，以关键字参数传入；未使用的参数由 `**_` 接收。
+   - 返回字典，包含每个输出（及被修改的可写输入），**并显式转换为 contract 规定的 dtype**。
+   - 严格按数学定义实现，避免照搬 kernel 或 baseline。中间计算统一使用 float32，不做多余舍入。
+   - 若存在误差界无法描述的校验逻辑（例如 top-k 结果允许顺序不同），可重写 `check` 方法。
 
-3. **`baseline.py`**：每个 contract 一个 `OpBaseline` 类，就是推理引擎对这个算子的原样调用。
+3. **`baseline.py`**：为每个 contract 定义一个 `OpBaseline` 子类，直接封装推理引擎对该算子的原始调用。
 
    ```python
    class GemmBaseline(OpBaseline):
@@ -270,11 +270,11 @@ PR 合入后，CI 在 main 上再测一遍，由机器人在 `aklr-perf/main` �
            return {"out": gemm_a16w16(a, b, bias=bias, otype=out_dtype)}
    ```
 
-   - 引擎调用什么函数、传什么参数，就原样调用，不重新实现，也不多做事。
-   - 在方法里面 import 引擎，这样没装引擎的机器也能 import 这个文件。
-   - 引擎不支持的调用，抛 `NotImplementedError`。
+   - 原样调用推理引擎的目标函数与参数，不重新实现，也不引入额外逻辑。
+   - 在方法内部延迟导入引擎模块，确保未安装推理引擎的环境也能正常导入该文件。
+   - 引擎不支持的配置统一抛出 `NotImplementedError`。
 
-4. **`api.py`**：每个 contract 一个 `@api` 函数，函数体只写 `...`：
+4. **`api.py`**：为每个 contract 定义 `@api` 修饰的入口函数，函数体写 `...`：
 
    ```python
    @api(GEMM)
@@ -283,12 +283,12 @@ PR 合入后，CI 在 main 上再测一遍，由机器人在 `aklr-perf/main` �
 
 5. **`__init__.py`**：导出 api 函数。
 
-6. **测试**：在 `tests/plugins/aiter/cases.py` 的 `SMALL_POINTS` 里，按 contract 的顺序加一个小形状的 `PointSpec`（写法同第 2 步脚本里的 `point`），再运行 `AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/test_contracts.py`，重新生成 `tests/plugins/aiter/names.txt`，一起提交。
+6. **测试**：在 `tests/plugins/aiter/provider/cases.py` 的 `SMALL_POINTS` 里，按 contract 的顺序加一个小形状的 `PointSpec`（写法同第 2 步脚本里的 `point`）。kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由 validation 检查。
 
-多张卡一起调用的算子（比如专家并行），在 contract 里设 `ranks`，reference 和 baseline 改用 `DistOpReference`、`DistOpBaseline`，见 `aklr/plugins/aiter/README.md`。
+多卡协同算子（如专家并行）须在 contract 中声明 `ranks`，且 reference 与 baseline 改用 `DistOpReference` 和 `DistOpBaseline`，详见 `aklr/plugins/aiter/README.md`。
 
-新算子的代码单独提一个 PR，比 kernel 先合入。
+新算子代码须单独提交 PR，并在对应 kernel 之前合入。
 
 ## 下一步
 
-一个 kernel 只替换一个算子。想把推理引擎里的好几步合成一次计算（比如整个 MoE 层），见 [SGLang 插件教程](sglang_plugin_tutorial.zh.md) 和 [vLLM 插件教程](vllm_plugin_tutorial.zh.md)。
+单个 kernel 仅替换单个算子。如需将推理引擎中的多步计算融合为一个算子（例如整个 MoE 层），参见 [SGLang 插件教程](sglang_plugin_tutorial.zh.md) 和 [vLLM 插件教程](vllm_plugin_tutorial.zh.md)。

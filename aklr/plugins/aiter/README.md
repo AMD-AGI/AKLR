@@ -1,4 +1,4 @@
-# `aklr/plugins/aiter/` — one directory per op family
+# `aklr/plugins/aiter/provider/` — one directory per op family
 
 The entry point for agents writing kernels. Each section summarises rules that are written out once,
 in the file it names; when the two disagree, the named file wins.
@@ -6,7 +6,7 @@ in the file it names; when the two disagree, the named file wins.
 ## What an op is
 
 An op is one computation an engine hands to AKLR, such as a 16-bit gemm (`gemm@1.0`). It has five
-parts: four in Python under `aklr/plugins/aiter/<op>/`, and its kernels as JSON files.
+parts: four in Python under `aklr/plugins/aiter/provider/<op>/`, and its kernels as JSON files.
 
 | Part | Where | What it is | Used by |
 |---|---|---|---|
@@ -50,7 +50,7 @@ python -m aklr validate <schema>
   threshold (`DEFAULT_MIN_SPEEDUP`, 1.05 by default) or more; dispatch serves only the workloads at
   `AKLR_MIN_SPEEDUP` (1.05 by default) or more.
 
-`gemm@1.0`, shortened (`aklr/plugins/aiter/gemm/`):
+`gemm@1.0`, shortened (`aklr/plugins/aiter/provider/gemm/`):
 
 ```python
 # contract.py
@@ -98,23 +98,26 @@ A kernel of a schema is `run(*, a, b, trans_b, bias, out_dtype, out)`, writing `
 
 ```
 aklr/plugins/aiter/
-  __init__.py                  re-exports op apis
   README.md                    this file
-  <op>/                        attention, gemm, fused_moe, mhc, mla, rms_norm, topk
-    __init__.py                re-exports api.py's apis
-    contract.py                OpContract constants, each with its reference and baseline; CONTRACTS
-    reference.py               one OpReference class per contract
-    api.py                     one @api function per contract
-    baseline.py                one OpBaseline class per contract
-    impls/<language>/<name>/<uuid>.json        one kernel and the workloads it serves
+  provider/                    AKLR as a provider of aiter's kernel plugin interface
+    <op>/                      attention, gemm, fused_moe, mhc, mla, rms_norm, topk
+      __init__.py              re-exports api.py's apis
+      contract.py              OpContract constants, each with its reference and baseline; CONTRACTS
+      reference.py             one OpReference class per contract
+      api.py                   one @api function per contract
+      baseline.py              one OpBaseline class per contract
+      selector.py              the selectors of the aiter ops the family serves, where aiter routes one
+      impls/<language>/<name>/<uuid>.json      one kernel and the workloads it serves
 ```
 
 - A contract with `ranks` (the attr holding the group size, e.g. `ep_size`) is called by every rank of its group
-  at once. The bench runs a process a rank, one device each, in one `torch.distributed` group; each rank draws its
-  own inputs. Its reference is a `DistOpReference`, whose `reference(calls, rank)` takes every rank's call in rank
-  order, each on its rank's device (`cuda:<rank>`), and returns rank `rank`'s outputs. Its baseline is a
-  `DistOpBaseline`, whose `profile` starts every rank's call together; its `setup()` runs once each rank's process
-  is in the group.
+  at once. The bench runs a process a rank, one device each, in one `torch.distributed` group; each rank draws every
+  rank's inputs on its own device and calls with its own. Its reference is a `DistOpReference`, whose
+  `reference(calls, rank)` takes every rank's call in rank order, all on the calling rank's device, and returns rank
+  `rank`'s outputs. Its baseline is a `DistOpBaseline`, whose `profile` starts every rank's call together; its
+  `setup()` runs once each rank's process is in the group. The group size is the contract's `ranks` at the
+  workload; an op type that runs differently (`mega_moe`) has its own `OpBench`, a subclass in
+  `aklr/core/validation/validators/bench/_custom/<op_type>.py`, not part of the op package.
 
 - `<language>` equals the schema's `kernel.language` (`flydsl`, `hip`, `hsaco` or `triton`, `Language` in
   `aklr/core/contract/spec/_kernel.py`). `impls/` is not a Python package: it holds language directories, they hold
@@ -145,7 +148,7 @@ aklr/plugins/aiter/
    kernel stores its code objects in `.py` files ([hsaco kernels](#hsaco-kernels)). To give a
    scenario a second kernel, copy its committed file, delete `accuracy`, `speedup` and `microseconds` from every workload (only CI
    writes them: `PERF_EDITED`), and fill the copy with the second kernel.
-4. Copy the file to the same relative path under `aklr/plugins/aiter/` and rename it to the `<uuid>.json` that
+4. Copy the file to the same relative path under `aklr/plugins/aiter/provider/` and rename it to the `<uuid>.json` that
    `python -m aklr export check` names (the uuid hashes the kernel). To change a committed kernel, edit its
    `content` or `requires`, delete `accuracy`, `speedup` and `microseconds` from every workload (only CI writes them:
    `PERF_EDITED`), and rename the file the same way. Audit checks every committed kernel's sources, changed or not.
@@ -166,7 +169,7 @@ characters unescaped, a final newline. Anything else is rejected;
 | `name` | export | the scenario name, equal to the parent directory (see Names) |
 | `contract_id` | export | `<contract>@<major>.<minor>` |
 | `description` | export | what the op computes |
-| `op_type` | export | the op family, the `<op>` of `aklr/plugins/aiter/<op>/`; the api function is `aklr.plugins.aiter.<op>.api.<contract>`. A plugin op's is its package's last name (`aklr/plugins/README.md`) |
+| `op_type` | export | the op family, the `<op>` of `aklr/plugins/aiter/provider/<op>/`; the api function is `aklr.plugins.aiter.provider.<op>.api.<contract>`. A plugin op's is its package's last name (`aklr/plugins/README.md`) |
 | `axes` | export | the contract's axes, every one but the var ones pinned to this scenario's value; a derived axis's `expr` becomes its int value |
 | `attrs` | export | every attr, keeping this scenario's value alone |
 | `inputs` | export | every input of the contract, narrowed to this scenario |
@@ -245,7 +248,7 @@ is the contract's `baseline`; every contract has exactly one:
   engine does not do (a copy of the output, a re-layout of a weight).
 - Takes the kernel's call by keyword, imports the engine inside the method, returns the outputs by name (a mutable
   input it writes is read from the call), and raises `NotImplementedError` for a call the engine does not serve
-  (bench: `baseline_failed`).
+  (bench: `baseline_unbound`).
 - `setup()` sets up what the calls take for granted beyond their arguments, as the engine does before its first
   (mega_moe's mori heap), and `teardown()` undoes it; nothing by default.
 - `profile(fn)` times one call, the kernel's and the baseline's alike (a CUDA graph, cache flushes taken out);
@@ -295,7 +298,7 @@ def run(*, <every name of OpContract.kernel_call_keys>) -> None: ...
   | tensors and scalars | the contract inputs; an optional one absent here is still a key | stored tensor or scalar; `None` when absent |
   | attr arguments (`trans_b`, `activation`) | attrs with a parameter name | the value in `attrs` |
   | layout arguments (`operand_format`, `"<a>:<b>"`) | `detect_facts` with `location` `arg` | that fact's `expected_value` |
-  | `out_dtype` | only when the one output is `out` | its dtype, or `None` when the caller passes none (`out` holds the dtype) |
+  | an output's dtype param (`out_dtype`) | an output whose `DTypeSpec` has a `param_name` | its dtype, or `None` when the caller passes none (the output holds the dtype) |
   | outputs | every name in `outputs` | the preallocated output tensor |
 
 - `run` writes each output into the output argument and returns nothing; it never allocates or keeps an output. A
@@ -310,8 +313,8 @@ def run(*, <every name of OpContract.kernel_call_keys>) -> None: ...
   `torch.manual_seed`, `torch.use_deterministic_algorithms` or `torch.cuda.stream` (SA3).
 - Submit work only on the current torch stream: no synchronization, `.item()`, `.cpu()`, `.tolist()`, I/O,
   `print`, clock or environment reads. The names `input`, `open`, `print`, `breakpoint`, `exit` and `quit` are
-  rejected wherever they are read or assigned, device functions included, so a parameter of that name is rejected
-  at its first use (SA3): call a pointer `inp` or `x`, not `input`.
+  rejected wherever they are read or assigned, device functions included, except inside a function that takes
+  the name as a parameter (SA3): aiter's ops take an `input`.
 - Scratch space is allocated inside the call (`torch.empty`, `torch.zeros`, `torch.*_like`, `.new_*`, ...) on an
   argument's device, or once per shape in a compile function and rewritten whole by every call before it is read.
   `torch.rand*`, `torch.tensor` and `torch.as_tensor` are rejected in launch code (SA3).
@@ -354,7 +357,7 @@ def run(*, <every name of OpContract.kernel_call_keys>) -> None: ...
   globals and fails to compile a plain `BLOCK = 64` or an annotated `BLOCK: tl.constexpr = 64` read inside the
   kernel. Pass such a value as a `tl.constexpr` parameter (`_k[grid](..., BLOCK=BLOCK)`) or write it inside the
   device function.
-- The authority is `aklr/core/validation/stages/_audit/_rules.py`, whose rules SA0–SA5 every source must pass
+- The authority is `aklr/core/validation/validators/audit/_rules.py`, whose rules SA0–SA5 every source must pass
   before it reaches a GPU; a source too deeply nested to audit (a few thousand chained operators) is rejected
   (SA0).
 
@@ -378,7 +381,7 @@ TORCH_LIBRARY_EXPAND(TORCH_EXTENSION_NAME, m) {
   `Tensor(a!)`, and it returns `()`: aklr calls it as `run(**call)`, and the rules of `run` hold (it writes the
   preallocated outputs and the mutable inputs, reads its other inputs only and keeps nothing across calls).
 - Launch on `at::hip::getCurrentHIPStream()`; allocate scratch with `at::empty` on an argument's device.
-- Audit applies SH0–SH5 (`aklr/core/validation/stages/_audit/_hip.py`) instead of SA0–SA5, on the text with
+- Audit applies SH0–SH5 (`aklr/core/validation/validators/audit/_hip.py`) instead of SA0–SA5, on the text with
   comments and literals blanked: no unterminated comment or literal (SH0); the one registration above, in the entry
   file, and no other library macro (SH1: a second library of one namespace aborts the process that loads it);
   includes are sources, `hip/`, `ATen/`, `c10/`, `torch/library.h` or a listed standard header (SH2); no
@@ -415,7 +418,7 @@ def run(*, a, b, trans_b, bias, out_dtype, out):
   `aklr/core/jit/hsaco.py`, or for shared memory, to the op's `OpBaseline.setup`.
 - `requires` pins the HIP that loads the code objects, such as `{"hip": ">=7.15"}`.
 - Sources are audited like other Python kernels (SA0–SA5), then by SC1–SC2
-  (`aklr/core/validation/stages/_audit/_hsaco.py`), so that kernel code reaches the GPU only through the launcher.
+  (`aklr/core/validation/validators/audit/_hsaco.py`), so that kernel code reaches the GPU only through the launcher.
   SC1 limits imports to sibling sources, `aklr.core.jit.hsaco`, `torch`, and a few standard modules with no side
   effects. SC2 rejects `__import__`, `eval`, `exec`, `compile`, `globals`, `vars`, and the torch APIs that reach
   native code (`torch._C`, `torch.ops.load_library`, `torch.utils.cpp_extension`, `torch.cuda.cudart`). The audit
@@ -438,8 +441,8 @@ values are only the sizes bench runs. `scalars` holds every present scalar input
 captured or authored value inside its declared range; it is omitted when the schema has none. `speedup` (over the contract's baseline) and
 `accuracy` are written by CI on every workload or none (a `failed` one may lack `speedup`; it is never dispatched),
 with one complete `kernel.targets` item. `microseconds` records the time behind that `speedup`: the kernel's median
-time per call in the same rounds against the baseline (graph timer, 3 significant digits), absent on a workload that
-was not timed. CI rewrites a file only when a workload's accuracy changes, a speedup or time comes or goes, or a
+time per call in the same trials against the baseline (graph timer, 3 significant digits), absent on a workload that
+was not timed against it. CI rewrites a file only when a workload's accuracy changes, a speedup or time comes or goes, or a
 speedup moves by more than 2%, and then writes all three from one run, so `microseconds` always matches the
 `speedup` beside it. It is not meant for comparing times across files measured in different runs.
 
@@ -449,13 +452,13 @@ the same scalars gets the same values in every file and every language on the sa
 them on its GPU, so they differ from a CPU draw (the tests') and between GPU models.
 
 Correctness is always checked on the default inputs (every tensor drawn from its `distribution`, every scalar at
-its declaration's default). Captured scalars other than the defaults add one more input set, named `workload`.
+its declaration's default): bench runs no input set with a workload's captured scalars.
 
 ## Names
 
 `<contract>`, then the name part of each variant symbol whose value is not its first declared one, then
 `<axis><value>` for each const int axis, joined by `_`; var, derived and absent axes are not part of it.
-A name is unique per variant, across every contract (`tests/plugins/aiter/test_contracts.py`, as flashinfer-bench requires).
+A name is unique per variant, across every contract (`tests/plugins/aiter/provider/test_contracts.py`, as flashinfer-bench requires).
 
 | symbol: attrs (in declaration order, whatever their type), then dtypes, then the layout variant | first declared value (no part) | name part otherwise |
 |---|---|---|
@@ -483,10 +486,10 @@ and tensor lifetimes are plain enums read by the json functions.
 
 Any input set name other than `workload` gives a default input set; the same `workload_hash` and name give the
 same values bit for bit.
+Bench's input sets are named `trial <n>` and go through `stored_inputs`.
 
-The existing first-capture and post-timing checks overwrite reused input buffers, including weights, through
-`.data.copy_()`: addresses and tensor versions stay unchanged. This exposes stale weight caches keyed by address
-or version without adding check steps or timing rounds. A mismatch fails the existing capture or post-timing check.
+Each trial draws new tensors, weights included, checks them once and times them; bench never overwrites an input
+buffer in place, so it has no check that exposes a weight cache keyed by address or version going stale.
 
 A schema file carries no semantics stamp. After a change to the schema format, rewrite every committed file as
 `OpContract.schema_text` writes it (`ContractRegistry.parse_schema` names the first differing line).
@@ -497,9 +500,9 @@ A schema file carries no semantics stamp. After a change to the schema format, r
 |---|---|---|
 | `python -m aklr export [--from DIR] [--to DIR] [--language L]` | export (`--from` and `--to` default to `AKLR_EXPORT_DIR`, else `./aklr_export`; `--language` required); fails with `no calls.*.jsonl in DIR` when there are no calls | 0 done, 1 error, 2 usage |
 | `python -m aklr export check` | checks every committed schema and `impls/`; no GPU, no environment | 0 clean, 1 problems on stderr, 2 usage |
-| `python -m aklr validate [PATH ...] [--base REV] [--stages audit,bench] [--under DIR] [--exclude DIR] [--no-timing] ...` | audit and bench stages (default: both); writes `aklr_validation/report.json` and `report.md`. `--under` keeps the schemas under DIR, `--exclude` drops them; `--no-timing` builds and checks the kernels only, on the workloads not recorded `failed` (dispatch never serves those), timing and writing back nothing; any finding fails it. A schema whose `kernel.requires` the environment misses is skipped, as dispatch skips it | 0 passed, 1 failed, 2 usage, 3 aborted |
+| `python -m aklr validate [PATH ...] [--base REV] [--validators audit,bench] [--under DIR] [--exclude DIR] [--no-timing] [--num-trials N] [--isolate OP_TYPE] ...` | the audit and bench validators (default: both; `--validators` names which, and each runs whatever the other reports); writes `aklr_validation/report.json`, `report.md` and the measured schemas under `schemas/`. `--under` keeps the schemas under DIR, `--exclude` drops them; `--num-trials N` sets the trials per workload (default 3), `--isolate OP_TYPE` runs that op type's bench tasks in fresh processes; `--no-timing` builds and checks the kernels only, on the workloads not recorded `failed` (dispatch never serves those), timing and writing back nothing; any finding fails it. A schema whose `kernel.requires` the environment misses is skipped, as dispatch skips it | 0 passed, 1 failed, 2 usage, 3 aborted |
 
-Options and stages of `validate`: `python -m aklr validate --help`.
+Options and validators of `validate`: `python -m aklr validate --help`.
 
 ## Environment variables
 
@@ -513,6 +516,6 @@ Read only by `RuntimeEnv()` in `aklr/core/platform/env.py`.
 | `AKLR_EXPORT` | `1`, `0`, unset | record calls; any other value is an error |
 | `AKLR_EXPORT_DIR` | a path | the export directory, default `./aklr_export`; setting it alone records nothing |
 | `AKLR_MEASURED_DIR` | a path | a directory laid out like the checkout whose schemas replace the committed ones they name |
-| `AKLR_SGLANG_PLUGIN` | `1`, `0`, unset | `1`: the sglang plugin hooks sglang's layers to its ops (`aklr/plugins/README.md`); any other value is an error |
+| `AKLR_SGLANG_PLUGIN` | `1`, `0`, unset | `1`: the sglang plugin hooks sglang's layers to its ops and registers its monokernel specs (`aklr/plugins/README.md`); any other value is an error |
 | `AKLR_AITER_PLUGIN` | `1`, `0`, unset | `1`: the sglang and vLLM plugins enable AKLR as a provider of aiter's kernel plugin interface (`aklr/plugins/README.md`), whatever `AKLR_SGLANG_PLUGIN` and `AKLR_VLLM_PLUGIN` say; any other value is an error |
 | `AKLR_TRACE` | `plugin`, `op`, `all`, `0`, unset | log, as warnings, each distinct hooked call once per process: `plugin` the vLLM and sglang routes (`[aklr plugin]` lines, logger `aklr.trace.plugin`), `op` every op api dispatch, including the ones aiter makes (`[aklr op]` lines, logger `aklr.trace.op`: the Point, and the kernel serving it or the fallback reason), `all` both; CUDA graph replays run no Python and log nothing; any other value is an error |

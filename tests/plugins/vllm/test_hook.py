@@ -6,6 +6,7 @@
 import importlib
 import importlib.metadata
 import inspect
+import itertools
 import pkgutil
 import sys
 import tomllib
@@ -17,30 +18,13 @@ import torch
 
 import aklr.plugins.vllm as plugin
 from aklr.core.platform.env import ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
-from aklr.core.runtime._vllm_hook_registry import HookRegistry, HookSpec, HookType
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
-from aklr.plugins.vllm import hook, warmup
+from aklr.plugins.vllm import hook
 
-# at collection, as the plugin does in each worker: before any test empties hook._ROUTES
+# at collection, as the plugin does in each worker: importing them declares the routes
 importlib.import_module("aklr.plugins.vllm.layers")
 importlib.import_module("aklr.plugins.vllm.models")
-DECLARED = [
-    (callee, route, declaration)
-    for route, targets in hook._ROUTES.items()
-    for callee, declaration in targets.items()
-]
-INSTALLED = "0.33.0rc1.dev910"
-
-
-@pytest.fixture(autouse=True)
-def hook_registry(monkeypatch):
-    """Each test owns its bindings and leaves the process's default registry untouched."""
-    registry = HookRegistry()
-    monkeypatch.setattr(HookRegistry, "default", classmethod(lambda cls: registry))
-    try:
-        yield registry
-    finally:
-        registry.restore()
+DECLARED = hook.routes()  # before any test declares its own
 
 
 def test_the_entry_point_is_the_plugins():
@@ -50,13 +34,13 @@ def test_the_entry_point_is_the_plugins():
 
 
 def test_no_two_routes_take_one_callee():
-    callees = [callee for callee, _, _ in DECLARED]
+    callees = [declared.callee for declared in DECLARED]
     assert callees and len(set(callees)) == len(callees)
 
 
 def installed_vllm():
     try:
-        return hook._vllm_version()
+        return hook.vllm_version()
     except importlib.metadata.PackageNotFoundError:
         pytest.skip("vllm is not installed")
 
@@ -64,7 +48,7 @@ def installed_vllm():
 def test_every_route_was_tested_on_the_installed_vllm():
     """A new vLLM image needs the routes adapted."""
     installed = installed_vllm()
-    assert [d.caller for _, _, d in DECLARED if installed not in d.versions] == []
+    assert [declared.caller for declared in DECLARED if installed not in declared.versions] == []
 
 
 def parameters(fn):
@@ -72,14 +56,23 @@ def parameters(fn):
     return [(p.name, p.kind) for p in inspect.signature(fn).parameters.values()]
 
 
-@pytest.mark.parametrize(
-    ("callee", "route"),
-    [(callee, route) for callee, route, _ in DECLARED],
-    ids=[callee for callee, _, _ in DECLARED],
-)
-def test_every_route_takes_its_callees_parameters(callee, route):
+@pytest.mark.parametrize("declared", DECLARED, ids=[declared.callee for declared in DECLARED])
+def test_every_route_takes_its_callees_parameters(declared):
     installed_vllm()
-    assert parameters(route) == parameters(pkgutil.resolve_name(callee))
+    assert parameters(declared.route) == parameters(pkgutil.resolve_name(declared.callee))
+
+
+def test_routes_lists_a_route_once_for_each_callee():
+    def route(x):
+        return x
+
+    hook.vllm_route("aklr_test.caller", "aklr_test.a", "aklr_test.b", versions=("0.0.0.dev1",), group="pair")(
+        route
+    )
+    assert hook.routes()[-2:] == (
+        hook.Route("aklr_test.a", "aklr_test.caller", ("0.0.0.dev1",), "pair", route),
+        hook.Route("aklr_test.b", "aklr_test.caller", ("0.0.0.dev1",), "pair", route),
+    )
 
 
 @pytest.mark.parametrize(
@@ -89,19 +82,7 @@ def test_every_route_takes_its_callees_parameters(callee, route):
 def test_only_a_local_label_is_dropped(monkeypatch, installed, release):
     """A development build is not the release it precedes."""
     monkeypatch.setattr(hook, "version", lambda dist: installed)
-    assert hook._vllm_version() == release
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    """No route declared; a module ``fake_aiter`` with ``callee``, and ``caller`` that looks
-    it up when it runs."""
-    module = ModuleType("fake_aiter")
-    module.callee = lambda x: f"aiter({x})"
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    monkeypatch.setattr(hook, "_ROUTES", {})
-    monkeypatch.setattr(hook, "_vllm_version", lambda: INSTALLED)
-    return module
+    assert hook.vllm_version() == release
 
 
 def caller(x):
@@ -110,22 +91,59 @@ def caller(x):
     return callee(x)
 
 
+def other_caller(x):
+    from fake_aiter import other
+
+    return other(x)
+
+
+def both_caller(x):
+    from fake_aiter import callee, other
+
+    return callee(x), other(x)
+
+
 CALLER = f"{__name__}.caller"
+OTHER_CALLER = f"{__name__}.other_caller"
+UNTESTED = "0.0.0.dev0"
+_VERSIONS = itertools.count()
 
 
-def declare(route, versions=(INSTALLED,), group=None):
-    hook.vllm_route(CALLER, "fake_aiter.callee", versions=versions, group=group)(route)
+class _Fake:
+    """A module ``fake_aiter`` with ``callee`` and ``other``, which ``caller`` and ``other_caller`` look up when
+    they run, on a vLLM of a version no other route is declared for: routes declare for the process, so a
+    version (and a group) of its own keeps a test's apart."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.installed = f"0.0.{next(_VERSIONS)}"
+        self.group = f"paired-{self.installed}"
+        self.module = ModuleType("fake_aiter")
+        self.module.callee = lambda x: f"aiter({x})"
+        self.module.other = lambda x: f"other({x})"
+        monkeypatch.setitem(sys.modules, self.module.__name__, self.module)
+        monkeypatch.setattr(hook, "version", lambda dist: self.installed)
+
+    def declare(self, route, caller=CALLER, callees=("fake_aiter.callee",), versions=None, group=None):
+        versions = (self.installed,) if versions is None else versions
+        return hook.vllm_route(caller, *callees, versions=versions, group=group)(route)
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    fake = _Fake(monkeypatch)
+    yield fake
+    hook.uninstall()
 
 
 def test_a_route_serves(fake):
-    declare(lambda x: f"aklr({x})")
-    hook._install()
+    fake.declare(lambda x: f"aklr({x})")
+    assert hook.install() == ["fake_aiter.callee"]
     assert caller(1) == "aklr(1)"
 
 
 def test_a_fallback_reason_runs_aiter(fake):
-    declare(lambda x: FallbackReason.NOT_MEASURED)
-    hook._install()
+    fake.declare(lambda x: FallbackReason.NOT_MEASURED)
+    hook.install()
     assert caller(1) == "aiter(1)"
 
 
@@ -134,9 +152,8 @@ def test_a_fallback_reason_runs_aiter(fake):
 )
 def test_trace_names_the_route_and_its_result_once(fake, monkeypatch, caplog, mode, is_traced):
     monkeypatch.setenv(ENV_TRACE, mode)
-    route = lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED
-    declare(route)
-    hook._install()
+    route = fake.declare(lambda x: f"aklr({x})" if x else FallbackReason.NOT_MEASURED)
+    hook.install()
     assert [caller(x) for x in (1, 1, 0, 0)] == ["aklr(1)", "aklr(1)", "aiter(0)", "aiter(0)"]
     lines = [r.message for r in caplog.records if r.name == "aklr.trace.plugin"]
     if not is_traced:
@@ -154,198 +171,105 @@ def test_a_raising_route_raises(fake):
     def boom(x):
         raise RuntimeError("boom")
 
-    declare(boom)
-    hook._install()
+    fake.declare(boom)
+    hook.install()
     with pytest.raises(RuntimeError, match="boom"):
         caller(1)
 
 
 def test_installing_twice_wraps_once(fake):
-    native = fake.callee
-    declare(lambda x: FallbackReason.NOT_MEASURED)
-    hook._install()
-    wrapped = fake.callee
-    hook._install()
-    assert fake.callee is wrapped
+    native = fake.module.callee
+    fake.declare(lambda x: FallbackReason.NOT_MEASURED)
+    hook.install()
+    wrapped = fake.module.callee
+    hook.install()
+    assert fake.module.callee is wrapped
     assert wrapped.__wrapped__ is native
     assert caller(1) == "aiter(1)"
 
 
-@pytest.mark.parametrize("shared_owner", [True, False], ids=["module_alias", "separate_bindings"])
-@pytest.mark.parametrize("phase", [None, "device_ready"], ids=["all", "routes_only"])
-def test_module_alias_routes_install_once_and_capture_replaced_natives(
-    monkeypatch, worker, fake, hook_registry, shared_owner, phase
-):
-    """Compatibility module names may share a binding or just the native callable."""
-    alias = fake if shared_owner else ModuleType("fake_aiter_compat")
-    monkeypatch.setitem(sys.modules, "fake_aiter_compat", alias)
-    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
-    Worker, _ = worker
-    calls = []
-    callees = ("fake_aiter.callee", "fake_aiter_compat.callee")
+def test_uninstall_puts_the_native_back_and_forgets_the_saved_one(fake):
+    native = fake.module.callee
+    route = fake.declare(lambda x: f"aklr({x})")
+    hook.install()
+    assert hook.original(route) is native
+    hook.uninstall()
+    assert fake.module.callee is native
+    with pytest.raises(RuntimeError, match="has not been applied"):
+        hook.original(route)
 
-    def route(x):
-        calls.append(("route", x))
-        return "aklr(0)" if x == 0 else FallbackReason.NOT_MEASURED
 
-    def make_native(label):
-        def native(x):
-            calls.append((label, x))
-            return f"{label}({x})"
-
-        return native
-
-    hook.vllm_route(CALLER, *callees, versions=(INSTALLED,))(route)
-    for label in ("aiter", "replacement"):
-        native = make_native(label)
-        fake.callee = alias.callee = native
-        plugin.register()
-        assert Worker().init_device() == "bound"
-        wrappers = [pkgutil.resolve_name(callee) for callee in callees]
-        for callee, wrapped in zip(callees, wrappers):
-            assert hook._original(route, callee) is native
-            assert wrapped.__wrapped__ is native
-            calls.clear()
-            assert wrapped(0) == "aklr(0)"
-            assert calls == [("route", 0)]
-            calls.clear()
-            assert wrapped(1) == f"{label}(1)"
-            assert calls == [("route", 1), (label, 1)]
-
-        plugin.register()
-        Worker().init_device()
-        assert all(pkgutil.resolve_name(callee) is wrapped for callee, wrapped in zip(callees, wrappers))
-        hook_registry.restore(phase)
-        assert fake.callee is alias.callee is native
-        for callee in callees:
-            with pytest.raises(RuntimeError, match="has not been applied"):
-                hook._original(route, callee)
+def test_original_names_one_of_several_callees(fake):
+    route = fake.declare(
+        lambda x: f"aklr({x})", f"{__name__}.both_caller", ("fake_aiter.callee", "fake_aiter.other")
+    )
+    undeclared = lambda x: x
+    callee, other = fake.module.callee, fake.module.other
+    hook.install()
+    assert both_caller(1) == ("aklr(1)", "aklr(1)")
+    assert hook.original(route, "fake_aiter.callee") is callee
+    assert hook.original(route, "fake_aiter.other") is other
+    with pytest.raises(ValueError, match="select one of its declared callees"):
+        hook.original(route)
+    with pytest.raises(ValueError, match="undeclared callee fake_aiter.missing"):
+        hook.original(route, "fake_aiter.missing")
+    with pytest.raises(ValueError, match="route is not declared"):
+        hook.original(undeclared)
 
 
 def test_different_routes_on_aliased_modules_conflict_before_writing(monkeypatch, fake):
-    monkeypatch.setitem(sys.modules, "fake_aiter_compat", fake)
-    native = fake.callee
-    fake.other = lambda x: f"other({x})"
-    other_native = fake.other
-    declare(lambda x: f"first({x})")
-    hook.vllm_route(CALLER, "fake_aiter_compat.callee", versions=(INSTALLED,))(lambda x: f"second({x})")
-    hook.vllm_route(f"{__name__}.other_caller", "fake_aiter.other", versions=(INSTALLED,))(
-        lambda x: f"aklr_other({x})"
-    )
+    monkeypatch.setitem(sys.modules, "fake_aiter_compat", fake.module)
+    native, other_native = fake.module.callee, fake.module.other
+    fake.declare(lambda x: f"first({x})")
+    fake.declare(lambda x: f"second({x})", callees=("fake_aiter_compat.callee",))
+    fake.declare(lambda x: f"aklr_other({x})", OTHER_CALLER, ("fake_aiter.other",))
     with pytest.raises(RuntimeError, match="conflicts with"):
-        hook._install()
-    assert fake.callee is native
-    assert fake.other is other_native
-
-
-def test_aliased_module_cannot_overwrite_another_phase(monkeypatch, fake, hook_registry):
-    monkeypatch.setitem(sys.modules, "fake_aiter_compat", fake)
-    native = fake.callee
-
-    def before(x):
-        return None
-
-    for phase, target in (("bootstrap", "fake_aiter.callee"), ("device_ready", "fake_aiter_compat.callee")):
-        hook_registry.register(HookSpec(phase, target, before, HookType.BEFORE, phase=phase))
-    hook_registry.apply("bootstrap")
-    wrapped = fake.callee
-    with pytest.raises(RuntimeError, match="cross-phase write"):
-        hook_registry.apply("device_ready")
-    assert fake.callee is wrapped
-    assert caller(1) == "aiter(1)"
-    hook_registry.restore()
-    assert fake.callee is native
-
-
-def test_collapsed_targets_run_every_validator(monkeypatch, fake, hook_registry):
-    monkeypatch.setitem(sys.modules, "fake_aiter_compat", fake)
-    native = fake.callee
-
-    def before(x):
-        return None
-
-    def reject(original):
-        assert original is native
-        raise ValueError("incompatible alias")
-
-    hook_registry.register(HookSpec("first", "fake_aiter.callee", before, HookType.BEFORE))
-    hook_registry.register(
-        HookSpec("alias", "fake_aiter_compat.callee", before, HookType.BEFORE, validate=reject)
-    )
-    with pytest.raises(RuntimeError, match="incompatible alias"):
-        hook_registry.apply("device_ready")
-    assert fake.callee is native
-
-
-def test_explicit_aliases_share_one_binding_and_preserve_repeated_hooks(monkeypatch, fake, hook_registry):
-    monkeypatch.setitem(sys.modules, "fake_aiter_compat", fake)
-    native = fake.callee
-    calls = []
-
-    def before(x):
-        calls.append(x)
-
-    for hook_id in ("first", "second"):
-        hook_registry.register(
-            HookSpec(
-                hook_id,
-                "fake_aiter.callee",
-                before,
-                HookType.BEFORE,
-                aliases=("fake_aiter.callee", "fake_aiter_compat.callee"),
-            )
-        )
-    hook_registry.apply("device_ready")
-    assert caller(1) == "aiter(1)"
-    assert calls == [1, 1]
-    hook_registry.restore()
-    assert fake.callee is native
+        hook.install()
+    assert fake.module.callee is native
+    assert fake.module.other is other_native
 
 
 def test_a_route_untested_on_the_installed_vllm_is_not_hooked(fake):
-    declare(lambda x: f"aklr({x})", versions=("0.32.0",))
-    hook._install()
+    fake.declare(lambda x: f"aklr({x})", versions=(UNTESTED,))
+    assert hook.install() == []
     assert caller(1) == "aiter(1)"
 
 
 def test_a_caller_that_does_not_call_the_callee_raises(fake):
-    hook.vllm_route(f"{__name__}.test_a_route_serves", "fake_aiter.callee", versions=(INSTALLED,))(
-        lambda x: x
-    )
+    fake.declare(lambda x: x, f"{__name__}.test_a_route_serves")
     with pytest.raises(RuntimeError, match="does not call"):
-        hook._install()
+        hook.install()
 
 
+@pytest.fixture
+def compiler():
+    """Dynamo with nothing compiled, before the test and after it."""
+    torch.compiler.reset()
+    yield
+    torch.compiler.reset()
+
+
+@pytest.mark.usefixtures("compiler")
 def test_inside_a_compiled_region_the_route_is_not_traced(fake):
     traced = []
-    fake.callee = lambda x: x * 2
-    declare(lambda x: traced.append(x) or x + 10)
-    hook._install()
-    torch._dynamo.reset()
-    try:
-        compiled = torch.compile(lambda x: fake.callee(x), backend="eager")
-        assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 2.0))
-    finally:
-        torch._dynamo.reset()
+    fake.module.callee = lambda x: x * 2
+    fake.declare(lambda x: traced.append(x) or x + 10)
+    hook.install()
+    compiled = torch.compile(lambda x: fake.module.callee(x), backend="eager")
+    assert torch.equal(compiled(torch.ones(2)), torch.full((2,), 2.0))
     assert traced == []
-    assert torch.equal(fake.callee(torch.ones(2)), torch.full((2,), 11.0))
+    assert torch.equal(fake.module.callee(torch.ones(2)), torch.full((2,), 11.0))
 
 
-def other_caller(x):
-    from fake_aiter import other
-
-    return other(x)
-
-
-@pytest.mark.parametrize("other_versions", [(INSTALLED,), ("0.32.0",)])
-def test_group_members_are_installed_or_skipped_together(fake, other_versions):
-    fake.other = lambda x: f"other({x})"
-    declare(lambda x: f"aklr({x})", group="paired")
-    hook.vllm_route(f"{__name__}.other_caller", "fake_aiter.other", versions=other_versions, group="paired")(
-        lambda x: f"aklr_other({x})"
+@pytest.mark.parametrize("is_other_tested", [True, False], ids=["both_tested", "one_untested"])
+def test_group_members_are_installed_or_skipped_together(fake, is_other_tested):
+    fake.declare(lambda x: f"aklr({x})", group=fake.group)
+    other_versions = None if is_other_tested else (UNTESTED,)
+    fake.declare(
+        lambda x: f"aklr_other({x})", OTHER_CALLER, ("fake_aiter.other",), other_versions, fake.group
     )
-    installed = hook._install()
-    if INSTALLED in other_versions:
+    installed = hook.install()
+    if is_other_tested:
         assert set(installed) == {"fake_aiter.callee", "fake_aiter.other"}
         assert (caller(1), other_caller(1)) == ("aklr(1)", "aklr_other(1)")
     else:
@@ -354,28 +278,21 @@ def test_group_members_are_installed_or_skipped_together(fake, other_versions):
 
 
 def test_invalid_group_member_leaves_every_binding_native(fake):
-    fake.other = lambda x: f"other({x})"
-    native, other_native = fake.callee, fake.other
-
-    def route(x):
-        return f"aklr({x})"
-
-    declare(route, group="paired")
-    hook.vllm_route(f"{__name__}.other_caller", "fake_aiter.other", versions=(INSTALLED,), group="paired")(
-        lambda x, extra: x
-    )
+    native, other_native = fake.module.callee, fake.module.other
+    route = fake.declare(lambda x: f"aklr({x})", group=fake.group)
+    fake.declare(lambda x, extra: x, OTHER_CALLER, ("fake_aiter.other",), group=fake.group)
     with pytest.raises(RuntimeError, match="incompatible parameters"):
-        hook._install()
-    assert fake.callee is native
-    assert fake.other is other_native
+        hook.install()
+    assert fake.module.callee is native
+    assert fake.module.other is other_native
     assert (caller(1), other_caller(1)) == ("aiter(1)", "other(1)")
     with pytest.raises(RuntimeError, match="has not been applied"):
-        hook._original(route)
+        hook.original(route)
 
 
 @pytest.fixture
 def worker(monkeypatch, fake):
-    """A complete fake vLLM module hierarchy, retaining the real plugin bootstrap."""
+    """A fake vLLM module hierarchy with its ``Worker``, under the real plugin bootstrap; what ran, in order."""
     calls = []
 
     class Worker:
@@ -399,25 +316,25 @@ def worker(monkeypatch, fake):
         if parent:
             monkeypatch.setattr(sys.modules[parent], child, module, raising=False)
     module.Worker = Worker
-    monkeypatch.setattr(warmup, "warm_up", lambda worker: calls.append("aklr warms up"))
     monkeypatch.setattr(DispatcherRegistry, "init_once", lambda self: calls.append("aklr starts"))
     return Worker, calls
 
 
 @pytest.mark.parametrize(
-    "env, hooked",
+    ("env", "hooked"),
     [
         ({}, False),
         ({ENV_VLLM_PLUGIN: "0"}, False),
         ({ENV_VLLM_PLUGIN: "1"}, True),
         ({ENV_VLLM_PLUGIN: "1", ENV_DISABLE: "1"}, False),
     ],
+    ids=["unset", "0", "1", "1_but_disabled"],
 )
 def test_only_1_turns_the_routes_on(monkeypatch, worker, fake, env, hooked):
     """The routes hook only with AKLR_VLLM_PLUGIN=1, not with AKLR_DISABLE=1, and only in a
-    worker, once its device is bound; AKLR warms up after vLLM does."""
+    worker, once its device is bound; vLLM's warmup runs alone."""
     Worker, calls = worker
-    declare(lambda x: f"aklr({x})")
+    fake.declare(lambda x: f"aklr({x})")
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     plugin.register()
@@ -427,20 +344,19 @@ def test_only_1_turns_the_routes_on(monkeypatch, worker, fake, env, hooked):
     assert Worker.init_device is init_device
     assert Worker().init_device() == "bound"
     assert caller(1) == ("aklr(1)" if hooked else "aiter(1)")
-    installed = fake.callee
+    installed = fake.module.callee
     assert Worker().init_device() == "bound"
-    assert fake.callee is installed
+    assert fake.module.callee is installed
     assert Worker().compile_or_warm_up_model() == 1.25
-    warmed = ["aklr warms up"] if hooked else []
-    assert calls == ["device bound", "aklr starts", "device bound", "aklr starts", "vllm warms up", *warmed]
+    assert calls == ["device bound", "aklr starts", "device bound", "aklr starts", "vllm warms up"]
     assert Worker().execute_model(step="step") == "step"
     assert calls[-1] == "step"
 
 
-def test_no_warmup_where_no_route_hooked(monkeypatch, worker):
+def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
     """On a vLLM no route was tested on, AKLR leaves vLLM's model runner alone."""
     Worker, calls = worker
-    declare(lambda x: f"aklr({x})", versions=("0.32.0",))
+    fake.declare(lambda x: f"aklr({x})", versions=(UNTESTED,))
     monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
     plugin.register()
     Worker().init_device()
@@ -449,39 +365,31 @@ def test_no_warmup_where_no_route_hooked(monkeypatch, worker):
     assert calls == ["device bound", "aklr starts", "vllm warms up"]
 
 
-@pytest.mark.parametrize("phase", [None, "device_ready"], ids=["all", "routes_only"])
-def test_restored_routes_are_reinstalled(monkeypatch, worker, fake, hook_registry, phase):
-    """A new init after cleanup installs routes and captures the current native callable."""
+def test_uninstalled_routes_are_reinstalled_over_the_current_native(monkeypatch, worker, fake):
+    """A new start after ``uninstall`` installs the routes and saves the native callable of then."""
     Worker, _ = worker
     monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
-
-    def route(x):
-        return f"aklr({x})"
-
-    declare(route)
-    native = fake.callee
+    route = fake.declare(lambda x: f"aklr({x})")
+    native = fake.module.callee
     plugin.register()
     Worker().init_device()
     assert caller(1) == "aklr(1)"
-    assert hook._original(route) is native
-
-    hook_registry.restore(phase)
-    assert fake.callee is native
-    with pytest.raises(RuntimeError, match="has not been applied"):
-        hook._original(route)
+    assert hook.original(route) is native
+    hook.uninstall()
+    assert fake.module.callee is native
 
     def next_native(x):
         return f"next_aiter({x})"
 
-    fake.callee = next_native
+    fake.module.callee = next_native
     plugin.register()
     Worker().init_device()
     assert caller(1) == "aklr(1)"
-    assert hook._original(route) is next_native
-    wrapped = fake.callee
+    assert hook.original(route) is next_native
+    wrapped = fake.module.callee
     assert wrapped.__wrapped__ is next_native
     Worker().init_device()
-    assert fake.callee is wrapped
+    assert fake.module.callee is wrapped
 
 
 def test_any_other_switch_value_ends_the_process(monkeypatch, worker):

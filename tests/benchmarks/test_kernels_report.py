@@ -10,13 +10,11 @@ from kernels_report.data_collect import (
     Context,
     Measurement,
     baseline_summary,
-    collect,
     parse_measurements,
     summarize,
 )
 from kernels_report.report_render import write_section
 
-from aklr.core.contract import locate
 from aklr.core.contract.baseline import OpBaseline
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
@@ -32,7 +30,7 @@ MEASUREMENT = Measurement(
 def gemm_schemas():
     """Two committed gemm@1.0 kernels of one schema name: candidates for the same Points."""
     registry = ContractRegistry.default()
-    schemas, errors = registry.read_schemas("aklr.plugins.aiter.gemm")
+    schemas, errors = registry.read_schemas("aklr.plugins.aiter.provider.gemm")
     assert not errors
     by_name = {}
     for path, schema in schemas:
@@ -142,32 +140,18 @@ def test_baseline_summary_is_the_first_sentence_of_the_baseline_docstring(baseli
     assert baseline_summary(baseline) == expected
 
 
-def test_collect_reads_every_committed_kernel_with_any_size_axes_as_wildcards():
-    root = locate.op_dir("aklr.plugins.aiter.gemm").parents[2]
-    reports = collect(root, min_speedup=1.05, measurements={})
-
-    registry = ContractRegistry.default()
-    assert reports and all(r.points for r in reports)
-    for report in reports:
-        contract = registry.get(report.contract_id)
-        for name, axis in contract.axes.items():
-            labels = [p.dims[name] for p in report.points if name in p.dims] + [report.fixed.get(name)]
-            if axis.any_size:
-                assert set(labels) <= {"*", None}
-
-
 def test_measurements_take_each_schema_file_from_its_newest_bot_commit():
     log = (
         f"{'1' * 40}\x1f2026-11-19T09:18:14+00:00\x1fperf: measurements on MI355X (run 44) [skip ci]\x1f"
-        f"perf: measurements on MI355X (run 44)\n\n{MEASURED} aklr/plugins/aiter/gemm/impls/triton/x/1.json\n\x00"
+        f"perf: measurements on MI355X (run 44)\n\n{MEASURED} aklr/plugins/aiter/provider/gemm/impls/triton/x/1.json\n\x00"
         f"{'2' * 40}\x1f2026-11-18T09:18:14+00:00\x1fperf: measurements on MI355X (run 43) [skip ci]\x1f"
-        f"{'c' * 40} aklr/plugins/aiter/gemm/impls/triton/x/1.json\n{'c' * 40} aklr/plugins/aiter/gemm/impls/triton/y/2.json\n\x00"
+        f"{'c' * 40} aklr/plugins/aiter/provider/gemm/impls/triton/x/1.json\n{'c' * 40} aklr/plugins/aiter/provider/gemm/impls/triton/y/2.json\n\x00"
     )
 
     found = parse_measurements(log)
 
-    assert found["aklr/plugins/aiter/gemm/impls/triton/x/1.json"] == MEASUREMENT
-    assert found["aklr/plugins/aiter/gemm/impls/triton/y/2.json"].run_id == "43"
+    assert found["aklr/plugins/aiter/provider/gemm/impls/triton/x/1.json"] == MEASUREMENT
+    assert found["aklr/plugins/aiter/provider/gemm/impls/triton/y/2.json"].run_id == "43"
 
 
 def test_section_pages_show_a_dash_for_points_not_served(tmp_path, gemm_schemas):

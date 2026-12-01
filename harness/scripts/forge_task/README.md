@@ -3,7 +3,7 @@
 Let KernelForge's agents write and tune the kernel of one AKLR schema, then put the kernel they end with back
 into AKLR.
 
-A schema without a kernel is a problem waiting for one: `aklr/plugins/aiter/<op>/impls/<language>/<name>/*.json` with an
+A schema without a kernel is a problem waiting for one: `aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/*.json` with an
 empty `kernel.sources`. `forge_task` turns it into a task for KernelForge's optimization loop and writes the
 result back. KernelForge does the optimizing, with its own commands; `forge_task` adds only what is AKLR's:
 
@@ -36,7 +36,7 @@ one reviewed commit ── publish ──▶ aklr/plugins/aiter ── aklr vali
 ## Run a campaign
 
 Run every command from the AKLR clone's root. The example optimizes `bmm_n128_k512`; `ls -d
-aklr/plugins/aiter/*/impls/*/*/` lists the schema names.
+aklr/plugins/aiter/provider/*/impls/*/*/` lists the schema names.
 
 **1. Prepare the task.** A few minutes on one GPU; no agent runs yet.
 
@@ -141,8 +141,9 @@ baseline; `--run-dir` (default `./aklr-runs/<schema>-<time>`).
 
 ## How a candidate is judged
 
-- **Correct** when `python -m aklr validate --stages audit,bench` finds nothing wrong on any workload: a wrong
-  output on one workload rejects the candidate.
+- **Correct** when `python -m aklr validate --validators audit,bench` finds nothing wrong on any workload: a wrong
+  output on one workload rejects the candidate. The bench runs whatever the audit reports, so the driver reads both:
+  an audit that did not pass rejects every workload (`not_audited`), whatever the bench found.
 - **Fast** by AKLR's graph timer on AKLR's timing inputs. A candidate is kept only when it beats the kernel kept so
   far by more than the measured noise.
 - The score is the baseline's time over the candidate's, per workload, averaged over the workloads.

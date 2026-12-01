@@ -3,7 +3,7 @@
 Mock at **system boundaries** only:
 
 - Environment variables (`AKLR_*`, `HIP_VISIBLE_DEVICES`)
-- The GPU and its driver (sometimes - prefer a real GPU)
+- The GPU, its driver and the compilers (always: `tests/` runs without a GPU, `tests/AGENTS.md`)
 - git (sometimes - prefer a real repository in `tmp_path`)
 - Time/randomness
 - File system (sometimes - prefer `tmp_path`)
@@ -32,17 +32,17 @@ Pass external dependencies in rather than creating them internally:
 
 ```python
 # Easy to mock: plan() is handed its target, so the test names one on a machine with no GPU
-class BenchStage:
+class BenchValidator:
     def plan(self, scope, target): ...
 
 
 def test_plan_has_one_entry_per_bench_path(scope):
     target = DeviceTarget.from_names("gfx950", "MI355X")
-    assert len(BenchStage(["cuda:0"]).plan(scope, target)) == len(scope.bench_paths)
+    assert len(BenchValidator(["cuda:0"]).plan(scope, target)) == len(scope.bench_paths)
 
 
 # Hard to mock: plan() asks the driver itself, so the test has to patch the driver query
-class BenchStage:
+class BenchValidator:
     def plan(self, scope):
         target = DeviceTarget.current()
         ...
@@ -51,7 +51,7 @@ class BenchStage:
 def test_plan_has_one_entry_per_bench_path(monkeypatch, scope):
     target = DeviceTarget.from_names("gfx950", "MI355X")
     monkeypatch.setattr(DeviceTarget, "current", classmethod(lambda cls, device=None: target))
-    assert len(BenchStage(["cuda:0"]).plan(scope)) == len(scope.bench_paths)
+    assert len(BenchValidator(["cuda:0"]).plan(scope)) == len(scope.bench_paths)
 ```
 
 **2. Prefer SDK-style interfaces over generic fetchers**
@@ -67,7 +67,9 @@ class ValidationScope:
 
 
 def test_base_without_schema_data_is_a_first_release(monkeypatch, tmp_path):
-    monkeypatch.setattr(ValidationScope, "paths_at_base", lambda self, directory: ("aklr/plugins/aiter/gemm/api.py",))
+    monkeypatch.setattr(
+        ValidationScope, "paths_at_base", lambda self, directory: ("aklr/plugins/aiter/provider/gemm/api.py",)
+    )
     assert ValidationScope(tmp_path, "0" * 40, "1" * 40, (), ()).is_first_release
 
 
@@ -79,7 +81,7 @@ class ValidationScope:
 def test_base_without_schema_data_is_a_first_release(monkeypatch, tmp_path):
     def fake_git(self, *args):
         if args[0] == "ls-tree":
-            return b"aklr/plugins/aiter/gemm/api.py\0"
+            return b"aklr/plugins/aiter/provider/gemm/api.py\0"
         if args[0] == "cat-file":
             return b"{}"
         raise AssertionError(args)

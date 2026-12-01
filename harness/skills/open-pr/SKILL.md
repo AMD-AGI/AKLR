@@ -17,7 +17,7 @@ them before opening the pull request.
 ## Procedure
 
 1. **Find the kinds** in `git diff --name-status origin/main...HEAD`:
-   - `aklr/plugins/aiter/<op>/impls/<language>/<name>/<16 hex>.json`: deleted is a **withdrawn kernel**;
+   - `aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/<16 hex>.json`: deleted is a **withdrawn kernel**;
      empty `kernel.sources` is a **contract**; otherwise a **kernel**.
    - `docs/`, `harness/`, `.claude/` or `*.md`: a **document** (docs and agent skills).
      Anything else: **code**.
@@ -29,7 +29,7 @@ them before opening the pull request.
    reports are the evidence, and the body names the base.
    - Contracts: the model, serving config and `AKLR_EXPORT` run the workloads came from;
      `python -m aklr export check`.
-   - Kernels: `python -m aklr validate --base origin/main --stages audit,bench <schemas>` on the target GPU (a
+   - Kernels: `python -m aklr validate --base origin/main --validators audit,bench <schemas>` on the target GPU (a
      remote node if none is local). Without `--base` a new kernel is held to the retention
      threshold (0.99) instead of the entry one (1.05) and is not timed against a served kernel,
      so a local pass can still fail CI. One table row per contract: measured / all workloads,

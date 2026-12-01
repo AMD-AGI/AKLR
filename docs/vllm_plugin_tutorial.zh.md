@@ -1,76 +1,76 @@
-# 插件教程：替换 vLLM 的函数
+# 插件教程：替换 vLLM 函数
 
-vLLM 里有些函数，aiter 没有对应的算子：可能是模型自己的函数，也可能是跑完一整段计算、要被融成一个算子的函数。插件就是把这样的函数换成 AKLR 的算子。本教程的示例是 `kimi_k3_attn_res`，它接管 Kimi-K3 的 attention residual。vLLM 为这个模型自带了一个 Triton kernel `attn_res`，每层的 attention 和 MLP 之前各跑一次，最后的 norm 之前再跑一次。
+vLLM 中存在部分 AITER 未覆盖的函数，可能是模型专属实现，也可能是需要融合为单个算子的整段计算。插件机制用于将这类函数替换为 AKLR 算子。本教程以 `kimi_k3_attn_res` 为例，接管 Kimi-K3 的 attention residual 计算：vLLM 为该模型自带了 Triton kernel `attn_res`，在每层的 attention 和 MLP 之前各执行一次，在最终 norm 之前再执行一次。
 
-开始之前，请先阅读 [Ops 教程](ops_tutorial.zh.md)：插件里的算子写法与之相同。SGLang 插件的做法见 [SGLang 插件教程](sglang_plugin_tutorial.zh.md)，插件的结构和规范见 [aklr/plugins/README.md](../aklr/plugins/README.md)。
+开始之前，请先阅读 [Ops 教程](ops_tutorial.zh.md)（插件内的算子写法与之完全一致）。SGLang 插件参见 [SGLang 插件教程](sglang_plugin_tutorial.zh.md)，插件目录结构与规范详见 [aklr/plugins/README.md](../aklr/plugins/README.md)。
 
-## 为什么需要插件
+## 插件的适用场景
 
-Kimi-K3 的 attention residual 在 vLLM 里是一个 Triton kernel，即 `attn_res`（`models/kimi_k3/amd/ops/attn_res.py`），由 `_apply_attn_res`（`models/kimi_k3/amd/linear.py`）带上该层的权重来调用。每个 token 有一个 bank：第一行是 embedding，之后每 12 层算一块，每块各层输出之和占一行；当前这一块到目前为止的累加另外存着，叫 prefix。对每个 token，这个 kernel 做下面几步：
+Kimi-K3 的 attention residual 在 vLLM 中实现为 Triton kernel `attn_res`（`models/kimi_k3/amd/ops/attn_res.py`），由 `_apply_attn_res`（`models/kimi_k3/amd/linear.py`）传入该层权重调用。每个 token 维护一个 bank：第 0 行为 embedding，之后每 12 层划分为一块，每块各层输出之和占一行；当前块已累加的中间和单独保存在 `prefix` 中。对每个 token，该 kernel 执行以下步骤：
 
-| 步骤 | 内容 | vLLM 的 `attn_res` | `kimi_k3_attn_res` |
+| 步骤 | 计算内容 | vLLM 的 `attn_res` | `kimi_k3_attn_res` |
 |---|---|---|---|
-| 1 | 把还没并入的上一层输出 `delta` 加到 prefix 上，舍入为 bf16 后写回 prefix | ✓ | ✓ |
-| 2 | 在每块的第一层，把 prefix 写成 bank 的下一行 | ✓ | ✓ |
-| 3 | 给每个来源打分（bank 中已写的各行，再加上 prefix）：先做 RMS 归一化，再投影成一个分数 | ✓ | ✓ |
-| 4 | 对分数做 softmax，按权重把各来源加起来，得到 mix | ✓ | ✓ |
-| 5 | 对 mix 做该层的 RMSNorm：attention 前用 `input_layernorm`，MLP 前用 `post_attention_layernorm`，最后的 norm 之前不做 | ✓ | ✓ |
-| 6 | 下一个 linear 吃 fp8 输入时，把输出按 token 量化为 fp8 | ✓ | — |
+| 1 | 将尚未并入的上一层输出 `delta` 累加至 `prefix`，舍入为 bf16 后写回 `prefix` | ✓ | ✓ |
+| 2 | 在每块首层将 `prefix` 写入 bank 的下一行 | ✓ | ✓ |
+| 3 | 对各来源（bank 中已写入的行与 `prefix`）打分：先执行 RMS 归一化，再投影为标量分数 | ✓ | ✓ |
+| 4 | 对分数执行 softmax，按权重对各来源加权求和得到 `mix` | ✓ | ✓ |
+| 5 | 对 `mix` 执行该层 RMSNorm：attention 前使用 `input_layernorm`，MLP 前使用 `post_attention_layernorm`，最终 norm 之前跳过 | ✓ | ✓ |
+| 6 | 若下游 linear 接收 fp8 输入，则将输出按 token 量化为 fp8 | ✓ | — |
 
-这几步在 vLLM 里本来就是一个 kernel，但这是模型自己的 kernel，放在 Kimi-K3 的模型目录里，不在 aiter 里。aiter 没有对应的算子，AKLR 的 aiter provider 也就碰不到这次调用；`aklr/plugins/aiter` 里也没有做这个计算的算子。想换上更快的 kernel，只能由插件替换模型自己的这个函数，也就是 `_apply_attn_res` 调用的 `attn_res`。算子接管第 1–5 步；第 6 步的 fp8 输出没有 contract 描述，遇到时 route 把调用交回 vLLM 的 kernel。
+尽管这些步骤在 vLLM 中本身已是单个 kernel，但它属于 Kimi-K3 模型目录内的专属实现，并不在 AITER 中。由于 AITER 没有对应算子，AKLR 的 aiter provider 无法拦截该调用，`aklr/plugins/aiter` 中也不存在对应算子。要替换为更快的 kernel，只能通过插件直接替换模型调用的 `attn_res` 函数。本算子接管第 1–5 步；需要第 6 步 fp8 输出的调用则由另一算子 `kimi_k3_attn_res_fp8` 负责（其 contract 包含按 token 量化）。
 
-插件能替换什么：route 不替换 aiter 的函数，也不替换只是给一次 aiter 调用包了层壳的框架函数，比如 vLLM `_aiter_ops.py` 里的 `_rocm_aiter_fused_moe_impl`，它只是调用 aiter 的 `fused_moe`。aiter 算子的调用，走 aiter 自己的插件接口进入 AKLR，AKLR 在那边的 provider 是 `aklr/plugins/aiter/provider`（见 [aiter 的 kernel 插件接口](../aklr/plugins/README.md#aiters-kernel-plugin-interface)）。route 只做两种事：要么替换模型自己的函数，本例就是这种；要么把框架里连同 aiter 调用在内的一整段计算融成一个算子。
+插件的替换边界：route 不替换 AITER 函数，也不替换仅对单次 AITER 调用做薄封装的框架函数（例如 vLLM `_aiter_ops.py` 中的 `_rocm_aiter_fused_moe_impl`，它仅转发调用 AITER 的 `fused_moe`）。AITER 算子的调用应经由 AITER 自身的插件接口进入 AKLR，由 `aklr/plugins/aiter/provider` 接管（详见 [AITER 的 kernel 插件接口](../aklr/plugins/README.md#aiters-kernel-plugin-interface)）。route 仅用于两类场景：替换模型专属函数（如本例），或将框架中连同 AITER 调用在内的多步计算融合为单个算子。
 
-因此：
+选型原则：
 
-- 只需让某一个算子更快时，在 `aklr/plugins/aiter` 中写算子；如果 aiter 对这个算子做了路由，它的调用会经 aiter provider 交给 AKLR。
-- 要替换的是模型自己的函数，或者优化要把框架里跨越多个算子的一段计算融到一起时，写插件。
+- 仅需优化单个算子时，在 `aklr/plugins/aiter` 中实现算子；若 AITER 对该算子开启了路由，调用会自动经由 aiter provider 分发至 AKLR。
+- 需要替换模型专属函数，或将框架中跨多个算子的一段计算融合优化时，通过插件实现。
 
-## 插件如何运行
+## 运行机制
 
-设置 `AKLR_VLLM_PLUGIN=1` 后，每个 worker 在绑定设备后挂载 route。此后每次调用被替换的函数，都会先执行 route：route 把调用交给算子，或者返回 `FallbackReason`，把调用交回 vLLM 原有的代码（见 [调用流程](../aklr/plugins/README.md#call-flow)）。
+设置 `AKLR_VLLM_PLUGIN=1` 后，每个 worker 在绑定设备后会挂载对应的 route。此后每次调用目标函数都会先进入 route：由 route 将调用分发给 AKLR 算子，或返回 `FallbackReason` 回退至 vLLM 原有实现（详见[调用流程](../aklr/plugins/README.md#call-flow)）。
 
-## 步骤
+## 实现步骤
 
-### 1. 确定要替换的函数
+### 1. 确定目标替换函数
 
-即 vLLM 的这次调用：
+目标调用为：
 
-- `_apply_attn_res` 调用的 `attn_res`（`models/kimi_k3/amd/linear.py`）：完成上表第 1–6 步，返回输出，同时原地更新 prefix 和 bank。在每个 decoder 层里，`_apply_attn_res` 于 attention 前和 MLP 前各调用一次（`KimiDecoderLayer.forward_attn_residual`），最后的 norm 之前再调用一次（`KimiLinearModel.forward`）。Kimi-K3 有 93 层，一次 forward 共调用 187 次。
+- `_apply_attn_res` 中调用的 `attn_res`（`models/kimi_k3/amd/linear.py`）：完成上表第 1–6 步，返回输出并原地更新 `prefix` 和 `bank`。每个 decoder 层中，`_apply_attn_res` 在 attention 前和 MLP 前各调用一次（`KimiDecoderLayer.forward_attn_residual`），在最终 norm 之前再调用一次（`KimiLinearModel.forward`）。Kimi-K3 共 93 层，单次 forward 合计调用 187 次。
 
-`_apply_attn_res` 做的只是把该层模块里的张量取出来，输出为 fp8 时再给结果包一层；`attn_res` 的参数本身就是算子要的参数，所以 route 替换的是 `attn_res`。它在 vLLM 0.34.0 中的参数如下，route 要原样照抄：
+`_apply_attn_res` 仅负责从模块中提取张量并在输出为 fp8 时封装返回结构，而 `attn_res` 的参数本身即对应算子所需参数，因此 route 直接替换 `attn_res`。其在 vLLM 0.34.0 中的签名如下，route 须保持完全一致：
 
 ```python
 def attn_res(prefix, delta, blocks, norm_weight, qk_weight, output_norm_weight, num_blocks, block_write_idx,
              eps, output_norm_eps, *, quant_dtype=None): ...
 ```
 
-### 2. 建包
+### 2. 创建算子包
 
-新建 `aklr/plugins/vllm/models/kimi_k3/attn_res/`：`kimi_k3/` 对应 vLLM 的源目录 `models/kimi_k3/`，`attn_res/` 对应 kernel 所在的文件 `ops/attn_res.py`。包内的文件与 `aklr/plugins/aiter` 中的算子相同：`__init__.py`、`contract.py`、`reference.py`、`baseline.py`、`api.py` 和 `impls/`；另有 `_triton.py`，是 vLLM 这个 Triton kernel 及其启动函数的副本（去掉了 fp8 输出），让 baseline 不依赖 vLLM 也能运行。包名即算子的 `op_type`（`attn_res`），在 `aklr/plugins/aiter` 和 `aklr/plugins` 中都不能重名。
+新建 `aklr/plugins/vllm/models/kimi_k3/attn_res/`：其中 `kimi_k3/` 对应 vLLM 源目录 `models/kimi_k3/`，`attn_res/` 对应 kernel 所在文件 `ops/attn_res.py`。包内文件与 `aklr/plugins/aiter` 中的算子一致：`__init__.py`、`contract.py`、`reference.py`、`baseline.py`、`api.py` 和 `impls/`；另附 `_triton.py`，保存 vLLM 该 Triton kernel 及其启动函数的副本，使 baseline 无需依赖 vLLM 环境即可运行。包名即算子的 `op_type`（`attn_res`），在 `aklr/plugins/aiter` 和 `aklr/plugins` 范围内必须全局唯一。
 
 ### 3. 编写算子
 
-做法同 [Ops 教程](ops_tutorial.zh.md)的第 6 节。针对这个算子：
+写法同 [Ops 教程](ops_tutorial.zh.md)第 6 节。针对本例算子：
 
-- `contract.py` 定义 `KIMI_K3_ATTN_RES`（`kimi_k3_attn_res@1.0`）：
-  - 输入：当前的 `prefix`；还没并入 prefix 的上一层输出 `addend`（`has_addend` 时才有）；每个 token 的 `bank`；打分用的两个权重 `score_norm_weight` 和 `score_proj_weight`；该层 norm 的 `norm_weight`（`has_norm` 时才有）；以及标量 `score_eps` 和 `norm_eps`；
-  - attr：`n_valid_rows` 是 bank 里已经写了几行（0 到 8），mix 要把这些行全部读进来；`write_bank` 表示是否同时把 prefix 写成 bank 的第 `n_valid_rows` 行；另有 `has_addend` 和 `has_norm`。vLLM 实际用到的每种组合各算一个场景；
-  - 布局：只有 `row_major`；
-  - 输出：`out`，形状 `[n_tokens, hidden_size]`。有 `norm_weight` 时，是归一化后再乘以 `norm_weight` 的 mix，没有时就是 mix 本身。`prefix` 和 `bank` 是可变输入，算子像 vLLM 的 kernel 一样原地更新它们，误差界为零，要求逐位一致。
-- `reference.py`：`KimiK3AttnResReference`，在 float32 下按 contract 计算。它把 `prefix + addend` 舍入为 prefix 的 dtype，和 vLLM 的 kernel 写回时一样，输出也舍入为这个 dtype。它返回调用结束时的 `out`、`prefix` 和 `bank`。
-- `baseline.py`：`KimiK3AttnResBaseline`，即 vLLM 目前的做法：用 `_triton.py` 里的副本，按 vLLM `attn_res` 的启动配置，每次调用启动一次这个 Triton kernel。
-- `api.py`：算子的入口函数 `@api(KIMI_K3_ATTN_RES)`，函数体为 `...`。
+- `contract.py`：定义 `KIMI_K3_ATTN_RES`（`kimi_k3_attn_res@1.0`）：
+  - 输入：当前 `prefix`；尚未并入 `prefix` 的上一层输出 `addend`（仅 `has_addend` 为真时传入）；每个 token 的 `bank`；打分权重 `score_norm_weight` 与 `score_proj_weight`；该层 norm 权重 `norm_weight`（仅 `has_norm` 为真时传入）；以及标量 `score_eps` 和 `norm_eps`；
+  - attr：`n_valid_rows` 表示 bank 中已写入的行数（0 到 8），计算 `mix` 时需读取全部已写行；`write_bank` 表示是否同时将 `prefix` 写入 bank 的第 `n_valid_rows` 行；另有 `has_addend` 和 `has_norm`。vLLM 实际触发的每种属性组合各对应一个场景；
+  - 布局：仅支持 `row_major`；
+  - 输出：`out`，形状为 `[n_tokens, hidden_size]`。提供 `norm_weight` 时为归一化后乘以 `norm_weight` 的 `mix`，否则直接为 `mix`。`prefix` 和 `bank` 声明为可变输入，算子与 vLLM 原 kernel 一样原地更新二者，误差界为零（要求逐位一致）。
+- `reference.py`：`KimiK3AttnResReference`，按 contract 定义在 float32 下计算。与 vLLM kernel 的写回行为一致，`prefix + addend` 舍入为 `prefix` 的 dtype，输出同样舍入为该 dtype，最终返回更新后的 `out`、`prefix` 和 `bank`。
+- `baseline.py`：`KimiK3AttnResBaseline`，复现 vLLM 当前实现：基于 `_triton.py` 中的副本，沿用 vLLM `attn_res` 的启动配置执行该 Triton kernel。
+- `api.py`：算子入口函数 `@api(KIMI_K3_ATTN_RES)`，函数体写 `...`。
 
 ### 4. 编写 route
 
-route 写在 `api.py` 中，放在算子入口函数 `kimi_k3_attn_res` 旁边。它把 vLLM 的参数换成算子的参数，再调用 `kimi_k3_attn_res`：
+route 定义在 `api.py` 中，紧邻算子入口函数 `kimi_k3_attn_res`，负责将 vLLM 参数映射为算子参数并转发调用：
 
-- `blocks`、`norm_weight`、`qk_weight` 分别对应算子的 `bank`、`score_norm_weight`、`score_proj_weight`；`delta` 和 `output_norm_weight` 对应可选的 `addend` 和 `norm_weight`；`eps` 和 `output_norm_eps` 对应 `score_eps` 和 `norm_eps`。
-- `num_blocks` 就是 `n_valid_rows`；`block_write_idx` 不小于 0 就是 `write_bank`。vLLM 写 bank 时只写第 `num_blocks` 行，正好是 contract 写的那一行。
-- contract 没有描述的情况，不调用算子，直接交回 vLLM：要求 fp8 输出（`quant_dtype`），或者要写的不是第 `num_blocks` 行。
+- `blocks`、`norm_weight`、`qk_weight` 分别对应算子的 `bank`、`score_norm_weight`、`score_proj_weight`；`delta` 和 `output_norm_weight` 对应可选输入 `addend` 和 `norm_weight`；`eps` 和 `output_norm_eps` 对应 `score_eps` 和 `norm_eps`。
+- `num_blocks` 对应 `n_valid_rows`；`block_write_idx >= 0` 对应 `write_bank`。vLLM 写 bank 时始终写入第 `num_blocks` 行，与 contract 约定一致。
+- 对于 contract 未覆盖的情形——要求 fp8 输出（`quant_dtype is not None`）或写入位置并非第 `num_blocks` 行——不调用算子，直接返回 `FallbackReason.OUT_OF_CONTRACT` 回退至 vLLM。
 
-`@vllm_route` 的第一个参数是调用方，第二个是被替换的函数，名字要写成调用方在运行时查找它所用的那个：`linear.py` 从 `ops/attn_res.py` 导入了 `attn_res`，所以 route 替换的是 `vllm.models.kimi_k3.amd.linear.attn_res`。`versions` 列出测过这个 route 的 vLLM 版本：
+`@vllm_route` 的第一个参数为调用方，第二个参数为被替换函数，须使用调用方在运行时实际查找的名称：由于 `linear.py` 从 `ops/attn_res.py` 导入了 `attn_res`，因此目标应写为 `vllm.models.kimi_k3.amd.linear.attn_res`。`versions` 列出已验证该 route 的 vLLM 版本：
 
 ```python
 @vllm_route(
@@ -111,11 +111,11 @@ def _attn_res(
     )
 ```
 
-算子接这次调用时返回 `out`，route 把它交还给 `_apply_attn_res`，和 vLLM 的 `attn_res` 返回的东西一样，`prefix` 和 `bank` 也已原地更新；不接时返回 `FallbackReason`，由 vLLM 的 `attn_res` 照常执行。token 数、行数、GPU 型号由算子来判断，route 不管：第一层 attention 前的那次调用还没有 bank 行，route 照样交给算子，算子没有对应的 kernel，就不接。
+算子接管调用时会返回 `out` 并原地更新 `prefix` 和 `bank`，route 将其直接返回给 `_apply_attn_res`（与 vLLM `attn_res` 的返回契约一致）；若算子未接管，则返回 `FallbackReason`，由 vLLM 原 `attn_res` 继续执行。token 数、行数和 GPU 型号均由算子负责判定，route 无需过滤：例如第一层 attention 前尚无有效 bank 行的调用仍会转发给算子，因无对应 kernel 而自动回退。
 
 ### 5. 添加测试输入
 
-在 `tests/plugins/vllm/cases.py` 的 `SMALL_POINTS` 中为算子添加小规模的 Point，contract 的基准 Point 放在最前面。这个算子有四个，每种调用一个：把上一层输出并入 prefix；写 bank，带 addend 和不带 addend 各一个；最后的 norm 之前那次，不做该层 norm。第一个是：
+在 `tests/plugins/vllm/cases.py` 的 `SMALL_POINTS` 中为算子添加小规模 `PointSpec`，并将 contract 的基准 Point 置于首位。本算子共需四个用例，分别覆盖四类调用：仅并入上一层输出；写 bank（带 `addend` 与不带 `addend` 各一）；最终 norm 前不执行该层 norm 的调用。首个用例如下：
 
 ```python
 PointSpec(
@@ -135,17 +135,11 @@ PointSpec(
 ),
 ```
 
-同一文件里的 `GFX950_CONTRACT_IDS` 列的是 baseline 只能在 gfx950 上运行的 contract；vLLM 的这个 Triton kernel 不属于这种情况，所以不用加。然后更新 `tests/plugins/vllm/names.txt`：
-
-```bash
-AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/test_contracts.py
-```
-
-`tests/plugins/vllm/test_hook.py` 会检查每个 route，确认它替换的函数在当前安装的 vLLM 中存在、参数一致，且没有其他 route 替换同一个函数。route 怎样把 vLLM 的参数对到算子上，`test_hook.py` 检查不到，所以要在 `tests/plugins/vllm/test_kimi_k3_attn_res.py` 中单独测试：要求 fp8 输出、或者在最后一行之前写 bank 的调用，不经过算子就交回 vLLM；受支持的调用，每个操作数都按名字交给算子；baseline 所用的 Triton kernel 副本，输出、更新后的 prefix 和 bank 都与 vLLM 逐位一致。
+kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由下一步的 validation 检查。
 
 ### 6. 编写 kernel 并验证
 
-按 [Ops 教程](ops_tutorial.zh.md)的第 2 到第 5 节进行，场景换成这个算子的：Kimi-K3 的 attention residual，hidden size 为 7168；93 层每 12 层一块，bank 共 8 行。一次 forward 的 187 次调用里，170 次带 addend、做该层 norm，bank 行数从 1 到 8；7 次还要写 bank；8 次没有 addend，是每块第一层 MLP 前的那次；最后的 norm 之前那 1 次不做该层 norm；第一层 attention 前那 1 次还没有 bank 行。attr 的每种组合各算一个场景。脚本中 contract、Point 和 workload 不同，其中 `score_eps` 和 `norm_eps` 是标量，随每个 workload 给出（不做该层 norm 时，`_apply_attn_res` 传入的 `norm_eps` 是 0.0）；token 数取 1 到 4 个请求的 decode step，每个请求 3 个 token。这个算子已提交的 kernel 用 FlyDSL 编写（脚本里 `language` 写 `flydsl`，`requires` 写 `{"flydsl": ">=0.3.2"}`）：
+参照 [Ops 教程](ops_tutorial.zh.md)第 2 至第 5 节执行，将场景替换为 Kimi-K3 的 attention residual（`hidden_size=7168`，93 层每 12 层分一块，bank 共 8 行）。单次 forward 的 187 次调用分布如下：170 次带 `addend` 且执行该层 norm（有效 bank 行数 1–8），其中 7 次同时写 bank；8 次不带 `addend`（每块首层 MLP 前）；1 次在最终 norm 前不执行该层 norm；1 次在首层 attention 前尚无有效 bank 行。每种 attr 组合对应一个独立场景。脚本中 `score_eps` 与 `norm_eps` 作为标量随每个 workload 传入（不执行该层 norm 时 `_apply_attn_res` 传入 `norm_eps=0.0`）；token 数覆盖 1–4 个请求的 decode step（每请求 3 个 token）。该算子已提交的 kernel 使用 FlyDSL 编写（脚本中 `language` 设为 `flydsl`，`requires` 设为 `{"flydsl": ">=0.3.2"}`）：
 
 ```python
 contract = ContractRegistry.default().get("kimi_k3_attn_res@1.0")
@@ -160,19 +154,27 @@ workloads = [contract.workload_for(point.model_copy(update={"axes": {**point.axe
                                    {"score_eps": 1e-5, "norm_eps": 1e-5}) for t in (3, 6, 9, 12)]
 ```
 
-schema 会写到这个场景已提交的 kernel 旁边，即 `aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_hidden_size7168_n_bank_rows8/`；其他场景的名字里带着各自的 attr，例如 `kimi_k3_attn_res_rows3_write_hidden_size7168_n_bank_rows8`。没有 bank 行的那次调用没有 schema，留给 vLLM 的 kernel。验证和提 PR 的做法同 ops 教程。
+生成的 schema 会写入该场景已有 kernel 所在的目录：`aklr/plugins/vllm/models/kimi_k3/attn_res/impls/flydsl/kimi_k3_attn_res_hidden_size7168_n_bank_rows8/`；其他场景的目录名会携带各自属性后缀（如 `kimi_k3_attn_res_rows3_write_hidden_size7168_n_bank_rows8`）。尚无有效 bank 行的调用不建 schema，由 vLLM 原 kernel 执行。验证与提交 PR 的流程同 Ops 教程。
 
-### 7. 在 vLLM 中运行
+### 7. 在 vLLM 中端到端验证
 
-validation 检查的是 kernel 与 reference 是否一致，不检查 route；route 要靠运行整个模型来检查。用 Kimi-K3 的 MXFP4 checkpoint 在 TP8 下启动 vLLM，带上部署本身的参数，并打开插件。这个 checkpoint 的 attention 和 dense MLP 都是 BF16，不会有调用要求 fp8 输出（那种调用 route 会交回 vLLM）：
+`validate` 仅验证 kernel 与 reference 的一致性，不覆盖 route 逻辑；route 须通过运行完整模型验证。以 TP8 配置启动 Kimi-K3（MXFP4）的 vLLM 服务并启用插件（该 checkpoint 的 attention 与 dense MLP 均为 BF16，不会触发 fp8 输出分支）：
 
 ```bash
 AKLR_VLLM_PLUGIN=1 vllm serve <Kimi-K3 MXFP4 checkpoint> --tensor-parallel-size 8
 ```
 
-日志会报告挂载了哪些调用（`aklr hooks N calls of vLLM 0.34.0`），模型的回答必须保持正确。设置 `AKLR_TRACE=plugin` 后，每种不同的调用，route 都会记一次日志：接没接管，没接管的原因是什么（见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
+启动日志会打印已挂载的调用数量（`aklr hooks N calls of vLLM 0.34.0`），模型输出须保持正确。设置 `AKLR_TRACE=plugin` 后，route 会对每种不同调用各记录一次日志，标明是否接管以及未接管的原因（详见 [aklr/plugins/README.md](../aklr/plugins/README.md#enabling-the-plugin-and-upgrading-sglang)）。
+
+## 多卡协同算子
+
+Kimi-K3 的 latent-MoE 尾段（`aklr/plugins/vllm/models/kimi_k3/latent_moe/`）将两次 all-reduce、一次 norm 和一次 addmm 融合为单个 kernel，各 rank 在 kernel 内部直接跨卡读写显存。该算子的 contract 声明了 `ranks`（`tp_size`），reference 与 baseline 使用 `DistOpReference` 和 `DistOpBaseline`（详见 [aklr/plugins/aiter/README.md](../aklr/plugins/aiter/README.md)）。其 route 与 kernel 须遵守以下三条约束：
+
+- **各 rank 决策一致**：route 只能依据所有 rank 完全相同的信息做路由判断，dispatcher 的选择结果须先在 vLLM 的 TP 通信组内同步一致，再由各 rank 同时 launch。若仅有部分 rank 执行 launch，会在 kernel 内部发生永久等待。
+- **跨调用状态隔离管理**：kernel 跨调用保留的状态（peer 显存句柄、launch 计数器、健康状态字）须放在 kernel 源码目录下的 `runtime.py`（与 `kernel.py` 同级）。route 在首次调用前通过 dispatcher 选中的 kernel 模块（可从 `api.serving` 返回的元数据获取模块名），在 vLLM 的 TP 组上初始化状态；若调用方未显式初始化（例如 validation 场景），则由 kernel 首次调用时在 `torch.distributed` 默认通信组上自行初始化。
+- **超时与快速失败（fail-stop）**：kernel 内部等待超过 10 s 即主动中止，导致整个通信组失败；若某 rank 在主机侧卡顿超过该时长，结果相同。此时 vLLM 插件会及时中止当前 step：每次 launch 后，插件会依次执行 `AFTER_STEP` 中的 step watch（`aklr/plugins/vllm/__init__.py`），其中尾段监控器（`latent_moe/failstop.py`）会在输出离开 worker 前抛出异常。设置 `AKLR_DISABLE=kimi_k3_latent_moe_tail@1.0` 可将全部调用回退至 vLLM 原有实现。
 
 ## 下一步
 
-- 插件的结构和 route 规范：[aklr/plugins/README.md](../aklr/plugins/README.md)。
-- 让 agent 编写和调优 kernel：[forge_task](forge_task.md)。
+- 插件目录结构与 route 规范：[aklr/plugins/README.md](../aklr/plugins/README.md)。
+- 使用 agent 自动编写与调优 kernel：[forge_task](forge_task.md)。

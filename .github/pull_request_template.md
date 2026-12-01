@@ -41,11 +41,22 @@ $ python -m aklr export check
 <output>
 ```
 
+### Declarations
+
+<!-- Required when the PR adds or changes a reference.py or a baseline.py; delete otherwise.
+No unit test covers these (tests/AGENTS.md): a code owner reads them against their source.
+One row per contract: what the reference states (the formula, or the upstream function it restates),
+what the baseline calls, and the upstream repository and commit both were read at. -->
+
+| contract | reference states | baseline calls | upstream @ commit |
+|---|---|---|---|
+| | | | |
+
 ### Kernels
 
 <!-- Required when the PR adds or changes a kernel; delete otherwise.
 One row per contract. Measured: workloads benched / all (a timeout is not measured).
-Accuracy: passing / measured, and the bound. Speedup: lower bound over the baseline, lowest – highest.
+Accuracy: passing / measured, and the bound. Speedup: over the baseline, lowest – highest.
 Each kernel file needs one workload at 1.05 or more (docs/acceptance_criteria.md). -->
 
 | contract | baseline | measured | accuracy (bound) | speedup |
@@ -56,7 +67,7 @@ Each kernel file needs one workload at 1.05 or more (docs/acceptance_criteria.md
 <details><summary>Validation log</summary>
 
 ```text
-$ python -m aklr validate --base origin/main --stages audit,bench <schemas>
+$ python -m aklr validate --base origin/main --validators audit,bench <schemas>
 <output>
 ```
 
@@ -97,9 +108,7 @@ need ran on this head. -->
 ## Risk
 
 <!-- Required for every kind but documents. -->
-Affects: <!-- models, ops, shapes; for code, which kernels or stages (often: every kernel) -->
-AgentX: <!-- model ids from benchmarks/agentx/agentx.yaml this PR can change, comma-separated (e.g. glm52-fp4), or only all.
-An AgentX reviewer authorizes the ci:agentx-mi355x run by commenting `/agentx-mi355x <model ids>`; it measures those. -->
+Affects: <!-- models, ops, shapes; for code, which kernels or validators (often: every kernel) -->
 If wrong: <!-- wrong output, a crash, slower than the baseline, a CI failure -->
 Undo: <!-- `AKLR_DISABLE=<contract id>` turns one op off; otherwise `git revert`, and what that
 does not undo (a schema or measurement version, published measurements) -->

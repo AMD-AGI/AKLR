@@ -159,8 +159,7 @@ def _scalars() -> dict[str, ScalarSpec]:
 _CHUNKED_STATE = ToleranceBound(absolute_tolerance=2e-2, relative_tolerance=1e-2)
 _SLOTS_DRAWN = (
     # drawn >= 0 and distinct, so that every timed sequence steps a state: no distribution draws -1 any number of
-    # times beside distinct slots (IntRangeDistribution's distinct draws hold -1 once at most);
-    # tests/plugins/sglang/test_kda_triton_kernels.py runs the kernels on slots padded so (gfx950). A call may have
+    # times beside distinct slots (IntRangeDistribution's distinct draws hold -1 once at most). A call may have
     # more sequences than slots (its -1 ones); distinct draws need n_seqs <= n_slots, which every workload keeps
     IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True)
 )
@@ -232,7 +231,7 @@ KIMI_K3_SGL_KDA_PREFILL = OpContract(
         "out": TensorSpec(
             description="Each token's S @ q after its update.",
             shape=_HEADS,
-            dtype=_SAME_AS_QKV,
+            dtype=_SAME_AS_QKV.model_copy(update={"param_name": "out_dtype"}),
             # the outputs are small (|q| = 1 times scale: about 1e-2 at N(0, 1) inputs), and bf16 operands into the
             # fp32 state leave a correct kernel about 1e-3 off at most; plus the reference's own rounding to bf16
             error_bounds=ToleranceBound(absolute_tolerance=2e-3, relative_tolerance=2e-2 + 2**-7),

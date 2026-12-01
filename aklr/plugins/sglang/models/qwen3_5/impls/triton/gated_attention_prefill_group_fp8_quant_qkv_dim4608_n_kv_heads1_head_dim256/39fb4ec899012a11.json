@@ -91,7 +91,7 @@
       "distribution": {
         "kind": "int_range",
         "lo": 0,
-        "hi": "n_positions - 1",
+        "hi": "n_positions - 3",
         "distinct": false
       },
       "description": "Each row's temporal, height and width positions."
@@ -199,8 +199,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.926,
-      "microseconds": 78.0
+      "speedup": 1.892,
+      "microseconds": 80.0
     },
     {
       "axes": {
@@ -214,8 +214,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.806,
-      "microseconds": 91.7
+      "speedup": 1.766,
+      "microseconds": 94.7
     },
     {
       "axes": {
@@ -229,8 +229,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.734,
-      "microseconds": 105.0
+      "speedup": 1.706,
+      "microseconds": 108.0
     },
     {
       "axes": {
@@ -244,8 +244,8 @@
         "scale": 0.0625
       },
       "accuracy": "passed",
-      "speedup": 1.775,
-      "microseconds": 112.0
+      "speedup": 1.742,
+      "microseconds": 115.0
     }
   ],
   "layout_variants": {

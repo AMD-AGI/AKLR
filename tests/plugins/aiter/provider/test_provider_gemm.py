@@ -18,8 +18,9 @@ from aklr.core.runtime.builder import RunnableMetadata
 from aklr.core.runtime.dispatch import FallbackReason
 
 provider = importlib.import_module("aklr.plugins.aiter.provider")
-base = importlib.import_module("aklr.plugins.aiter.provider._base")
-gemm = importlib.import_module("aklr.plugins.aiter.provider.gemm")
+
+pytestmark = pytest.mark.usefixtures("aklr_started")
+gemm = importlib.import_module("aklr.plugins.aiter.provider.gemm.selector")
 
 FP8, BF16, FP16, F32, I8 = torch.float8_e4m3fn, torch.bfloat16, torch.float16, torch.float32, torch.int8
 E5M2 = torch.float8_e5m2
@@ -113,7 +114,7 @@ def _args(op: str, **changes):
 
 
 def _select(op: str, **changes):
-    return base.SELECTORS[op][1](_args(op, **changes), {})
+    return provider.provider.select(SimpleNamespace(name=op), _args(op, **changes), {})
 
 
 @pytest.fixture
@@ -150,7 +151,6 @@ def _api(monkeypatch, name, result=None):
 
 def test_each_gemm_selector_serves_its_aiter_contract_at_its_version():
     for op, (version, _) in AITER_CONTRACTS.items():
-        assert base.SELECTORS[op][0] == version, op
         assert provider.Provider.op_versions[op] == {version}
 
 
@@ -256,7 +256,7 @@ def test_the_tuned_gemm_hands_aklr_rows_and_returns_aiters_shape(monkeypatch, ak
     bias = torch.zeros(256, dtype=BF16)
     out = torch.zeros(2, 3, 256, dtype=BF16)
     args = _args("gemm_a16w16", A=a, B=b, bias=bias, out=out)
-    _, run = base.SELECTORS["gemm_a16w16"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a16w16"), args, {})
     result = run(*args)
     assert result.shape == (2, 3, 256) and result.data_ptr() == out.data_ptr()
     for got_args, got_kwargs in (calls.serving[-1], calls.run[-1]):
@@ -267,7 +267,7 @@ def test_the_tuned_gemm_hands_aklr_rows_and_returns_aiters_shape(monkeypatch, ak
 
     calls = _api(monkeypatch, "gemm", result=torch.ones(4, 256, dtype=F32))
     args = _args("gemm_a16w16", otype=F32)
-    _, run = base.SELECTORS["gemm_a16w16"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a16w16"), args, {})
     assert run(*args).shape == (4, 256)
     assert calls.run[-1][1] == {"bias": None, "out_dtype": F32, "out": None}
 
@@ -277,7 +277,7 @@ def test_the_triton_gemm_hands_aklr_y_and_its_dtype(monkeypatch, aklr_serves):
     calls = _api(monkeypatch, "gemm")
     y = torch.zeros(4, 256, dtype=FP16)
     args = _args("gemm_a16w16_activation", dtype=BF16, y=y, config='{"NUM_KSPLIT": 2}')
-    _, run = base.SELECTORS["gemm_a16w16_activation"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a16w16_activation"), args, {})
     assert run(*args) is y
     x, w = args[:2]
     for got_args, got_kwargs in (calls.serving[-1], calls.run[-1]):
@@ -289,7 +289,7 @@ def test_the_triton_blockscale_gemm_hands_aklr_row_major_operands(monkeypatch, a
     calls = _api(monkeypatch, "gemm_a8w8_blockwise_scaled")
     y = torch.zeros(4, 256, dtype=BF16)
     args = _args("gemm_a8w8_blockscale_out", y=y)
-    _, run = base.SELECTORS["gemm_a8w8_blockscale_out"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a8w8_blockscale_out"), args, {})
     assert run(*args) is y
     for got_args, got_kwargs in (calls.serving[-1], calls.run[-1]):
         assert all(got is given for got, given in zip(got_args, args[:4]))
@@ -297,7 +297,7 @@ def test_the_triton_blockscale_gemm_hands_aklr_row_major_operands(monkeypatch, a
 
     calls = _api(monkeypatch, "gemm_a8w8_blockwise_scaled", result="new")
     args = _args("gemm_a8w8_blockscale_out", dtype=FP16)
-    _, run = base.SELECTORS["gemm_a8w8_blockscale_out"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a8w8_blockscale_out"), args, {})
     assert run(*args) == "new"
     assert calls.run[-1][1] == {"out_dtype": FP16, "out": None, "operand_format": "none:none"}
 
@@ -321,7 +321,7 @@ def test_the_preshuffled_gemm_hands_aklr_its_weight_marked_shuffled(monkeypatch,
     tensor is left as it was."""
     calls = _api(monkeypatch, "gemm_a8w8", result="new")
     args = _args("gemm_a8w8_bpreshuffle", WQ=weight, dtype=FP16)
-    _, run = base.SELECTORS["gemm_a8w8_bpreshuffle"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a8w8_bpreshuffle"), args, {})
     assert run(*args) == "new"
     xq, _, x_scale, w_scale = args[:4]
     for got_args, got_kwargs in (calls.serving[-1], calls.run[-1]):
@@ -336,7 +336,7 @@ def test_a_weight_still_marked_shuffled_is_handed_over_as_it_is(monkeypatch, akl
     calls = _api(monkeypatch, "gemm_a8w8", result="new")
     weight = _marked_shuffled(torch.zeros(256, 256, dtype=FP8))
     args = _args("gemm_a8w8_bpreshuffle", WQ=weight)
-    _, run = base.SELECTORS["gemm_a8w8_bpreshuffle"][1](args, {})
+    _, run = provider.provider.select(SimpleNamespace(name="gemm_a8w8_bpreshuffle"), args, {})
     run(*args)
     assert calls.serving[-1][0][1] is weight and calls.run[-1][0][1] is weight
 
@@ -347,103 +347,3 @@ def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):
     _, run = _select("gemm_a16w16")
     with pytest.raises(RuntimeError, match="not_warmed"):
         run(*_args("gemm_a16w16"))
-
-
-class _EntryPoint:
-    def __init__(self, name, target):
-        self.name, self.target = name, target
-
-    def load(self):
-        return self.target
-
-
-# aiter's routed functions, signatures as aiter declares them (the bodies never run: explain only asks)
-def _gemm_a16w16(A, B, bias=None, otype=None, scale_a=None, scale_b=None, scale_c=None, out=None):
-    raise AssertionError("explain runs nothing")
-
-
-def _gemm_a16w16_routed(
-    x,
-    w,
-    bias=None,
-    dtype=torch.bfloat16,
-    y=None,
-    config=None,
-    activation=None,
-    skip_reduce=False,
-    kernel_type="bandwidth_bound",
-    persistent=False,
-):
-    raise AssertionError("explain runs nothing")
-
-
-def _gemm_a8w8_blockscale_routed(
-    x,
-    w,
-    x_scale,
-    w_scale,
-    dtype=torch.bfloat16,
-    y=None,
-    config=None,
-    skip_reduce=False,
-    kernel_type="bandwidth_bound",
-):
-    raise AssertionError("explain runs nothing")
-
-
-def _gemm_a8w8_bpreshuffle(XQ, WQ, x_scale, w_scale, bias=None, dtype=torch.bfloat16, check=False):
-    raise AssertionError("explain runs nothing")
-
-
-_STAND_INS = {
-    "gemm_a16w16": _gemm_a16w16,
-    "gemm_a16w16_activation": _gemm_a16w16_routed,
-    "gemm_a8w8_blockscale_out": _gemm_a8w8_blockscale_routed,
-    "gemm_a8w8_bpreshuffle": _gemm_a8w8_bpreshuffle,
-}
-
-
-@pytest.fixture
-def aiter_plugin(monkeypatch):
-    """aiter's plugin interface with AKLR installed and the GEMM ops routed."""
-    plugin = pytest.importorskip("aiter.plugin")
-    plugin._reset_for_testing()
-    monkeypatch.setattr(plugin, "_entry_points", lambda: (_EntryPoint("aklr", provider.provider),))
-    monkeypatch.setattr(provider, "ready", lambda: True)
-    for op, fn in _STAND_INS.items():
-        if op not in plugin._routed_ops:  # an aiter whose module routing it is not imported
-            plugin.route(op=op, version=AITER_CONTRACTS[op][0])(fn)
-    yield plugin
-    plugin._reset_for_testing()
-
-
-@pytest.mark.parametrize(
-    ("op", "call_args", "call_kwargs"),
-    [
-        # tgemm.mm's spelling: keywords after the two operands
-        (
-            "gemm_a16w16",
-            (torch.zeros(4, 128, dtype=BF16), torch.zeros(256, 128, dtype=BF16)),
-            {"otype": BF16},
-        ),
-        # gemm_a16w16_'s spelling: every parameter positional
-        ("gemm_a16w16_activation", _args("gemm_a16w16_activation"), {}),
-        (
-            "gemm_a8w8_blockscale_out",
-            _args("gemm_a8w8_blockscale_out")[:4],
-            {"y": torch.zeros(4, 256, dtype=BF16)},
-        ),
-        # vLLM's spelling: the four operands, the dtype by keyword
-        ("gemm_a8w8_bpreshuffle", _args("gemm_a8w8_bpreshuffle")[:4], {"dtype": BF16}),
-    ],
-)
-def test_aiter_routes_a_gemm_aklr_serves_to_aklrs_kernel(
-    monkeypatch, aiter_plugin, op, call_args, call_kwargs
-):
-    """aiter fills in the defaults and hands the selector every parameter; AKLR's answer picks the route."""
-    provider.enable("test")
-    _answer(monkeypatch, KERNEL)
-    decision = aiter_plugin.explain(op, *call_args, **call_kwargs).decision
-    assert (decision.route, decision.provider, decision.kernel_id) == ("provider", "aklr", KERNEL.kernel_ref)
-    _answer(monkeypatch, FallbackReason.NO_WORKLOAD)
-    assert aiter_plugin.explain(op, *call_args, **call_kwargs).decision.route == "native"
