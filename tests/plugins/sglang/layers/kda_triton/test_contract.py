@@ -5,11 +5,16 @@
 
 import pytest
 
-from aklr.plugins.sglang.layers.kda_triton.contract import CONTRACTS
+from aklr.plugins.sglang.layers.kda_triton.contract import (
+    KIMI_K3_SGL_KDA_PREFILL,
+    KIMI_K3_SGL_KDA_PREFILL_TRACK,
+)
 from tests.plugins.sglang import cases
 
 
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: c.contract_id)
+@pytest.mark.parametrize(
+    "contract", [KIMI_K3_SGL_KDA_PREFILL, KIMI_K3_SGL_KDA_PREFILL_TRACK], ids=lambda c: c.contract_id
+)
 def test_a_prefill_may_name_more_sequences_than_slots(contract):
     """Padding sequences take slot -1, any number of them: a call of more sequences than the pool has slots is inside
     the contract (validation's draws keep n_seqs <= n_slots, for their slots are distinct)."""
