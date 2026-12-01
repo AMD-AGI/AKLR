@@ -146,6 +146,7 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | Custom YAML path; defaults to `e2e.yaml` in this directory |
 | `plan` | `--models` / `--frameworks` | Comma-separated IDs or `all` (default) |
 | `plan` | `--commit` | Required: the AKLR commit to measure; part of the run key |
+| `plan` | `--gpu-runner` | `aklr-gpu` (default) or `aklr-safe`: the backend that measures; part of the run key |
 | `plan` | `--latest` | `site-data` `e2e/latest.json`; a missing or empty file means nothing published |
 | `plan` | `--force` | Measure every selected group, skipping none |
 | `plan` | `--run-id` | Defaults to `$GITHUB_RUN_ID`, else `local` |
@@ -257,7 +258,7 @@ Add an entry under `models:` in `e2e.yaml` in the shape above, then add one reci
 | `runtime` | `ready_timeout_s`, `poll_s`, `point_timeout_s` |
 | `notes` | Where the command comes from and what was changed |
 
-Any change to a recipe, the weights, the workloads or the client changes the group's run key, so the next scheduled run measures it again.
+Any change to a recipe, the weights, the workloads, the client or the GPU backend changes the group's run key, so the next scheduled run measures it again.
 
 ## 4. Repository Settings
 
