@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "be4301169e277c2771a9468782e83948945db690",
- "generated_at": "2026-12-01T06:19:27Z",
+ "commit": "2df2f2e1ad655fa30afdbba78e357b620105e175",
+ "generated_at": "2026-12-01T07:14:22Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -21397,9 +21397,9 @@
     "hardware": "MI355X"
    },
    "group": "aiter.provider.mla",
-   "status": "ok",
-   "served": 296,
-   "geomean": 3.7719659265943517,
+   "status": "partial",
+   "served": 276,
+   "geomean": 3.582330141231438,
    "points": [
     {
      "dims": {
@@ -21870,15 +21870,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 4.094,
-     "microseconds": 108.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -21910,15 +21908,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 6.075,
-     "microseconds": 175.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -21950,15 +21946,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 9.165,
-     "microseconds": 235.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -21990,15 +21984,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 6.411,
-     "microseconds": 347.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22030,15 +22022,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 6.348,
-     "microseconds": 367.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22070,15 +22060,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 7.879,
-     "microseconds": 509.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22110,15 +22098,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 5.773,
-     "microseconds": 599.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22150,15 +22136,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 6.518,
-     "microseconds": 612.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22190,15 +22174,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 5.208,
-     "microseconds": 828.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22230,15 +22212,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 5.219,
-     "microseconds": 1110.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22270,15 +22250,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/18c15f40ed060b8b.json",
-     "speedup": 4.548,
-     "microseconds": 1220.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22310,15 +22288,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 5.341,
-     "microseconds": 52.8,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22350,15 +22326,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 7.58,
-     "microseconds": 67.5,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22390,15 +22364,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 9.514,
-     "microseconds": 82.5,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22430,15 +22402,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 18.837,
-     "microseconds": 113.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22470,15 +22440,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 14.611,
-     "microseconds": 145.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22510,15 +22478,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 10.827,
-     "microseconds": 178.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22550,15 +22516,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 12.203,
-     "microseconds": 213.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22590,15 +22554,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 9.694,
-     "microseconds": 239.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -22630,15 +22592,13 @@
       "has_sinks": "false",
       "layout": "row_major"
      },
-     "reason": "served",
-     "kernel": "flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json",
-     "speedup": 11.222,
-     "microseconds": 255.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179446,191 +179406,24 @@
     "o.dtype": "bfloat16",
     "lse.dtype": "float32"
    },
-   "measured": {
-    "run_id": "46556483539",
-    "measured_at": "2026-12-01T03:29:22Z",
-    "commit": "afd1d97194c961b9425e207b6520e02202a4c7bc",
-    "hardware": "MI355X"
-   },
+   "measured": null,
    "group": "aiter.provider.mla",
-   "status": "ok",
-   "served": 22,
-   "geomean": 1.3589727962277578,
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
    "points": [
-    {
-     "dims": {
-      "batch": "24",
-      "n_offsets": "25"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.396,
-     "microseconds": 99.1,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "28",
-      "n_offsets": "29"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.286,
-     "microseconds": 112.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "32",
-      "n_offsets": "33"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.212,
-     "microseconds": 643.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "36",
-      "n_offsets": "37"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.298,
-     "microseconds": 137.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "40",
-      "n_offsets": "41"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.287,
-     "microseconds": 151.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "44",
-      "n_offsets": "45"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.292,
-     "microseconds": 164.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "48",
-      "n_offsets": "49"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.296,
-     "microseconds": 176.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "56",
-      "n_offsets": "57"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.282,
-     "microseconds": 202.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "60",
-      "n_offsets": "61"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.286,
-     "microseconds": 214.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "batch": "64",
-      "n_offsets": "65"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/45a7681ad7483ff5.json",
-     "speedup": 1.295,
-     "microseconds": 227.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
-    },
     {
      "dims": {
       "batch": "1",
       "n_offsets": "2"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.754,
-     "microseconds": 19.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179638,15 +179431,13 @@
       "batch": "2",
       "n_offsets": "3"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.608,
-     "microseconds": 24.2,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179654,15 +179445,13 @@
       "batch": "3",
       "n_offsets": "4"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.482,
-     "microseconds": 29.6,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179670,15 +179459,13 @@
       "batch": "4",
       "n_offsets": "5"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.118,
-     "microseconds": 70.2,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179686,15 +179473,13 @@
       "batch": "5",
       "n_offsets": "6"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.487,
-     "microseconds": 36.1,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179702,15 +179487,13 @@
       "batch": "6",
       "n_offsets": "7"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.46,
-     "microseconds": 38.8,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179718,15 +179501,13 @@
       "batch": "8",
       "n_offsets": "9"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.409,
-     "microseconds": 46.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179734,15 +179515,13 @@
       "batch": "10",
       "n_offsets": "11"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.386,
-     "microseconds": 53.6,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179750,15 +179529,13 @@
       "batch": "12",
       "n_offsets": "13"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.385,
-     "microseconds": 59.8,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179766,15 +179543,13 @@
       "batch": "14",
       "n_offsets": "15"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.387,
-     "microseconds": 66.6,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179782,15 +179557,13 @@
       "batch": "16",
       "n_offsets": "17"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.334,
-     "microseconds": 75.6,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179798,15 +179571,153 @@
       "batch": "20",
       "n_offsets": "21"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_n_heads96",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_n_heads96/c814da318b49fc77.json",
-     "speedup": 1.292,
-     "microseconds": 88.3,
-     "requires": {
-      "flydsl": ">=0.3.2"
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "24",
+      "n_offsets": "25"
      },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "28",
+      "n_offsets": "29"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "32",
+      "n_offsets": "33"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "36",
+      "n_offsets": "37"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "40",
+      "n_offsets": "41"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "44",
+      "n_offsets": "45"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "48",
+      "n_offsets": "49"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "56",
+      "n_offsets": "57"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "60",
+      "n_offsets": "61"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "64",
+      "n_offsets": "65"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
@@ -179833,16 +179744,11 @@
     "lse.dtype": "float32",
     "cp_world_size": "8"
    },
-   "measured": {
-    "run_id": "46556483539",
-    "measured_at": "2026-12-01T03:29:22Z",
-    "commit": "afd1d97194c961b9425e207b6520e02202a4c7bc",
-    "hardware": "MI355X"
-   },
+   "measured": null,
    "group": "aiter.provider.mla",
-   "status": "ok",
-   "served": 73,
-   "geomean": 1.258050769057688,
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
    "points": [
     {
      "dims": {
@@ -179850,15 +179756,13 @@
       "query_length": "5",
       "n_offsets": "2"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.788,
-     "microseconds": 29.3,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179867,15 +179771,13 @@
       "query_length": "5",
       "n_offsets": "3"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.488,
-     "microseconds": 35.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179884,15 +179786,13 @@
       "query_length": "5",
       "n_offsets": "7"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.409,
-     "microseconds": 55.2,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 2
     },
     {
@@ -179901,15 +179801,13 @@
       "query_length": "5",
       "n_offsets": "9"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.373,
-     "microseconds": 65.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179918,15 +179816,13 @@
       "query_length": "5",
       "n_offsets": "13"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.35,
-     "microseconds": 87.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179935,15 +179831,13 @@
       "query_length": "5",
       "n_offsets": "17"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.304,
-     "microseconds": 111.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 2
     },
     {
@@ -179952,15 +179846,13 @@
       "query_length": "5",
       "n_offsets": "25"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.268,
-     "microseconds": 158.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 2
     },
     {
@@ -179969,15 +179861,13 @@
       "query_length": "5",
       "n_offsets": "33"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json",
-     "speedup": 1.099,
-     "microseconds": 235.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -179986,50 +179876,14 @@
       "query_length": "5",
       "n_offsets": "49"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/ad4c16c6804526b3.json",
-     "speedup": 1.293,
-     "microseconds": 292.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 2
-    },
-    {
-     "dims": {
-      "batch": "10",
-      "query_length": "5",
-      "n_offsets": "11"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.353,
-     "microseconds": 76.2,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 2
-    },
-    {
-     "dims": {
-      "batch": "96",
-      "query_length": "5",
-      "n_offsets": "97"
-     },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/ad4c16c6804526b3.json",
-     "speedup": 1.199,
-     "microseconds": 588.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
-     "candidates": 1
     },
     {
      "dims": {
@@ -180037,15 +179891,13 @@
       "query_length": "5",
       "n_offsets": "4"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.296,
-     "microseconds": 44.1,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180054,15 +179906,13 @@
       "query_length": "5",
       "n_offsets": "5"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.336,
-     "microseconds": 49.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180071,15 +179921,13 @@
       "query_length": "5",
       "n_offsets": "6"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.247,
-     "microseconds": 54.5,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180088,15 +179936,13 @@
       "query_length": "5",
       "n_offsets": "8"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.233,
-     "microseconds": 68.5,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180105,16 +179951,29 @@
       "query_length": "5",
       "n_offsets": "10"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.192,
-     "microseconds": 83.5,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "10",
+      "query_length": "5",
+      "n_offsets": "11"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 2
     },
     {
      "dims": {
@@ -180122,15 +179981,13 @@
       "query_length": "5",
       "n_offsets": "12"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.184,
-     "microseconds": 96.7,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180139,15 +179996,13 @@
       "query_length": "5",
       "n_offsets": "14"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.149,
-     "microseconds": 110.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180156,15 +180011,13 @@
       "query_length": "5",
       "n_offsets": "15"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.146,
-     "microseconds": 117.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180173,15 +180026,13 @@
       "query_length": "5",
       "n_offsets": "16"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.139,
-     "microseconds": 123.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180190,15 +180041,13 @@
       "query_length": "5",
       "n_offsets": "18"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.169,
-     "microseconds": 131.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180207,15 +180056,13 @@
       "query_length": "5",
       "n_offsets": "19"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.103,
-     "microseconds": 143.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180224,15 +180071,13 @@
       "query_length": "5",
       "n_offsets": "20"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.119,
-     "microseconds": 147.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180241,15 +180086,13 @@
       "query_length": "5",
       "n_offsets": "21"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.179,
-     "microseconds": 156.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180258,15 +180101,13 @@
       "query_length": "5",
       "n_offsets": "22"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.081,
-     "microseconds": 164.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180275,15 +180116,13 @@
       "query_length": "5",
       "n_offsets": "23"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.097,
-     "microseconds": 169.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180292,15 +180131,13 @@
       "query_length": "5",
       "n_offsets": "24"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.082,
-     "microseconds": 177.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180309,15 +180146,13 @@
       "query_length": "5",
       "n_offsets": "26"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.077,
-     "microseconds": 182.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180326,15 +180161,13 @@
       "query_length": "5",
       "n_offsets": "27"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.103,
-     "microseconds": 192.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180343,15 +180176,13 @@
       "query_length": "5",
       "n_offsets": "28"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.077,
-     "microseconds": 203.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180360,15 +180191,13 @@
       "query_length": "5",
       "n_offsets": "29"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.083,
-     "microseconds": 210.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180377,15 +180206,13 @@
       "query_length": "5",
       "n_offsets": "30"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.084,
-     "microseconds": 215.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180394,15 +180221,13 @@
       "query_length": "5",
       "n_offsets": "31"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.086,
-     "microseconds": 222.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180411,15 +180236,13 @@
       "query_length": "5",
       "n_offsets": "32"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.083,
-     "microseconds": 229.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180428,15 +180251,13 @@
       "query_length": "5",
       "n_offsets": "34"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.076,
-     "microseconds": 242.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180445,15 +180266,13 @@
       "query_length": "5",
       "n_offsets": "35"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.106,
-     "microseconds": 242.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180462,15 +180281,13 @@
       "query_length": "5",
       "n_offsets": "36"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.178,
-     "microseconds": 253.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180479,15 +180296,13 @@
       "query_length": "5",
       "n_offsets": "37"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.097,
-     "microseconds": 260.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180496,15 +180311,13 @@
       "query_length": "5",
       "n_offsets": "38"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.098,
-     "microseconds": 266.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180513,15 +180326,13 @@
       "query_length": "5",
       "n_offsets": "39"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.086,
-     "microseconds": 272.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180530,15 +180341,13 @@
       "query_length": "5",
       "n_offsets": "40"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.094,
-     "microseconds": 279.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180547,15 +180356,13 @@
       "query_length": "5",
       "n_offsets": "41"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.086,
-     "microseconds": 288.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180564,15 +180371,13 @@
       "query_length": "5",
       "n_offsets": "42"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.093,
-     "microseconds": 294.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180581,15 +180386,13 @@
       "query_length": "5",
       "n_offsets": "43"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.086,
-     "microseconds": 302.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180598,15 +180401,13 @@
       "query_length": "5",
       "n_offsets": "44"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.092,
-     "microseconds": 308.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180615,15 +180416,13 @@
       "query_length": "5",
       "n_offsets": "45"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.092,
-     "microseconds": 313.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180632,15 +180431,13 @@
       "query_length": "5",
       "n_offsets": "46"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.085,
-     "microseconds": 321.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180649,15 +180446,13 @@
       "query_length": "5",
       "n_offsets": "47"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.086,
-     "microseconds": 326.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180666,15 +180461,28 @@
       "query_length": "5",
       "n_offsets": "48"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length5_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/fc5e3fd669e60f5f.json",
-     "speedup": 1.082,
-     "microseconds": 334.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "batch": "96",
+      "query_length": "5",
+      "n_offsets": "97"
      },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180683,15 +180491,13 @@
       "query_length": "6",
       "n_offsets": "2"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length6_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length6_n_heads128/baca337f6666b639.json",
-     "speedup": 1.633,
-     "microseconds": 30.3,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180700,15 +180506,13 @@
       "query_length": "6",
       "n_offsets": "3"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length6_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length6_n_heads128/baca337f6666b639.json",
-     "speedup": 1.428,
-     "microseconds": 44.9,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180717,15 +180521,13 @@
       "query_length": "8",
       "n_offsets": "4"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.645,
-     "microseconds": 72.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180734,15 +180536,13 @@
       "query_length": "8",
       "n_offsets": "5"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.178,
-     "microseconds": 87.7,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180751,15 +180551,13 @@
       "query_length": "8",
       "n_offsets": "6"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.678,
-     "microseconds": 107.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180768,15 +180566,13 @@
       "query_length": "8",
       "n_offsets": "7"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.74,
-     "microseconds": 124.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180785,15 +180581,13 @@
       "query_length": "8",
       "n_offsets": "8"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.772,
-     "microseconds": 142.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180802,15 +180596,13 @@
       "query_length": "8",
       "n_offsets": "9"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.117,
-     "microseconds": 152.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180819,15 +180611,13 @@
       "query_length": "8",
       "n_offsets": "11"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.597,
-     "microseconds": 191.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180836,15 +180626,13 @@
       "query_length": "8",
       "n_offsets": "13"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.738,
-     "microseconds": 224.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180853,15 +180641,13 @@
       "query_length": "8",
       "n_offsets": "15"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.528,
-     "microseconds": 259.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180870,15 +180656,13 @@
       "query_length": "8",
       "n_offsets": "17"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.08,
-     "microseconds": 277.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180887,15 +180671,13 @@
       "query_length": "8",
       "n_offsets": "19"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.763,
-     "microseconds": 329.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180904,15 +180686,13 @@
       "query_length": "8",
       "n_offsets": "21"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.591,
-     "microseconds": 357.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180921,15 +180701,13 @@
       "query_length": "8",
       "n_offsets": "23"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.439,
-     "microseconds": 397.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180938,15 +180716,13 @@
       "query_length": "8",
       "n_offsets": "25"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.357,
-     "microseconds": 425.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180955,15 +180731,13 @@
       "query_length": "8",
       "n_offsets": "27"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.233,
-     "microseconds": 470.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180972,15 +180746,13 @@
       "query_length": "8",
       "n_offsets": "29"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.16,
-     "microseconds": 508.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -180989,15 +180761,13 @@
       "query_length": "8",
       "n_offsets": "31"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.091,
-     "microseconds": 542.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -181006,15 +180776,13 @@
       "query_length": "8",
       "n_offsets": "41"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.483,
-     "microseconds": 714.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -181023,15 +180791,13 @@
       "query_length": "8",
       "n_offsets": "45"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.326,
-     "microseconds": 805.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -181040,15 +180806,13 @@
       "query_length": "8",
       "n_offsets": "49"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/9a5f555a666ed471.json",
-     "speedup": 1.233,
-     "microseconds": 866.0,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -181057,15 +180821,13 @@
       "query_length": "8",
       "n_offsets": "2"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/c01a51b266b6cfa5.json",
-     "speedup": 2.001,
-     "microseconds": 29.7,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -181074,15 +180836,13 @@
       "query_length": "8",
       "n_offsets": "3"
      },
-     "reason": "served",
-     "kernel": "mla_decode_fwd_cprr_query_length8_n_heads128",
-     "language": "flydsl",
-     "path": "aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length8_n_heads128/c01a51b266b6cfa5.json",
-     "speedup": 1.69,
-     "microseconds": 44.7,
-     "requires": {
-      "flydsl": ">=0.3.2"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
