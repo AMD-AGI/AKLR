@@ -149,7 +149,12 @@ CHECK_RE = re.compile(r"\bcheck:\s+(checks/[\w./+-]+\.py)\b")
 REQUIRE_CHECKS = False
 # The test cases, and the tools that compute an op's floor and nearest measurements from its schema, run on the host
 # repository's contracts and timer: they import it and name its kernels. Pages do not.
-RUNS_ON_HOST_REPOSITORY = ("checks/", "analysis/roofline.py", "analysis/advise.py", "maintenance/kb_recheck.py")
+RUNS_ON_HOST_REPOSITORY = (
+    "checks/",
+    "analysis/roofline.py",
+    "analysis/advise.py",
+    "maintenance/kb_recheck.py",
+)
 UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
 LOCAL_TRACE_RE = re.compile(r"\blocal:(?=[/~])|(?<![\w$}/.-])/workspace/code/|/shared_nfs\b")
@@ -748,7 +753,9 @@ def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
         if check:
             path = SKILL_ROOT / check.group(1)
             if not path.is_file():
-                issues.append(Issue("error", page.rel, line_no, f"{ident}: no test case at `{check.group(1)}`"))
+                issues.append(
+                    Issue("error", page.rel, line_no, f"{ident}: no test case at `{check.group(1)}`")
+                )
             elif not path.with_name(path.stem + ".expected.json").is_file():
                 issues.append(
                     Issue(

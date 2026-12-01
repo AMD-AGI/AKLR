@@ -60,11 +60,12 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
     Near the timer's cost of one kernel (m up to a few hundred) this is an estimate, not a bound: an empty kernel
     reads 3.40-4.12 us between processes, a real kernel read under it on one GPU of two, and a probe that reads and
     multiplies (2.47 us + 0.152 us/MB, the law this replaced) was beaten by 13% at 26 MB."""
-    read = 1.20 + megabytes * 1e12 / HBM_READ               # a read probe's fixed cost; no test case in this tree
-    large = 1.76 + gigaflops / 1.749                        # checks/probe__gemm_large_m
+    read = 1.20 + megabytes * 1e12 / HBM_READ  # a read probe's fixed cost; no test case in this tree
+    large = 1.76 + gigaflops / 1.749  # checks/probe__gemm_large_m
     floor = max(KERNEL_US, read, large)
     return floor, "the timer's cost of one kernel (an estimate)" if floor == KERNEL_US else (
-        "the bytes, read once (an estimate below ~30 MB)" if floor == read else "compute")
+        "the bytes, read once (an estimate below ~30 MB)" if floor == read else "compute"
+    )
 
 
 def moe_floor(megabytes: float) -> tuple[float, str]:
@@ -78,8 +79,10 @@ def logits_floor(megabytes_distinct: float, kilo_references: float) -> tuple[flo
     """fp8 paged MQA logits: each distinct page read once, the MFMAs and logit epilogue per page reference partly
     overlapped, the logits stored in the loop. Fitted on batch 1-48, 32 heads, 39-420 MB of distinct pages;
     residuals within 0.7 us, 4% between processes."""
-    return (max(KERNEL_US, 2.68 + 0.1613 * megabytes_distinct + 0.1172 * kilo_references),
-            "distinct pages read once, plus the work per page reference")   # checks/probe__logits_32_heads
+    return (
+        max(KERNEL_US, 2.68 + 0.1613 * megabytes_distinct + 0.1172 * kilo_references),
+        "distinct pages read once, plus the work per page reference",
+    )  # checks/probe__logits_32_heads
 
 
 def _itemsize(dtype: str) -> int:
@@ -116,7 +119,14 @@ def gemm(contract, point, sizes, request):
         elif why.startswith("the bytes") and not 51 <= megabytes <= 110:
             outside = "the read law was fitted on 51-110 MB"
         return flops / BF16_FLOPS, byte_count, note, floor, why, outside
-    return flops / _rate(point.dtypes["a"]), byte_count, note + "; not probed for this op and dtype", None, None, ""
+    return (
+        flops / _rate(point.dtypes["a"]),
+        byte_count,
+        note + "; not probed for this op and dtype",
+        None,
+        None,
+        "",
+    )
 
 
 def fused_moe(contract, point, sizes, request):
@@ -126,7 +136,7 @@ def fused_moe(contract, point, sizes, request):
     # (aklr/plugins/aiter/provider/fused_moe/contract.py: topk_ids over 0..global_experts-1).
     masked = bool(point.attrs.get("has_expert_mask"))
     group = axes["global_experts"] if masked else axes["n_experts"]
-    experts = axes["n_experts"] * (1 - (1 - 1 / group) ** routes)   # expected local experts the routes name
+    experts = axes["n_experts"] * (1 - (1 - 1 / group) ** routes)  # expected local experts the routes name
     local_routes = routes * axes["n_experts"] / group
     share = experts / axes["n_experts"]
     weights = sum(sizes.get(name, 0) for name in ("w1", "w2", "w1_scale", "w2_scale"))
@@ -136,8 +146,10 @@ def fused_moe(contract, point, sizes, request):
     byte_count = share * weights + rest
     note = f"the weights of the {experts:.0f} experts the routes name ({100 * share:.0f}% of them), the rest once"
     if masked:
-        note += (f"; expert mask: {axes['n_experts']} of {group} experts are local, about {local_routes:.0f} of the "
-                 f"{routes} routes stay")
+        note += (
+            f"; expert mask: {axes['n_experts']} of {group} experts are local, about {local_routes:.0f} of the "
+            f"{routes} routes stay"
+        )
     megabytes = byte_count / 1e6
     floor, why = moe_floor(megabytes)
     outside = ""
@@ -159,9 +171,11 @@ def paged_logits(contract, point, sizes, request):
     flops = 2 * tokens * point.axes["n_heads"] * call["q"].shape[-1]
     rest = sum(size for name, size in sizes.items() if name not in ("kv_cache", "logits")) + tokens * 4
     ratio = named.numel() / distinct
-    note = (f"each of the {distinct} distinct KV pages once; the requests name {named.numel()} pages, {ratio:.2f} "
-            f"references a page (read per request that is {named.numel() * page_bytes / 1e6:.0f} MB, not "
-            f"{distinct * page_bytes / 1e6:.0f} MB)")
+    note = (
+        f"each of the {distinct} distinct KV pages once; the requests name {named.numel()} pages, {ratio:.2f} "
+        f"references a page (read per request that is {named.numel() * page_bytes / 1e6:.0f} MB, not "
+        f"{distinct * page_bytes / 1e6:.0f} MB)"
+    )
     megabytes = distinct * page_bytes / 1e6
     floor, why = logits_floor(megabytes, named.numel() / 1e3)
     outside = ""
@@ -170,14 +184,27 @@ def paged_logits(contract, point, sizes, request):
     return flops / FP8_FLOPS, distinct * page_bytes + rest, note, floor, why, outside
 
 
-MODELS = {"gemm": gemm, "gemm_a8w8": gemm, "gemm_a8w8_blockwise_scaled": gemm, "gemm_a4w4_mxfp4": gemm, "bmm": gemm,
-          "fused_moe": fused_moe, "fp8_paged_mqa_logits": paged_logits}
+MODELS = {
+    "gemm": gemm,
+    "gemm_a8w8": gemm,
+    "gemm_a8w8_blockwise_scaled": gemm,
+    "gemm_a4w4_mxfp4": gemm,
+    "bmm": gemm,
+    "fused_moe": fused_moe,
+    "fp8_paged_mqa_logits": paged_logits,
+}
 
 
 def generic(contract, point, sizes, request):
     """An op this file has no model for: the bytes of every tensor, whole. Not a floor."""
-    return (0.0, sum(sizes.values()),
-            "generic: every tensor whole (a KV pool, every expert's weights), no compute term: NOT a floor", None, None, "")
+    return (
+        0.0,
+        sum(sizes.values()),
+        "generic: every tensor whole (a KV pool, every expert's weights), no compute term: NOT a floor",
+        None,
+        None,
+        "",
+    )
 
 
 def bounds(schema_path: Path) -> list[dict]:
@@ -185,8 +212,14 @@ def bounds(schema_path: Path) -> list[dict]:
     try:
         import aklr  # noqa: F401
     except ModuleNotFoundError:  # not installed: the checkout this book is kept in
-        root = next((str(folder) for folder in Path(__file__).resolve().parents
-                     if (folder / "aklr" / "plugins").is_dir()), None)
+        root = next(
+            (
+                str(folder)
+                for folder in Path(__file__).resolve().parents
+                if (folder / "aklr" / "plugins").is_dir()
+            ),
+            None,
+        )
         if root is None:
             raise
         sys.path.insert(0, root)
@@ -202,40 +235,61 @@ def bounds(schema_path: Path) -> list[dict]:
     for workload in schema.workloads:
         request = ContractWorkload.of(schema, dict(workload.axes))
         sizes = tensor_bytes(contract, request.point)
-        compute_seconds, byte_count, note, floor, why, outside = model(contract, request.point, sizes, request)
+        compute_seconds, byte_count, note, floor, why, outside = model(
+            contract, request.point, sizes, request
+        )
         compute, read = compute_seconds * 1e6, byte_count / HBM_READ * 1e6
         formula = max(compute, read)
         if model is generic:
             floor_us, floor_is, set_by = None, "none: this op was not probed", "no floor for this op"
         elif floor is None:
             floor_us, floor_is = max(formula, KERNEL_US), "formula, not probed"
-            set_by = ("the timer's cost of one kernel (an estimate)" if formula < KERNEL_US
-                      else "compute (an estimate: see the rates)" if compute >= read else "bytes")
+            set_by = (
+                "the timer's cost of one kernel (an estimate)"
+                if formula < KERNEL_US
+                else "compute (an estimate: see the rates)"
+                if compute >= read
+                else "bytes"
+            )
         else:
             floor_us, floor_is, set_by = floor, "measured law", why
             if outside:
                 set_by += f"; extrapolated: {outside}"
             if formula > floor * 1.02:
-                set_by += (f"; the formula reads higher ({formula:.1f} us, "
-                           f"{'compute' if compute >= read else 'bytes'}): the truth is between the two")
-        rows.append({
-            "workload": ",".join(f"{name}={value}" for name, value in workload.axes.items()),
-            "op": schema.contract_id.split("@")[0], "axes": dict(request.point.axes), "bytes": int(byte_count),
-            "compute_us": compute, "read_us": read, "formula_us": formula,
-            "floor_us": floor_us, "floor_is": floor_is, "set_by": set_by, "model": model.__name__,
-            "extrapolated": outside, "bytes_counted": note,
-        })
+                set_by += (
+                    f"; the formula reads higher ({formula:.1f} us, "
+                    f"{'compute' if compute >= read else 'bytes'}): the truth is between the two"
+                )
+        rows.append(
+            {
+                "workload": ",".join(f"{name}={value}" for name, value in workload.axes.items()),
+                "op": schema.contract_id.split("@")[0],
+                "axes": dict(request.point.axes),
+                "bytes": int(byte_count),
+                "compute_us": compute,
+                "read_us": read,
+                "formula_us": formula,
+                "floor_us": floor_us,
+                "floor_is": floor_is,
+                "set_by": set_by,
+                "model": model.__name__,
+                "extrapolated": outside,
+                "bytes_counted": note,
+            }
+        )
     return rows
 
 
 def load_times(path: Path) -> tuple[dict[str, float], dict[str, float]]:
     """(kernel, baseline) microseconds by workload from a times file or a KernelForge run_state.json."""
     raw = json.loads(path.read_text())
-    if "case_times" in raw:     # a forge run's baseline.json: one kernel's times
+    if "case_times" in raw:  # a forge run's baseline.json: one kernel's times
         raw = raw["case_times"]
     if "best_case_times" in raw:
-        return ({k: v * 1e3 for k, v in raw["best_case_times"].items()},
-                {k: v * 1e3 for k, v in raw.get("baseline_case_times", {}).items()})
+        return (
+            {k: v * 1e3 for k, v in raw["best_case_times"].items()},
+            {k: v * 1e3 for k, v in raw.get("baseline_case_times", {}).items()},
+        )
     return {k: v * 1e3 for k, v in raw.items()}, {}
 
 
@@ -261,18 +315,24 @@ def main() -> int:
     width = max(len(name) for name in short)
     head = f"{'workload':>{width}} {'MB':>9} {'formula':>8} {'floor':>8}  set by"
     if kernel:
-        head = (f"{'workload':>{width}} {'MB':>9} {'formula':>8} {'floor':>8} {'baseline':>9} {'kernel':>9}  "
-                "attainment: baseline, kernel | the floor is set by")
+        head = (
+            f"{'workload':>{width}} {'MB':>9} {'formula':>8} {'floor':>8} {'baseline':>9} {'kernel':>9}  "
+            "attainment: baseline, kernel | the floor is set by"
+        )
     no_floor = rows[0]["floor_us"] is None
     if no_floor:
-        print(f"{rows[0]['op']}: NO FLOOR for this op (not probed). The MB column counts every tensor whole; a call "
-              "reads a fraction of a KV pool or of the experts' weights, so the 'formula' below is above what "
-              "delivered kernels take and is not a target. Judge a kernel against the fastest kernel measured at the "
-              "shape: the baseline, the op's other kernels in the container's aiter, and a kernel that only reads "
-              "the bytes the call touches.")
+        print(
+            f"{rows[0]['op']}: NO FLOOR for this op (not probed). The MB column counts every tensor whole; a call "
+            "reads a fraction of a KV pool or of the experts' weights, so the 'formula' below is above what "
+            "delivered kernels take and is not a target. Judge a kernel against the fastest kernel measured at the "
+            "shape: the baseline, the op's other kernels in the container's aiter, and a kernel that only reads "
+            "the bytes the call touches."
+        )
     else:
-        print(f"{rows[0]['op']}: microseconds on AKLR's timer; formula = max(flops at this file's MFMA rate, bytes "
-              f"at {HBM_READ / 1e12:g} TB/s); floor = {rows[0]['floor_is']}")
+        print(
+            f"{rows[0]['op']}: microseconds on AKLR's timer; formula = max(flops at this file's MFMA rate, bytes "
+            f"at {HBM_READ / 1e12:g} TB/s); floor = {rows[0]['floor_is']}"
+        )
     print(head)
     for name, row in zip(short, rows, strict=True):
         floor = f"{row['floor_us']:>8.2f}" if row["floor_us"] is not None else f"{'none':>8}"
@@ -285,11 +345,15 @@ def main() -> int:
         print(f"{text}  {row['set_by']}")
     print(f"bytes counted: {rows[-1]['bytes_counted']} [{rows[0]['model']}]")
     if not no_floor:
-        print("compute terms use 1749 TF/s (bf16) and 3200 TF/s (fp8, fp4); a register-operand microbenchmark read "
-              "2447-2468, 4899-4949 and 9382-9591 (triton/gluon/mfma.md): where compute sets the number it is an "
-              "estimate, up to 1.4-1.5x (fp4: 2.9x) above what the MFMAs alone need")
-    print(f"one more launch in the call adds {EXTRA_LAUNCH_US} us on this timer "
-          "(0-2 us on a replayed graph's wall clock)")
+        print(
+            "compute terms use 1749 TF/s (bf16) and 3200 TF/s (fp8, fp4); a register-operand microbenchmark read "
+            "2447-2468, 4899-4949 and 9382-9591 (triton/gluon/mfma.md): where compute sets the number it is an "
+            "estimate, up to 1.4-1.5x (fp4: 2.9x) above what the MFMAs alone need"
+        )
+    print(
+        f"one more launch in the call adds {EXTRA_LAUNCH_US} us on this timer "
+        "(0-2 us on a replayed graph's wall clock)"
+    )
     if not no_floor and kernel and all("kernel_us" in row and "baseline_us" in row for row in rows):
         at_floor = sum(row["baseline_us"] / row["floor_us"] for row in rows) / len(rows)
         now = sum(row["baseline_us"] / row["kernel_us"] for row in rows) / len(rows)

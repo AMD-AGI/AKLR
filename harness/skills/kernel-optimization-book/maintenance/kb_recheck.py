@@ -59,19 +59,26 @@ def layout(root: Path) -> None:
     for link, target in wanted.items():
         if link.exists() or link.is_symlink():
             if link.resolve() != target.resolve():
-                raise SystemExit(f"{link} exists and is not {target}: run in a container where /exp and /shared "
-                                 "are free, or bind the checkout there")
+                raise SystemExit(
+                    f"{link} exists and is not {target}: run in a container where /exp and /shared "
+                    "are free, or bind the checkout there"
+                )
             continue
         try:
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(target)
         except OSError as error:
-            raise SystemExit(f"cannot create {link} -> {target} ({error}): run in a container, as root") from error
+            raise SystemExit(
+                f"cannot create {link} -> {target} ({error}): run in a container, as root"
+            ) from error
 
 
 def frozen() -> list[Path]:
-    return sorted(check for check in CHECKS.glob("*/check_*.py")
-                  if check.with_name(check.stem + ".expected.json").is_file())
+    return sorted(
+        check
+        for check in CHECKS.glob("*/check_*.py")
+        if check.with_name(check.stem + ".expected.json").is_file()
+    )
 
 
 def places(check: Path) -> tuple[int, int]:
@@ -83,20 +90,32 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--shard", default="1/1", help="I/N: the I-th of N equal parts of the test cases")
     parser.add_argument("--only", default="", help="run the test cases whose path holds this text")
-    parser.add_argument("--from", dest="listed", type=Path, help="run the test cases this file lists, one path a line")
+    parser.add_argument(
+        "--from", dest="listed", type=Path, help="run the test cases this file lists, one path a line"
+    )
     parser.add_argument("--out", type=Path, default=Path("/tmp/kb_recheck"), help="records and the summary")
     parser.add_argument("--list", action="store_true", help="list what would run and stop")
     parser.add_argument("--timeout", type=int, default=5400, help="seconds one test case may take")
     args = parser.parse_args()
     part, parts = (int(text) for text in args.shard.split("/"))
-    listed = {line.strip() for line in args.listed.read_text().splitlines() if line.strip()} if args.listed else None
-    checks = [check for index, check in enumerate(frozen())
-              if index % parts == part - 1 and args.only in str(check.relative_to(CHECKS))
-              and (listed is None or str(check.relative_to(CHECKS)) in listed)]
+    listed = (
+        {line.strip() for line in args.listed.read_text().splitlines() if line.strip()}
+        if args.listed
+        else None
+    )
+    checks = [
+        check
+        for index, check in enumerate(frozen())
+        if index % parts == part - 1
+        and args.only in str(check.relative_to(CHECKS))
+        and (listed is None or str(check.relative_to(CHECKS)) in listed)
+    ]
     if args.list:
         for check in checks:
             count, unstable = places(check)
-            print(f"{check.relative_to(BOOK)}: {count} places" + (f", {unstable} unstable" if unstable else ""))
+            print(
+                f"{check.relative_to(BOOK)}: {count} places" + (f", {unstable} unstable" if unstable else "")
+            )
         print(f"{len(checks)} test cases, {sum(places(check)[0] for check in checks)} places")
         return 0
     root = checkout()
@@ -104,37 +123,72 @@ def main() -> int:
     import aklr  # noqa: PLC0415 - after the layout, and only when something runs
 
     if root.resolve() not in Path(aklr.__file__).resolve().parents:
-        print(f"WARNING: the installed library is {Path(aklr.__file__).parent}, not this checkout ({root}): the "
-              "kernels are loaded from the checkout and timed by the installed one")
+        print(
+            f"WARNING: the installed library is {Path(aklr.__file__).parent}, not this checkout ({root}): the "
+            "kernels are loaded from the checkout and timed by the installed one"
+        )
     args.out.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, KBCHECK_Q=str(args.out / "q"), KBCHECK_RESULTS=str(args.out), KBCHECK_AKLR=str(root))
+    env = dict(
+        os.environ, KBCHECK_Q=str(args.out / "q"), KBCHECK_RESULTS=str(args.out), KBCHECK_AKLR=str(root)
+    )
     rows = []
     for number, check in enumerate(checks, 1):
         name = str(check.relative_to(CHECKS))
         started = time.time()
         try:
-            done = subprocess.run([sys.executable, str(CHECKS / "kbcheck.py"), "regress", str(check), "--out",
-                                   str(args.out / name.replace("/", "__").removesuffix(".py"))],
-                                  capture_output=True, text=True, timeout=args.timeout, env=env, check=False)
+            done = subprocess.run(
+                [
+                    sys.executable,
+                    str(CHECKS / "kbcheck.py"),
+                    "regress",
+                    str(check),
+                    "--out",
+                    str(args.out / name.replace("/", "__").removesuffix(".py")),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=args.timeout,
+                env=env,
+                check=False,
+            )
             code, text = done.returncode, done.stdout.strip() or done.stderr.strip()[-600:]
         except subprocess.TimeoutExpired:
             code, text = 1, f"ERROR {name}: no result in {args.timeout} s"
         status = {0: "PASS", 2: "FLIP"}.get(code, "ERROR")
         count, unstable = places(check)
-        rows.append({"check": name, "status": status, "places": count, "unstable": unstable,
-                     "seconds": round(time.time() - started),
-                     "detail": text.splitlines()[-3:] if status == "ERROR" else text.splitlines()[1:]})
-        print(f"[{number}/{len(checks)}] {status} {name} ({count} places, {rows[-1]['seconds']} s)", flush=True)
+        rows.append(
+            {
+                "check": name,
+                "status": status,
+                "places": count,
+                "unstable": unstable,
+                "seconds": round(time.time() - started),
+                "detail": text.splitlines()[-3:] if status == "ERROR" else text.splitlines()[1:],
+            }
+        )
+        print(
+            f"[{number}/{len(checks)}] {status} {name} ({count} places, {rows[-1]['seconds']} s)", flush=True
+        )
         for line in rows[-1]["detail"]:
             print(f"    {line}")
-        (args.out / "recheck.json").write_text(json.dumps(
-            {"shard": args.shard, "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "rows": rows},
-            indent=1) + "\n")
+        (args.out / "recheck.json").write_text(
+            json.dumps(
+                {
+                    "shard": args.shard,
+                    "when": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "rows": rows,
+                },
+                indent=1,
+            )
+            + "\n"
+        )
     tally = {status: sum(row["status"] == status for row in rows) for status in ("PASS", "FLIP", "ERROR")}
     drifts = sum(line.startswith("DRIFT ") for row in rows for line in row["detail"])
-    print(f"{len(rows)} test cases: {tally['PASS']} as expected, {tally['FLIP']} with a flipped place, "
-          f"{tally['ERROR']} did not run; {sum(row['places'] for row in rows)} places, {drifts} drifted across the "
-          f"tie line; summary in {args.out / 'recheck.json'}")
+    print(
+        f"{len(rows)} test cases: {tally['PASS']} as expected, {tally['FLIP']} with a flipped place, "
+        f"{tally['ERROR']} did not run; {sum(row['places'] for row in rows)} places, {drifts} drifted across the "
+        f"tie line; summary in {args.out / 'recheck.json'}"
+    )
     return 2 if tally["FLIP"] else (1 if tally["ERROR"] else 0)
 
 

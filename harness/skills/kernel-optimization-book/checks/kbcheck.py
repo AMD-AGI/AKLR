@@ -80,6 +80,7 @@ if not os.environ.get("KBCHECK_NO_TRACER"):
 #   PAD_GRANT       the pad is ahead of its share of the GPU's time (PAD_V2: a pad that grants): the fill worker
 #                   starts a measurement only then; every round of readings waits for it at most 8 s.
 
+
 def _fresh(path: Path, seconds: float) -> bool:
     try:
         return time.time() - path.stat().st_mtime < seconds
@@ -177,8 +178,12 @@ def quiet(timeout: float = 30.0):
             # longer than KBCHECK_GRANT_WAIT seconds (8): time_arms takes one block a round, so the pad gets its
             # turns between rounds and a long measurement cannot starve the GPU of use.
             wait_until = time.time() + float(os.environ.get("KBCHECK_GRANT_WAIT", "8"))
-            while ((Q / "PAD_V2").exists() and _fresh(Q / "PAD_ALIVE", 10) and not (Q / "PAD_GRANT").exists()
-                   and time.time() < wait_until):
+            while (
+                (Q / "PAD_V2").exists()
+                and _fresh(Q / "PAD_ALIVE", 10)
+                and not (Q / "PAD_GRANT").exists()
+                and time.time() < wait_until
+            ):
                 time.sleep(0.05)
             mine.touch()
             time.sleep(0.05)  # a pad that looked before the file existed has put PAD_ACTIVE up by now
@@ -195,12 +200,15 @@ def quiet(timeout: float = 30.0):
                 # the pad waits for a quiet block only so long (kbpad.QUIET_MAX): it resumed inside this one
                 broken.unlink(missing_ok=True)
                 if sys.exc_info()[0] is None:
-                    raise RuntimeError("this quiet block lasted so long that the pad resumed inside it: its "
-                                       "readings are not clean. Take one block per round of readings, as "
-                                       "kb.time_arms does; for a long command use `kbcheck.py hold -- <command>`")
+                    raise RuntimeError(
+                        "this quiet block lasted so long that the pad resumed inside it: its "
+                        "readings are not clean. Take one block per round of readings, as "
+                        "kb.time_arms does; for a long command use `kbcheck.py hold -- <command>`"
+                    )
 
 
 # ---- AKLR's task: schema, inputs, baseline, clock ------------------------------------------------------------------
+
 
 def registry():
     global _REGISTRY
@@ -222,11 +230,21 @@ def delivered(json_path) -> Path:
     return kept if not path.exists() and kept.exists() else path
 
 
-def schema_text(template, *, axes: dict | None = None, attrs: dict | None = None, workloads: list[dict],
-                language: str = "flydsl") -> str:
+def schema_text(
+    template,
+    *,
+    axes: dict | None = None,
+    attrs: dict | None = None,
+    workloads: list[dict],
+    language: str = "flydsl",
+) -> str:
     """A kernel-less schema of the template's contract at other constant axes, attributes and workloads, in AKLR's
     canonical text. ``template`` is a schema file of the same op (any definition under aklr/**/impls) or its JSON."""
-    raw = json.loads(json.dumps(template)) if isinstance(template, dict) else json.loads(delivered(template).read_text())
+    raw = (
+        json.loads(json.dumps(template))
+        if isinstance(template, dict)
+        else json.loads(delivered(template).read_text())
+    )
     for name, value in (axes or {}).items():
         if raw["axes"][name].get("type") != "const":
             raise ValueError(f"{name} is not a constant axis of the template: put it in the workloads")
@@ -283,7 +301,9 @@ class Task:
         self._file.write_text(text)
         self.schema = registry().parse_schema(text.encode(), str(self._file))
         self.contract = registry().get(self.schema.contract_id)
-        self.requests = {case_id(w.axes): ContractWorkload.of(self.schema, dict(w.axes)) for w in self.schema.workloads}
+        self.requests = {
+            case_id(w.axes): ContractWorkload.of(self.schema, dict(w.axes)) for w in self.schema.workloads
+        }
         self._clock = None
 
     @classmethod
@@ -333,6 +353,7 @@ class Task:
 
 
 # ---- kernels --------------------------------------------------------------------------------------------------------
+
 
 def load_dir(path, entry: str = "kernel.py"):
     """The kernel in a folder as a module (``.run`` is its entry), imported the way AKLR's builder imports a
@@ -387,7 +408,10 @@ def load_impl(json_path):
 
 # ---- readings -------------------------------------------------------------------------------------------------------
 
-def time_arms(task: Task, arms: dict, *, rounds: int = 16, seed: int = 0, warmup: int = 3) -> dict[str, list[float]]:
+
+def time_arms(
+    task: Task, arms: dict, *, rounds: int = 16, seed: int = 0, warmup: int = 3
+) -> dict[str, list[float]]:
     """AKLR's timing rounds on any arms. ``arms`` maps a label to a function of no arguments that makes one call.
     Each round reads every arm once, in an order shuffled per round, so drift falls on all of them alike; one
     reading is AKLR's graph timer (the kernel time of the call replayed in a CUDA graph for 20 ms, the cache
@@ -455,14 +479,22 @@ def _same_case(place, *arms) -> None:
         return  # readings of no single case, or arms of different cases: the check says what the place is
     for name, at in taken[0].items():
         said = place.get(name)
-        if isinstance(at, float) and isinstance(said, (int, float)) and not isinstance(said, bool) and float(said) != at:
-            raise ValueError(f"the place says {name}={said} but its readings were taken at {name}={at:g}: the "
-                             "schema sorts its workloads, so task.cases is not in the order the workloads were "
-                             "listed in; take each place's axes from the case string")
+        if (
+            isinstance(at, float)
+            and isinstance(said, (int, float))
+            and not isinstance(said, bool)
+            and float(said) != at
+        ):
+            raise ValueError(
+                f"the place says {name}={said} but its readings were taken at {name}={at:g}: the "
+                "schema sorts its workloads, so task.cases is not in the order the workloads were "
+                "listed in; take each place's axes from the case string"
+            )
 
 
-def time_kernels(task: Task, case: str, kernels: dict, *, baseline: bool = False, rounds: int = 16,
-                 seed: int = 0) -> dict[str, list[float]]:
+def time_kernels(
+    task: Task, case: str, kernels: dict, *, baseline: bool = False, rounds: int = 16, seed: int = 0
+) -> dict[str, list[float]]:
     """``time_arms`` on kernels' ``run`` functions at one case. Every kernel gets the same tensors, inputs and
     outputs (as AKLR times a candidate beside the incumbent); with ``baseline=True`` the op's baseline is one more
     arm, 'baseline', on tensors of its own (as AKLR times it)."""
@@ -471,7 +503,10 @@ def time_kernels(task: Task, case: str, kernels: dict, *, baseline: bool = False
     if baseline:
         api_call, function = task.api_call(case), task.contract.baseline.baseline
         arms["baseline"] = lambda: function(**api_call)
-    return {label: _at_case(values, case) for label, values in time_arms(task, arms, rounds=rounds, seed=seed).items()}
+    return {
+        label: _at_case(values, case)
+        for label, values in time_arms(task, arms, rounds=rounds, seed=seed).items()
+    }
 
 
 def time_fn(task: Task, fn, *, readings: int = 5, warmup: int = 3) -> list[float]:
@@ -516,13 +551,17 @@ def accuracy(task: Task, run, case: str) -> dict:
             continue
         finite = torch.isfinite(a) & torch.isfinite(b)
         same_nonfinite = bool(((~torch.isfinite(a)) == (~torch.isfinite(b))).all())
-        diff = (a[finite] - b[finite])
+        diff = a[finite] - b[finite]
         noise = float((diff * diff).sum())
         signal = float((b[finite] * b[finite]).sum())
         report[name] = {
             "max_abs_diff": float(diff.abs().max()) if diff.numel() else 0.0,
             "max_abs_ref": float(b[finite].abs().max()) if diff.numel() else 0.0,
-            "snr_db": math.inf if noise == 0 else 10 * math.log10(signal / noise) if signal > 0 else -math.inf,
+            "snr_db": math.inf
+            if noise == 0
+            else 10 * math.log10(signal / noise)
+            if signal > 0
+            else -math.inf,
             "nonfinite_match": same_nonfinite,
         }
     return report
@@ -594,7 +633,9 @@ def faster(a: list[float], b: list[float]) -> str:
     if len(a) == len(b) and len(a) >= 4:
         mean, low, high = ratio_bounds(a, b)
         if abs(math.log(mean)) < math.log(1.0 + MIN_EFFECT):
-            return "tie"  # under the size two processes or two GPUs disagree by, whatever the bounds of one say
+            return (
+                "tie"  # under the size two processes or two GPUs disagree by, whatever the bounds of one say
+            )
         return "a" if low > 1 else "b" if high < 1 else "tie"
     return "a" if max(a) < min(b) else "b" if max(b) < min(a) else "tie"
 
@@ -606,8 +647,16 @@ def place_text(place) -> str:
     return str(place)
 
 
-def point(place, a: list[float], b: list[float], *, labels: tuple[str, str], claim: str | None = None,
-          original: bool = False, **extra) -> dict:
+def point(
+    place,
+    a: list[float],
+    b: list[float],
+    *,
+    labels: tuple[str, str],
+    claim: str | None = None,
+    original: bool = False,
+    **extra,
+) -> dict:
     """One place of a comparison of two arms, for a check's ``points``. ``place`` is a dict: the op and the value
     of every axis that defines the place ({"op": "gemm", "n": 896, "k": 7168, "m": 1}; add what else defines it).
     A tool reads these to tell an author which measured places are nearest to a new shape. ``a`` and ``b`` are
@@ -621,29 +670,79 @@ def point(place, a: list[float], b: list[float], *, labels: tuple[str, str], cla
     paired = len(a) == len(b) and len(a) >= 2
     mean, low, high = ratio_bounds(a, b) if paired else (statistics.median(b) / statistics.median(a),) * 3
     return {
-        "kind": "comparison", "place": place, "labels": list(labels), "a_us": list(a), "b_us": list(b),
-        "a_median": statistics.median(a), "b_median": statistics.median(b), "paired": paired,
-        "ratio": mean, "ratio_low": low, "ratio_high": high, "gap_pct": 100.0 * (mean - 1.0),
-        "winner": faster(a, b), "claim": claim, "original": original, **extra,
+        "kind": "comparison",
+        "place": place,
+        "labels": list(labels),
+        "a_us": list(a),
+        "b_us": list(b),
+        "a_median": statistics.median(a),
+        "b_median": statistics.median(b),
+        "paired": paired,
+        "ratio": mean,
+        "ratio_low": low,
+        "ratio_high": high,
+        "gap_pct": 100.0 * (mean - 1.0),
+        "winner": faster(a, b),
+        "claim": claim,
+        "original": original,
+        **extra,
     }
 
 
-def value(place, measured: list[float], *, what: str, claimed: float | None = None, unit: str = "us",
-          tolerance_pct: float = 10.0, original: bool = False, **extra) -> dict:
+def value(
+    place,
+    measured: list[float],
+    *,
+    what: str,
+    claimed: float | None = None,
+    unit: str = "us",
+    tolerance_pct: float = 10.0,
+    original: bool = False,
+    **extra,
+) -> dict:
     """One place of a statement that gives a number (a time, a count, a limit), for a check's ``points``:
     the readings, the number the statement gives, and whether the median is within ``tolerance_pct`` of it."""
     _same_case(place, measured)
     median = statistics.median(measured)
     off = None if not claimed else 100.0 * (median - claimed) / claimed
     return {
-        "kind": "value", "place": place, "what": what, "unit": unit, "measured": list(measured), "median": median,
-        "claimed": claimed, "off_pct": off, "within": None if off is None else abs(off) <= tolerance_pct,
-        "tolerance_pct": tolerance_pct, "original": original, **extra,
+        "kind": "value",
+        "place": place,
+        "what": what,
+        "unit": unit,
+        "measured": list(measured),
+        "median": median,
+        "claimed": claimed,
+        "off_pct": off,
+        "within": None if off is None else abs(off) <= tolerance_pct,
+        "tolerance_pct": tolerance_pct,
+        "original": original,
+        **extra,
     }
 
 
-_DERIVED = ("a_us", "b_us", "measured", "a_median", "b_median", "winner", "gap_pct", "median", "off_pct", "within",
-            "kind", "place", "labels", "what", "paired", "ratio", "ratio_low", "ratio_high", "runs", "run_winners")
+_DERIVED = (
+    "a_us",
+    "b_us",
+    "measured",
+    "a_median",
+    "b_median",
+    "winner",
+    "gap_pct",
+    "median",
+    "off_pct",
+    "within",
+    "kind",
+    "place",
+    "labels",
+    "what",
+    "paired",
+    "ratio",
+    "ratio_low",
+    "ratio_high",
+    "runs",
+    "run_winners",
+)
 
 
 def merged_points(records: list[dict]) -> list[dict]:
@@ -653,11 +752,26 @@ def merged_points(records: list[dict]) -> list[dict]:
     merged: dict[tuple, dict] = {}
     for record in records:
         for item in (record.get("result") or {}).get("points", []):
-            key = (item.get("kind"), place_text(item.get("place")), tuple(item.get("labels", [])), item.get("what"))
-            into = merged.setdefault(key, {**{k: v for k, v in item.items() if k not in _DERIVED},
-                                           "kind": item.get("kind"), "place": item.get("place"),
-                                           "labels": item.get("labels"), "what": item.get("what"),
-                                           "a_us": [], "b_us": [], "measured": [], "run_winners": []})
+            key = (
+                item.get("kind"),
+                place_text(item.get("place")),
+                tuple(item.get("labels", [])),
+                item.get("what"),
+            )
+            into = merged.setdefault(
+                key,
+                {
+                    **{k: v for k, v in item.items() if k not in _DERIVED},
+                    "kind": item.get("kind"),
+                    "place": item.get("place"),
+                    "labels": item.get("labels"),
+                    "what": item.get("what"),
+                    "a_us": [],
+                    "b_us": [],
+                    "measured": [],
+                    "run_winners": [],
+                },
+            )
             for name in ("a_us", "b_us", "measured"):
                 into[name] += list(item.get(name, []))
             if item.get("kind") == "comparison":
@@ -681,29 +795,48 @@ def verdict_lines(points: list[dict]) -> list[str]:
     """What the merged readings say, one line a place; the statement's claim beside it where it makes one."""
     lines = []
     for item in points:
-        mark = "control" if item.get("control") else "original place" if item.get("original") else "other place"
+        mark = (
+            "control" if item.get("control") else "original place" if item.get("original") else "other place"
+        )
         if item["kind"] == "comparison":
             a, b = item["labels"]
             says = {"a": f"{a} faster", "b": f"{b} faster", "tie": "no difference shown"}[item["winner"]]
             claim = item.get("claim")
-            agree = "" if claim is None else ("  AGREES with the statement" if claim == item["winner"]
-                                              else f"  DISAGREES (the statement says {claim})")
+            agree = (
+                ""
+                if claim is None
+                else (
+                    "  AGREES with the statement"
+                    if claim == item["winner"]
+                    else f"  DISAGREES (the statement says {claim})"
+                )
+            )
             runs = "" if not item.get("run_winners") else f" | runs: {'/'.join(item['run_winners'])}"
-            lines.append(f"[{mark}] {place_text(item['place'])}: {a} {item['a_median']:.3f} us | "
-                         f"{b} {item['b_median']:.3f} us "
-                         f"| {b} over {a} = {item['ratio']:.4f} ({item['ratio_low']:.4f}-{item['ratio_high']:.4f}, "
-                         f"n={len(item['a_us'])}){runs} | {says}{agree}")
+            lines.append(
+                f"[{mark}] {place_text(item['place'])}: {a} {item['a_median']:.3f} us | "
+                f"{b} {item['b_median']:.3f} us "
+                f"| {b} over {a} = {item['ratio']:.4f} ({item['ratio_low']:.4f}-{item['ratio_high']:.4f}, "
+                f"n={len(item['a_us'])}){runs} | {says}{agree}"
+            )
         else:
-            claimed = "" if item.get("claimed") is None else (
-                f" | the statement gives {item['claimed']} ({item['off_pct']:+.1f}% off, "
-                f"{'within' if item['within'] else 'OUTSIDE'} {item['tolerance_pct']}%)")
-            lines.append(f"[{mark}] {place_text(item['place'])}: {item['what']} = {item['median']:.4g} {item['unit']} "
-                         f"(n={len(item['measured'])}, {min(item['measured']):.4g}-{max(item['measured']):.4g})"
-                         f"{claimed}")
+            claimed = (
+                ""
+                if item.get("claimed") is None
+                else (
+                    f" | the statement gives {item['claimed']} ({item['off_pct']:+.1f}% off, "
+                    f"{'within' if item['within'] else 'OUTSIDE'} {item['tolerance_pct']}%)"
+                )
+            )
+            lines.append(
+                f"[{mark}] {place_text(item['place'])}: {item['what']} = {item['median']:.4g} {item['unit']} "
+                f"(n={len(item['measured'])}, {min(item['measured']):.4g}-{max(item['measured']):.4g})"
+                f"{claimed}"
+            )
     return lines
 
 
 # ---- records --------------------------------------------------------------------------------------------------------
+
 
 def stack() -> dict:
     from importlib.metadata import PackageNotFoundError, version
@@ -781,13 +914,26 @@ def freeze(check: Path, folders: list[Path], unstable: frozenset = frozenset()) 
     records = [record for folder in folders for record in _good_records(folder)]
     points = [item for item in merged_points(records) if not item.get("control")]
     expected = {
-        "check": check.name, "frozen": time.strftime("%Y-%m-%d", time.gmtime()), "runs": len(records),
+        "check": check.name,
+        "frozen": time.strftime("%Y-%m-%d", time.gmtime()),
+        "runs": len(records),
         "stack": (records[-1].get("stack") if records else None),
-        "points": [{"key": _point_key(item), "kind": item["kind"], "place": item["place"],
-                    "labels": item.get("labels"), "what": item.get("what"), "unit": item.get("unit"),
-                    "outcome": "unstable" if _point_key(item) in unstable else _outcome(item),
-                    "ratio": item.get("ratio"), "ratio_low": item.get("ratio_low"),
-                    "ratio_high": item.get("ratio_high"), "median": item.get("median")} for item in points],
+        "points": [
+            {
+                "key": _point_key(item),
+                "kind": item["kind"],
+                "place": item["place"],
+                "labels": item.get("labels"),
+                "what": item.get("what"),
+                "unit": item.get("unit"),
+                "outcome": "unstable" if _point_key(item) in unstable else _outcome(item),
+                "ratio": item.get("ratio"),
+                "ratio_low": item.get("ratio_low"),
+                "ratio_high": item.get("ratio_high"),
+                "median": item.get("median"),
+            }
+            for item in points
+        ],
     }
     expected_file(check).write_text(json.dumps(expected, indent=1, default=str) + "\n")
     return expected
@@ -807,12 +953,20 @@ def _drifted(want: dict, got: dict) -> bool:
 # absolute), the larger allowance of the two. A difference of two times, or a gain near zero, moves by a large
 # factor while moving by nothing: the absolute part is the timer's own spread.
 VALUE_ALLOWANCE = {
-    "": (0.02, 0.0), "count": (0.02, 0.0), "vgpr": (0.02, 0.0), "instructions": (0.02, 0.0), "AGPRs": (0.02, 0.0),
-    "abs": (0.02, 0.0), "dB": (0.02, 0.5),                        # read off the code, or one output's accuracy
-    "us": (VALUE_TOLERANCE, 0.3),                                  # a time on the graph timer
-    "TB/s": (VALUE_TOLERANCE, 0.0), "GB/s": (VALUE_TOLERANCE, 0.0), "TF/s": (VALUE_TOLERANCE, 0.0),
-    "TFLOP/s": (VALUE_TOLERANCE, 0.0), "x": (VALUE_TOLERANCE, 0.0),  # a rate of the GPU, a speedup
-    "%": (VALUE_TOLERANCE, 1.0),                                   # a share or a gain in percent: one point
+    "": (0.02, 0.0),
+    "count": (0.02, 0.0),
+    "vgpr": (0.02, 0.0),
+    "instructions": (0.02, 0.0),
+    "AGPRs": (0.02, 0.0),
+    "abs": (0.02, 0.0),
+    "dB": (0.02, 0.5),  # read off the code, or one output's accuracy
+    "us": (VALUE_TOLERANCE, 0.3),  # a time on the graph timer
+    "TB/s": (VALUE_TOLERANCE, 0.0),
+    "GB/s": (VALUE_TOLERANCE, 0.0),
+    "TF/s": (VALUE_TOLERANCE, 0.0),
+    "TFLOP/s": (VALUE_TOLERANCE, 0.0),
+    "x": (VALUE_TOLERANCE, 0.0),  # a rate of the GPU, a speedup
+    "%": (VALUE_TOLERANCE, 1.0),  # a share or a gain in percent: one point
 }
 
 
@@ -840,7 +994,9 @@ def places_agree(a: dict, b: dict) -> bool:
         return a.get("within") == b.get("within")
     if a["winner"] == b["winner"]:
         return True
-    return {a["winner"], b["winner"]} != {"a", "b"} and abs(math.log(a["ratio"] / b["ratio"])) <= FLIP_TOLERANCE
+    return {a["winner"], b["winner"]} != {"a", "b"} and abs(
+        math.log(a["ratio"] / b["ratio"])
+    ) <= FLIP_TOLERANCE
 
 
 def compare_with_expected(expected: dict, records: list[dict]) -> list[str]:
@@ -854,16 +1010,26 @@ def compare_with_expected(expected: dict, records: list[dict]) -> list[str]:
             flips.append(f"MISSING {place_text(want['place'])} {want.get('labels') or want.get('what')}")
         elif want["outcome"] is None and got["kind"] == "value" and _outcome(got) is None:
             if not values_agree(want.get("unit"), want.get("median"), got.get("median")):
-                flips.append(f"FLIP {place_text(want['place'])} {want.get('what')}: {got.get('median'):.4g} "
-                             f"{want.get('unit') or ''}, was {want.get('median'):.4g}")
+                flips.append(
+                    f"FLIP {place_text(want['place'])} {want.get('what')}: {got.get('median'):.4g} "
+                    f"{want.get('unit') or ''}, was {want.get('median'):.4g}"
+                )
         elif want["outcome"] != "unstable" and _outcome(got) != want["outcome"] and _drifted(want, got):
-            flips.append(f"DRIFT {place_text(want['place'])} {want.get('labels')}: expected {want['outcome']}, got "
-                         f"{_outcome(got)} (ratio {got['ratio']:.4f}, was {want['ratio']:.4f})")
+            flips.append(
+                f"DRIFT {place_text(want['place'])} {want.get('labels')}: expected {want['outcome']}, got "
+                f"{_outcome(got)} (ratio {got['ratio']:.4f}, was {want['ratio']:.4f})"
+            )
         elif want["outcome"] != "unstable" and _outcome(got) != want["outcome"]:
-            detail = (f"ratio {got['ratio']:.4f} ({got['ratio_low']:.4f}-{got['ratio_high']:.4f}), was "
-                      f"{want['ratio']:.4f}" if got["kind"] == "comparison" else f"median {got['median']:.4g}")
-            flips.append(f"FLIP {place_text(want['place'])} {want.get('labels') or want.get('what')}: expected "
-                         f"{want['outcome']}, got {_outcome(got)} ({detail})")
+            detail = (
+                f"ratio {got['ratio']:.4f} ({got['ratio_low']:.4f}-{got['ratio_high']:.4f}), was "
+                f"{want['ratio']:.4f}"
+                if got["kind"] == "comparison"
+                else f"median {got['median']:.4g}"
+            )
+            flips.append(
+                f"FLIP {place_text(want['place'])} {want.get('labels') or want.get('what')}: expected "
+                f"{want['outcome']}, got {_outcome(got)} ({detail})"
+            )
     return flips
 
 
@@ -876,9 +1042,12 @@ def regress(check: Path, out: Path) -> int:
         folder = out / "regress" / f"{stamp}_{label}"
         folder.mkdir(parents=True, exist_ok=True)
         for index in range(1, runs + 1):
-            subprocess.run([sys.executable, __file__, "run", str(check), "--out", str(folder)],
-                           env=dict(os.environ, KBCHECK_CHILD=str(index), **env), check=False,
-                           stdout=subprocess.DEVNULL)
+            subprocess.run(
+                [sys.executable, __file__, "run", str(check), "--out", str(folder)],
+                env=dict(os.environ, KBCHECK_CHILD=str(index), **env),
+                check=False,
+                stdout=subprocess.DEVNULL,
+            )
         records = _good_records(folder)
         if not records and label == "screen":
             continue  # a check that needs its own number of rounds cannot be screened: its full runs decide
@@ -887,13 +1056,29 @@ def regress(check: Path, out: Path) -> int:
             return 1
         found = compare_with_expected(expected, records)
         flips = [line for line in found if not line.startswith("DRIFT ")]
-        (folder / "regress.json").write_text(json.dumps({"check": str(check), "stage": label, "flips": flips,
-                                                         "drifts": [line for line in found if line not in flips],
-                                                         "stack": stack()}, indent=1) + "\n")
+        (folder / "regress.json").write_text(
+            json.dumps(
+                {
+                    "check": str(check),
+                    "stage": label,
+                    "flips": flips,
+                    "drifts": [line for line in found if line not in flips],
+                    "stack": stack(),
+                },
+                indent=1,
+            )
+            + "\n"
+        )
         if not flips:
             drifts = len(found) - len(flips)
-            print(f"PASS {check}: {len(expected['points'])} places as expected ({label})"
-                  + (f"; {drifts} moved across the tie line by less than {100 * FLIP_TOLERANCE:g}%" if drifts else ""))
+            print(
+                f"PASS {check}: {len(expected['points'])} places as expected ({label})"
+                + (
+                    f"; {drifts} moved across the tie line by less than {100 * FLIP_TOLERANCE:g}%"
+                    if drifts
+                    else ""
+                )
+            )
             print("\n".join(found))
             return 0
     print(f"FLIP {check}: {len(flips)} of {len(expected['points'])} places")
@@ -907,13 +1092,19 @@ def main() -> int:
     run = sub.add_parser("run", help="run a check file; with --runs N, in N fresh processes")
     run.add_argument("check", type=Path)
     run.add_argument("--runs", type=int, default=1)
-    run.add_argument("--out", type=Path, default=None, help="where the records go (default: results/<check path>)")
-    hold = sub.add_parser("hold", help="run a command with the card to itself: no pad, no background measurement")
+    run.add_argument(
+        "--out", type=Path, default=None, help="where the records go (default: results/<check path>)"
+    )
+    hold = sub.add_parser(
+        "hold", help="run a command with the card to itself: no pad, no background measurement"
+    )
     hold.add_argument("argv", nargs=argparse.REMAINDER, help="-- command and its arguments")
     frz = sub.add_parser("freeze", help="write what a check is expected to show, from its recorded runs")
     frz.add_argument("check", type=Path)
     frz.add_argument("--out", type=Path, default=None)
-    frz.add_argument("--also", type=Path, nargs="*", default=[], help="more record folders (re-runs on other GPUs)")
+    frz.add_argument(
+        "--also", type=Path, nargs="*", default=[], help="more record folders (re-runs on other GPUs)"
+    )
     reg = sub.add_parser("regress", help="run a frozen check again and say whether any place changed")
     reg.add_argument("check", type=Path)
     reg.add_argument("--out", type=Path, default=None)
@@ -950,8 +1141,10 @@ def main() -> int:
         points = merged_points(good)
         for line in verdict_lines(points):
             print(line)
-        (out / "merged.json").write_text(json.dumps({"check": str(check), "runs": len(good), "points": points},
-                                                    indent=1, default=str) + "\n")
+        (out / "merged.json").write_text(
+            json.dumps({"check": str(check), "runs": len(good), "points": points}, indent=1, default=str)
+            + "\n"
+        )
         return 0 if good else 1
     out.mkdir(parents=True, exist_ok=True)
     if args.runs <= 1 or os.environ.get("KBCHECK_CHILD"):
