@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import copy
+import inspect
 import json
 import os
+import re
 import shutil
 import subprocess
 from html import escape
@@ -13,7 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from agentx import report_all, serving_config, utils
+from agentx import pipeline, report_all, serving_config, utils
 
 from tests.benchmarks.agentx_results import REPO
 
@@ -276,3 +278,38 @@ def test_outcome_check_follows_the_upload_and_publish_accepts_a_failed_report_jo
     assert "needs.report.outputs.site_ready == 'true'" in publish_condition
     assert "success()" not in publish_condition
     assert "needs.report.result" not in publish_condition
+
+
+def test_the_local_pipeline_passes_the_report_builder_only_what_it_takes():
+    """pipeline's report step calls report_all.build by keyword: one it does not take fails every local pipeline run
+    after its sweep (it passed config after the builder dropped it)."""
+    source = inspect.getsource(pipeline)
+    call = source[source.index("report_all.build(") :]
+    call = call[: call.index("\n        )\n")]
+    passed = re.findall(r"^\s+(\w+)=", call, re.M)
+    assert passed and set(passed) <= set(inspect.signature(report_all.build).parameters)
+
+
+@pytest.mark.parametrize(
+    ("framework", "switch"), [("sglang", "AKLR_SGLANG_PLUGIN"), ("vllm", "AKLR_VLLM_PLUGIN")]
+)
+@pytest.mark.parametrize(
+    ("enabled", "disabled", "paired"), [("1", "0", True), ("1", "1", False), (None, None, True)]
+)
+def test_the_aiter_provider_switch_is_one_of_the_mode_switches(framework, switch, enabled, disabled, paired):
+    """AKLR_AITER_PLUGIN is set with the framework's plugin switch: the off/on pairing removes it with the other
+    mode switches, so the modes still pair, and rejects a value the plugin switch does not have. Results recorded
+    before AgentX set it (no such variable) pair as before."""
+    from agentx import performance_analysis
+
+    from tests.benchmarks.agentx_results import legacy_results
+
+    results = legacy_results("fixture-run")
+    for mode, value, on in ((results, enabled, "1"), (results["control"], disabled, "0")):
+        measurement = mode["points"][0]["measurement"]
+        measurement["client_env"] = {"FRAMEWORK": framework}
+        measurement["launch"]["env"] = {switch: on, "AKLR_DISABLE": "0" if on == "1" else "1"}
+        if value is not None:
+            measurement["launch"]["env"]["AKLR_AITER_PLUGIN"] = value
+    error = performance_analysis.aklr_pairing_error(results)
+    assert error == (None if paired else "AKLR mode switches do not match their labels.")
