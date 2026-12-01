@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "203ecbdd5c1eb9be61b5f5d85fe64b95706398bb",
- "generated_at": "2026-12-01T12:48:20Z",
+ "commit": "53c7b28fdd7b2ba205fb62478e3b785f2d738959",
+ "generated_at": "2026-12-01T13:04:31Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -181792,6 +181792,368 @@
      "requires": {
       "flydsl": ">=0.3.4.1"
      },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "kimi_k3_sgl_kda_verify@1.0",
+   "op_type": "kda_triton",
+   "op_package": "aklr.plugins.sglang.layers.kda_triton",
+   "baseline": "The dense chain branch of KDAAttnBackend._forward_target_verify on sglang 0.5.23, on the pools as it holds them: the convolution of each request's chain with its windows, then the Triton verify kernel from the slots' states, writing the rings",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "n_verify_tokens": "8",
+    "n_heads": "12",
+    "n_slots": "*",
+    "n_lines": "*",
+    "ring_len": "*",
+    "mixed_qkv.dtype": "bfloat16",
+    "conv_weight.dtype": "float32",
+    "conv_state.dtype": "bfloat16",
+    "cache_indices.dtype": "int32",
+    "conv_window.dtype": "bfloat16",
+    "window_indices.dtype": "int32",
+    "a.dtype": "bfloat16",
+    "b.dtype": "bfloat16",
+    "a_log.dtype": "float32",
+    "dt_bias.dtype": "float32",
+    "ssm_state.dtype": "float32",
+    "ring_v.dtype": "bfloat16",
+    "ring_k.dtype": "bfloat16",
+    "ring_g.dtype": "float32",
+    "ring_beta.dtype": "float32",
+    "output.dtype": "bfloat16",
+    "has_lower_bound": "true",
+    "layout": "strided_rows"
+   },
+   "measured": null,
+   "group": "sglang.layers.kda_triton",
+   "status": "not-measured",
+   "served": 0,
+   "geomean": null,
+   "points": [
+    {
+     "dims": {
+      "n_requests": "1",
+      "n_tokens": "8"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "2",
+      "n_tokens": "16"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "3",
+      "n_tokens": "24"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "4",
+      "n_tokens": "32"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "5",
+      "n_tokens": "40"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "6",
+      "n_tokens": "48"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "7",
+      "n_tokens": "56"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "8",
+      "n_tokens": "64"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "10",
+      "n_tokens": "80"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "12",
+      "n_tokens": "96"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "14",
+      "n_tokens": "112"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "16",
+      "n_tokens": "128"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "18",
+      "n_tokens": "144"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "20",
+      "n_tokens": "160"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "22",
+      "n_tokens": "176"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "24",
+      "n_tokens": "192"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "26",
+      "n_tokens": "208"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "28",
+      "n_tokens": "224"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "30",
+      "n_tokens": "240"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "32",
+      "n_tokens": "256"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "40",
+      "n_tokens": "320"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "44",
+      "n_tokens": "352"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_requests": "48",
+      "n_tokens": "384"
+     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     }
    ]
