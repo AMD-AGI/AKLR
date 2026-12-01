@@ -161,7 +161,6 @@ def main(argv: list[str] | None = None) -> int:
             "model": item["model"]["id"],
             "target": item["target"]["id"],
             "framework": item["framework"]["id"],
-            "runner": item["target"]["runner_label"],
             "job_index": index,
         }
         for index, item in enumerate(manifest["groups"])

@@ -29,15 +29,8 @@ on:
         description: Publish the measured groups to the site (scheduled runs always do)
         type: boolean
         default: false
-      gpu_runner:
-        description: GPU backend; aklr-gpu is Docker on each target's runner_label in e2e.yaml
-        type: choice
-        options:
-          - aklr-gpu
-          - aklr-safe
-        default: aklr-safe
       gpu_priority:
-        description: SaFE workload priority (aklr-safe only)
+        description: SaFE workload priority
         type: choice
         options:
           - medium
@@ -49,17 +42,15 @@ permissions:
 
 concurrency:
   # Not AgentX's group: a group holds one pending run, so sharing it would let a daily run replace a
-  # queued AgentX run. The GPU runner still runs one job at a time. Ignored PR events and refused manual
-  # runs must not replace a requested run either. The allowlist here must match
-  # benchmarks/perf/allowlist.yaml (a test checks it); the plan job still authorizes against main's.
-  # ci:priority-high only means something on SaFE: on aklr-gpu, adding it must not restart a sweep.
+  # queued AgentX run. Ignored PR events and refused manual runs must not replace a requested run either.
+  # The allowlist here must match benchmarks/perf/allowlist.yaml (a test checks it); the plan job still
+  # authorizes against main's.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
         (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high' &&
-         (vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe') &&
+         github.event.label.name == 'ci:priority-high') &&
         format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' &&
@@ -68,7 +59,7 @@ concurrency:
                    github.triggering_actor)) &&
         format('e2e-perf-refused-{0}', github.run_id) ||
         'e2e-perf' }}
-  # A new commit on a labeled PR, or ci:priority-high added to it on SaFE, supersedes its running e2e
+  # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running e2e
   # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -79,10 +70,8 @@ defaults:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  # The GPU backend: aklr-gpu (Docker on the target's runner_label) or aklr-safe (a SaFE
-  # workload per group, as ci.yaml's GPU jobs). The repository variable sets it for scheduled and PR runs.
-  E2E_GPU_RUNNER: ${{ inputs.gpu_runner || vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe' }}
-  # The SaFE workload priority: a manual run's choice, high for a PR with ci:priority-high as in ci.yaml,
+  # Each group is one SaFE workload, as ci.yaml's aklr-safe GPU jobs.
+  # Its priority: a manual run's choice, high for a PR with ci:priority-high as in ci.yaml,
   # else medium. Adding ci:priority-high to a PR with ci:e2e-perf-mi355x restarts its run at high.
   AKLR_GPU_PRIORITY: >-
     ${{ inputs.gpu_priority ||
@@ -98,8 +87,7 @@ jobs:
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
         (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high' &&
-         (vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe')))
+         github.event.label.name == 'ci:priority-high')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -109,17 +97,9 @@ jobs:
       matrix: ${{ steps.resolve.outputs.matrix }}
       count: ${{ steps.resolve.outputs.count }}
       skipped: ${{ steps.resolve.outputs.skipped }}
-      gpu_runner: ${{ env.E2E_GPU_RUNNER }}
       # "Re-run failed jobs" reuses this plan without its checks; later jobs need this attempt's plan.
       attempt: ${{ github.run_attempt }}
     steps:
-      - name: Check the GPU backend
-        run: |
-          case $E2E_GPU_RUNNER in
-            aklr-gpu | aklr-safe) echo "🖥️ GPU backend: $E2E_GPU_RUNNER" | tee -a "$GITHUB_STEP_SUMMARY" ;;
-            *) echo "::error::The GPU backend must be aklr-gpu or aklr-safe, not $E2E_GPU_RUNNER"; exit 1 ;;
-          esac
-        working-directory: .
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -169,7 +149,7 @@ jobs:
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
           python3 -m e2e_perf plan --models "$MODELS" --frameworks "$FRAMEWORKS" \
-            --commit "$GITHUB_SHA" --gpu-runner "$E2E_GPU_RUNNER" \
+            --commit "$GITHUB_SHA" --gpu-runner aklr-safe \
             --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
             ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
             ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
@@ -177,7 +157,7 @@ jobs:
             --out "$RUNNER_TEMP/plan"
       - name: Read the planned images from their registry for SaFE
         # A SaFE pod runs the pinned image itself and has no Docker to inspect it with.
-        if: env.E2E_GPU_RUNNER == 'aklr-safe' && steps.resolve.outputs.count != '0'
+        if: steps.resolve.outputs.count != '0'
         run: python3 -m e2e_perf inspect-images --plan "$RUNNER_TEMP/plan"
       - uses: actions/upload-artifact@v4
         if: steps.resolve.outputs.skipped != 'true'
@@ -191,10 +171,10 @@ jobs:
     if: ${{ needs.plan.outputs.count != '0' && needs.plan.outputs.attempt == github.run_attempt }}
     strategy:
       fail-fast: false
-      # One group at a time: one runner_label runner, and on SaFE one 8-GPU node at most, beside ci.yaml's jobs.
+      # One group at a time: one 8-GPU SaFE node at most, beside ci.yaml's jobs.
       max-parallel: 1
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ${{ needs.plan.outputs.gpu_runner == 'aklr-safe' && 'aklr-safe' || matrix.runner }}
+    runs-on: aklr-safe
     timeout-minutes: 1080
     env:
       MODEL_ID: ${{ matrix.model }}
@@ -215,24 +195,7 @@ jobs:
         with:
           name: e2e-plan
           path: ${{ runner.temp }}/plan
-      - name: Measure one group, AKLR off then on
-        if: needs.plan.outputs.gpu_runner != 'aklr-safe'
-        env:
-          HF_HUB_DIR: ${{ vars.AKLR_E2E_PERF_HF_HUB_DIR }}
-        # exec: a cancelled run's SIGINT must reach the sweep, which then stops its container.
-        run: |
-          : "${HF_HUB_DIR:?set the repository variable AKLR_E2E_PERF_HF_HUB_DIR to the HF hub cache on the runner}"
-          exec python3 -m e2e_perf sweep --plan "$RUNNER_TEMP/plan/$E2E_GROUP/plan.json" \
-            --hub "$HF_HUB_DIR" --run-id "$GITHUB_RUN_ID" --cache "$RUNNER_TEMP/e2e-cache/$E2E_GROUP" \
-            --work "$RUNNER_TEMP/e2e-work/$E2E_GROUP" --out "$RUNNER_TEMP/results/$E2E_GROUP"
-      - name: Remove the sweep container left by a cancelled run
-        # The runner kills the sweep 10 s after cancelling, which can be before its own cleanup ends.
-        if: always() && needs.plan.outputs.gpu_runner != 'aklr-safe'
-        run: |
-          out=$(realpath -m "$RUNNER_TEMP/results/$E2E_GROUP")
-          docker ps --all --quiet --filter "label=e2e.out=$out" | xargs --no-run-if-empty docker rm --force
       - name: Hand the group to its SaFE workload
-        if: needs.plan.outputs.gpu_runner == 'aklr-safe'
         env:
           HF_HUB_DIR: ${{ vars.AKLR_SHARED_HF_HUB_DIR }}
         run: |
@@ -249,7 +212,6 @@ jobs:
       # launcher's container does, reading the weights from the workspace storage, mounted read-only.
       - name: Measure one group on SaFE, AKLR off then on
         id: safe
-        if: needs.plan.outputs.gpu_runner == 'aklr-safe'
         working-directory: .
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
@@ -295,7 +257,7 @@ jobs:
           done
           exit "$code"
       - name: Delete the SaFE workload
-        if: always() && needs.plan.outputs.gpu_runner == 'aklr-safe'
+        if: always()
         working-directory: .
         env:
           AKLR_GPU_RUNNER: aklr-safe
