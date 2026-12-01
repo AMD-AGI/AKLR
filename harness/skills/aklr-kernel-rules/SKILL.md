@@ -22,10 +22,10 @@ audit rules.
 
 | Rule | What it rules out here |
 |---|---|
-| `run(*, <kernel_call_keys>)` writes every element of every preallocated output and returns nothing (SA4). Bench fills the outputs with NaN, or `0xFF` bytes, before each checked call | Allocating or keeping an output; leaving a row unwritten (an empty group writes zeros) |
-| Outputs are within the contract's error bounds. Under `compare.determinism: bitwise`, the default, two runs give the same bytes | Reducing in arrival order (atomic split-K, stream-K fix-ups): reduce in a fixed order (`../kernel-optimization-book/gemm/correctness.md` §8, `../kernel-optimization-book/gemm/grid_pricing.md` §2). A `bounded` contract compares no two runs |
+| `run(*, <kernel_call_keys>)` writes every element of every preallocated output and returns nothing (SA4). Bench hands each call new outputs and fills them with nothing: an unwritten element holds stale bytes | Allocating or keeping an output; leaving a row unwritten (an empty group writes zeros) |
+| Outputs are within the contract's error bounds. Under `compare.determinism: bitwise`, the default, two runs give the same bytes; bench calls a Point once per trial and compares no two runs, the stress check does ([validate.md](validate.md) § Stress) | Reducing in arrival order (atomic split-K, stream-K fix-ups): reduce in a fixed order (`../kernel-optimization-book/gemm/correctness.md` §8, `../kernel-optimization-book/gemm/grid_pricing.md` §2). A `bounded` contract allows two runs to differ within the bounds |
 | Launch code (`run` and what it calls) does not synchronize, call `.item()` / `.cpu()` / `.tolist()`, print, do I/O, read a clock or the environment, or change torch state (SA3) | Timing or racing configurations in `run`; a host branch or grid size taken from device data |
-| Compilation and the choice of configuration happen in a module-level `@functools.cache` function, on a Point's first call, for every variant a scalar selects. Later calls may be inside a CUDA graph capture, where a compile is `capture_unsafe` | The first-call race of `../kernel-optimization-book/gemm/autotune.md` §1 as written: choose from the shape, with a table raced offline. A compile-time constant taken from a scalar's value or from an `any_size` axis |
+| Compilation and the choice of configuration happen in a module-level `@functools.cache` function, on a Point's first call, for every variant a scalar selects. Later calls may be inside a CUDA graph capture, which must not compile; bench no longer looks for a compile in its captures | The first-call race of `../kernel-optimization-book/gemm/autotune.md` §1 as written: choose from the shape, with a table raced offline. A compile-time constant taken from a scalar's value or from an `any_size` axis |
 | Inputs other than the mutable ones are read-only (SA2). Nothing derived from an argument is kept across calls. No `global` or `nonlocal` (SA1) | Caching a repacked weight, also by address or `_version`: repack on every call, or serve the contract's shuffled layout variant where it has one |
 | Scratch is allocated in the call (`torch.empty`: contents undefined) or once per shape in the compile function and rewritten before it is read. No call depends on what an earlier call left | Counters that live across calls: zero workspaces in each call before any read (`../kernel-optimization-book/gemm/small_m.md` §4), or stamp slots with this launch's tag (`../kernel-optimization-book/gemm/wait_free_fold.md` § Folding without a counter) |
 | The kernel is right for every value of a scalar's declared range and every size of an `any_size` axis, not only the ones bench draws | Hard-coding a ranged scalar such as an epsilon; assuming the bench's pool size |
@@ -67,7 +67,8 @@ it as `../kernel-optimization-book/moe/INDEX.md` § Callers that compile per tok
 
 - Each call is replayed in a CUDA graph behind a 1 GiB read that empties L2 and MALL. A call's time is the sum of
   its kernels' device times; host time and the gaps between kernels are not in it.
-- `speedup` is a one-sided lower bound of baseline time over kernel time, over 16 or 32 rounds, per Point.
+- `speedup` is the geometric mean, over 3 trials on new inputs, of the opponent's time over the kernel's, per
+  Point. The opponent is the baseline, or the file main serves at the Point.
 - Every kernel of a call reads at least about 4.4 µs on this timer. A short kernel and its baseline can read the
   same, and each extra launch costs one floor ([timing.md](timing.md) § The floor).
 - A local `python -m aklr validate` runs the same ruler. Its result does not count: CI measures.
@@ -76,12 +77,12 @@ it as `../kernel-optimization-book/moe/INDEX.md` § Callers that compile per tok
 ## Where the kernels are
 
 ```
-aklr/plugins/aiter/<op>/impls/<language>/<name>/<uuid>.json                 the ops aiter's functions reach
+aklr/plugins/aiter/provider/<op>/impls/<language>/<name>/<uuid>.json        the ops aiter's functions reach
 aklr/plugins/<sglang|vllm>/.../<package>/impls/<language>/<name>/<uuid>.json  an engine plugin's own ops
 ```
 
 - `<name>` is the contract, its non-default variants and its fixed shapes (README § Names):
-  `aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k4096/` is the bf16 GEMM at N 6144 × K 4096. A case page of the
+  `aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k4096/` is the bf16 GEMM at N 6144 × K 4096. A case page of the
   book names its kernel by op, shapes, dtypes and sizes: that is one `<name>` directory and the workloads of one
   file in it.
 - A directory may hold several files: kernels for different sizes, and a definition with `"sources": []` (no
@@ -98,7 +99,7 @@ for p in sorted(pathlib.Path(sys.argv[1]).glob("*.json")):      # each file: its
     print(p.name, [f["path"] for f in s["kernel"]["sources"]] or "no kernel")
     for w in s["workloads"]:
         print("  ", w["axes"], w.get("accuracy", "-"), w.get("speedup", "-"), w.get("microseconds", "-"))
-' aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k4096
+' aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k4096
 python3 -c '
 import json, pathlib, sys
 for f in json.load(open(sys.argv[1]))["kernel"]["sources"]:    # write the sources of one file into a directory

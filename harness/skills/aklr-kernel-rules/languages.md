@@ -19,20 +19,21 @@ What holds for a language only inside AKLR. The language itself is in the book's
   too.
 - **Passing the audit is not passing bench.** The audit reads names. A write to an input through a helper
   parameter with another name, a module-level dict that `run` fills, and a torch op whose output size depends on
-  data (`torch.nonzero`, `x[mask]`) all pass it. Bench reports them as `input_mutation`, a mismatch and
-  `capture_unsafe` (`../kernel-optimization-book/triton/authoring.md` §4, §8).
-- **Every compile key is a function of the Point.** While bench captures a call it arms a tripwire on Triton's
-  and FlyDSL's compile entries (`_CompileTripwire` in
-  `aklr/core/validation/stages/_bench/_evaluation/_candidate.py`). A compile inside a capture is `capture_unsafe`
-  with `compiled in the capture`. So take compile-time constants from the Point's shapes, dtypes and attrs. Keep
-  at run time what can change while the Point stays the same: a scalar with a range (bench warms its default and
-  the workload's value only), an `any_size` axis (dispatch does not key on it), the alignment of a pointer into a
-  buffer you carve.
+  data (`torch.nonzero`, `x[mask]`) all pass it. Bench catches less of them than the audit's rules cover: nothing
+  reports the write into an input, the dict shows only where it makes a later trial's call wrong
+  (`numeric_mismatch`), and the data-dependent size raises in the timing's capture (`candidate_raised`)
+  (`../kernel-optimization-book/triton/authoring.md` §4, §8).
+- **Every compile key is a function of the Point.** A caller captures later calls into a CUDA graph, and a
+  compile inside a capture is not replayed. Bench no longer looks for one: its former tripwire on Triton's and
+  FlyDSL's compile entries is gone. So take compile-time constants from the Point's shapes, dtypes and attrs. Keep
+  at run time what can change while the Point stays the same: a scalar with a range (bench runs the workload's
+  value only), an `any_size` axis (dispatch does not key on it), the alignment of a pointer into a buffer you
+  carve.
 - **`requires`** names the language's toolchain and every library the kernel imports besides torch, each with the
   version you developed on as the lower bound (README). A kernel that imports aiter depends on the installed
   aiter, which AKLR does not ship: copying the code you reuse into the sources avoids that.
 - **Search the definition files, not `.py` files.** Kernel sources are JSON strings:
-  `grep -l kernarg-preload-count aklr/plugins/aiter/gemm/impls/flydsl/*/*.json` lists the kernels that use a construct.
+  `grep -l kernarg-preload-count aklr/plugins/aiter/provider/gemm/impls/flydsl/*/*.json` lists the kernels that use a construct.
 
 ## FlyDSL
 
@@ -48,7 +49,7 @@ What holds for a language only inside AKLR. The language itself is in the book's
   layout). It follows that:
   - a module global that a traced function reads must not change after import: a cached launch does not read it
     again;
-  - a call whose argument signature is new compiles, and inside a capture that is `capture_unsafe`;
+  - a call whose argument signature is new compiles, also inside a capture, where nothing reports it;
   - a kernel imported any other way, in a probe or in forge_task's driver, is outside the cache. There every call
     traces again on FlyDSL 0.5 and later, and an eager timing measures the trace, not the kernel
     (`../kernel-optimization-book/pitfalls/eager_call_host_time.md`).
