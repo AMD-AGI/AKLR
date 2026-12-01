@@ -18,7 +18,8 @@ from aklr.core.runtime.dispatch import FallbackReason
 from tests.plugins.aiter.provider.cases import SMALL_POINTS
 
 provider = importlib.import_module("aklr.plugins.aiter.provider")
-base = importlib.import_module("aklr.plugins.aiter.provider._base")
+
+pytestmark = pytest.mark.usefixtures("aklr_started")
 
 FP8, BF16, F32 = torch.float8_e4m3fn, torch.bfloat16, torch.float32
 E8M0 = getattr(torch, "float8_e8m0fnu", None)
@@ -421,7 +422,7 @@ def _args(case: str, **changes):
 
 
 def _select(case: str, **changes):
-    return base.SELECTORS[_op(case)][1](_args(case, **changes), {})
+    return provider.provider.select(SimpleNamespace(name=_op(case)), _args(case, **changes), {})
 
 
 @pytest.fixture
@@ -440,7 +441,7 @@ def _selector_modules():
     return [
         family.selector
         for _, family in inspect.getmembers(provider, inspect.ismodule)
-        if family is not base and hasattr(family, "selector")
+        if inspect.ismodule(getattr(family, "selector", None))
     ]
 
 
@@ -453,9 +454,6 @@ def _answer(monkeypatch, serving):
 
 
 def test_each_selector_serves_an_aiter_contract_at_its_version():
-    assert {op: version for op, (version, _) in base.SELECTORS.items()} == {
-        op: version for op, (version, _) in AITER_CONTRACTS.items()
-    }
     assert provider.provider.op_versions == {op: {v} for op, (v, _) in AITER_CONTRACTS.items()}
 
 
@@ -520,7 +518,7 @@ def test_a_selector_hands_aklr_aiters_call_as_it_is(monkeypatch, aklr_serves):
     asked = []
     monkeypatch.setattr(norm.rmsnorm_with_add, "serving", lambda *a, **k: asked.append((a, k)) or KERNEL)
     args = _args("rmsnorm_with_add")
-    base.SELECTORS["rmsnorm_with_add"][1](args, {})
+    provider.provider.select(SimpleNamespace(name="rmsnorm_with_add"), args, {})
     assert [len(a) for a, _ in asked] == [len(args)]
     assert all(given is handed for given, handed in zip(asked[0][0], args, strict=True))
     assert asked[0][1] == {}
@@ -568,12 +566,6 @@ def test_runs_hand_aklr_aiters_layouts(monkeypatch, aklr_serves):
     assert calls == [{"out_dtype": BF16, "out": None, "operand_format": "none:preshuffled"}]
 
 
-def test_mxfp8_is_declined_on_a_torch_without_e8m0(monkeypatch, aklr_serves):
-    quant = importlib.import_module("aklr.plugins.aiter.provider.quant.selector")
-    monkeypatch.setattr(quant, "_E8M0", None)
-    assert _select("per_group_quant_fp8", group_size=32, transpose_scale=False, scale_type=None) is None
-
-
 def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):
     """aiter does not fall back once run started; a fallback there is a bug, not a decline."""
     norm = importlib.import_module("aklr.plugins.aiter.provider.rms_norm.selector")
@@ -604,60 +596,8 @@ def test_a_bad_aklr_aiter_plugin_value_raises(monkeypatch):
         RuntimeEnv()
 
 
-class _EntryPoint:
-    def __init__(self, name, target):
-        self.name, self.target = name, target
-
-    def load(self):
-        return self.target
-
-
-@pytest.fixture
-def aiter_plugin(monkeypatch):
-    """aiter's plugin interface with AKLR and one other provider installed."""
-    plugin = pytest.importorskip("aiter.plugin")
-    plugin._reset_for_testing()
-    other = SimpleNamespace(
-        name="other", api_versions={plugin.API_VERSION}, op_versions={}, select=lambda *a: None
-    )
-    entry_points = (_EntryPoint("aklr", provider.provider), _EntryPoint("other", other))
-    monkeypatch.setattr(plugin, "_entry_points", lambda: entry_points)
-    monkeypatch.setattr(provider, "ready", lambda: True)
-    yield plugin
-    plugin._reset_for_testing()
-
-
-def test_enable_asks_aklr_first_and_keeps_the_providers_enabled(aiter_plugin):
-    aiter_plugin.configure(source="framework", enable=["other"])
-    assert provider.enable("test") is True
-    assert aiter_plugin.status()["enabled"] == ("aklr", "other")
-
-
-def test_aiter_routes_a_call_aklr_serves_to_aklrs_kernel(monkeypatch, aiter_plugin):
-    if "rmsnorm" not in aiter_plugin._routed_ops:  # an aiter whose rmsnorm module is not imported
-
-        @aiter_plugin.route(op="rmsnorm", version=2)
-        def rmsnorm(input, weight, epsilon, use_model_sensitive_rmsnorm):
-            raise AssertionError("explain runs nothing")
-
-    provider.enable("test")
-    norm = importlib.import_module("aklr.plugins.aiter.provider.rms_norm.selector")
-    monkeypatch.setattr(norm.rmsnorm, "serving", lambda *a: KERNEL)
-    decision = aiter_plugin.explain("rmsnorm", *_args("rmsnorm")).decision
-    assert (decision.route, decision.provider, decision.kernel_id) == ("provider", "aklr", KERNEL.kernel_ref)
-    monkeypatch.setattr(norm.rmsnorm, "serving", lambda *a: FallbackReason.NO_WORKLOAD)
-    assert aiter_plugin.explain("rmsnorm", *_args("rmsnorm")).decision.route == "native"
-
-
-def test_a_call_in_declining_is_never_offered_to_aklr(monkeypatch):
+def test_a_call_in_declining_is_never_offered_to_aklr(aklr_serves):
     """A framework route that asked AKLR and fell back runs aiter's own kernel inside ``declining()``."""
-    asked = []
-    monkeypatch.setitem(
-        base.SELECTORS, "rmsnorm", (2, lambda args, kwargs: asked.append(args) or "candidate")
-    )
-    monkeypatch.setattr(provider, "ready", lambda: True)
-    op = SimpleNamespace(name="rmsnorm")
     with provider.declining():
-        assert provider.provider.select(op, (), {}) is None
-    assert asked == []
-    assert provider.provider.select(op, (), {}) == "candidate"
+        assert _select("rmsnorm") is None
+    assert _select("rmsnorm")[0] is KERNEL

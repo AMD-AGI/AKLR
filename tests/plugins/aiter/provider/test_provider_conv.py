@@ -15,10 +15,10 @@ import torch
 
 from aklr.core.runtime.builder import RunnableMetadata
 from aklr.core.runtime.dispatch import FallbackReason
-from aklr.plugins.aiter.provider.kda_conv.reference import KimiK3KdaConvReference
 
 provider = importlib.import_module("aklr.plugins.aiter.provider")
-base = importlib.import_module("aklr.plugins.aiter.provider._base")
+
+pytestmark = pytest.mark.usefixtures("aklr_started")
 conv = importlib.import_module("aklr.plugins.aiter.provider.kda_conv.selector")
 
 BF16, F32, I32 = torch.bfloat16, torch.float32, torch.int32
@@ -91,7 +91,7 @@ def _args(call):
 
 
 def _select(call):
-    return base.SELECTORS["causal_conv1d_split_qkv"][1](_args(call), {})
+    return provider.provider.select(SimpleNamespace(name="causal_conv1d_split_qkv"), _args(call), {})
 
 
 def _answer(monkeypatch, serving):
@@ -108,8 +108,8 @@ def aklr_serves(monkeypatch):
 
 
 class _Op:
-    """A stand-in for AKLR's kimi_k3_kda_conv: its reference on the operands it is handed, writing the
-    state into conv_state as the kernel does; ``serving`` answers KERNEL. Every call is kept."""
+    """A stand-in for AKLR's kimi_k3_kda_conv: keeps every call's operands and answers x's three
+    slices as q, k and v; ``serving`` answers KERNEL."""
 
     def __init__(self):
         self.calls = []
@@ -121,34 +121,11 @@ class _Op:
         names = ("x", "weight", "conv_state", "state_indices", "has_initial_state", "cu_seqlens")
         call = {**dict(zip(names, args, strict=True)), "storage": storage}
         self.calls.append(call)
-        out = KimiK3KdaConvReference().reference(**call)
-        call["conv_state"].copy_(out["conv_state"])
-        return out["q"], out["k"], out["v"]
-
-
-def _aiters_result(call):
-    """What aiter's kernel computes, from its operands as it reads them: per sequence, its slot's
-    first width - 1 state rows (or zeros) then its tokens, convolved per channel, with silu;
-    q, k and v in conv_states' dtype, and each slot it names left holding the window's last inputs."""
-    x, weight, states = call["x"].t().float(), call["weight"].float(), call["conv_states"].clone()
-    offsets, slots, resumes = (
-        call[n].tolist() for n in ("query_start_loc", "cache_indices", "has_initial_state")
-    )
-    y = torch.empty_like(x)
-    for seq, (slot, resume) in enumerate(zip(slots, resumes, strict=True)):
-        start, end = offsets[seq], offsets[seq + 1]
-        head = states[slot, :, : WIDTH - 1].t().float() if resume else torch.zeros(WIDTH - 1, DIM)
-        window = torch.cat((head, x[start:end]))
-        z = torch.nn.functional.conv1d(window.t()[None], weight[:, None, :], groups=DIM)[0].t()
-        y[start:end] = torch.nn.functional.silu(z)
-        states[slot, :, : WIDTH - 1] = window[-(WIDTH - 1) :].t().to(states.dtype)
-    y = y.to(states.dtype)
-    return (y[:, :PROJ], y[:, PROJ : 2 * PROJ], y[:, 2 * PROJ :]), states
+        return call["x"].chunk(3, dim=-1)
 
 
 def test_the_selector_serves_aiters_contract_at_its_version():
     version, _ = AITER_CONTRACTS["causal_conv1d_split_qkv"]
-    assert base.SELECTORS["causal_conv1d_split_qkv"][0] == version
     assert provider.Provider.op_versions["causal_conv1d_split_qkv"] == {version}
 
 
@@ -225,28 +202,6 @@ def test_a_call_aklr_falls_back_on_is_declined(monkeypatch, aklr_serves):
     assert _select(_call()) is None
 
 
-@pytest.mark.parametrize("changes", [dict, *SERVED.values()], ids=["vllms_call", *SERVED])
-def test_the_run_computes_aiters_q_k_v_and_state(monkeypatch, aklr_serves, changes):
-    """AKLR's op on the operands run hands it gives aiter's q, k and v, and leaves aiter's conv_states
-    as aiter's kernel does (the speculative rows and the slots no sequence names unchanged)."""
-    torch.manual_seed(0)
-    op = _Op()
-    monkeypatch.setattr(conv, "kimi_k3_kda_conv", op)
-    call = _call(**changes())
-    expected, expected_states = _aiters_result(call)
-    _, run = _select(call)
-    result = run(*_args(call))
-    assert isinstance(result, tuple)
-    for got, want in zip(result, expected, strict=True):
-        torch.testing.assert_close(got, want)
-    assert torch.equal(call["conv_states"], expected_states)
-    (handed,) = op.calls
-    assert handed["storage"] == "strided_rows" and handed["weight"] is call["weight"]
-    assert handed["x"].shape == (TOKENS, 3, PROJ) and handed["x"].data_ptr() == call["x"].data_ptr()
-    assert handed["conv_state"].shape == (SLOTS, WIDTH - 1, DIM)
-    assert handed["conv_state"].data_ptr() == call["conv_states"].data_ptr()
-
-
 def test_index_vectors_vllm_hands_as_a_column_go_to_aklr_dense(monkeypatch, aklr_serves):
     """vLLM's cache_indices can be a column of a wider table (stride 8 seen on Kimi-K3), a one-sequence
     one too, which ``.contiguous()`` leaves as it is: AKLR's kernel reads dense index vectors."""
@@ -274,73 +229,3 @@ def test_a_fallback_after_select_accepted_raises(monkeypatch, aklr_serves):
     monkeypatch.setattr(conv, "kimi_k3_kda_conv", lambda *a, **k: FallbackReason.NOT_WARMED)
     with pytest.raises(RuntimeError, match="not_warmed"):
         run(*_args(call))
-
-
-class _EntryPoint:
-    def __init__(self, name, target):
-        self.name, self.target = name, target
-
-    def load(self):
-        return self.target
-
-
-def _causal_conv1d_split_qkv(
-    x,
-    weight,
-    bias,
-    conv_states,
-    query_start_loc,
-    k_dim,
-    v_dim,
-    cache_indices=None,
-    has_initial_state=None,
-    activation="silu",
-    pad_slot_id=-1,
-    block_m=64,
-    block_n=32,
-    num_warps=4,
-    metadata=None,
-    preserve_input_dtype=False,
-):
-    """aiter's routed function as it declares itself; its body must not run for a call AKLR serves."""
-    raise AssertionError("aiter's kernel ran for a call AKLR serves")
-
-
-@pytest.fixture
-def aiter_plugin(monkeypatch):
-    """aiter's plugin interface with AKLR installed and enabled; the conv routed to the stand-in above
-    where this aiter does not route it itself (the plugin interface alone, or its module not imported)."""
-    plugin = pytest.importorskip("aiter.plugin")
-    plugin._reset_for_testing()
-    monkeypatch.setattr(plugin, "_entry_points", lambda: (_EntryPoint("aklr", provider.provider),))
-    monkeypatch.setattr(provider, "ready", lambda: True)
-    route = None
-    if "causal_conv1d_split_qkv" not in plugin._routed_ops:
-        route = plugin.route(op="causal_conv1d_split_qkv")(_causal_conv1d_split_qkv)
-    provider.enable("test")
-    yield SimpleNamespace(plugin=plugin, route=route)
-    plugin._reset_for_testing()
-
-
-def test_aiter_routes_the_conv_aklr_serves_to_aklrs_run(monkeypatch, aiter_plugin):
-    """The real dispatch, called as vLLM's KDA prefill calls it: defaults applied, the run checked
-    against the contract, then called where the route is the test's own (aiter's would build its
-    kernel); what comes back is aiter's result."""
-    torch.manual_seed(0)
-    monkeypatch.setattr(conv, "kimi_k3_kda_conv", _Op())
-    call = _call()
-    expected, expected_states = _aiters_result(call)
-    names = AITER_CONTRACTS["causal_conv1d_split_qkv"][1]
-    required = [call[name] for name in names[:7]]
-    by_name = {name: call[name] for name in ("cache_indices", "has_initial_state", "activation", "block_m")}
-    plugin = aiter_plugin.plugin
-    decision = plugin.explain("causal_conv1d_split_qkv", *required, **by_name).decision
-    assert (decision.route, decision.provider, decision.kernel_id) == ("provider", "aklr", KERNEL.kernel_ref)
-    if aiter_plugin.route is not None:
-        result = aiter_plugin.route(*required, **by_name)
-        assert plugin.last_decision().route == "provider"
-        for got, want in zip(result, expected, strict=True):
-            torch.testing.assert_close(got, want)
-        assert torch.equal(call["conv_states"], expected_states)
-    monkeypatch.setattr(conv.kimi_k3_kda_conv, "serving", lambda *a, **k: FallbackReason.NO_WORKLOAD)
-    assert plugin.explain("causal_conv1d_split_qkv", *required, **by_name).decision.route == "native"

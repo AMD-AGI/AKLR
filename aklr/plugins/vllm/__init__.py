@@ -128,4 +128,4 @@ def _install_once() -> list[str]:
     for package in op_packages():
         if package.startswith(f"{__name__}."):
             importlib.import_module(f"{package}.api")
-    return hook._install()
+    return hook.install()

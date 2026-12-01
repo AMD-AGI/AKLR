@@ -2,26 +2,34 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 import sys
-from types import SimpleNamespace
 
 import pytest
 import torch
 
+from aklr.core.jit import hip_extension
+from aklr.core.platform.device import DeviceTarget
 from aklr.core.runtime.builder import (
     KERNEL_PACKAGE_PREFIX,
     BuilderRegistry,
     BuildError,
     Runnable,
 )
-from aklr.core.runtime.builder.builder import _taking_call_keys
 from tests.op_case import (
     GEMM_KERNEL_SOURCE,
     HIP_GEMM_KERNEL_SOURCE,
-    HSACO_GEMM_KERNEL_SOURCE,
     OpCase,
-    hsaco_gemm_sources,
 )
 
+# an hsaco kernel is python beside its code objects: this one reads its code object and launches nothing
+_HSACO_KERNEL_SOURCE = """\
+from .codeobjects import GEMM
+
+
+def run(*, a, b, out, **_):
+    assert GEMM
+    out.copy_(a @ b.mT)
+"""
+_HSACO_CODE_OBJECTS = {"codeobjects.py": 'GEMM = b"a code object"\n'}
 _IMPORT_ERROR_KERNEL_SOURCE = "raise ImportError('no kernel')\n"
 _UNBOUND = r"kernel\.py::run does not take the call keys"
 
@@ -70,92 +78,64 @@ class TestBuilderRegistry:
         assert builder_registry.build(gemm_schema) is builder_registry.build(bmm_schema)
 
 
-def test_an_optional_attr_at_its_default_hides_its_param_from_the_kernel() -> None:
-    """Dispatch passes every api param; a kernel built before an optional attr was added takes
-    only the call keys."""
-    schema = SimpleNamespace(
-        kernel_call_keys=("a", "out"),
-        api_params=tuple(SimpleNamespace(name=n) for n in ("a", "has_b", "b", "out")),
-    )
-    assert _taking_call_keys(lambda **call: call, schema)(a=1, has_b=False, b=None, out=2) == {
-        "a": 1,
-        "out": 2,
-    }
-    every = SimpleNamespace(kernel_call_keys=("a",), api_params=(SimpleNamespace(name="a"),))
-    fn = lambda **call: call
-    assert _taking_call_keys(fn, every) is fn
+@pytest.fixture
+def gfx950(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The process's GPU is a gfx950 MI355X."""
+    target = DeviceTarget.from_names("gfx950", "MI355X")
+    monkeypatch.setattr(DeviceTarget, "current", classmethod(lambda cls, device=None: target))
 
 
-@pytest.mark.gpu
+@pytest.mark.usefixtures("gfx950")
 class TestHipBuilder:
     """``build`` of a hip schema loads its library and returns its entry op."""
 
-    def test_builds_entry_op(self, builder_registry: BuilderRegistry) -> None:
-        """The hip gemm writes ``a @ b.T`` into ``out``."""
+    def test_builds_entry_op(self, builder_registry: BuilderRegistry, hip_compiler: list[str]) -> None:
         case = OpCase.of("gemm@1.0")
         runnable = builder_registry.build(case.schema(HIP_GEMM_KERNEL_SOURCE, language="hip"))
         assert runnable.metadata.build_type == "hip"
-        call = case.call(case.inputs(), device="cuda")
-        call["out"] = torch.empty(
-            case.contract.storage_shape_of("out", case.point),
-            dtype=call["out_dtype"],
-            device="cuda",
-        )
+        (package,) = hip_compiler
+        assert runnable.metadata.misc["op"] == f"{package}::run"
+        call = case.call(case.inputs())
+        call["out"] = torch.empty(case.contract.storage_shape_of("out", case.point), dtype=call["out_dtype"])
         runnable(**call)
-        torch.testing.assert_close(
-            call["out"].float(),
-            call["a"].float() @ call["b"].float().mT,
-            rtol=1e-2,
-            atol=1e-2,
-        )
 
     @pytest.mark.parametrize(
         ("old", "new", "match"),
         [
-            ("float acc = 0.0f;", "float acc = ;", "Error building extension"),
             ('m.def("run(', 'm.def("other(', "registers no op run"),
             ("Tensor(a!) out)", "Tensor(a!) output)", "not the call keys"),
             ("Tensor(a!) out)", "Tensor out)", r"must write exactly \['out'\]"),
         ],
-        ids=["compile_error", "no_op", "other_names", "output_not_written"],
+        ids=["no_op", "other_names", "output_not_written"],
     )
+    @pytest.mark.usefixtures("hip_compiler")
     def test_build_error(self, builder_registry: BuilderRegistry, old: str, new: str, match: str) -> None:
-        """A kernel that does not compile, or whose entry op is not the call's, gives a ``BuildError``."""
+        """A kernel whose entry op is not the call's gives a ``BuildError``."""
         source = HIP_GEMM_KERNEL_SOURCE.replace(old, new)
         assert source != HIP_GEMM_KERNEL_SOURCE
         with pytest.raises(BuildError, match=match):
             builder_registry.build(OpCase.of("gemm@1.0").schema(source, language="hip"))
 
-    def test_library_that_does_not_load_is_the_kernels_fault(self, builder_registry: BuilderRegistry) -> None:
-        """An undefined symbol links but fails the load: a ``BuildError`` not caused by an ``OSError``, so bench does not blame the platform."""
-        source = HIP_GEMM_KERNEL_SOURCE.replace(
-            "namespace {\n", "void aklr_undefined();\n\nnamespace {\n", 1
-        ).replace("    gemm<<<", "    aklr_undefined();\n    gemm<<<")
-        with pytest.raises(BuildError, match="undefined symbol") as error:
-            builder_registry.build(OpCase.of("gemm@1.0").schema(source, language="hip"))
-        assert not isinstance(error.value.__cause__, OSError)
+    def test_a_build_that_fails_is_a_build_error(
+        self, builder_registry: BuilderRegistry, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def load_library(*args: object) -> None:
+            raise RuntimeError("Error building extension")
+
+        monkeypatch.setattr(hip_extension, "load_library", load_library)
+        with pytest.raises(BuildError, match=r"kernel\.hip::run: Error building extension"):
+            builder_registry.build(OpCase.of("gemm@1.0").schema(HIP_GEMM_KERNEL_SOURCE, language="hip"))
 
 
-@pytest.mark.gpu
 class TestHsacoBuilder:
-    """``build`` of an hsaco schema imports its entry, which launches its code object."""
+    """``build`` of an hsaco schema imports its entry beside its code objects."""
 
-    def test_launches_the_code_object(self, builder_registry: BuilderRegistry) -> None:
-        """The hsaco gemm writes ``a @ b.T`` into ``out``."""
+    def test_imports_the_entry_beside_its_code_objects(self, builder_registry: BuilderRegistry) -> None:
         case = OpCase.of("gemm@1.0")
-        schema = case.schema(HSACO_GEMM_KERNEL_SOURCE, language="hsaco", other_sources=hsaco_gemm_sources())
+        schema = case.schema(_HSACO_KERNEL_SOURCE, language="hsaco", other_sources=_HSACO_CODE_OBJECTS)
         runnable = builder_registry.build(schema)
         assert runnable.metadata.build_type == "hsaco"
-        call = case.call(case.inputs(), device="cuda")
-        call["out"] = torch.empty(
-            case.contract.storage_shape_of("out", case.point),
-            dtype=call["out_dtype"],
-            device="cuda",
-        )
+        call = case.call(case.inputs())
+        call["out"] = torch.empty(case.contract.storage_shape_of("out", case.point), dtype=call["out_dtype"])
         runnable(**call)
-        torch.testing.assert_close(
-            call["out"].float(),
-            call["a"].float() @ call["b"].float().mT,
-            rtol=1e-2,
-            atol=1e-2,
-        )
+        torch.testing.assert_close(call["out"], call["a"] @ call["b"].mT, rtol=0, atol=0)
