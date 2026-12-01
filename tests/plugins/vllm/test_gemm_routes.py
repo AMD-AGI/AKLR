@@ -10,18 +10,22 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers.utils import api as utils
 from aklr.plugins.vllm.models.muse_spark import api as muse_spark
 
 A, B, BIAS = torch.zeros(16, 8), torch.zeros(4, 8), torch.zeros(4)
+# importing the api modules declares their routes
+DECLARED = {declared.callee: declared.route for declared in hook.routes()}
+assert {utils.__name__, muse_spark.__name__} <= {route.__module__ for route in DECLARED.values()}
+WV_SPLIT_KRC = DECLARED["vllm._custom_ops.wvSplitKrc"]
+WV_SPLIT_K = DECLARED["vllm._custom_ops.wvSplitK"]
+TORCH_LINEAR = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"]
 ROUTES = {
-    "wv_split_krc": (utils, lambda: utils._wv_split_krc(A, B, 80, BIAS)),
+    "wv_split_krc": lambda: WV_SPLIT_KRC(A, B, 80, BIAS),
     # vLLM's wvSplitK takes the weight first: aiter's GEMM takes the rows first
-    "wv_split_k": (utils, lambda: utils._wv_split_k(B, A, 80, BIAS)),
-    "muse_spark_linear": (
-        muse_spark,
-        lambda: muse_spark._torch_linear(None, SimpleNamespace(weight=B), A, BIAS),
-    ),
+    "wv_split_k": lambda: WV_SPLIT_K(B, A, 80, BIAS),
+    "muse_spark_linear": lambda: TORCH_LINEAR(None, SimpleNamespace(weight=B), A, BIAS),
 }
 
 
@@ -38,7 +42,6 @@ def aiter_calls(monkeypatch):
 
 @pytest.mark.parametrize("name", ROUTES)
 def test_the_route_calls_aiters_gemm(aiter_calls, name):
-    module, call = ROUTES[name]
-    assert call() == "aiter"
+    assert ROUTES[name]() == "aiter"
     ((a, b, bias),) = aiter_calls
     assert a is A and b is B and bias is BIAS

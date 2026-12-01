@@ -11,7 +11,18 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.layers import fused_moe_router as route
+
+ROUTER = "vllm.model_executor.layers.fused_moe.router.rocm_fp32_router_gemm"
+DECLARED = {declared.callee: declared.route for declared in hook.routes()}
+ROUTER_GEMM = DECLARED[f"{ROUTER}.rocm_fp32_router_gemm"]
+CAN_USE = DECLARED[f"{ROUTER}.can_use_rocm_fp32_router_gemm"]
+
+
+def vllms_answer(monkeypatch, takes):
+    """vLLM's own can_use_rocm_fp32_router_gemm, which the route reads as the function it replaced."""
+    monkeypatch.setattr(route, "original", lambda declared: lambda x, w: takes)
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +40,7 @@ def aiter_calls(monkeypatch):
     tuned_gemm.gemm_a16w16 = gemm_a16w16
     monkeypatch.setitem(sys.modules, "aiter", aiter)
     monkeypatch.setitem(sys.modules, "aiter.tuned_gemm", tuned_gemm)
-    monkeypatch.setattr(route, "_native_can_use", lambda x, w: False)
+    vllms_answer(monkeypatch, takes=False)
     return calls
 
 
@@ -39,8 +50,8 @@ def tensors(n=16, dtype=torch.bfloat16):
 
 def test_the_router_gemm_calls_aiters_gemm_with_an_fp32_output(aiter_calls):
     x, w = tensors()
-    assert route._can_use_rocm_fp32_router_gemm(x, w) is True
-    out = route._rocm_fp32_router_gemm(x, w)
+    assert CAN_USE(x, w) is True
+    out = ROUTER_GEMM(x, w)
     ((a, b, bias, otype),) = aiter_calls
     assert a is x and b is w and bias is None and otype == torch.float32
     assert out.shape == (16, 896) and out.dtype == torch.float32
@@ -48,14 +59,14 @@ def test_the_router_gemm_calls_aiters_gemm_with_an_fp32_output(aiter_calls):
 
 def test_a_call_vllms_own_kernel_takes_stays_with_it(monkeypatch, aiter_calls):
     """vLLM's Triton kernel (at most 9 tokens of Kimi-K3's router)."""
-    monkeypatch.setattr(route, "_native_can_use", lambda x, w: True)
+    vllms_answer(monkeypatch, takes=True)
     x, w = tensors(4)
-    assert route._can_use_rocm_fp32_router_gemm(x, w) is FallbackReason.NOT_QUALIFIED
-    assert route._rocm_fp32_router_gemm(x, w) is FallbackReason.NOT_QUALIFIED
+    assert CAN_USE(x, w) is FallbackReason.NOT_QUALIFIED
+    assert ROUTER_GEMM(x, w) is FallbackReason.NOT_QUALIFIED
     assert aiter_calls == []
 
 
 def test_an_fp32_router_weight_stays_with_vllm(aiter_calls):
     x, w = tensors(dtype=torch.float32)
-    assert route._can_use_rocm_fp32_router_gemm(x, w) is FallbackReason.OUT_OF_CONTRACT
+    assert CAN_USE(x, w) is FallbackReason.OUT_OF_CONTRACT
     assert aiter_calls == []

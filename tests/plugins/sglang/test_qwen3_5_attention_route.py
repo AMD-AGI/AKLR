@@ -13,7 +13,11 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.qwen3_5 import api
+
+TARGET = "sglang.srt.models.qwen3_5.Qwen3_5AttentionDecoderLayer.self_attention"
+(SELF_ATTENTION,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
 LENGTHS = [3, 5]
 ROWS = sum(LENGTHS)
@@ -42,33 +46,89 @@ class Op:
         return self.result
 
 
+class AiterAttnBackend(SimpleNamespace):
+    """sglang's aiter backend, as the route checks it."""
+
+
+class GemmaRMSNorm(SimpleNamespace):
+    pass
+
+
+class MRotaryEmbedding(SimpleNamespace):
+    pass
+
+
+class Fp8LinearMethod(SimpleNamespace):
+    """sglang's block-FP8 linear on aiter's CK GEMM: the o_proj that takes the FP8 ops' groups."""
+
+
+def aiter_w8a8_block_fp8_linear():
+    """sglang's name of aiter's CK GEMM, which the route compares the method's GEMM with."""
+
+
 class Linear:
     def __init__(self, output=None):
         self.output, self.inputs = output, []
+        self.quant_method, self.weight = None, SimpleNamespace(shape=(2048, 2048))
 
     def __call__(self, x):
         self.inputs.append(x)
         return (self.output if self.output is not None else "o_proj output"), None
 
 
-def _layer():
-    norm = SimpleNamespace(weight=torch.zeros(256), variance_epsilon=1e-6)
-    return SimpleNamespace(
+def layer_of(fp8_groups):
+    """A Qwen3.5 attention layer the ops compute, its o_proj block-FP8 on aiter's CK GEMM or not."""
+    norm = GemmaRMSNorm(weight=torch.zeros(256), variance_epsilon=1e-6)
+    layer = SimpleNamespace(
         q_norm=norm,
         k_norm=norm,
         q_size=2048,
         kv_size=256,
-        attn=SimpleNamespace(layer_id=0),
-        rotary_emb=SimpleNamespace(cos_sin_cache=torch.zeros(64, 64)),
+        head_dim=256,
+        attn_output_gate=True,
+        attn=SimpleNamespace(
+            layer_id=0,
+            k_scale=None,
+            k_scale_float=1.0,
+            v_scale=None,
+            v_scale_float=1.0,
+            logit_cap=0.0,
+            sliding_window_size=-1,
+            qk_head_dim=256,
+            v_head_dim=256,
+        ),
+        rotary_emb=MRotaryEmbedding(
+            cos_sin_cache=torch.zeros(64, 64),
+            _force_native=False,
+            is_neox_style=True,
+            mrope_interleaved=True,
+            mrope_interleaved_glm=False,
+            mrope_section=list(api.MROPE_SECTION),
+            rotary_dim=api.ROTARY_DIM,
+            head_size=256,
+        ),
         qkv_proj=Linear(torch.zeros(ROWS, 4608, dtype=torch.bfloat16)),
         o_proj=Linear(),
     )
+    if fp8_groups:
+        layer.o_proj.quant_method = Fp8LinearMethod(
+            block_quant=True,
+            use_mxfp8=False,
+            block_fp8_as_mxfp8=False,
+            w8a8_block_fp8_linear=aiter_w8a8_block_fp8_linear,
+        )
+    return layer
 
 
 @pytest.fixture
 def backend(monkeypatch):
     """sglang 0.5.22's modules the route imports, as stand-ins; returns the attention backend."""
-    backend = SimpleNamespace(
+    backend = AiterAttnBackend(
+        use_mla=False,
+        use_triton_unified_attention=False,
+        kv_cache_is_vectorized_5d=False,
+        use_sliding_window_kv_pool=False,
+        dcp_world_size=1,
         token_to_kv_pool=SimpleNamespace(get_kv_buffer=lambda layer_id: ("keys", "values")),
         forward_metadata=SimpleNamespace(kv_indptr="kv_indptr", kv_indices="kv_indices"),
         qo_indptr=torch.tensor([0, 3, 8, 0, 0], dtype=torch.int32),
@@ -83,6 +143,18 @@ def backend(monkeypatch):
         "sglang.srt.models.qwen3_5": model,
         "sglang.srt.model_executor.forward_batch_info": {"ForwardMode": ForwardMode},
         "sglang.srt.model_executor.forward_context": {"get_attn_backend": lambda: backend},
+        "sglang.srt.layers.attention.aiter_backend": {"AiterAttnBackend": AiterAttnBackend},
+        "sglang.srt.layers.layernorm": {"GemmaRMSNorm": GemmaRMSNorm},
+        "sglang.srt.layers.rotary_embedding.mrope": {"MRotaryEmbedding": MRotaryEmbedding},
+        "sglang.srt.runtime_context": {
+            "get_forward": lambda: SimpleNamespace(sp_active=False),
+            "get_lora": lambda: SimpleNamespace(enable_lora=False),
+        },
+        "sglang.srt.layers.quantization.fp8": {"Fp8LinearMethod": Fp8LinearMethod},
+        "sglang.srt.layers.quantization.fp8_utils": {
+            "aiter_w8a8_block_fp8_linear": aiter_w8a8_block_fp8_linear,
+            "use_aiter_triton_gemm_w8a8_tuned_gfx950": lambda *shape: False,
+        },
     }
     for name, attrs in modules.items():
         stand_in = ModuleType(name)
@@ -92,7 +164,6 @@ def backend(monkeypatch):
     models = ModuleType("sglang.srt.models")
     models.qwen3_5 = sys.modules["sglang.srt.models.qwen3_5"]
     monkeypatch.setitem(sys.modules, "sglang.srt.models", models)
-    monkeypatch.setattr(api, "_attention_falls_back", lambda layer, backend: False)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     return backend
 
@@ -111,7 +182,7 @@ def ops(monkeypatch):
     return made
 
 
-def _batch(mode=ForwardMode.EXTEND, prefixes=(0, 0), **overrides):
+def batch_of(mode=ForwardMode.EXTEND, prefixes=(0, 0), **overrides):
     batch = SimpleNamespace(
         forward_mode=mode,
         spec_info=None,
@@ -126,19 +197,15 @@ def _batch(mode=ForwardMode.EXTEND, prefixes=(0, 0), **overrides):
 
 
 def forward(layer, batch):
-    return api._attention_self_attention(
-        layer, torch.zeros(3, ROWS, dtype=torch.int64), torch.zeros(ROWS, 4096), batch
-    )
+    return SELF_ATTENTION(layer, torch.zeros(3, ROWS, dtype=torch.int64), torch.zeros(ROWS, 4096), batch)
 
 
 @pytest.mark.parametrize("fp8_groups", [True, False], ids=["fp8_o_proj", "bf16_o_proj"])
 def test_fresh_sequences_prefill_on_the_prefill_ops(backend, ops, monkeypatch, fp8_groups):
     """A block-FP8 o_proj takes the FP8 prefill op's values and scales, a BF16 one the BF16 op's
     rows; both handed the backend's boundaries of the batch's sequences and the longest one."""
-    monkeypatch.setattr(api, "_takes_fp8_groups", lambda linear: fp8_groups)
-    layer = _layer()
-    layer.o_proj.weight = SimpleNamespace()
-    assert forward(layer, _batch()) == "o_proj output"
+    layer = layer_of(fp8_groups)
+    assert forward(layer, batch_of()) == "o_proj output"
     name = "gated_attention_prefill_group_fp8_quant" if fp8_groups else "gated_attention_prefill"
     (call,) = ops[name].calls
     assert all(not op.calls for n, op in ops.items() if n != name)
@@ -153,9 +220,8 @@ def test_fresh_sequences_prefill_on_the_prefill_ops(backend, ops, monkeypatch, f
 
 def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch):
     """Decode: the decode op, handed the backend's KV indices."""
-    monkeypatch.setattr(api, "_takes_fp8_groups", lambda linear: False)
-    layer = _layer()
-    assert forward(layer, _batch(ForwardMode.DECODE)) == "o_proj output"
+    layer = layer_of(fp8_groups=False)
+    assert forward(layer, batch_of(ForwardMode.DECODE)) == "o_proj output"
     (call,) = ops["gated_attention_decode"].calls
     assert call["kv_indices"] == "kv_indices" and "cu_seqlens" not in call
 
@@ -163,20 +229,18 @@ def test_decode_stays_on_the_decode_ops(backend, ops, monkeypatch):
 @pytest.mark.parametrize(
     "batch",
     [
-        _batch(prefixes=(0, 4)),
-        _batch(attn_attend_prefix_cache=True),
-        _batch(extend_prefix_lens_cpu=None),
-        _batch(extend_seq_lens_cpu=[3, 4]),
-        _batch(ForwardMode.MIXED),
+        batch_of(prefixes=(0, 4)),
+        batch_of(attn_attend_prefix_cache=True),
+        batch_of(extend_prefix_lens_cpu=None),
+        batch_of(extend_seq_lens_cpu=[3, 4]),
+        batch_of(ForwardMode.MIXED),
     ],
     ids=["prefix", "prefix_chunk", "no_host_prefixes", "padded_rows", "mixed"],
 )
 def test_other_extend_batches_stay_on_sglang(backend, ops, monkeypatch, batch):
     """A cached prefix (chunked prefill past its first chunk), rows the host lengths do not
     cover, or another mode than extend: sglang's own path, before any op or projection runs."""
-    monkeypatch.setattr(api, "_takes_fp8_groups", lambda linear: True)
-    layer = _layer()
-    layer.o_proj.weight = SimpleNamespace()
+    layer = layer_of(fp8_groups=True)
     assert forward(layer, batch) is FallbackReason.OUT_OF_CONTRACT
     assert all(op.asked == 0 and not op.calls for op in ops.values())
     assert not layer.qkv_proj.inputs
@@ -184,7 +248,6 @@ def test_other_extend_batches_stay_on_sglang(backend, ops, monkeypatch, batch):
 
 def test_a_captured_prefill_stays_on_sglang(backend, ops, monkeypatch):
     """A prefill in a graph capture: the capture would replay its lengths."""
-    monkeypatch.setattr(api, "_takes_fp8_groups", lambda linear: False)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    assert forward(_layer(), _batch()) is FallbackReason.OUT_OF_CONTRACT
+    assert forward(layer_of(fp8_groups=False), batch_of()) is FallbackReason.OUT_OF_CONTRACT
     assert all(op.asked == 0 for op in ops.values())

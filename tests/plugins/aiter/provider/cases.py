@@ -864,30 +864,3 @@ SMALL_POINTS += (
         layout_variant_name="row_major",
     ),
 )
-
-GFX950_CONTRACT_IDS = frozenset(
-    {
-        "fused_moe@1.0",
-        "gemm_a4w4_mxfp4@1.0",
-        "mega_moe@1.0",
-        "flash_mla_with_kvcache@1.0",
-        "mla_decode_fwd@1.0",  # aiter's ASM MLA
-        "mla_kc_rope_cache@1.0",
-        "mla_vc@1.0",
-        "mla_decode_fwd_cprr@1.0",
-        "mla_prefill_varlen@1.0",
-        "mla_prefill_varlen_lse@1.0",
-        "fp8_paged_mqa_logits@1.0",  # gfx942 reads its fp8 bytes as e4m3fnuz
-        "fp8_paged_mqa_logits_verify@1.0",
-        "per_group_quant_fp8@1.0",
-        "per_group_quant_mxfp8@1.0",
-        "situv2_a4w4_moe@1.0",
-        "sparse_prefill_mxfp8@1.0",
-    }
-)
-# layout variants whose backend runs only on gfx950, of contracts whose other Points run anywhere
-GFX950_LAYOUT_VARIANTS = frozenset(
-    {
-        ("gemm_a8w8@1.0", "b_shuffled"),  # aiter's gemm_a8w8_bpreshuffle reads e4m3fn bytes only on gfx950
-    }
-)
