@@ -106,7 +106,7 @@ class Deployment:
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
-    WORKSPACE = "crusoe-aklr-cicd"
+    WORKSPACE = "crusoe-hyperloom-cicd"
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
