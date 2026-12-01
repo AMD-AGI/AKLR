@@ -41,11 +41,11 @@ import math
 import sys
 from pathlib import Path
 
-# Peaks for the formula, MI355X (gfx950). MFMA on register operands: 1690-1760 TF/s bf16 (checks/probe__gemm_large_m,
+# Peaks for the formula, MI355X (gfx950). MFMA on register operands: 1690-1760 TF/s bf16 (the test case probe__gemm_large_m,
 # 2026-11-26; a whole GEMM reaches 1476-1512), fp8 3150-3320 TF/s at 12288^3-16384^3 (2026-09-04). HBM read: 6.5-6.9
 # TB/s (read-only kernels and the MoE and logits read probes, 2026-11-26).
 BF16_FLOPS, FP8_FLOPS, HBM_READ = 1749e12, 3200e12, 6.59e12
-# AKLR's timer: an empty kernel, and each further launch in the call (checks/probe__gemm_large_m reads 4.00-4.03 and
+# AKLR's timer: an empty kernel, and each further launch in the call (the test case probe__gemm_large_m reads 4.00-4.03 and
 # 7.75-7.77 us for one and two kernels; the small-m probes these were first read on have no test case in this tree)
 KERNEL_US, EXTRA_LAUNCH_US = 3.95, 3.72
 NODE_US = KERNEL_US
@@ -61,7 +61,7 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
     reads 3.40-4.12 us between processes, a real kernel read under it on one GPU of two, and a probe that reads and
     multiplies (2.47 us + 0.152 us/MB, the law this replaced) was beaten by 13% at 26 MB."""
     read = 1.20 + megabytes * 1e12 / HBM_READ  # a read probe's fixed cost; no test case in this tree
-    large = 1.76 + gigaflops / 1.749  # checks/probe__gemm_large_m
+    large = 1.76 + gigaflops / 1.749  # the test case probe__gemm_large_m
     floor = max(KERNEL_US, read, large)
     return floor, "the timer's cost of one kernel (an estimate)" if floor == KERNEL_US else (
         "the bytes, read once (an estimate below ~30 MB)" if floor == read else "compute"
@@ -71,7 +71,7 @@ def gemm_floor(megabytes: float, gigaflops: float) -> tuple[float, str]:
 def moe_floor(megabytes: float) -> tuple[float, str]:
     """fused MoE with fp4 experts: the routed experts' weight bytes at a constant rate; the MFMAs (6% of the read)
     hide under it. Fitted on 8-320 tokens, 513 experts, 284-1717 MB; residuals within 2.7 us."""
-    # fitted on the probes of checks/probe__fused_moe_inter512 (that test case has no frozen result yet)
+    # fitted on the probes of the test case probe__fused_moe_inter512 (that test case has no frozen result yet)
     return max(KERNEL_US, 9.5 + 0.1457 * megabytes), "the routed experts' bytes"
 
 
@@ -82,7 +82,7 @@ def logits_floor(megabytes_distinct: float, kilo_references: float) -> tuple[flo
     return (
         max(KERNEL_US, 2.68 + 0.1613 * megabytes_distinct + 0.1172 * kilo_references),
         "distinct pages read once, plus the work per page reference",
-    )  # checks/probe__logits_32_heads
+    )  # the test case probe__logits_32_heads
 
 
 def _itemsize(dtype: str) -> int:

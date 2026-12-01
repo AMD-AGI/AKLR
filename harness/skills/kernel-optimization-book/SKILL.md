@@ -45,7 +45,7 @@ It prints, for the op and workloads of the task's schema:
    the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload is to it;
 2. the case pages of the same op and dtype nearest to these shapes: read them before any kernel source;
 3. the delivered kernels of the same op nearest to these shapes, each with its case page, and what differs;
-4. the comparisons measured near these shapes, each with its test case (`checks/...`), and the decisions still open.
+4. the comparisons measured near these shapes, each with the page that states it, and the decisions still open.
 
 Use it like this:
 
@@ -56,8 +56,8 @@ Use it like this:
 - A decision with a measurement near this shape: start from the winner, then confirm it with a paired reading at
   your own shape. One listed as open, or not listed: build both and time them; a page about another shape does
   not decide it.
-- A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` was measured again on a second
-  GPU, and the check can be run again. A marked number without one was not: take it as a hypothesis, as is
+- A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` has a test case: it was
+  measured again on a second GPU. A marked number without one was not: take it as a hypothesis, as is
   everything under a page's `## Unverified records`.
 
 ## The book over a run

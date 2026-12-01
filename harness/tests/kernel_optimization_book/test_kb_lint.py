@@ -390,3 +390,27 @@ def test_a_copy_of_the_book_lints_like_the_book(tmp_path, monkeypatch, capsys):
     root = ["--skill-root", str(copy), "--repo-root", str(BOOK.parents[2])]
     assert kb_lint.main(["--errors-only", *root, str(page)]) == 1
     assert "link leaves the book" in capsys.readouterr().out
+
+
+def test_a_cited_test_case_is_one_the_book_lists_as_frozen(tmp_path, monkeypatch):
+    (tmp_path / "maintenance").mkdir()
+    (tmp_path / "maintenance/frozen_checks.txt").write_text(
+        "checks/gemm__fold__01/check_1.py\t2026-11-28\t6\n"
+    )
+    monkeypatch.setattr(kb_lint, "SKILL_ROOT", tmp_path)
+    assert kb_lint.frozen_checks() == {"checks/gemm__fold__01/check_1.py"}
+    cited = kb_lint.CHECK_RE.search(
+        "- E1 [2026-11, gfx950] 1.2 against 1.0, check: checks/gemm__fold__02/check_3.py"
+    )
+    assert cited.group(1) not in kb_lint.frozen_checks()
+
+
+def test_every_test_case_the_book_cites_is_listed_as_frozen():
+    listed = kb_lint.frozen_checks()
+    cited = {
+        match.group(1)
+        for page in BOOK.rglob("*.md")
+        for match in kb_lint.CHECK_RE.finditer(page.read_text())
+        if "<" not in match.group(1)
+    }
+    assert cited and cited <= listed

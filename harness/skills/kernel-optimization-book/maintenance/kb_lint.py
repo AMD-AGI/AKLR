@@ -13,6 +13,7 @@ and pages without front matter) only get warnings until they are converted.
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import sys
 from collections.abc import Iterable
@@ -147,13 +148,26 @@ CHECK_RE = re.compile(r"\bcheck:\s+(checks/[\w./+-]+\.py)\b")
 # An evidence line a statement cites must name a test case with a frozen result (--require-checks: an error;
 # otherwise a warning, counted). Statements under this heading are records nobody could test here.
 REQUIRE_CHECKS = False
-# The test cases, and the tools that compute an op's floor and nearest measurements from its schema, run on the host
-# repository's contracts and timer: they import it and name its kernels. Pages do not.
+
+
+def frozen_checks() -> frozenset[str]:
+    """The test cases with a frozen result, by the name evidence lines cite them under. The test cases are kept
+    outside the book; this list is what the book knows of them: name, the day frozen, the places frozen."""
+    return _frozen_checks(SKILL_ROOT / "maintenance" / "frozen_checks.txt")
+
+
+@functools.cache
+def _frozen_checks(listing: Path) -> frozenset[str]:
+    if not listing.is_file():
+        return frozenset()
+    return frozenset(line.split("\t")[0] for line in listing.read_text().splitlines() if line.strip())
+
+
+# The tools that compute an op's floor and nearest measurements from its schema run on the host repository's
+# contracts: they import it and name its kernels. Pages do not.
 RUNS_ON_HOST_REPOSITORY = (
-    "checks/",
     "analysis/roofline.py",
     "analysis/advise.py",
-    "maintenance/kb_recheck.py",
 )
 UNVERIFIED_HEADING = "unverified records"
 # This is a public repository: a page names no file of one machine, wherever it appears.
@@ -750,22 +764,16 @@ def read_evidence(page: Page) -> tuple[dict[str, Evidence], list[Issue]]:
             toolchain.group(1) if toolchain else None,
             check.group(1) if check else None,
         )
-        if check:
-            path = SKILL_ROOT / check.group(1)
-            if not path.is_file():
-                issues.append(
-                    Issue("error", page.rel, line_no, f"{ident}: no test case at `{check.group(1)}`")
+        if check and check.group(1) not in frozen_checks():
+            issues.append(
+                Issue(
+                    "error",
+                    page.rel,
+                    line_no,
+                    f"{ident}: `{check.group(1)}` is not a test case with a frozen result "
+                    "(`maintenance/frozen_checks.txt`): it was not run again on a second GPU, or the two disagreed",
                 )
-            elif not path.with_name(path.stem + ".expected.json").is_file():
-                issues.append(
-                    Issue(
-                        "error",
-                        page.rel,
-                        line_no,
-                        f"{ident}: `{check.group(1)}` has no frozen result beside it (`kbcheck.py freeze`): "
-                        "it was not run again on a second GPU, or the two disagreed",
-                    )
-                )
+            )
     return found, issues
 
 

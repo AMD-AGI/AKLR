@@ -1,4 +1,0 @@
-FULL_FILL = True
-WAIT_EXTRA = 0
-NO_BARRIER = False
-LOOP_BARRIER = False

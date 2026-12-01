@@ -23,8 +23,7 @@ for it. The other structure is page-major: a workgroup serves a range of pool pa
 to them. On 32-head kernels page-major was 1.06–2.42× as fast at batch 4–48 where requests share pages (r of 1.54
 or more, § Mechanism), which this page's sizes reach from batch 32 up; at batch 1 it lost. It is not closed by this
 page and was not built at 64 heads. Two 32-head kernels with a page-major path are
-`../checks/structure__logits_request_or_page_major/p2A/kernel.py` and
-`../checks/structure__logits_request_or_page_major/p2B/kernel.py`.
+`sources/fp8_paged_mqa_logits/kernel_1.py` and `sources/fp8_paged_mqa_logits/kernel_2.py`.
 
 Floors, measured on 32-head probe kernels and not on this 64-head kernel, at page 64 with a 50,264-page pool and
 4845-page tables: one launch reads each distinct page once, computes every block-table reference and stores its logits.

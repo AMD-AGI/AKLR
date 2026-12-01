@@ -1,8 +1,0 @@
-[
- "On a bf16 Triton grouped NT GEMM (16x2048 tokens, 128x128 tiles), the best GROUP_M rose with K: 2-4 at K 1024 (GROUP_M 2 beat 8 by 3.3-4.2%), 8 at K 11520 (beat 1 by 6-21%), with winning A bands of 0.5-22.5 MiB, so the 4 MiB footprint is not the boundary (check_1).",
- "N moves the GROUP_M optimum as much as K: at K 2944 GROUP_M 4 beat 8 by 2.0% at N 2944 while 8 beat 4 by 3.7% at N 5760 (check_1).",
- "With no XCD remap (identity bid%8) the grouped GEMM still preferred wide bands: GROUP_M 16 beat 8 by 2.2% at K 5760, GROUP_M 1 lost 12.4% (check_1).",
- "aiter Triton gemm_a16w16 takes a config dict (run it through compute_splitk_params) so GROUP_SIZE_M/tile can be varied with bit-identical output; a hand-written Triton 256x256x64 bf16 tile spilled (5x slower) while aiter's did not (check_2).",
- "On the bf16 grouped stand-in a 6-wide group_n 2D band (B resident) beat the 1D row-pair band by 3-8% and tied the 1D GROUP_M 8 band except at K 11520 (1D 8 2.2% faster) (check_3).",
- "The ruler's floor in these checks was 0.02-0.05% (same arm under two labels at K 5760 grouped, m 9397 dense, K 2944 grouped), and every winner here had the same sign in all 3 runs except K 2944/N 2944 GROUP_M 4 vs 8 (a/tie/a) and K 11520/N 2944 GROUP_M 16 vs 8 (tie/tie/b)."
-]

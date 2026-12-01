@@ -11,7 +11,7 @@ Prints, for the op and workloads of an AKLR schema:
    source (when a structure applies, when it does not, why it is fast, what lost against it, its code);
 3. the delivered kernels of the same op nearest to this shape, nearest first, each with the case that describes
    it: the source to port once its case is read (a kernel tuned at another shape carries that shape's constants);
-4. the comparisons measured near this shape, by the decision they inform (`checks/maps/points.jsonl`): which
+4. the comparisons measured near this shape, by the decision they inform (`analysis/points.jsonl`): which
    structure won at which shape, by how much, and the test case that shows it. A decision measured only far from
    this task is listed as open: one to measure, not to take from a page.
 
@@ -250,7 +250,7 @@ def aiter_kernels(op: str) -> list[tuple[dict, bool]]:
 def nearest_points(places: list[dict], op: str) -> list[tuple[float, str, list[tuple[float, dict]]]]:
     """The measured comparisons of the op by decision: (distance of its nearest place to the task, decision, its
     places nearest first), decisions nearest first. Probe kernels are left out: `roofline.py` carries their floors."""
-    file = BOOK / "checks" / "maps" / "points.jsonl"
+    file = BOOK / "analysis" / "points.jsonl"
     by_decision: dict[str, list[tuple[float, dict]]] = {}
     if not file.exists():
         return []
@@ -427,7 +427,7 @@ def main() -> int:
     near = [item for item in ranked if item[0] <= args.within]
     if not ranked:
         print(
-            "No measured comparison of this op is recorded (checks/maps/points.jsonl): every structure choice is "
+            "No measured comparison of this op is recorded (analysis/points.jsonl): every structure choice is "
             "open, time the candidates."
         )
     for _, name, items in near[: args.decisions]:
@@ -437,7 +437,7 @@ def main() -> int:
             axes = " ".join(
                 f"{k}={v}" for k, v in point["place"].items() if k != "op" and isinstance(v, (int, float))
             )
-            print(f"    {gap:.1f} oct, {axes}: {outcome(point)} [{point['check']}]")
+            print(f"    {gap:.1f} oct, {axes}: {outcome(point)} [{point.get('page', '')}]")
     if len(near) > args.decisions:
         print(f"({len(near) - args.decisions} more decisions measured this near: --decisions {len(near)})")
     far = [item for item in ranked if item[0] > args.within][:8]

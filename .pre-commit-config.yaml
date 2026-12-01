@@ -16,31 +16,27 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
-      # The kernel optimization book's test cases keep the kernels and scripts they were measured with, byte for
-      # byte, and one map of every measured place: the hooks that rewrite or parse Python skip those folders.
       - id: trailing-whitespace
-        exclude: &book_test_cases ^harness/skills/kernel-optimization-book/checks/[^/]+/
       - id: end-of-file-fixer
-        exclude: *book_test_cases
       - id: check-yaml
       - id: check-toml
       - id: check-ast
-        exclude: *book_test_cases
       - id: check-case-conflict
       - id: check-added-large-files
-        exclude: *book_test_cases
+        # the kernel optimization book's map of measured places: one record a line, 3 MB
+        exclude: ^harness/skills/kernel-optimization-book/analysis/points\.jsonl$
       - id: check-merge-conflict
       - id: debug-statements
-        exclude: *book_test_cases
       - id: detect-private-key
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.12
     hooks:
+      # The kernel optimization book's case pages keep four whole kernels as they were measured.
       - id: ruff-check
         args: ["--fix"]
-        exclude: *book_test_cases
+        exclude: &book_case_kernels ^harness/skills/kernel-optimization-book/cases/sources/
       - id: ruff-format
-        exclude: *book_test_cases
+        exclude: *book_case_kernels
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.10.0.1
     hooks:
