@@ -2,6 +2,7 @@
  "schema": 1,
  "gpus": 8,
  "served_model_name": "amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4",
+ "aiter": "stack",
  "launch": {
   "command": [
    "vllm",
@@ -56,5 +57,5 @@
   "poll_s": 10,
   "point_timeout_s": 10800
  },
- "notes": "MI355X TP8 + expert parallelism, with the vLLM cookbook DSpark k=7 settings. The offline HF hub must also contain the Inferact/Muse-Spark-Open-DSpark revision in --speculative-config."
+ "notes": "MI355X TP8 + expert parallelism, with the vLLM cookbook DSpark k=7 settings. Both modes serve on stack.json's AITER, which has the aiter.plugin AKLR serves AITER's ops through (the BF16 QKV and output projections among them). The offline HF hub must also contain the Inferact/Muse-Spark-Open-DSpark revision in --speculative-config."
 }
