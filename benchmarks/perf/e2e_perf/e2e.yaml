@@ -9,6 +9,7 @@ workloads: # Each mode's server runs every workload in order, each at every conc
     osl: 1024
     random_range_ratio: 1.0
     num_prompts_per_conc: 10 # 10 × conc prompts per point, as InferenceX fixed-seq runs
+    min_num_prompts: 300 # but at least this many, so low-concurrency points are not too noisy
     warmups_per_conc: 2
     seed: 0
 models:

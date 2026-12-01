@@ -10,6 +10,10 @@ from pathlib import Path
 from perf_utils.server import execution_env, run_client
 
 
+def num_prompts(workload: dict, conc: int) -> int:
+    return max(workload["num_prompts_per_conc"] * conc, workload["min_num_prompts"])
+
+
 def client_argv(
     base_url: str, served_model_name: str, tokenizer: str, workload: dict, conc: int, result: Path
 ) -> list[str]:
@@ -26,7 +30,7 @@ def client_argv(
         "--random-output-len", str(workload["osl"]),
         "--random-range-ratio", str(workload["random_range_ratio"]),
         "--seed", str(workload["seed"]),
-        "--num-prompts", str(workload["num_prompts_per_conc"] * conc),
+        "--num-prompts", str(num_prompts(workload, conc)),
         "--max-concurrency", str(conc),
         "--request-rate", "inf",
         "--ignore-eos",

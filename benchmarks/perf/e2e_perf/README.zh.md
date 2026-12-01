@@ -200,6 +200,7 @@ workloads:
     osl: 1024
     random_range_ratio: 1.0
     num_prompts_per_conc: 10
+    min_num_prompts: 300
     warmups_per_conc: 2
     seed: 0
 models:
@@ -226,7 +227,8 @@ models:
 | `workloads[].id` | workload ID，互不相同，规则与模型 ID 相同 |
 | `workloads[].isl` / `osl` | 随机输入、输出长度（token），正整数 |
 | `workloads[].random_range_ratio` | 传给客户端的 `--random-range-ratio` |
-| `workloads[].num_prompts_per_conc` | 每点请求数 = 该值 × 并发数，正整数 |
+| `workloads[].num_prompts_per_conc` | 每点请求数 = max(该值 × 并发数, `min_num_prompts`)，正整数 |
+| `workloads[].min_num_prompts` | 每点请求数下界，正整数；避免低并发点请求太少、误差偏大 |
 | `workloads[].warmups_per_conc` | 每点预热请求数 = 该值 × 并发数 |
 | `workloads[].seed` | 客户端随机种子 |
 | `models.<id>` | 模型标识，用于 CLI 选择、目录与结果；1–64 位小写字母、数字、`_`、`-`，首位须为字母或数字 |
