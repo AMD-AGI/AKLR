@@ -1,0 +1,231 @@
+{
+  "schema_version": 5,
+  "name": "qwen2_moe_mxfp4_router_experts_intermediate_pad128_shuffled_16x16_model_dim2560_n_routed512_inter_dim768",
+  "contract_id": "qwen2_moe_mxfp4_router_experts@1.0",
+  "description": "sglang's Qwen2MoeSparseMoeBlock._forward_router_experts on one rank of its TP group, with MXFP4 experts and the MXFP4 shared expert fused into them after the routed ones: the logits hidden_states router_weight^T, rounded to bf16, pick each token's topk experts by descending logit, a tie going to the lower expert id, weighed by the softmax of their logits (the softmax over every expert, renormalized over the chosen ones), and the shared expert by sigmoid(hidden_states shared_gate_weight^T); each expert down(silu(gate(x)) * up(x)) of its MXFP4 weights (fused_moe's: fp4 values at an e8m0 scale per 32), each of its two linears taking its input in MXFP4 as aiter's per_1x32 fused_moe quantizes it (each 1 x 32 block at an e8m0 scale); out is this rank's share of the block's output, which the TP group sums after the call. The last intermediate_pad of each expert's gate rows, of its up rows and of its w2 columns are padding the op ignores: sglang's loader pads the intermediate size to aiter's alignment with them (zeros) and passes aiter that width, which aiter's kernels skip",
+  "op_type": "qwen2_moe",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens in this call."
+    },
+    "model_dim": {
+      "type": "const",
+      "value": 2560,
+      "description": "Hidden size."
+    },
+    "n_routed": {
+      "type": "const",
+      "value": 512,
+      "description": "Routed experts: the router's rows."
+    },
+    "n_experts": {
+      "type": "const",
+      "value": 513,
+      "description": "Expert slots: the routed experts, then the shared one."
+    },
+    "inter_dim": {
+      "type": "const",
+      "value": 768,
+      "description": "Expert intermediate size on this rank as stored, its padding included."
+    },
+    "gate_up_rows": {
+      "type": "const",
+      "value": 1536,
+      "description": "w1 rows: gate and up concatenated."
+    },
+    "model_blocks": {
+      "type": "const",
+      "value": 80,
+      "description": "w1 scale columns."
+    },
+    "inter_blocks": {
+      "type": "const",
+      "value": 24,
+      "description": "w2 scale columns."
+    }
+  },
+  "attrs": {
+    "topk": 10,
+    "intermediate_pad": 128
+  },
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The tokens' hidden states, the MoE block's input."
+    },
+    "router_weight": {
+      "shape": [
+        "n_routed",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 2560
+      },
+      "description": "The router (the block's gate) projection."
+    },
+    "shared_gate_weight": {
+      "shape": [
+        1,
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 2560
+      },
+      "description": "shared_expert_gate's weight: the shared expert weighs sigmoid(hidden_states shared_gate_weight^T)."
+    },
+    "w1": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Gate-up projection per expert slot on this rank: gate rows, then up rows."
+    },
+    "w1_scale": {
+      "shape": [
+        "n_experts",
+        "gate_up_rows",
+        "model_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -11,
+        "log2_hi": -5
+      },
+      "description": "Per 1 x 32 block of w1."
+    },
+    "w2": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_dim"
+      ],
+      "dtype": "float4_e2m1",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Down projection per expert slot on this rank."
+    },
+    "w2_scale": {
+      "shape": [
+        "n_experts",
+        "model_dim",
+        "inter_blocks"
+      ],
+      "dtype": "float8_e8m0",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -10,
+        "log2_hi": -4
+      },
+      "description": "Per 1 x 32 block of w2."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "n_tokens",
+        "model_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "This rank's share of the MoE block's output."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 16384
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "shuffled_16x16": {
+        "layouts": {
+          "w1": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w2": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "w1_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          },
+          "w2_scale": {
+            "kind": "e8m0_scales",
+            "block_size": 32,
+            "pad_to": [256, 8],
+            "shuffled": true
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "w1.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w2.is_shuffled",
+            "expected_value": true
+          },
+          {
+            "location": "tensor_attr",
+            "name": "w1_scale.ndim",
+            "expected_value": 3
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0",
+      "triton": ">=3.4",
+      "aiter": ">=0.1.26.dev144,<0.1.27"
+    },
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"A Qwen MoE block in MXFP4 with its shared expert fused in as the last slot: router.py routes the tokens, a counting\nsort deals the expert blocks evenly over the XCDs, and aiter's two-stage FlyDSL GEMMs keep each expert on one XCD,\nrequantize in stage 1's epilogue and sum fp8 route rows into out in a fixed order: no atomics, zero fill or copy.\"\"\"\n\nimport dataclasses\nimport functools\n\nimport torch\nimport triton\nimport triton.language as tl\nfrom aiter import ActivationType, QuantType\nfrom aiter import fused_moe as _fm\nfrom aiter.ops.flydsl.kernels.mxfp4_gemm_common import fp8out_row_bytes as _fp8out_row_bytes\nfrom aiter.ops.flydsl.moe_common import GateMode\n\nfrom . import router\n\n# Both GEMMs of aiter's config at this block size, swapped to an XCD-local tile order so an expert's weights are read\n# once into one XCD's L2; stage 1 applies SiLU(gate) * up and requantizes to MXFP4 in its epilogue, and stage 2 reduces\n# route rows at an N tile wide enough for its fp8 row epilogue to give each lane a whole e8m0 group.\n_BLOCK_M = 64\n_STAGE1_KERNEL = \"flydsl_moe1_afp4_wfp4_bf16_t64x128x256_w4_bnt0_xcd4_fp4\"\n_STAGE2_KERNEL = \"flydsl_moe2_afp4_wfp4_bf16_t64x256x256_reduce_xcd4\"\n\n\ndef _preshuffled(weight):\n    \"\"\"A float4_e2m1fn_x2 view of a weight, marked preshuffled as the contract's layout variant holds it: aiter picks\n    its kernels by the mark.\"\"\"\n    view = weight.view(torch.float4_e2m1fn_x2)\n    view.is_shuffled = True\n    return view\n\n\ndef _renamed(stage, kernel_name):\n    \"\"\"``stage`` (a partial of an aiter stage wrapper) bound to another FlyDSL kernel of the same family.\"\"\"\n    return functools.partial(stage.func, *stage.args, **{**stage.keywords, \"kernelName\": kernel_name})\n\n\ndef _stage2_fp8_rows(*, ordinary_stage2, stage2_args, stage2_kwargs):\n    \"\"\"Stage 2 as aiter's FlyDSL reduce-mode launcher runs it, but writing each route's weighted row as fp8 at an e8m0\n    scale per group, fewer bytes for the route sum into out to read, and one M block per workgroup: a persistent grid\n    would stride each XCD's run of blocks over every XCD, which would then all read those experts' w2.\"\"\"\n    a2, _, w2, sorted_ids, sorted_expert_ids, num_valid_ids, out, topk = stage2_args\n    mk = _fm._get_flydsl_moe_kernels()\n    params = mk.get_flydsl_kernel_params(ordinary_stage2.keywords[\"kernelName\"])\n    dev = a2.device\n    token_num = a2.shape[0]\n    rows = token_num * topk\n    m_blocks = min(sorted_expert_ids.shape[0], rows)\n    experts, model_dim = w2.shape[0], w2.shape[1]\n    inter_dim = a2.shape[2] * 2\n    row_bytes = _fp8out_row_bytes(\n        model_dim, scale_blk=mk._S2_LEGACY_FP8_SCALE_BLK, pitch_align=mk._S2_LEGACY_FP8_PITCH_ALIGN\n    )\n    target = torch.empty((rows, row_bytes), dtype=torch.uint8, device=dev)\n    args = mk._s2_args_fp4(\n        target,\n        a2,\n        w2,\n        stage2_kwargs[\"a2_scale\"].view(-1),\n        stage2_kwargs[\"w2_scale\"].view(-1),\n        sorted_ids,\n        sorted_expert_ids,\n        stage2_kwargs[\"sorted_weights\"],\n        num_valid_ids,\n        token_num,\n        rows,\n        model_dim,\n        inter_dim,\n        m_blocks,\n        dev,\n    )\n    exe = mk.compile_flydsl_moe_stage2(\n        model_dim=model_dim,\n        inter_dim=inter_dim,\n        experts=experts,\n        topk=topk,\n        tile_m=params[\"tile_m\"],\n        tile_n=params[\"tile_n\"],\n        tile_k=mk.resolve_flydsl_stage2_tile_k(inter_dim, params[\"tile_k\"]),\n        doweight_stage2=True,\n        a_dtype=params[\"a_dtype\"],\n        b_dtype=params[\"b_dtype\"],\n        out_dtype=\"fp8\",\n        accumulate=False,\n        persist_m=1,\n        sort_block_m=params.get(\"sort_block_m\", 0),\n        waves_per_eu=params.get(\"waves_per_eu\", None),\n        use_async_copy=params.get(\"use_async_copy\", False),\n        use_global_a=mk.requires_flydsl_stage2_global_a(a2),\n        cu_num_mul=params.get(\"cu_num_mul\", 1),\n        b_nt=params.get(\"b_nt\", 0),\n        model_dim_pad=ordinary_stage2.keywords.get(\"model_dim_pad\", 0),\n        inter_dim_pad=ordinary_stage2.keywords.get(\"inter_dim_pad\", 0),\n        xcd_swizzle=params.get(\"xcd_swizzle\", 0),\n        enable_bias=False,\n    )\n    mk._run_compiled(exe, args)\n    mk._run_moe_reduction(\n        target,\n        out,\n        token_num,\n        topk,\n        model_dim,\n        is_fp8=True,\n        fp8_scale_blk=mk._S2_LEGACY_FP8_SCALE_BLK,\n        fp8_pitch_align=mk._S2_LEGACY_FP8_PITCH_ALIGN,\n    )\n    return out\n\n\n@triton.jit\ndef _sort_count(\n    ids_ptr,\n    counts_ptr,\n    sid_ptr,\n    swt_ptr,\n    NR,\n    ROWS,\n    G,\n    E: tl.constexpr,\n    EP: tl.constexpr,\n    R: tl.constexpr,\n    FILL: tl.constexpr,\n    SENT: tl.constexpr,\n):\n    \"\"\"Programs g < G: the expert histogram of routes [g R, + R) into column g of counts (expert-major, E x G); the\n    others: padding ids and zero weights over every sorted row, which the scatter then overwrites with the routes.\"\"\"\n    pid = tl.program_id(0)\n    if pid < G:\n        i = pid * R + tl.arange(0, R)\n        e = tl.load(ids_ptr + i, mask=i < NR, other=E)\n        hist = tl.histogram(e, EP)\n        bins = tl.arange(0, EP)\n        tl.store(counts_ptr + bins * G + pid, hist, mask=bins < E)\n    else:\n        rows = (pid - G) * FILL + tl.arange(0, FILL)\n        live = rows < ROWS\n        tl.store(sid_ptr + rows, tl.full([FILL], SENT, tl.int32), mask=live)\n        tl.store(swt_ptr + rows, tl.zeros([FILL], tl.float32), mask=live)\n\n\n@triton.jit\ndef _sort_scan(counts_ptr, offs_ptr, totals_ptr, G, E: tl.constexpr, GP: tl.constexpr, EC: tl.constexpr):\n    \"\"\"Program c, experts [c EC, + EC): each histogram's exclusive prefix over the programs before it, and the total.\"\"\"\n    c = tl.program_id(0)\n    g = tl.arange(0, GP)\n    e = c * EC + tl.arange(0, EC)\n    m = (e[:, None] < E) & (g[None, :] < G)\n    ptrs = e[:, None] * G + g[None, :]\n    cnt = tl.load(counts_ptr + ptrs, mask=m, other=0)\n    cs = tl.cumsum(cnt, axis=1)\n    tl.store(offs_ptr + ptrs, cs - cnt, mask=m)\n    tl.store(totals_ptr + e, tl.sum(cnt, axis=1), mask=e < E)\n\n\n@triton.jit\ndef _sort_scatter(\n    ids_ptr,\n    wts_ptr,\n    counts_ptr,\n    offs_ptr,\n    totals_ptr,\n    sid_ptr,\n    swt_ptr,\n    sexp_ptr,\n    snv_ptr,\n    NR,\n    G,\n    L,\n    M,\n    S: tl.constexpr,\n    TOPK: tl.constexpr,\n    E: tl.constexpr,\n    EP: tl.constexpr,\n    R: tl.constexpr,\n    LOG_R: tl.constexpr,\n    PB: tl.constexpr,\n    XCDS: tl.constexpr,\n    BLOCK: tl.constexpr,\n):\n    \"\"\"Each expert's routes fill its blocks in route order, the experts in order; when they fit, the nvb live blocks are\n    dealt into XCDS runs of nvb // XCDS, run x from block x S and the first nvb % XCDS runs one longer. Programs g < G\n    place routes [g R, + R); the others write each block's expert (-1 when dead), the first of them also num_valid.\"\"\"\n    pid = tl.program_id(0)\n    ex = tl.arange(0, EP)\n    tot = tl.load(totals_ptr + ex, mask=ex < E, other=0)\n    nb = (tot + BLOCK - 1) // BLOCK\n    bend = tl.cumsum(nb, axis=0)\n    bstart = bend - nb\n    nvb = tl.sum(nb, axis=0)\n    base = nvb // XCDS\n    rem = nvb - base * XCDS\n    spread = nvb <= XCDS * S\n    if pid < G:\n        # the program's routes ordered by (expert, route): a route's rank among its expert's is its place in that\n        # order less the routes of lower experts\n        loc = tl.arange(0, R)\n        e_in = tl.load(ids_ptr + pid * R + loc, mask=pid * R + loc < NR, other=E)\n        key = tl.sort((e_in << LOG_R) | loc)\n        e = key >> LOG_R\n        i = pid * R + (key & (R - 1))\n        live = i < NR\n        cnt = tl.load(counts_ptr + ex * G + pid, mask=ex < E, other=0)\n        rank = loc - tl.gather(tl.cumsum(cnt, axis=0) - cnt, e, 0)\n        w = tl.load(wts_ptr + i, mask=live, other=0.0)\n        r = tl.load(offs_ptr + e * G + pid, mask=live, other=0) + rank\n        j = tl.gather(bstart, e, 0) + r // BLOCK\n        hi = rem * (base + 1)\n        x = tl.where(j < hi, j // (base + 1), rem + (j - hi) // tl.maximum(base, 1))\n        pos = tl.where(spread, x * S + j - (x * base + tl.minimum(x, rem)), j)\n        row = pos * BLOCK + r % BLOCK\n        tok = i // TOPK\n        slot = i - tok * TOPK\n        tl.store(sid_ptr + row, (slot << 24) | tok, mask=live)\n        tl.store(swt_ptr + row, w, mask=live)\n    else:\n        p = (pid - G) * PB + tl.arange(0, PB)\n        px = p // S\n        poff = p - px * S\n        pq = base + (px < rem).to(tl.int32)\n        plive = tl.where(spread, (px < XCDS) & (poff < pq), p < nvb)\n        pj = tl.where(spread, px * base + tl.minimum(px, rem) + poff, p)\n        ej = tl.sum((bend[None, :] <= pj[:, None]).to(tl.int32), axis=1)\n        tl.store(sexp_ptr + p, tl.where(plive, ej, -1), mask=p < L)\n        if pid == G:\n            tl.store(snv_ptr, tl.where(spread, ((XCDS - 1) * S + base) * BLOCK, nvb * BLOCK))\n            tl.store(snv_ptr + 1, M)\n\n\n_XCDS = 8\n_SORT_ROUTES = 512\n_SORT_FILL = 1024\n_SORT_SCAN_EXPERTS = 2\n_SORT_TABLE_BLOCKS = 16\n\n\ndef _sort_routes(ids, weights, experts, m_blocks, run_len):\n    \"\"\"The four arrays of aiter's moe sort (sorted ids, weights, block experts, num_valid) at _BLOCK_M rows a block,\n    in the XCD-dealt block layout, in three launches: histograms, their scan, the scatter.\"\"\"\n    tokens, topk = ids.shape\n    routes = tokens * topk\n    dev = ids.device\n    groups = triton.cdiv(routes, _SORT_ROUTES)\n    rows = m_blocks * _BLOCK_M\n    ep = triton.next_power_of_2(experts + 1)\n    counts = torch.empty(groups * experts, dtype=torch.int32, device=dev)\n    offs = torch.empty_like(counts)\n    totals = torch.empty(experts, dtype=torch.int32, device=dev)\n    sorted_ids = torch.empty(rows, dtype=torch.int32, device=dev)\n    sorted_weights = torch.empty(rows, dtype=torch.float32, device=dev)\n    sorted_experts = torch.empty(m_blocks, dtype=torch.int32, device=dev)\n    num_valid = torch.empty(2, dtype=torch.int32, device=dev)\n    _sort_count[(groups + triton.cdiv(rows, _SORT_FILL),)](\n        ids,\n        counts,\n        sorted_ids,\n        sorted_weights,\n        routes,\n        rows,\n        groups,\n        experts,\n        ep,\n        _SORT_ROUTES,\n        _SORT_FILL,\n        (topk << 24) | tokens,\n        num_warps=4,\n    )\n    _sort_scan[(triton.cdiv(experts, _SORT_SCAN_EXPERTS),)](\n        counts,\n        offs,\n        totals,\n        groups,\n        experts,\n        triton.next_power_of_2(groups),\n        _SORT_SCAN_EXPERTS,\n        num_warps=4,\n    )\n    _sort_scatter[(groups + triton.cdiv(m_blocks, _SORT_TABLE_BLOCKS),)](\n        ids,\n        weights,\n        counts,\n        offs,\n        totals,\n        sorted_ids,\n        sorted_weights,\n        sorted_experts,\n        num_valid,\n        routes,\n        groups,\n        m_blocks,\n        tokens,\n        run_len,\n        topk,\n        experts,\n        ep,\n        _SORT_ROUTES,\n        _SORT_ROUTES.bit_length() - 1,\n        _SORT_TABLE_BLOCKS,\n        _XCDS,\n        _BLOCK_M,\n        num_warps=4,\n    )\n    return sorted_ids, sorted_weights, sorted_experts, num_valid\n\n\n@functools.cache\ndef _plan(tokens, topk, experts, model_dim, inter_dim, w_dtype, dtype, intermediate_pad):\n    \"\"\"aiter's config for this call with both GEMMs swapped to the kernels above, the sort's block count and run length\n    S (the M blocks stage 1 hands each XCD); None unless aiter runs the call as the two-stage FlyDSL pipeline on\n    _BLOCK_M-row blocks that run() reproduces around its own sort (run() then raises).\"\"\"\n    q_dtype_a = _fm.resolve_activation_dtype(QuantType.per_1x32, w_dtype, M=tokens, hidden_dtype=dtype)\n    metadata = _fm.get_2stage_cfgs(\n        _fm.get_padded_M(tokens),\n        model_dim,\n        inter_dim,\n        experts,\n        topk,\n        dtype,\n        q_dtype_a,\n        w_dtype,\n        QuantType.per_1x32,\n        use_g1u1=True,\n        activation=ActivationType.Silu,\n        doweight_stage1=False,\n        hidden_pad=0,\n        intermediate_pad=intermediate_pad,\n        gate_mode=GateMode.SEPARATED,\n        opus_weights_shuffled=True,\n        input_dtype=dtype,\n    )\n    if (\n        metadata.block_m != _BLOCK_M\n        or metadata.run_1stage\n        or getattr(metadata.stage1, \"func\", None) is not _fm._flydsl_stage1_wrapper\n        or getattr(metadata.stage2, \"func\", None) is not _fm._flydsl_stage2_wrapper\n        or metadata.flat\n        or metadata.output_aux\n        or metadata.full_impl is not None\n        or metadata.fuse_quant\n        or metadata.skip_inter_quant\n        or not metadata.prequant\n        or _fm._is_mxfp4_inline_sort(metadata)\n        or q_dtype_a != w_dtype\n    ):\n        return None\n    # a copy: aiter caches the config it returns and shares it between calls\n    metadata = dataclasses.replace(\n        metadata,\n        fuse_quant=\"fp4\",\n        stage1=_renamed(metadata.stage1, _STAGE1_KERNEL),\n        stage2=_renamed(metadata.stage2, _STAGE2_KERNEL),\n    )\n    tile_n = _fm._get_flydsl_moe_kernels().get_flydsl_kernel_params(_STAGE1_KERNEL)[\"tile_n\"]\n    n_tiles = triton.cdiv(inter_dim - intermediate_pad, tile_n)\n    m_blocks = (tokens * topk + experts * _BLOCK_M - topk + _BLOCK_M - 1) // _BLOCK_M\n    return metadata, m_blocks, (n_tiles * m_blocks // _XCDS) // n_tiles\n\n\ndef run(\n    *,\n    hidden_states,\n    router_weight,\n    shared_gate_weight,\n    w1,\n    w1_scale,\n    w2,\n    w2_scale,\n    topk,\n    intermediate_pad,\n    out,\n):\n    weights, ids = router.route(hidden_states, router_weight, shared_gate_weight, topk)\n    w1v, w2v = _preshuffled(w1), _preshuffled(w2)\n    experts, model_dim, inter_dim = _fm.get_inter_dim(w1v.shape, w2v.shape)\n    plan = _plan(\n        hidden_states.shape[0],\n        ids.shape[1],\n        experts,\n        model_dim,\n        inter_dim,\n        w1v.dtype,\n        hidden_states.dtype,\n        intermediate_pad,\n    )\n    if plan is None:\n        raise ValueError(\n            \"aiter here does not run this call as the two-stage FlyDSL pipeline this kernel reproduces\"\n        )\n    metadata, m_blocks, run_len = plan\n    sorted_ids, sorted_weights, sorted_expert_ids, num_valid_ids = _sort_routes(\n        ids, weights, experts, m_blocks, run_len\n    )\n    # reduce mode: stage 2 writes out itself, so the sort hands no buffer on\n    moe_buf = torch.empty((0, 0), dtype=out.dtype, device=out.device)\n    _fm.fused_moe_2stages(\n        hidden_states,\n        w1v,\n        w2v,\n        ids.shape[1],\n        sorted_ids,\n        sorted_weights,\n        sorted_expert_ids,\n        num_valid_ids,\n        moe_buf,\n        isG1U1=True,\n        block_size_M=_BLOCK_M,\n        activation=ActivationType.Silu,\n        quant_type=QuantType.per_1x32,\n        q_dtype_a=w1v.dtype,\n        q_dtype_w=w1v.dtype,\n        w1_scale=w1_scale.view(torch.uint8),\n        w2_scale=w2_scale.view(torch.uint8),\n        intermediate_pad=intermediate_pad,\n        gate_mode=GateMode.SEPARATED,\n        _metadata_transform=lambda _: metadata,\n        output=out,\n        _stage2_override=_stage2_fp8_rows,\n        routing_num_experts=experts,\n    )\n"
+      },
+      {
+        "path": "router.py",
+        "content": "\"\"\"The router of a Qwen2-MoE block with its shared expert fused in as the last slot: one bf16 GEMM of the tokens\nagainst the router weight with the shared gate appended, then per token one wave takes the top-k bf16 logits (a tie to\nthe lower expert) weighed by their softmax, and the shared slot weighed by the sigmoid of the gate's logit.\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _select(\n    logit_ptr, ids_ptr, wts_ptr, E: tl.constexpr, W: tl.constexpr, TOPK: tl.constexpr, SLOTS: tl.constexpr\n):\n    \"\"\"Program r: row r's top-k of its bf16 logits and their softmax, then the shared slot (column E) at the sigmoid\n    of its gate.\"\"\"\n    r = tl.program_id(0)\n    cols = tl.arange(0, E)\n    row = logit_ptr + r * W\n    bits = tl.load(row + cols).to(tl.int16, bitcast=True).to(tl.int32)\n    gate = tl.load(row + E).to(tl.float32)\n    # a bf16's bits in signed order: negative values' magnitude bits flipped\n    order = tl.where(bits < 0, bits ^ 0x7FFF, bits)\n    key = (order << 16) | (E - 1 - cols)\n    slot = tl.arange(0, SLOTS)\n    sel = tl.full([SLOTS], float(\"-inf\"), tl.float32)\n    ids = tl.zeros([SLOTS], tl.int32)\n    for i in tl.static_range(TOPK):\n        k = tl.max(key, axis=0)\n        key = tl.where(key == k, -2147483648, key)\n        o = k >> 16\n        b = tl.where(o < 0, o ^ 0x7FFF, o)\n        logit = ((b & 0xFFFF) << 16).to(tl.float32, bitcast=True)\n        sel = tl.where(slot == i, logit, sel)\n        ids = tl.where(slot == i, E - 1 - (k & 0xFFFF), ids)\n    p = tl.exp(sel - tl.max(sel, axis=0))\n    p = p / tl.sum(p, axis=0)\n    p = tl.where(slot == TOPK, tl.sigmoid(gate), p)\n    ids = tl.where(slot == TOPK, E, ids)\n    keep = slot <= TOPK\n    tl.store(ids_ptr + r * (TOPK + 1) + slot, ids, mask=keep)\n    tl.store(wts_ptr + r * (TOPK + 1) + slot, p, mask=keep)\n\n\n_GATE_COLS = 16  # copies of the gate's row, so the logits' row pitch stays a multiple of 16 bytes\n\n\ndef route(hidden_states, router_weight, shared_gate_weight, topk):\n    \"\"\"(weights float32, ids int32), (n_tokens, topk + 1): the routed experts, then the shared one (slot E).\"\"\"\n    m, d = hidden_states.shape\n    e = router_weight.shape[0]\n    dev = hidden_states.device\n    weight = torch.cat([router_weight, shared_gate_weight.expand(_GATE_COLS, d)], dim=0)\n    logits = torch.mm(hidden_states, weight.t())\n    ids = torch.empty((m, topk + 1), dtype=torch.int32, device=dev)\n    weights = torch.empty((m, topk + 1), dtype=torch.float32, device=dev)\n    _select[(m,)](\n        logits, ids, weights, e, e + _GATE_COLS, topk, triton.next_power_of_2(topk + 1), num_warps=1\n    )\n    return weights, ids\n"
+      }
+    ]
+  }
+}
