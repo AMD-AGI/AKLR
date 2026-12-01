@@ -6,16 +6,17 @@
   "zh": "端到端性能"
  },
  "path": "index.html",
- "updated_at": "2026-11-27T07:24:05Z",
+ "updated_at": "2026-12-01T04:50:51Z",
  "last_run": {
-  "run_id": "45935411878",
-  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-  "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+  "run_id": "46562658605",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+  "commit": "83b8af302b8819957c42e8798547677375dcacef",
   "ref": "refs/heads/main",
-  "event": "workflow_dispatch"
+  "event": "schedule"
  },
- "targets": 5,
+ "targets": 7,
  "status_counts": {
-  "ok": 5
+  "ok": 3,
+  "failed": 4
  }
 }

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated_at": "2026-11-27T07:24:05Z",
+ "updated_at": "2026-12-01T04:50:51Z",
  "groups": {
   "glm52-fp4/mi355x/sglang": {
    "key": "glm52-fp4/mi355x/sglang",
@@ -15,18 +15,18 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "b2260748de52c7300d74e66148951b2f8057ba8fcaddfb695d476ce5f8f50283",
+   "run_key": "34a3857be0353479c685b5876d098d3e9a3052eb73b630000756eb85440671e6",
    "complete": true,
    "status": "ok",
    "matched": 5,
    "expected": 5,
-   "tput_geomean_ratio": 1.1245612189947658,
-   "min_ratio": 1.0393879662005645,
-   "max_ratio": 1.2159723118893442,
-   "measured_at": "2026-11-27T04:20:02Z",
-   "aklr_sha": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
-   "run_id": "45935411878",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
+   "tput_geomean_ratio": 1.1259322540710965,
+   "min_ratio": 1.0394749443179963,
+   "max_ratio": 1.2090975728237952,
+   "measured_at": "2026-12-01T03:22:28Z",
+   "aklr_sha": "83b8af302b8819957c42e8798547677375dcacef",
+   "run_id": "46562658605",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
    "error": null,
    "gpus": 8,
    "image": "lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5",
@@ -34,11 +34,11 @@
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "45935411878",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-    "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
     "ref": "refs/heads/main",
-    "event": "workflow_dispatch"
+    "event": "schedule"
    }
   },
   "glm52-fp8/mi355x/sglang": {
@@ -54,18 +54,18 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "e1ff34810a8f70a71a87cc87c442e6dc6e9b5ce0bcde0cde4c74d0a06e7bc39d",
+   "run_key": "4003aced55f050d44387b691dcb274bf7ea43b49f2b57142571cdc95762f2905",
    "complete": true,
    "status": "ok",
    "matched": 5,
    "expected": 5,
-   "tput_geomean_ratio": 1.1786953217554008,
-   "min_ratio": 1.0347422268089534,
-   "max_ratio": 1.2913632573995593,
-   "measured_at": "2026-11-27T05:06:25Z",
-   "aklr_sha": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
-   "run_id": "45935411878",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
+   "tput_geomean_ratio": 1.200896159860766,
+   "min_ratio": 1.1185676632202537,
+   "max_ratio": 1.296256528416535,
+   "measured_at": "2026-12-01T04:07:58Z",
+   "aklr_sha": "83b8af302b8819957c42e8798547677375dcacef",
+   "run_id": "46562658605",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
    "error": null,
    "gpus": 8,
    "image": "lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5",
@@ -73,11 +73,11 @@
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "45935411878",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-    "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
     "ref": "refs/heads/main",
-    "event": "workflow_dispatch"
+    "event": "schedule"
    }
   },
   "musespark-fp4/mi355x/vllm": {
@@ -93,18 +93,18 @@
    "framework": {
     "id": "vllm"
    },
-   "run_key": "2dc73a3274b04b89caa17197303c66eb1edbd08a589718d5c00a8b666edb594a",
+   "run_key": "34a1c4c68e4ec397675461fe8648faf6e0e36ef2d0378be7e74cfa7c352c1226",
    "complete": true,
    "status": "ok",
    "matched": 5,
    "expected": 5,
-   "tput_geomean_ratio": 1.0917942878332692,
-   "min_ratio": 0.9774146400423217,
-   "max_ratio": 1.188858955099125,
-   "measured_at": "2026-11-27T05:47:37Z",
-   "aklr_sha": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
-   "run_id": "45935411878",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
+   "tput_geomean_ratio": 1.069607983887413,
+   "min_ratio": 0.974411711365906,
+   "max_ratio": 1.1906102264971687,
+   "measured_at": "2026-12-01T04:49:08Z",
+   "aklr_sha": "83b8af302b8819957c42e8798547677375dcacef",
+   "run_id": "46562658605",
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
    "error": null,
    "gpus": 8,
    "image": "vllm/vllm-openai-rocm:v0.34.0-rocm100@sha256:3cb773d23f063afa86291ef75773cdd486154ddea94c213300f4ed7cc42b7af1",
@@ -112,11 +112,11 @@
    "gpu": "AMD Instinct MI355X",
    "report": true,
    "source": {
-    "run_id": "45935411878",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-    "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
     "ref": "refs/heads/main",
-    "event": "workflow_dispatch"
+    "event": "schedule"
    }
   },
   "dsv41flash-fp4/mi355x/sglang": {
@@ -132,30 +132,30 @@
    "framework": {
     "id": "sglang"
    },
-   "run_key": "7d529e2905272359ff239438b47d310d4822e4ae9ca3a1ac7ca1e0f9c59e25fd",
-   "complete": true,
-   "status": "ok",
-   "matched": 2,
-   "expected": 2,
-   "tput_geomean_ratio": 1.0024565248569834,
-   "min_ratio": 0.9974602805958994,
-   "max_ratio": 1.0074777951338416,
-   "measured_at": "2026-11-27T06:15:32Z",
-   "aklr_sha": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
-   "run_id": "45935411878",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-   "error": null,
+   "run_key": "7428c80bd72d0476240a5c3e1adb0613be1b2776ebe50914d62575ab48862e38",
+   "complete": false,
+   "status": "failed",
+   "matched": 0,
+   "expected": null,
+   "tput_geomean_ratio": null,
+   "min_ratio": null,
+   "max_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+   "error": "the sweep saved no results",
    "gpus": 2,
-   "image": "lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5",
-   "host": "smci355-ccs-aus-m14-09",
-   "gpu": "AMD Instinct MI355X",
-   "report": true,
+   "image": null,
+   "host": null,
+   "gpu": null,
+   "report": false,
    "source": {
-    "run_id": "45935411878",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-    "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
     "ref": "refs/heads/main",
-    "event": "workflow_dispatch"
+    "event": "schedule"
    }
   },
   "dsv41flash-fp4/mi355x/vllm": {
@@ -171,30 +171,108 @@
    "framework": {
     "id": "vllm"
    },
-   "run_key": "3e87c144783be84e0b076320b4b38a2a4ba067746ab6ad876f214fc0346a5cbd",
-   "complete": true,
-   "status": "ok",
-   "matched": 2,
-   "expected": 2,
-   "tput_geomean_ratio": 0.9999604291415303,
-   "min_ratio": 0.9902024092632529,
-   "max_ratio": 1.0098146101188457,
-   "measured_at": "2026-11-27T07:21:00Z",
-   "aklr_sha": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
-   "run_id": "45935411878",
-   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-   "error": null,
+   "run_key": "581e321510c33bd6c49bf565f625ee5ed0dca6292542f77149a79c51d882bbef",
+   "complete": false,
+   "status": "failed",
+   "matched": 0,
+   "expected": null,
+   "tput_geomean_ratio": null,
+   "min_ratio": null,
+   "max_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+   "error": "the sweep saved no results",
    "gpus": 2,
-   "image": "vllm/vllm-openai-rocm:v0.34.0-rocm100@sha256:3cb773d23f063afa86291ef75773cdd486154ddea94c213300f4ed7cc42b7af1",
-   "host": "smci355-ccs-aus-m14-09",
-   "gpu": "AMD Instinct MI355X",
-   "report": true,
+   "image": null,
+   "host": null,
+   "gpu": null,
+   "report": false,
    "source": {
-    "run_id": "45935411878",
-    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/45935411878",
-    "commit": "e967fa1f7f9641d91bda3caaf41a78ff88c4d3ed",
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
     "ref": "refs/heads/main",
-    "event": "workflow_dispatch"
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/vllm": {
+   "key": "kimik3-fp4/mi355x/vllm",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "conductor-mi355x"
+   },
+   "framework": {
+    "id": "vllm"
+   },
+   "run_key": "7752cf597923c531c26952a8fc4193662b3e2cdbec3401e20367613dea5aed6e",
+   "complete": false,
+   "status": "failed",
+   "matched": 0,
+   "expected": null,
+   "tput_geomean_ratio": null,
+   "min_ratio": null,
+   "max_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "host": null,
+   "gpu": null,
+   "report": false,
+   "source": {
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
+    "ref": "refs/heads/main",
+    "event": "schedule"
+   }
+  },
+  "kimik3-fp4/mi355x/sglang": {
+   "key": "kimik3-fp4/mi355x/sglang",
+   "model": {
+    "id": "kimik3-fp4",
+    "display_name": "Kimi-K3 MXFP4"
+   },
+   "target": {
+    "id": "mi355x",
+    "runner_label": "conductor-mi355x"
+   },
+   "framework": {
+    "id": "sglang"
+   },
+   "run_key": "fbde1d07837f337c12f235be1d624050f9466684bda0206d5c01cb64b02de8bf",
+   "complete": false,
+   "status": "failed",
+   "matched": 0,
+   "expected": null,
+   "tput_geomean_ratio": null,
+   "min_ratio": null,
+   "max_ratio": null,
+   "measured_at": null,
+   "aklr_sha": null,
+   "run_id": null,
+   "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+   "error": "the sweep saved no results",
+   "gpus": 8,
+   "image": null,
+   "host": null,
+   "gpu": null,
+   "report": false,
+   "source": {
+    "run_id": "46562658605",
+    "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/46562658605",
+    "commit": "83b8af302b8819957c42e8798547677375dcacef",
+    "ref": "refs/heads/main",
+    "event": "schedule"
    }
   }
  }
