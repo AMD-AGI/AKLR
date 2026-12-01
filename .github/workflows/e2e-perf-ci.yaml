@@ -52,12 +52,14 @@ concurrency:
   # queued AgentX run. The GPU runner still runs one job at a time. Ignored PR events and refused manual
   # runs must not replace a requested run either. The allowlist here must match
   # benchmarks/perf/allowlist.yaml (a test checks it); the plan job still authorizes against main's.
+  # ci:priority-high only means something on SaFE: on aklr-gpu, adding it must not restart a sweep.
   group: >-
     ${{ github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
         (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high') &&
+         github.event.label.name == 'ci:priority-high' &&
+         (vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe') &&
         format('e2e-perf-pr-{0}', github.event.pull_request.number) ||
         github.event_name == 'pull_request' && format('e2e-perf-ignored-{0}', github.run_id) ||
         github.event_name == 'workflow_dispatch' &&
@@ -66,8 +68,8 @@ concurrency:
                    github.triggering_actor)) &&
         format('e2e-perf-refused-{0}', github.run_id) ||
         'e2e-perf' }}
-  # A new commit on a labeled PR, or ci:priority-high added to it, supersedes its running e2e run;
-  # ignored PR events have a group of their own, and scheduled and manual runs still queue.
+  # A new commit on a labeled PR, or ci:priority-high added to it on SaFE, supersedes its running e2e
+  # run; ignored PR events have a group of their own, and scheduled and manual runs still queue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -96,7 +98,8 @@ jobs:
        (github.event.pull_request.head.repo.full_name == github.repository &&
         contains(github.event.pull_request.labels.*.name, 'ci:e2e-perf-mi355x') &&
         (github.event.action != 'labeled' || github.event.label.name == 'ci:e2e-perf-mi355x' ||
-         github.event.label.name == 'ci:priority-high')))
+         github.event.label.name == 'ci:priority-high' &&
+         (vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -166,7 +169,8 @@ jobs:
           ALLOWLIST: ${{ github.event_name != 'schedule' && 'allowlist.yaml' || '' }}
         run: |
           python3 -m e2e_perf plan --models "$MODELS" --frameworks "$FRAMEWORKS" \
-            --commit "$GITHUB_SHA" --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
+            --commit "$GITHUB_SHA" --gpu-runner "$E2E_GPU_RUNNER" \
+            --latest "$RUNNER_TEMP/latest.json" ${FORCE:+--force} \
             ${PR_COMMENTS:+--pr-comments "$RUNNER_TEMP/$PR_COMMENTS"} \
             ${MANUAL_ACTOR:+--manual-actor "$MANUAL_ACTOR" --manual-ref "$GITHUB_REF"} \
             ${ALLOWLIST:+--allowlist "$RUNNER_TEMP/$ALLOWLIST"} \
@@ -236,6 +240,7 @@ jobs:
           plan=$RUNNER_TEMP/plan/$E2E_GROUP
           {
             echo "IMAGE=$(jq -er '.image.run' "$plan/plan.json")"
+            echo "E2E_AITER=$(jq -er '.recipe.aiter // "image"' "$plan/plan.json")"
             echo "E2E_HF_HUB=$HF_HUB_DIR"
             echo "E2E_PLAN=$(base64 -w0 "$plan/plan.json")"
             echo "E2E_EXECUTION=$(base64 -w0 "$plan/execution.json")"
@@ -254,9 +259,11 @@ jobs:
           # TIMEOUT_MINUTES limits the pod's sweep; SAFE_TIMEOUT_MINUTES the workload, its wait for a node included.
           TIMEOUT_MINUTES: 960
           SAFE_TIMEOUT_MINUTES: 1080
-          # DeepSeek-V4.1-Flash keeps its 189 GiB engram table in host memory once per rank, past 512Gi.
-          SAFE_MEMORY: 1Ti
-          PASS_ENV: GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_HF_HUB E2E_PLAN E2E_EXECUTION
+          # DeepSeek-V4.1-Flash keeps its 189 GiB engram table in host memory once per rank, past 512Gi;
+          # Kimi-K3 on vLLM pins 8 x 224.875 GB (1.64 TiB) of KV offload in host memory.
+          SAFE_MEMORY: 1946Gi
+          PASS_ENV: >-
+            GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_AITER E2E_HF_HUB E2E_PLAN E2E_EXECUTION
         run: |
           set -euo pipefail
           state=$(mktemp -d)
@@ -271,14 +278,20 @@ jobs:
           [[ -z $(git status --porcelain --untracked-files=all) ]] || dirty=true
           export AKLR_SOURCE_DIRTY=$dirty AKLR_EXECUTION_FILE=$state/execution.json \
             HF_HUB_CACHE=$E2E_HF_HUB HF_HUB_OFFLINE=1
-          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" 2>&1 | tee "$out/install.log"
+          scripts/install_aklr.sh "$state/cache" "$FRAMEWORK_ID" "$E2E_AITER" 2>&1 | tee "$out/install.log"
           set -a; . "$state/cache/aklr.env"; set +a
           code=0
           (cd benchmarks/perf && python3 -m e2e_perf sweep --in-container --plan "$state/plan.json" \
             --work "$state/work" --out "$out" --run-id "$GITHUB_RUN_ID") || code=$?
-          # The reports return through the pod's log, which the node rotates past about 10 MiB.
-          find "$out" -name '*.log' -size +2M -print0 | while IFS= read -r -d '' log; do
-            tail -c 2M "$log" > "$log.tail" && mv "$log.tail" "$log"
+          # The reports return through the pod's log, which the node rotates past about 10 MiB: past
+          # 4 MiB compressed (5.4 MiB in the log), the logs keep shorter tails and the results stay whole.
+          for cap in 2097152 524288 131072 0; do
+            find "$out" -name '*.log' -size +"$cap"c -print0 | while IFS= read -r -d '' log; do
+              tail -c "$cap" "$log" > "$log.tail" && mv "$log.tail" "$log"
+            done
+            size=$(tar -czf - -C "$out" . | wc -c)
+            (( size > 4194304 )) || break
+            echo "::warning::The reports are $size bytes compressed; the logs keep shorter tails"
           done
           exit "$code"
       - name: Delete the SaFE workload

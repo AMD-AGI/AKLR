@@ -144,6 +144,7 @@ python3 -m e2e_perf report \
 | `plan` | `--config` | 自定义 YAML 路径；默认使用本目录的 `e2e.yaml` |
 | `plan` | `--models` / `--frameworks` | 逗号分隔的 ID，或 `all`（默认） |
 | `plan` | `--commit` | 必填，要测量的 AKLR commit；计入 run key |
+| `plan` | `--gpu-runner` | `aklr-gpu`（默认）或 `aklr-safe`，负责测量的后端；计入 run key |
 | `plan` | `--latest` | `site-data` 的 `e2e/latest.json`；文件不存在或为空视为尚无已发布结果 |
 | `plan` | `--force` | 测量所有选中的组，不跳过任何组 |
 | `plan` | `--run-id` | 默认取 `$GITHUB_RUN_ID`，否则为 `local` |
@@ -255,7 +256,7 @@ models:
 | `runtime` | `ready_timeout_s`、`poll_s`、`point_timeout_s` |
 | `notes` | 命令来源及所做的修改 |
 
-recipe、权重、workload 或客户端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
+recipe、权重、workload、客户端或 GPU 后端的任何改动都会改变该组的 run key，下一次定时运行会重新测量它。
 
 ## 4. 仓库设置
 

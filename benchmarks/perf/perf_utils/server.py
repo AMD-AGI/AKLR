@@ -13,6 +13,12 @@ import time
 import urllib.error
 import urllib.request
 
+# The runner's settings that change how the server runs, over the image's defaults: published as they are.
+TUNING_ENV = (
+    # The SaFE pod turns this off: the image's default binds CPUs the pod lacks.
+    "SGLANG_SET_CPU_AFFINITY",
+)
+
 INFRA_ENV = (
     "PATH",
     "HOME",
@@ -45,8 +51,7 @@ INFRA_ENV = (
     "FLYDSL_AUTOTUNE_CACHE_DIR",
     "TRITON_CACHE_DIR",
     "AKLR_KERNEL_CACHE_DIR",
-    # The SaFE pod turns this off: the image's default binds CPUs the pod lacks.
-    "SGLANG_SET_CPU_AFFINITY",
+    *TUNING_ENV,
 )
 
 

@@ -133,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             models=args.model,
             frameworks=framework,
             commit=args.commit,
+            gpu_runner="aklr-gpu",
             latest=args.latest,
             force=args.force,
             out=root / "plan",

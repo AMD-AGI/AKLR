@@ -10,6 +10,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from perf_utils.server import TUNING_ENV
+
 ROOT = Path(__file__).resolve().parents[3]
 STACK = ROOT / "stack.json"
 KEYS = {"sglang": "sglang_image", "vllm": "vllm_image"}
@@ -156,4 +158,7 @@ def execution_identity(serving: dict) -> tuple[dict, dict[str, str]]:
     identity = verify_image(serving["image"]["run"], inspection)
     defaults = image_environment(inspection)
     identity["server_environment"] = image_environment_evidence(defaults)
+    identity["server_environment"]["overrides"] = {
+        name: os.environ[name] for name in TUNING_ENV if name in os.environ
+    }
     return identity, defaults

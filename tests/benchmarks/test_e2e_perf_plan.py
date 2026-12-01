@@ -84,6 +84,7 @@ def test_only_the_changed_group_runs(tmp_path):
     "change",
     [
         {"aklr_sha": "d" * 40},
+        {"gpu_runner": "aklr-safe"},
         {"image": "example.invalid/x@sha256:" + "e" * 64},
         {"recipe": {"launch": {"command": ["other"]}}},
         {"workloads": [{"id": "8k1k", "isl": 4096}]},
@@ -95,6 +96,7 @@ def test_only_the_changed_group_runs(tmp_path):
 def test_run_key_changes_with_every_input(change):
     base = {
         "aklr_sha": COMMIT,
+        "gpu_runner": "aklr-gpu",
         "image": "example.invalid/x@sha256:" + "a" * 64,
         "recipe": {"launch": {"command": ["sglang"]}},
         "workloads": [{"id": "8k1k", "isl": 8192}],
@@ -258,8 +260,13 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     gate = workflow["jobs"]["plan"]["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("'ci:e2e-perf-mi355x'") == 2
-    assert "github.event.label.name == 'ci:priority-high'" in gate
-    assert "github.event.label.name == 'ci:priority-high'" in workflow["concurrency"]["group"]
+    # ci:priority-high restarts a run only on SaFE, the backend with priorities.
+    priority = (
+        "github.event.label.name == 'ci:priority-high' && "
+        "(vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe'"
+    )
+    assert priority in " ".join(gate.split())
+    assert priority in " ".join(workflow["concurrency"]["group"].split())
     assert "'ci:priority-high') && 'high'" in workflow["env"]["AKLR_GPU_PRIORITY"]
     assert workflow["jobs"]["plan"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     steps = workflow["jobs"]["plan"]["steps"]
