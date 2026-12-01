@@ -12,10 +12,13 @@ returns them. Anything else goes to sglang's patch and aiter unchanged. AKLR_DSV
 from __future__ import annotations
 
 import functools
-import os
+import logging
 from contextvars import ContextVar
 
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers import switch
+
+_LOGGER = logging.getLogger(__name__)
 
 ENV_SORT_QUANT = "AKLR_DSV4_SORT_QUANT"
 _N_COLS = 5120
@@ -31,18 +34,30 @@ _emitted: ContextVar = ContextVar("aklr_dsv4_sort_quant_out", default=None)
 
 @functools.cache
 def _install():
-    import aiter.fused_moe as fm
+    """Wrap the three aiter functions this route steps between, or leave them alone.
+
+    An aiter without them is an aiter this route cannot step into, and SGLang's own patch of the
+    same three returns quietly in that case: taking the module globals apart first would abort
+    every ``AiterRunnerCore`` the process builds, this model's and every other's."""
     import torch
-    from aiter import dtypes
 
     from aklr.plugins.sglang.layers.moe_topk.dsv4_sort_quant import sort_quant
 
-    inner_fused, inner_sort, inner_quant = (
-        fm.fused_moe,
-        fm._moe_sorting_impl,
-        fm.fused_dynamic_mxfp8_quant_moe_sort,
-    )
+    try:
+        import aiter.fused_moe as fm
+        from aiter import dtypes
 
+        inner_fused = fm.fused_moe
+        inner_sort = fm._moe_sorting_impl
+        inner_quant = fm.fused_dynamic_mxfp8_quant_moe_sort
+    except (ImportError, AttributeError) as error:
+        _LOGGER.info("DeepSeek-V4.1's fused sort and quant not installed: %s", error)
+        return
+
+    # SGLang asks aiter's fused_moe for its parameters to learn whether this build takes no_combine
+    # and output, and caches the answer for the process. A wrapper of its own shape would answer no
+    # for every model on this runner, so the wrapper carries the signature it wraps.
+    @functools.wraps(inner_fused)
     def fused_moe(hidden_states, w1, w2, topk_weight, topk_ids, *args, **kwargs):
         take = (
             kwargs.get("quant_type") == fm.QuantType.per_1x32
@@ -167,6 +182,6 @@ def _install():
 def _apply_small_sort_patch(orig):
     """sglang's patch, then DeepSeek-V4.1's fused sort + quant around it (once per process)."""
     out = orig()
-    if os.environ.get(ENV_SORT_QUANT, "1") == "1":
+    if switch(ENV_SORT_QUANT, "0", "1") == "1":
         _install()
     return out

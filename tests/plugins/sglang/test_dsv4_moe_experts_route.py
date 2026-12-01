@@ -33,7 +33,19 @@ def route():
 
 
 @pytest.fixture
-def asked(monkeypatch):
+def serving(monkeypatch):
+    """A server that asks for no batch-invariant results, as the route reads it."""
+    context = pytest.importorskip("sglang.srt.runtime_context")
+    monkeypatch.setattr(
+        context,
+        "get_exec",
+        lambda: SimpleNamespace(deterministic=SimpleNamespace(enable_deterministic_inference=False)),
+    )
+    return context
+
+
+@pytest.fixture
+def asked(monkeypatch, serving):
     """SGLang hands aiter gate and up interleaved only on gfx95; the op's calls, which a machine
     without one cannot make, are recorded instead."""
     utils = pytest.importorskip("sglang.srt.utils")
@@ -96,4 +108,71 @@ def test_the_route_reaches_the_op_at_this_models_shape(route, asked):
 def test_another_models_moe_stays_on_sglang(route, asked, hidden, n_experts, topk):
     taken = route(*call(hidden=hidden, n_experts=n_experts, topk=topk), {})
     assert taken is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
+
+
+def test_deterministic_inference_keeps_this_moe_on_sglang(route, asked, serving, monkeypatch):
+    """The op sums the top-k in the order its kernel reaches them, and a row count can change that,
+    so a server asking for batch-invariant results is one this route leaves alone."""
+    monkeypatch.setattr(
+        serving,
+        "get_exec",
+        lambda: SimpleNamespace(deterministic=SimpleNamespace(enable_deterministic_inference=True)),
+    )
+    assert route(*call(), {}) is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
+
+
+def test_the_switch_turns_the_route_off(route, asked, monkeypatch):
+    monkeypatch.setenv(experts.ENV_MOE_EXPERTS, "0")
+    assert route(*call(), {}) is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
+
+
+def test_a_value_the_switch_does_not_have_is_an_error(route, asked, monkeypatch):
+    """Read as "on", a typo would serve a path nobody asked for; read as "off" it would hide the
+    route. It is neither."""
+    monkeypatch.setenv(experts.ENV_MOE_EXPERTS, "yes")
+    with pytest.raises(ValueError, match=experts.ENV_MOE_EXPERTS):
+        route(*call(), {})
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("expert_mask", True),
+        ("b13", True),
+        ("b2", True),
+        ("a13_scale", True),
+        ("a2_scale", True),
+        ("hidden_pad", 64),
+        ("fused_moe_kwargs", {"anything": 1}),
+        ("swiglu_limit", 0.0),
+        ("fp8_activations", False),
+    ],
+    ids=lambda v: str(v),
+)
+def test_a_call_the_op_does_not_take_stays_on_sglang(route, asked, field, value):
+    """Every field of the runner's quant info that puts the call outside what the op computes."""
+    import torch
+
+    core, runner_input, quant_info = call()
+    setattr(quant_info, field, torch.empty(0) if value is True else value)
+    assert route(core, runner_input, quant_info, {}) is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
+
+
+@pytest.mark.parametrize("field", ["a1_scale", "num_local_tokens", "output", "output_dtype"], ids=lambda v: v)
+def test_a_runner_input_the_op_does_not_take_stays_on_sglang(route, asked, field):
+    import torch
+
+    core, runner_input, quant_info = call()
+    setattr(runner_input, field, torch.empty(0))
+    assert route(core, runner_input, quant_info, {}) is FallbackReason.OUT_OF_CONTRACT
+    assert asked == []
+
+
+def test_sglangs_own_hooks_keep_the_call(route, asked):
+    core, runner_input, quant_info = call()
+    assert route(core, runner_input, quant_info, {}, hooks=object()) is (FallbackReason.OUT_OF_CONTRACT)
     assert asked == []

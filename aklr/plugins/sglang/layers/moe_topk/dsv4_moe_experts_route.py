@@ -21,35 +21,35 @@ column's gate and up are zero, so SwiGLU gives zero, and w2's padded column is z
 every padded column adds zero to the result. The op computes them, which aiter does not; the
 schema's measurements decide whether it still pays at a row count.
 
-With ``AKLR_AITER_PLUGIN=1`` on an AITER that has the plugin, aiter's own call offers the same op
-to AKLR, so the route stands back and lets it. ``AKLR_DSV4_MOE_EXPERTS=0`` turns the route off.
+An AITER with the plugin offers the same op to AKLR from its own side, but not for this call:
+SGLang pads this model's intermediate size and names the activation dtype, and the provider's
+selector declines a call with either (``aiter/provider/fused_moe/selector.py``). Standing back
+there would leave the call to aiter alone, so the route takes it whether or not the plugin is
+installed; a call it declines still reaches aiter, and the selector with it.
+
+Deterministic inference asks for a fixed order of the top-k sums, which this op's is not, so the
+route declines there as the provider's selector and the model's other ops do.
+``AKLR_DSV4_MOE_EXPERTS=0`` turns the route off.
 """
 
 from __future__ import annotations
 
-import functools
-import os
-
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers import switch
 
 __all__ = ["ENV_MOE_EXPERTS"]
 
 ENV_MOE_EXPERTS = "AKLR_DSV4_MOE_EXPERTS"
 
 
-@functools.cache
-def _aiter_serves_its_own() -> bool:
-    """Whether aiter asks AKLR about its own ops here: then this route must not take the call
-    twice."""
-    import importlib.util
+def _deterministic() -> bool:
+    """Whether the server was asked for batch-invariant results. The op sums the top-k in the
+    order its kernel reaches them, which a row count can change."""
+    from sglang.srt.runtime_context import get_exec
 
-    from aklr.core.platform.env import RuntimeEnv
-
-    if not RuntimeEnv().is_aiter_plugin_enabled:
-        return False
-    return importlib.util.find_spec("aiter.plugin") is not None
+    return bool(get_exec().deterministic.enable_deterministic_inference)
 
 
 def _drop_presort() -> None:
@@ -123,7 +123,7 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
     ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
-    if os.environ.get(ENV_MOE_EXPERTS, "1") != "1" or _aiter_serves_its_own():
+    if switch(ENV_MOE_EXPERTS, "0", "1") == "0" or _deterministic():
         return FallbackReason.OUT_OF_CONTRACT
     if _falls_back(self, runner_input, quant_info, hooks):
         return FallbackReason.OUT_OF_CONTRACT

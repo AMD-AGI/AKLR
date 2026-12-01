@@ -57,12 +57,16 @@ def _hc_boundary_partials(
     reduces them reads back from their shape. The gfx950 prefill kernel's rows and the boundary without a collapse stay on sglang."""
     import torch
     from sglang.kernels.ops.layernorm import mhc_boundary_hip as hip
+    from sglang.srt.runtime_context import get_exec
 
     m, _, h = residual.shape
     has_post = x is not None
     if (
         prefill
         or (prefill is None and hip._hc_boundary_use_prefill(m, has_post, pre_prev is not None, x))
+        # slice_width turns on the row count, and the norm that reduces the partials reads their
+        # shape: the same request in another batch would reduce over another grouping
+        or get_exec().deterministic.enable_deterministic_inference
         or pre_prev is None
         or y is None
         or m == 0

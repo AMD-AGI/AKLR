@@ -16,10 +16,9 @@ AKLR_DSV4_SPARSE_DECODE=0 turns it off; =bitwise keeps only the bitwise case."""
 
 from __future__ import annotations
 
-import os
-
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers import switch
 
 ENV_SPARSE_DECODE = "AKLR_DSV4_SPARSE_DECODE"
 # the model's inverse-RoPE frequencies, a buffer that outlives every step, by the address it keeps
@@ -77,7 +76,7 @@ def _aiter_sparse_decode_fwd(
     from aiter.ops.triton.attention.pa_decode_sparse import pa_decode_sparse
     from sglang.srt.layers.attention import hip_flash_mla as hfm
 
-    mode = os.environ.get(ENV_SPARSE_DECODE, "1")
+    mode = switch(ENV_SPARSE_DECODE, "0", "1", "bitwise")
     if mode == "0" or k_cache.dim() != 4 or k_cache.shape[2] != 1 or k_cache.shape[-1] != 584:
         return FallbackReason.OUT_OF_CONTRACT
     b, s, heads, d = q.shape
