@@ -87,3 +87,18 @@ models:
           gpu_count: 8
         runner_label: conductor-mi355x
         frameworks: [vllm, sglang]
+  qwen38next-fp4:
+    display_name: Qwen3.8-Flash-Next MXFP4
+    family: Qwen
+    weights:
+      repo: amd/Qwen3.8-Flash-Next-Quark-MXFP4-AttnFP8-PLEFP8
+      revision: bd6e49d9abfe0ce1da53a45593daaee83580035b
+    concurrency: [1, 8, 16, 48]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks: [sglang]
