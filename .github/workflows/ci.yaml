@@ -195,10 +195,41 @@ jobs:
             exit "$code"
           fi
 
+  # The unit tests need no GPU (tests/AGENTS.md), so they run here, beside code-lint, and the GPU jobs
+  # wait for both: a GPU node starts only for a change whose tests pass, and spends its time on validation.
+  # tests/plugins/sglang and tests/plugins/vllm import their engines, so they stay in those images.
+  unit-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TESTS: tests/core tests/plugins/aiter tests/benchmarks
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - *setup_python
+      - name: Install AKLR, CPU torch and the test tools
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e . numpy 'coverage[toml]==7.16.0' 'pytest-timeout==2.4.0' 'expecttest==0.3.0' pytest jsonschema
+      - name: Run unit tests (${{ env.TESTS }})
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/coverage_data_unit-test
+        run: |
+          # shellcheck disable=SC2086 # TESTS is a list of paths
+          python -m coverage run -m pytest -v $TESTS --timeout=600 --timeout-method=thread
+      - name: Upload coverage (coverage-unit-test)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-test
+          path: ${{ runner.temp }}/coverage_data_unit-test
+          if-no-files-found: warn
+
   # aiter-test: aklr/plugins/aiter timed against the baseline AITER, in aiter_image; beside it sglang-test and
   # vllm-test. No secrets and no actions/cache: they run the PR's code and kernels.
   aiter-test:
-    needs: code-lint
+    needs: [code-lint, unit-test]
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     # A full validation (no base: a force push, a replaced run, a dispatch) benches every schema.
@@ -207,7 +238,8 @@ jobs:
     env:
       TIMEOUT_MINUTES: 180
       IMAGE: ${{ needs.code-lint.outputs.aiter_image }}
-      TESTS: tests/core tests/plugins/aiter tests/benchmarks
+      # Its unit tests run in unit-test.
+      TESTS: ''
       AKLR_BASELINE_AITER: ${{ needs.code-lint.outputs.aiter }}
     steps:
       - &checkout_source
@@ -217,7 +249,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - &gpu_tests
-        name: Run unit tests (${{ env.TESTS }}) and validation on a GPU node
+        name: Run ${{ env.TESTS && format('unit tests ({0}) and ', env.TESTS) || '' }}validation on a GPU node
         shell: bash .github/scripts/gpu_job.sh {0}
         env:
           PASS_ENV: GITHUB_JOB TESTS VALIDATE BASE MEASURED_BY_BOT AKLR_BASELINE_AITER PLUGINS
@@ -272,32 +304,35 @@ jobs:
           fi
           echo '::endgroup::'
 
-          echo '::group::Enable coverage and test tools'
-          # Install coverage over any copy the image ships, so pip never has to uninstall it.
-          python3 -m pip install --ignore-installed 'coverage[toml]==7.16.0'
-          python3 -m pip install 'pytest-timeout==2.4.0' 'expecttest==0.3.0'
-          site_packages=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
-          echo 'import coverage; coverage.process_startup()' > "$site_packages/coverage_subprocess.pth"
-          export COVERAGE_FILE=$state/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml
-          echo '::endgroup::'
+          if [[ -n ${TESTS:-} ]]; then
+            echo '::group::Enable coverage and test tools'
+            # Install coverage over any copy the image ships, so pip never has to uninstall it.
+            python3 -m pip install --ignore-installed 'coverage[toml]==7.16.0'
+            python3 -m pip install 'pytest-timeout==2.4.0' 'expecttest==0.3.0'
+            site_packages=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+            echo 'import coverage; coverage.process_startup()' > "$site_packages/coverage_subprocess.pth"
+            export COVERAGE_FILE=$state/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml
+            echo '::endgroup::'
 
-          echo "::group::Run unit tests ($TESTS)"
-          tests=0
-          # shellcheck disable=SC2086 # TESTS is a list of paths
-          timeout -k 60s 45m python3 -m coverage run -m pytest -v $TESTS \
-            --timeout=600 --timeout-method=thread \
-            --junitxml="$reports/test-reports/aklr.xml" \
-            2>&1 | tee "$reports/test-reports/aklr.log" || tests=$?
-          echo '::endgroup::'
-          # The coverage of failed tests is reported too. From here on its tracer would skew the measurements.
-          unset COVERAGE_PROCESS_START
-          python3 -m coverage combine --append "$state"
-          cp "$COVERAGE_FILE" "$reports/coverage_data_$GITHUB_JOB"
-          [[ $tests == 0 ]] || { echo "::error::Unit tests failed (exit $tests)"; exit "$tests"; }
+            echo "::group::Run unit tests ($TESTS)"
+            tests=0
+            # shellcheck disable=SC2086 # TESTS is a list of paths
+            timeout -k 60s 45m python3 -m coverage run -m pytest -v $TESTS \
+              --timeout=600 --timeout-method=thread \
+              --junitxml="$reports/test-reports/aklr.xml" \
+              2>&1 | tee "$reports/test-reports/aklr.log" || tests=$?
+            echo '::endgroup::'
+            # The coverage of failed tests is reported too. From here on its tracer would skew the measurements.
+            unset COVERAGE_PROCESS_START
+            python3 -m coverage combine --append "$state"
+            cp "$COVERAGE_FILE" "$reports/coverage_data_$GITHUB_JOB"
+            [[ $tests == 0 ]] || { echo "::error::Unit tests failed (exit $tests)"; exit "$tests"; }
+          fi
 
           [[ ${VALIDATE:-} == true ]] || exit 0
           # The exit code is the conclusion; report.md's first line says which failure.
-          flags=(${BASE:+--base "$BASE"})
+          # code-lint's audit gate already audited this commit: the GPU node runs the bench alone.
+          flags=(--validators bench ${BASE:+--base "$BASE"})
           [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
           if [[ -n ${AKLR_BASELINE_AITER:-} ]]; then
             echo '::group::Validate aklr/plugins/aiter'
@@ -355,7 +390,7 @@ jobs:
   # sglang's own code; aklr/plugins/aiter is built and checked only, its timing being aiter-test's.
   # aklr/plugins/vllm is vllm-test's.
   sglang-test:
-    needs: code-lint
+    needs: [code-lint, unit-test]
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
@@ -384,7 +419,7 @@ jobs:
   # vllm-test: the vllm image as it ships, AKLR alone installed. aklr/plugins/vllm is timed in it;
   # aklr/plugins/aiter is built and checked only, as in sglang-test.
   vllm-test:
-    needs: code-lint
+    needs: [code-lint, unit-test]
     if: needs.code-lint.outputs.gpu_enabled == 'true'
     runs-on: ${{ needs.code-lint.outputs.gpu_runner }}
     timeout-minutes: 480
@@ -404,7 +439,7 @@ jobs:
       - *upload_check
 
   coverage-report:
-    needs: [code-lint, aiter-test, sglang-test, vllm-test]
+    needs: [code-lint, unit-test, aiter-test, sglang-test, vllm-test]
     # The required check: always runs, since a skipped job would satisfy one on its own.
     if: always()
     runs-on: ubuntu-latest
@@ -488,10 +523,12 @@ jobs:
         if: always()
         env:
           LINT: ${{ needs.code-lint.result }}
+          UNIT: ${{ needs.unit-test.result }}
           GPU_ENABLED: ${{ needs.code-lint.outputs.gpu_enabled }}
           GPU_RESULTS: ${{ needs.aiter-test.result }} ${{ needs.sglang-test.result }} ${{ needs.vllm-test.result }}
         run: |
           [[ $LINT == success ]] || { echo '::error::code-lint did not succeed'; exit 1; }
+          [[ $UNIT == success ]] || { echo '::error::unit-test did not succeed'; exit 1; }
           [[ $GPU_ENABLED == true ]] || exit 0
           [[ $GPU_RESULTS == 'success success success' ]] ||
             { echo "::error::aiter-test, sglang-test, vllm-test: $GPU_RESULTS"; exit 1; }
