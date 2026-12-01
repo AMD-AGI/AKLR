@@ -7,13 +7,14 @@
 [agentx-ci.yaml](../../../.github/workflows/agentx-ci.yaml) 包含四个 job：
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 400}}}%%
 flowchart TD
-    T["手动、PR 标签或定时触发"] --> P["plan：校验 recipe 并补充运行层字段"]
+    T["手动、PR 标签<br>或定时触发"] --> P["plan<br>校验 recipe<br>补运行层字段"]
     X["InferenceX / cookbook"] -.->|"PR 审核"| L["serving.#lt;model#gt;.json"] --> P
-    P --> S["sweep：准备环境，逐模型逐点测试并保存结果"]
-    S --> R["report：校验结果，汇总测量结果"]
-    R -->|"main 且满足发布条件"| D["publish：在 site-data/agentx 中替换本次运行的 target"]
-    D -.->|"workflow_run"| W["site.yaml：把 site-data 部署到 Pages"]
+    P --> S["sweep<br>准备环境<br>逐模型逐点<br>测试并保存"]
+    S --> R["report<br>校验结果<br>汇总测量结果"]
+    R -->|"main 且<br>满足发布条件"| D["publish<br>替换 agentx/ 中<br>本次运行的<br>target"]
+    D -.->|"workflow_run"| W["site.yaml<br>部署 site-data<br>到 Pages"]
     P -.->|"上传"| A["agentx-plan artifact"]
     A -.->|"读取 serving.json"| S
     A -.->|"读取 manifest.json"| R
@@ -126,7 +127,7 @@ python3 -m agentx pipeline \
 └── cache/                 # 默认临时编译等缓存
 ```
 
-`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。日志只在执行到相应阶段后出现。默认 `work/`、`cache/` 在本地 pipeline 结束后清理；显式传入 `--work`、`--cache` 的目录保留。
+`<mode>` 为 `disabled`（AKLR off）或 `enabled`（AKLR on）。AKLR on 即打开框架的 plugin（`AKLR_SGLANG_PLUGIN=1` 或 `AKLR_VLLM_PLUGIN=1`）和 aiter plugin（`AKLR_AITER_PLUGIN=1`），并设 `AKLR_DISABLE=0`；AKLR off 把两个 plugin 开关都设为 `0`，并设 `AKLR_DISABLE=1`。日志只在执行到相应阶段后出现。默认 `work/`、`cache/` 在本地 pipeline 结束后清理；显式传入 `--work`、`--cache` 的目录保留。
 
 常用参数：
 
@@ -240,7 +241,7 @@ models:
 | `advisory_env` | 可选，全局服务器补充环境变量，值建议写成字符串 |
 | `models.<id>.advisory_env` | 模型级补充环境，覆盖同名全局值。若与 recipe 文件 `launch.env` 中已设置的变量同名，会报冲突；设备变量由 `plan` 生成 |
 | `models.<id>.targets.<target-id>.advisory_env` | target 级补充环境，覆盖同名模型级和全局值；同样不允许与 recipe 文件 `launch.env` 冲突 |
-| `...frameworks.<framework>.advisory_env` | 框架级补充环境，覆盖以上各级同名值。不要在这里设置 AKLR plugin 开关，执行器会按模式设置。冲突规则相同 |
+| `...frameworks.<framework>.advisory_env` | 框架级补充环境，覆盖以上各级同名值。不要在这里设置 AKLR 的开关（`AKLR_DISABLE`、框架的 plugin 开关和 `AKLR_AITER_PLUGIN`），执行器会按模式设置。冲突规则相同 |
 
 `weights` 和 `precision` 由同一模型的各个 target 和框架共享。服务镜像由 plan 从 [`stack.json`](../../../stack.json) 读取对应框架的 CI 镜像，见 3.2 节。
 
@@ -296,7 +297,7 @@ recipe 需要手动填写的字段如下：
 | 字段 | 填写说明 |
 | --- | --- |
 | `source` | 填写 `kind`（`inferencex` 或 `cookbook`），优先复用 InferenceX 已有配置；若 InferenceX 无对应配置，再参考 cookbook 添加测点。除 `kind` 外，仅填写一个与 `agentx.yaml` 中 `recipe_source` 一致的定位键：`inferencex` 填 `config_key`，`cookbook` 填 `url`，不得包含其他键 |
-| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致）、`client_env`（必须包含与 `conc` 一致的 `CONC`）、`runtime`（参考其他 recipe 文件填写） |
+| `points[]` | 待测试的配置点列表，`plan` 会全部纳入运行：包含 `arm`（测点标识，仅允许字母、数字、`.`、`_`、`-`，`plan` 据此生成结果目录名 `exp_name` = `<model>-<arm>-c<conc>`）、`conc`（并发数）、`served_model_name`、`gpus`（不超过 `hardware.gpu_count`）、`launch.command` / `launch.env`（与 InferenceX 或 cookbook 保持一致；vLLM `--speculative-config` 中单独的草稿模型必须写固定的 40 位 `revision`，服务离线运行，执行器启动前会检查 hub 中有该 snapshot）、`client_env`（必须包含与 `conc` 一致的 `CONC`）、`runtime`（参考其他 recipe 文件填写） |
 
 
 ## 4. 注册 runner
@@ -340,7 +341,14 @@ unset RUNNER_TOKEN
 | --- | --- | --- |
 | `AKLR_AGENTX_HF_HUB_DIR` | 必填 | runner 上权重 hub 的绝对路径，例如 `/data/hf/hub` |
 | `AKLR_AGENTX_SCHEDULE_ENABLED` | 启用定时时填写 | 字符串 `true`；只控制定时触发，不影响手动或 PR 标签触发 |
+| `AKLR_AGENTX_DISPLAY_ENABLED` | 隐藏 AgentX 栏目时填写 | 设为 `false`（不区分大小写）时，部署的站点不包含 AgentX 栏目。未设置或取其他值时照常显示。|
 
 所选 target 在 `agentx.yaml` 中的 `runner_label` 必须与注册时的 `--label` 一致；本例均为 `conductor-mi355x`。
 
-2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 以 GitHub App `aklr-agentx-ci` 的身份推送，它从 `agentx-bot` environment（部署分支只允许 `main`）读取 secret `AKLR_AGENTX_BOT_APP_ID`、`AKLR_AGENTX_BOT_PRIVATE_KEY` 和变量 `AKLR_AGENTX_BOT_LOGIN`（`aklr-agentx-ci[bot]`）。
+2. 需要发布报告时，在 **Settings → Pages** 将构建与部署来源设为 **GitHub Actions**。publish job 在 `agentx-bot` environment（部署分支只允许 `main`）中运行，以 GitHub App `aklr-agentx-ci` 的身份推送：
+
+| 名称 | 类型 | 用途 |
+| --- | --- | --- |
+| `AKLR_AGENTX_BOT_APP_ID` | `agentx-bot` environment secret | `actions/create-github-app-token` 使用的 App ID（token 带 `contents: write`） |
+| `AKLR_AGENTX_BOT_PRIVATE_KEY` | `agentx-bot` environment secret | 该 App 的私钥 |
+| `AKLR_AGENTX_BOT_LOGIN` | `agentx-bot` environment 变量 | 作为 commit 作者的 bot 登录名（`aklr-agentx-ci[bot]`） |

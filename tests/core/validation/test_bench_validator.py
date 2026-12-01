@@ -16,8 +16,7 @@ from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.validation import ValidationScope
 from aklr.core.validation.report import PlatformRecord
-from aklr.core.validation.validators.bench import BenchValidator, OpBench
-from aklr.core.validation.validators.bench._measure._input_sampler import InputSampler
+from aklr.core.validation.validators.bench import BenchValidator, InputSampler, OpBench
 from tests.op_case import GEMM_KERNEL_SOURCE, OpCase
 
 _TARGET = DeviceTarget.from_names("gfx950", "MI355X")
@@ -294,6 +293,26 @@ class TestPlan:
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
         assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+
+    def test_a_base_kernel_the_change_deletes_is_no_incumbent(self, repo: _Repo) -> None:
+        deleted = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        deleted.unlink()
+        workload = _only(repo.plans(base, repo.write(_schema(), "2")))
+        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+
+    def test_a_base_kernel_the_change_replaces_in_its_file_is_no_incumbent(self, repo: _Repo) -> None:
+        repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        workload = _only(repo.plans(base, repo.write(_schema(), "1")))
+        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+
+    def test_a_base_kernel_the_change_moves_to_another_file_is_still_the_incumbent(self, repo: _Repo) -> None:
+        moved = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        moved.rename(moved.with_name(f"{'3':0>16}.json"))
+        workload = _only(repo.plans(base, repo.write(_schema(), "2")))
+        assert (workload.opponent.label, workload.opponent.stored_speedup) == ("incumbent", 2.0)
 
     @pytest.mark.parametrize(("arch", "label"), [("gfx950", "incumbent"), ("gfx942", "baseline")])
     def test_only_a_base_kernel_that_runs_on_the_target_is_an_incumbent(

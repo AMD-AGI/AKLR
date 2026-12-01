@@ -24,17 +24,28 @@ import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version
+from typing import NamedTuple
 
 import torch
 from packaging.version import Version
 
 from aklr.core.runtime import _vllm_hook_registry as _hooks
-from aklr.core.runtime.dispatch import FallbackReason
-from aklr.core.runtime.dispatch._trace import trace
+from aklr.core.runtime.dispatch import FallbackReason, trace
 
-__all__ = ["vllm_route"]
+__all__ = ["Route", "install", "original", "routes", "uninstall", "vllm_route", "vllm_version"]
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class Route(NamedTuple):
+    """A declared route: vLLM's ``caller`` reaches AKLR ops through ``route`` where it calls
+    ``callee``, on ``versions``, selected with the other routes of its ``group``."""
+
+    callee: str
+    caller: str
+    versions: tuple[str, ...]
+    group: str | None
+    route: Callable
 
 
 @dataclass(frozen=True)
@@ -72,15 +83,24 @@ def vllm_route(
     return declare
 
 
-def _vllm_version() -> str:
+def routes() -> tuple[Route, ...]:
+    """Every route declared so far, one for each of its callees, in declaration order."""
+    return tuple(
+        Route(callee, declaration.caller, declaration.versions, declaration.group, route)
+        for route, targets in _ROUTES.items()
+        for callee, declaration in targets.items()
+    )
+
+
+def vllm_version() -> str:
     """The installed vLLM's release, without a local label (0.33.0rc1.dev910+g4fab5a074 is
     0.33.0rc1.dev910)."""
     return Version(version("vllm")).public
 
 
-def _install() -> list[str]:
-    """Validate the selected routes, then install them in one device-ready batch."""
-    installed = _vllm_version()
+def install() -> list[str]:
+    """Validate the selected routes, then install them in one device-ready batch; the callees hooked."""
+    installed = vllm_version()
     blocked_groups = {
         declaration.group
         for targets in _ROUTES.values()
@@ -156,7 +176,7 @@ def _signature_validator(route: Callable, callee: str) -> Callable:
     return validate
 
 
-def _original(route: Callable, callee: str | None = None) -> Callable:
+def original(route: Callable, callee: str | None = None) -> Callable:
     """The installed route's saved callable, independent of the current wrapper chain.
 
     Specify ``callee`` for routes with multiple targets. Unlike ``next_fn`` in an
@@ -175,6 +195,14 @@ def _original(route: Callable, callee: str | None = None) -> Callable:
     # Keep the Registry lookup: restore invalidates handles there, and a later
     # installation may legitimately save a different native implementation.
     return _hooks.HookRegistry.default().original(_hook_id(route, callee))
+
+
+def uninstall() -> None:
+    """Put back every binding AKLR's hooks replaced in this process, the worker's as well as the routes',
+    and forget the hooks: the next start registers and installs them anew. For a start that failed and
+    for tests, never under a running model."""
+    _hooks.HookRegistry.default().restore()
+    _hooks.HookRegistry.default.cache_clear()
 
 
 @functools.cache

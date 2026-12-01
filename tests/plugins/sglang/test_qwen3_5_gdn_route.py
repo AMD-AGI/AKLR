@@ -13,7 +13,11 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.qwen3_5 import api
+
+TARGET = "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"
+(GDN_FORWARD,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
 ROWS = 4
 
@@ -62,6 +66,13 @@ class Linear:
         return "out_proj output", None
 
 
+class Backend(SimpleNamespace):
+    """sglang's linear attention backend, recording the decode states it is told to track."""
+
+    def _track_mamba_state_decode(self, *args):
+        self.tracked.append(args)
+
+
 class Layer:
     """A GDN layer at TP4 whose projections are one packed GEMM's column slices, as sglang's
     BF16 in_proj hands them for decode batches of up to 64 rows."""
@@ -97,13 +108,12 @@ def sglang(monkeypatch):
         has_mamba_track_mask=False,
         query_start_loc=torch.tensor([0, ROWS // 2, ROWS], dtype=torch.int32),
     )
-    backend = SimpleNamespace(
+    backend = Backend(
         forward_metadata=metadata,
         req_to_token_pool=SimpleNamespace(mamba2_layer_cache=lambda layer_id: cache),
         mis_metadata=None,
         tracked=[],
     )
-    backend._track_mamba_state_decode = lambda *args: backend.tracked.append(args)
     modules = {
         "sglang.srt.model_executor.forward_batch_info": {"ForwardMode": ForwardMode},
         "sglang.srt.model_executor.forward_context": {
@@ -153,7 +163,7 @@ def forward(layer, mode=ForwardMode.DECODE):
         batch_size=2,
         extend_prefix_lens=torch.zeros(2, dtype=torch.int32),
     )
-    return api._gdn_forward(layer, torch.zeros(ROWS, 4096), batch)
+    return GDN_FORWARD(layer, torch.zeros(ROWS, 4096), batch)
 
 
 @pytest.mark.parametrize("fp8_declines", [False, True], ids=["fp8_op", "bf16_op"])

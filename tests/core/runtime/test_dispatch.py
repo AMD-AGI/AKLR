@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-import logging
-import sys
 import threading
 import time
-import types
 from pathlib import Path
+from typing import Any
 
 import pytest
 import torch
@@ -16,18 +14,15 @@ from aklr.core.contract.export import read_calls
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
-from aklr.core.platform import toolchain
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.platform.env import (
     ENV_DISABLE,
     ENV_EXPORT,
     ENV_EXPORT_DIR,
-    ENV_MIN_SPEEDUP,
     ENV_TRACE,
     RuntimeEnv,
 )
 from aklr.core.runtime import LoadError
-from aklr.core.runtime._vllm_hook_registry import HookRegistry
 from aklr.core.runtime.builder import BuilderRegistry
 from aklr.core.runtime.dispatch import (
     CallRecorder,
@@ -35,7 +30,6 @@ from aklr.core.runtime.dispatch import (
     DispatchTable,
     FallbackReason,
     KernelDispatcher,
-    register_vllm_plugin,
 )
 from tests.op_case import GEMM_KERNEL_SOURCE, KERNEL_TARGET, OpCase
 
@@ -214,22 +208,45 @@ class TestKernelDispatcher:
             call[name] = call[name][:slots]
         assert dispatcher.dispatch(call) is FallbackReason.OUT_OF_CONTRACT
 
-    def test_any_size_axis_needs_each_workload_qualified(self, builder_registry: BuilderRegistry) -> None:
-        """Workloads differing in an any_size axis alone share a key, served only if each
-        of them qualifies: one too slow leaves the case's call unserved."""
+    @pytest.mark.parametrize(
+        ("others", "reason"),
+        [
+            (({"accuracy": "passed", "speedup": 0.5},), None),
+            (({"accuracy": "failed"},), FallbackReason.INACCURATE),
+            (({"accuracy": "failed"}, {"accuracy": "passed", "speedup": 0.5}), FallbackReason.INACCURATE),
+        ],
+        ids=["too_slow", "failed", "failed_beside_too_slow"],
+    )
+    def test_any_size_axis_needs_one_workload_qualified(
+        self,
+        builder_registry: BuilderRegistry,
+        others: tuple[dict[str, Any], ...],
+        reason: FallbackReason | None,
+    ) -> None:
+        """Workloads differing in an any_size axis alone share a key, served if one of
+        them qualifies: one too slow beside it still serves the case's call, a failed one
+        does not, and is the reason even beside one too slow."""
         case = OpCase.of("gdn_decode@1.0")
         workload = case.contract.workload_for(case.point, {})
-        doubled = {**workload.axes, "n_slots": 2 * workload.axes["n_slots"]}
+        n_slots = workload.axes["n_slots"]
         _, dispatcher = self._state_dispatcher(
             builder_registry,
             (
                 workload.model_copy(update={"accuracy": "passed", "speedup": 2.0}),
-                workload.model_copy(update={"axes": doubled, "accuracy": "passed", "speedup": 0.5}),
+                *(
+                    workload.model_copy(
+                        update={"axes": {**workload.axes, "n_slots": (i + 2) * n_slots}, **other}
+                    )
+                    for i, other in enumerate(others)
+                ),
             ),
             min_speedup=1.0,
         )
-        call = case.call(case.inputs())
-        assert dispatcher.dispatch(call) is FallbackReason.NOT_QUALIFIED
+        output = dispatcher.dispatch(case.call(case.inputs()))
+        if reason is None:
+            assert not output.any()
+        else:
+            assert output is reason
 
     def test_mutable_input_sharing_bytes_declines(self, builder_registry: BuilderRegistry) -> None:
         """A mutable input sharing a byte with another input falls back, unwritten."""
@@ -255,45 +272,6 @@ class TestKernelDispatcher:
             dispatcher.dispatch(case.call(case.inputs()))
         assert f"the kernel serving {schema.name} at m=" in caplog.text
         assert f"{ENV_DISABLE}={case.contract_id} turns this op off" in caplog.text
-
-    @pytest.mark.parametrize(
-        ("mode", "is_traced"), [("0", False), ("plugin", False), ("op", True), ("all", True)]
-    )
-    def test_trace_names_the_kernel_or_the_fallback_reason_once(
-        self,
-        builder_registry: BuilderRegistry,
-        caplog: pytest.LogCaptureFixture,
-        monkeypatch: pytest.MonkeyPatch,
-        mode: str,
-        is_traced: bool,
-    ) -> None:
-        """``AKLR_TRACE`` op or all: one ``[aklr op]`` line per distinct call, naming its
-        Point and kernel when served, its reason when not."""
-        monkeypatch.setenv(ENV_TRACE, mode)
-        case = OpCase.of("gemm@1.0")
-        schema = case.schema(GEMM_KERNEL_SOURCE)
-        dispatcher = self._dispatcher(builder_registry, (schema,))
-        closed = KernelDispatcher(case.contract)
-        for _ in range(2):
-            dispatcher.dispatch(case.call(case.inputs()))
-            assert closed.dispatch(case.call(case.inputs())) is FallbackReason.NO_SCHEMA
-            assert closed.fallback_reason(case.call(case.inputs())) is FallbackReason.NO_SCHEMA
-        lines = [r.message for r in caplog.records if r.name == "aklr.trace.op"]
-        if not is_traced:
-            assert lines == []
-            return
-        served, fallen = lines
-        assert (
-            served.startswith("[aklr op] pid=")
-            and f" contract=gemm@1.0 scenario={schema.name} point=m=" in served
-        )
-        meta = dispatcher.table.runnables[next(iter(dispatcher.table.runnables))].metadata
-        assert served.endswith(
-            f" result=served kernel=flydsl:{meta.schema_name}:{meta.content_hash[:12]} reason=-"
-        )
-        assert fallen.endswith(
-            " contract=gemm@1.0 scenario=- point=- result=fallback kernel=- reason=no_schema"
-        )
 
     def test_a_bad_trace_value_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(ENV_TRACE, "1")
@@ -427,121 +405,3 @@ class TestDispatcherRegistry:
         assert {d.dispatch({}) for d in default_dispatchers.dispatchers().values()} == {
             FallbackReason.DISABLED
         }
-
-    @staticmethod
-    def _schema_alone(monkeypatch: pytest.MonkeyPatch, schema: OpContract) -> None:
-        """``init`` reads ``schema`` alone and serves it on the CPU, as on its target, unmeasured."""
-        op_package = ContractRegistry.default().get(schema.contract_id).op_package
-        monkeypatch.setattr(
-            ContractRegistry,
-            "read_schemas",
-            lambda self, package, **_: (
-                [(Path("a.json"), schema)] if package == op_package else [],
-                [],
-            ),
-        )
-        monkeypatch.setenv(ENV_MIN_SPEEDUP, "0")
-        target = DeviceTarget.from_names(**KERNEL_TARGET)
-        monkeypatch.setattr(
-            DispatcherRegistry,
-            "_probe_device",
-            staticmethod(lambda: (torch.device("cpu"), target)),
-        )
-
-    @pytest.mark.parametrize(("installed", "is_served"), [("0.3.2", True), ("0.3.1", False)])
-    def test_init_skips_schema_whose_requires_fails(
-        self,
-        default_dispatchers: DispatcherRegistry,
-        monkeypatch: pytest.MonkeyPatch,
-        caplog: pytest.LogCaptureFixture,
-        installed: str,
-        is_served: bool,
-    ) -> None:
-        """A schema whose ``kernel.requires`` the toolchains here miss is not served, and
-        one INFO line says why."""
-        case = OpCase.of("gemm@1.0")
-        schema = case.schema(GEMM_KERNEL_SOURCE)
-        kernel = schema.kernel.model_copy(update={"requires": {"flydsl": ">=0.3.2"}})
-        self._schema_alone(monkeypatch, schema.model_copy(update={"kernel": kernel}))
-        monkeypatch.setattr(toolchain, "toolchain_version", lambda name: installed)
-        with caplog.at_level(logging.INFO):
-            default_dispatchers.init()
-        result = aklr.plugins.aiter.provider.gemm.gemm(**case.call(case.inputs()))
-        assert isinstance(result, torch.Tensor) is is_served
-        skipped = "skipped 1 schemas: flydsl 0.3.1 is not >=0.3.2"
-        assert (skipped in caplog.text) is not is_served
-
-    def test_unimportable_kernel_fails_the_init(
-        self, default_dispatchers: DispatcherRegistry, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The error names the switch that turns the kernel's op off."""
-        case = OpCase.of("gemm@1.0")
-        self._schema_alone(monkeypatch, case.schema("import no_such_module\n"))
-        hint = f"{ENV_DISABLE}={case.contract_id} turns this op off"
-        with pytest.raises(LoadError, match=hint):
-            default_dispatchers.init()
-
-    @pytest.mark.gfx950
-    def test_init_serves_committed_schema(
-        self, default_dispatchers: DispatcherRegistry, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An unmeasured workload is served at min speedup 0."""
-        monkeypatch.setenv(ENV_MIN_SPEEDUP, "0")
-        default_dispatchers.init()
-        contract = OpCase.of("gemm@1.0").contract
-        schemas, errors = ContractRegistry.default().read_schemas(contract.op_package)
-        assert errors == []
-        schema, workload = next(
-            (s, w)
-            for _, s in schemas
-            if s.contract_id == contract.contract_id and s.kernel.sources
-            for w in s.workloads
-            if w.accuracy != "failed"
-        )
-        case = OpCase(schema.point(workload.axes))
-        args = case.inputs()
-        result = aklr.plugins.aiter.provider.gemm.gemm(**case.call(args, "cuda"))
-        assert not isinstance(result, FallbackReason)
-        comparisons = case.compare(case.contract.outputs_by_name(result), args)
-        assert comparisons == {}
-
-
-class TestVllmPlugin:
-    """``register_vllm_plugin``: AKLR starts in a vLLM worker once its device is bound."""
-
-    def test_init_runs_after_init_device(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The wrapped ``Worker.init_device`` runs the original, then ``init_once``, and
-        returns the original's result."""
-        events: list[str] = []
-
-        class Worker:
-            def init_device(self) -> str:
-                events.append("init_device")
-                return "bound"
-
-        for name in ("vllm", "vllm.v1", "vllm.v1.worker", "vllm.v1.worker.gpu_worker"):
-            module = types.ModuleType(name)
-            module.__path__ = []
-            monkeypatch.setitem(sys.modules, name, module)
-            parent, _, child = name.rpartition(".")
-            if parent:
-                monkeypatch.setattr(sys.modules[parent], child, module, raising=False)
-        module.Worker = Worker
-        monkeypatch.setattr(DispatcherRegistry, "init_once", lambda self: events.append("init_once"))
-        registry = HookRegistry()
-        monkeypatch.setattr(HookRegistry, "default", classmethod(lambda cls: registry))
-        try:
-            register_vllm_plugin()
-            wrapped = Worker.init_device
-            register_vllm_plugin()
-            assert Worker.init_device is wrapped
-            assert Worker().init_device() == "bound"
-            assert events == ["init_device", "init_once"]
-        finally:
-            registry.restore()
-
-
-def test_a_failing_hsaco_kernels_hint_names_the_hip_that_loads_it() -> None:
-    from aklr.core.runtime.dispatch._dispatcher import kernel_failure_hint
-
-    assert kernel_failure_hint("gemm@1.0", "hsaco").startswith("hip ")

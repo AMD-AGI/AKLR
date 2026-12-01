@@ -219,7 +219,7 @@ python -m aklr validate --base origin/main --validators audit,bench aklr/plugins
 
 PR 合入后，CI 会在 `main` 上重新测量，并由机器人在 `aklr-perf/main` 分支创建（或更新）PR，将测量结果写入 schema 文件。**该结果 PR 合入后**，推理时才会实际启用对应 kernel。
 
-推理阶段，单次调用须同时满足以下全部条件才会调度该 kernel：推理引擎已启用 AKLR 插件（详见 `aklr/plugins/README.md`）；当前设备满足 `targets` 与 `requires` 约束；调用形状命中 schema 中的某个 workload；该 workload 的 `accuracy` 不为 `failed`；`speedup` 不低于 `AKLR_MIN_SPEEDUP`（默认 1.05）。不满足任一条件时，api 返回对应的 `FallbackReason`，由推理引擎执行原有实现：
+推理阶段，单次调用须同时满足以下全部条件才会调度该 kernel：推理引擎已启用 AKLR 插件（详见 `aklr/plugins/README.md`）；当前设备满足 `targets` 与 `requires` 约束；调用在 contract 范围内命中某个 workload key；该 schema 与 key 至少有一个 workload 精度通过且 `speedup` 不低于 `AKLR_MIN_SPEEDUP`（默认 1.05）；共享 key 内没有精度失败的 workload。精确 key 按单个 workload 判定；仅在 `any_size` 轴上不同的 workload 共用一个 key，因此一个达标 workload 即可覆盖该 key 的所有合法轴值，即使另一个已测兄弟 workload 低于速度门槛。不满足任一条件时，api 返回对应的 `FallbackReason`，由推理引擎执行原有实现：
 
 | `FallbackReason` | 说明 |
 |---|---|
@@ -228,8 +228,8 @@ PR 合入后，CI 会在 `main` 上重新测量，并由机器人在 `aklr-perf/
 | `out_of_contract` | 当前调用超出 contract 定义范围 |
 | `no_workload` | 当前形状未命中任何 schema 的 workload |
 | `not_measured` | 尚未写入 CI 测量结果 |
-| `inaccurate` | 测量结果标记为 `failed` |
-| `not_qualified` | 精度通过但 `speedup` 低于 `AKLR_MIN_SPEEDUP` |
+| `inaccurate` | 匹配 key 中有 workload 被标记为精度失败 |
+| `not_qualified` | 匹配 key 中没有 workload 达到 `AKLR_MIN_SPEEDUP` |
 | `not_warmed` | 正在录制 CUDA graph，且该形状此前未在录制外运行过 |
 
 ## 6. 新建算子
@@ -283,7 +283,7 @@ PR 合入后，CI 会在 `main` 上重新测量，并由机器人在 `aklr-perf/
 
 5. **`__init__.py`**：导出 api 函数。
 
-6. **单元测试**：在 `tests/plugins/aiter/provider/cases.py` 的 `SMALL_POINTS` 中按 contract 顺序添加小规模 `PointSpec`（写法同第 2 节脚本中的 `point`），随后运行 `AKLR_UPDATE_NAMES=1 pytest tests/plugins/aiter/provider/test_contracts.py` 重新生成 `tests/plugins/aiter/names.txt` 并一并提交。
+6. **测试**：在 `tests/plugins/aiter/provider/cases.py` 的 `SMALL_POINTS` 里，按 contract 的顺序加一个小形状的 `PointSpec`（写法同第 2 步脚本里的 `point`）。kernel、reference 和 baseline 不写单元测试（`tests/AGENTS.md`），由 validation 检查。
 
 多卡协同算子（如专家并行）须在 contract 中声明 `ranks`，且 reference 与 baseline 改用 `DistOpReference` 和 `DistOpBaseline`，详见 `aklr/plugins/aiter/README.md`。
 

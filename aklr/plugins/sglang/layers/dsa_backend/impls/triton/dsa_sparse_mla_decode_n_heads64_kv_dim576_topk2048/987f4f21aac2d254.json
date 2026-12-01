@@ -98,7 +98,10 @@
       },
       "scalars": {
         "sm_scale": 0.0625
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.446,
+      "microseconds": 9.51
     },
     {
       "axes": {
@@ -107,7 +110,10 @@
       },
       "scalars": {
         "sm_scale": 0.0625
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.472,
+      "microseconds": 10.7
     }
   ],
   "layout_variants": {

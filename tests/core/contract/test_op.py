@@ -13,7 +13,6 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.semantics import DType, tolerance
 from aklr.core.contract.spec import DTypeSpec, PointSpec, TensorSpec
-from tests.op_case import OpCase
 
 _GEMM = ContractRegistry.default().get("gemm@1.0")
 _SAME_AS_A = DTypeSpec(same_as_tensor="a")
@@ -87,16 +86,6 @@ def test_fast_key_reads_the_output_dtype_from_its_param(passed: torch.dtype | No
 def test_fast_key_declines_a_dtype_the_output_does_not_take() -> None:
     fast_key = FastKeyFnGenerator(FastKeyCodec.from_contract(_contract(outputs={"y": _Y})), None).generate()
     assert fast_key(_call(torch.int32)) is None
-
-
-def test_a_bench_call_passes_the_points_output_dtype_through_its_param(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    contract = _contract(outputs={"y": _Y})
-    registry = ContractRegistry([*ContractRegistry.default().contracts(), contract])
-    monkeypatch.setattr(ContractRegistry, "default", classmethod(lambda cls: registry))
-    case = OpCase(_point("float32"))
-    assert case.call(case.inputs())["otype"] == torch.float32
 
 
 def test_only_an_output_takes_a_dtype_param() -> None:

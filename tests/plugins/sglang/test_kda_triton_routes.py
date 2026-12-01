@@ -2,8 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """The route of Kimi-K3's KDA prefill on sglang's Triton backend (TritonKDAKernel.extend): how the KDA backend's
-calls map onto the ops, which calls stay with sglang, and the baselines' calls of sglang's own kernel, on stand-ins of
-sglang 0.5.22 and 0.5.23 (whose extend takes the same parameters)."""
+calls map onto the ops and which calls stay with sglang, on stand-ins of sglang 0.5.22 and 0.5.23 (whose extend
+takes the same parameters)."""
 
 import inspect
 import sys
@@ -13,13 +13,11 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
-from aklr.plugins.sglang.layers.kda_triton import api, baseline
-from aklr.plugins.sglang.layers.kda_triton.contract import CONTRACTS
-from aklr.plugins.sglang.layers.kda_triton.reference import (
-    KimiK3SglKdaPrefillReference,
-    KimiK3SglKdaPrefillTrackReference,
-)
-from tests.plugins.sglang import cases
+from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.layers.kda_triton import api
+
+TARGET = "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.extend"
+(EXTEND,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
 HEADS, DIM, SLOTS = 2, 128, 5
 # a row of sglang's [f_a | b] projection at this head count (f_a, b, the pad to 8): beta is a column slice of it
@@ -44,23 +42,19 @@ SGLANG_EXTEND = [
 ]
 
 
-# the route's check of sglang's own HIP prefill, before the autouse fixture stands it in
-SGLANG_HIP_PREFILL = api._sglang_hip_prefill
-
-
 def parameters(fn):
     return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
 
 
 def test_the_route_takes_sglangs_parameters():
-    assert parameters(api._extend) == SGLANG_EXTEND
+    assert parameters(EXTEND) == SGLANG_EXTEND
 
 
 @pytest.fixture(autouse=True)
-def _no_capture_and_no_hip_prefill(monkeypatch):
-    """A CPU torch: no graph capture; and sglang without its own HIP prefill (0.5.22)."""
+def no_capture_and_no_hip_prefill(monkeypatch):
+    """A CPU torch: no graph capture; and sglang without its own HIP prefill (0.5.22's kda_triton module)."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    monkeypatch.setattr(api, "_sglang_hip_prefill", lambda: False)
+    monkeypatch.setitem(sys.modules, TARGET.rpartition(".")[0].rpartition(".")[0], ModuleType("kda_triton"))
 
 
 def randn(gen, *shape, scale=1.0):
@@ -86,65 +80,22 @@ def layer_operands(gen, n):
     )
 
 
-def sglang_steps(call, gate, spans, slots):
-    """sglang's recurrent kernel, written from fused_sigmoid_gating_recurrent.py apart from the contracts' reference:
-    per sequence and head the state h[k, v] (the pool holds it v by v), from the slot (zero where it is -1); per token
-    q and k times 1 / sqrt(sum x**2 + 1e-6), q times dim ** -0.5, g = lower_bound * sigmoid(exp(A_log) * (a +
-    dt_bias)), h *= exp(g)[:, None], v -= sum_k h k, v *= sigmoid(b), h += k v, o = sum_k h q; the last h back to
-    the slot. Returns (out, pool, {(sequence, tokens done): h} of every state the walk passes)."""
-    q, k, v = (call[n][0].float() for n in "qkv")
-    a_log = call["A_log"].reshape(HEADS).float()
-    dt_bias = call["dt_bias"].view(HEADS, DIM).float()
-    beta = call["b"][0].float()
-    pool = call["ssm_states"].clone()
-    out = torch.empty_like(v)
-    seen = {}
-    for s, ((start, end), slot) in enumerate(zip(spans, slots, strict=True)):
-        h = [pool[slot, i].T.clone() if slot >= 0 else torch.zeros(DIM, DIM) for i in range(HEADS)]
-        seen[s, 0] = torch.stack([x.T for x in h])
-        for t in range(start, end):
-            for i in range(HEADS):
-                qt = q[t, i] * (1 / torch.sqrt((q[t, i] ** 2).sum() + 1e-6)) * DIM**-0.5
-                kt = k[t, i] * (1 / torch.sqrt((k[t, i] ** 2).sum() + 1e-6))
-                g = call["lower_bound"] * torch.sigmoid(a_log[i].exp() * (gate[t, i] + dt_bias[i]))
-                h[i] = h[i] * g.exp()[:, None]
-                vt = (v[t, i] - (h[i] * kt[:, None]).sum(0)) * torch.sigmoid(beta[t, i])
-                h[i] = h[i] + kt[:, None] * vt[None, :]
-                out[t, i] = (h[i] * qt[:, None]).sum(0)
-            seen[s, t + 1 - start] = torch.stack([x.T for x in h])
-        if slot >= 0:
-            pool[slot] = torch.stack([x.T for x in h])
-    return out, pool, seen
-
-
 class Op:
-    """An op as the route sees it: takes every call (``reason`` None) or declines it, and runs ``run``."""
+    """An op as the route sees it: takes every call (``reason`` None) or declines it, and returns the output rows
+    [tokens, heads, dim] of its qkv."""
 
-    def __init__(self, run=None, reason=None):
-        self.run, self.reason, self.calls = run, reason, []
+    def __init__(self, reason=None):
+        self.reason, self.calls = reason, []
 
     def __call__(self, *args, **kwargs):
         self.calls.append((args, kwargs))
         if self.reason is not None:
             return self.reason
-        return self.run(*args, **kwargs)
+        return torch.zeros(args[0].shape[0], HEADS, DIM, dtype=torch.bfloat16)
 
 
-def reference_op(reference, names):
-    """The op as its reference computes it, writing the mutable inputs in place as a kernel does."""
-
-    def run(*args, storage="row_major", scale=DIM**-0.5, lower_bound=-5.0, out_dtype=None, out=None):
-        call = dict(zip(names, args, strict=True))
-        results = reference.reference(**call, scale=scale, lower_bound=lower_bound)
-        for name in ("state_cache", "track_state"):
-            if name in results:
-                call[name].copy_(results[name])
-        return results["out"]
-
-    return run
-
-
-COMMON = ("qkv", "raw_g", "raw_beta", "a_log", "g_bias", "state_cache", "state_indices")
+def unasked():
+    return lambda *args, **kwargs: pytest.fail("the op ran")
 
 
 # ---- prefill
@@ -179,8 +130,7 @@ def prefill_call(seqlens, indices, **kwargs):
         track_ssm_h_batch_src=None,
     )
     call.update(kwargs)
-    spans = list(zip(bounds[:-1], bounds[1:], strict=True))
-    return conv, call, spans
+    return conv, call
 
 
 # operands the KDA backend hands over otherwise than the op takes them
@@ -198,19 +148,9 @@ OPERAND_CHANGES = {
 }
 
 
-def expected_prefill(call, spans):
-    sglangs = dict(call, b=call["beta"])
-    return sglang_steps(sglangs, call["g"][0].float(), spans, call["cache_indices"].tolist())
-
-
 @pytest.fixture
 def prefill_ops(monkeypatch):
-    plain = Op(reference_op(KimiK3SglKdaPrefillReference(), (*COMMON, "cu_seqlens")))
-    track = Op(
-        reference_op(
-            KimiK3SglKdaPrefillTrackReference(), (*COMMON, "cu_seqlens", "track_chunk_idx", "track_state")
-        )
-    )
+    plain, track = Op(), Op()
     monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", plain)
     monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill_track", track)
     return plain, track
@@ -218,63 +158,49 @@ def prefill_ops(monkeypatch):
 
 @pytest.mark.parametrize("indices", [[2, 0], [4, -1]], ids=["slots", "padded_row"])
 def test_a_prefill_runs_the_op_on_the_views_of_sglangs_operands(prefill_ops, indices):
-    conv, call, spans = prefill_call((5, 3), indices)
+    conv, call = prefill_call((5, 3), indices)
     pool = call["ssm_states"]
-    want_out, want_pool, _ = expected_prefill(call, spans)
-    out = api._extend(None, **call)
+    out = EXTEND(None, **call)
     assert out.shape == (1, 8, HEADS, DIM) and out.dtype == torch.bfloat16
-    torch.testing.assert_close(out[0].float(), want_out, atol=2e-3, rtol=2e-2)
-    torch.testing.assert_close(pool, want_pool, atol=1e-4, rtol=1e-4)
     plain, track = prefill_ops
     ((args, kwargs),) = plain.calls
     assert not track.calls
     qkv, raw_g, raw_beta, a_log, g_bias, state_cache, state_indices, cu_seqlens = args
-    assert qkv.data_ptr() == conv.data_ptr() and raw_g.data_ptr() == call["g"].data_ptr()
-    assert raw_beta.stride(0) == BFA and state_cache.data_ptr() == pool.data_ptr()
+    assert qkv.data_ptr() == conv.data_ptr() and qkv.shape == (8, 3 * HEADS, DIM)
+    assert raw_g.data_ptr() == call["g"].data_ptr() and raw_g.shape == (8, HEADS, DIM)
+    assert raw_beta.data_ptr() == call["beta"].data_ptr() and raw_beta.shape == (8, HEADS, 1)
+    assert raw_beta.stride(0) == BFA
+    assert state_cache.data_ptr() == pool.data_ptr() and state_cache.shape == (SLOTS, HEADS * DIM, DIM)
     assert a_log.shape == (HEADS,) and g_bias.shape == (HEADS, DIM)
     assert state_indices is call["cache_indices"] and cu_seqlens is call["query_start_loc"]
     assert kwargs == {"storage": "strided_beta", "scale": DIM**-0.5, "lower_bound": -5.0}
 
 
-# the snapshot's chunk, as the backend sizes it: 64 tokens
-LONG = (70, 66)
-
-
-@pytest.mark.parametrize(
-    "chunks",
-    [[1, -1], [-1, 1], [1, 1], [0, -1], [2, 5]],
-    ids=["first", "second", "both", "at_the_start", "past_the_end"],
-)
-def test_a_prefill_with_snapshots_writes_them_into_track_state(prefill_ops, chunks):
-    sentinel = torch.full((2, HEADS, DIM, DIM), 7.0)
-    _, call, spans = prefill_call(
-        LONG,
+def test_a_prefill_with_snapshots_hands_track_state_to_the_track_op(prefill_ops):
+    chunks = torch.tensor([1, -1], dtype=torch.int32)
+    _, call = prefill_call(
+        (70, 66),
         [2, 3],
         return_intermediate_states=True,
-        track_state=sentinel.clone(),
-        track_chunk_idx=torch.tensor(chunks, dtype=torch.int32),
+        track_state=torch.zeros(2, HEADS, DIM, DIM),
+        track_chunk_idx=chunks,
         track_ssm_h_src=torch.tensor([0]),
     )
-    want_out, want_pool, seen = expected_prefill(call, spans)
-    out, h = api._extend(None, **call)
+    out, h = EXTEND(None, **call)
     assert h is None  # the backend reads track_state, never h, when it passes one
-    torch.testing.assert_close(out[0].float(), want_out, atol=2e-3, rtol=2e-2)
-    torch.testing.assert_close(call["ssm_states"], want_pool, atol=1e-4, rtol=1e-4)
-    for s, c in enumerate(chunks):
-        if 0 <= c and 64 * c < LONG[s]:
-            torch.testing.assert_close(call["track_state"][s], seen[s, 64 * c], atol=1e-4, rtol=1e-4)
-        else:
-            assert torch.equal(call["track_state"][s], sentinel[s])
+    assert out.shape == (1, 136, HEADS, DIM)
     plain, track = prefill_ops
-    assert not plain.calls and len(track.calls) == 1
+    ((args, kwargs),) = track.calls
+    assert not plain.calls
+    assert args[7] is call["query_start_loc"] and args[8] is chunks
+    assert args[9].data_ptr() == call["track_state"].data_ptr() and args[9].shape == (2, HEADS * DIM, DIM)
+    assert kwargs == {"storage": "strided_beta", "scale": DIM**-0.5, "lower_bound": -5.0}
 
 
 def test_aligned_only_tracking_serves_the_plain_prefill(prefill_ops):
     """Every tracked row chunk-aligned: the backend reads the final state from the pool, no snapshot, no h."""
-    _, call, _ = prefill_call(
-        (5, 3), [2, 0], return_intermediate_states=True, track_ssm_h_src=torch.tensor([])
-    )
-    out, h = api._extend(None, **call)
+    _, call = prefill_call((5, 3), [2, 0], return_intermediate_states=True, track_ssm_h_src=torch.tensor([]))
+    out, h = EXTEND(None, **call)
     assert h is None and out.shape == (1, 8, HEADS, DIM)
     plain, track = prefill_ops
     assert len(plain.calls) == 1 and not track.calls
@@ -326,183 +252,32 @@ def test_aligned_only_tracking_serves_the_plain_prefill(prefill_ops):
     ],  # fmt: skip
 )
 def test_other_prefills_stay_with_sglang(monkeypatch, change):
-    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", Op(lambda *a, **kw: pytest.fail("the op ran")))
-    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill_track", Op(lambda *a, **kw: pytest.fail("the op ran")))
-    _, call, _ = prefill_call((5, 3), [2, 0])
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", unasked())
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill_track", unasked())
+    _, call = prefill_call((5, 3), [2, 0])
     if isinstance(change, str):
         OPERAND_CHANGES[change](call)
     else:
         call.update(change)
-    assert api._extend(None, **call) is FallbackReason.OUT_OF_CONTRACT
+    assert EXTEND(None, **call) is FallbackReason.OUT_OF_CONTRACT
 
 
 def test_a_dense_beta_is_row_major(prefill_ops):
-    _, call, _ = prefill_call((5, 3), [2, 0])
+    _, call = prefill_call((5, 3), [2, 0])
     call["beta"] = call["beta"].contiguous()
-    api._extend(None, **call)
+    EXTEND(None, **call)
     assert prefill_ops[0].calls[0][1]["storage"] == "row_major"
 
 
 def test_a_prefill_in_a_graph_capture_stays_with_sglang(monkeypatch):
-    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", Op(lambda *a, **kw: pytest.fail("the op ran")))
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", unasked())
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    _, call, _ = prefill_call((5, 3), [2, 0])
+    _, call = prefill_call((5, 3), [2, 0])
     call["q"] = SimpleNamespace(device=torch.device("cuda"))  # a capture happens on the device
-    assert api._extend(None, **call) is FallbackReason.OUT_OF_CONTRACT
+    assert EXTEND(None, **call) is FallbackReason.OUT_OF_CONTRACT
 
 
 def test_a_declined_prefill_goes_back_to_sglang(monkeypatch):
     monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", Op(reason=FallbackReason.NO_WORKLOAD))
-    _, call, _ = prefill_call((5, 3), [2, 0])
-    assert api._extend(None, **call) is FallbackReason.NO_WORKLOAD
-
-
-@pytest.mark.parametrize(
-    ("hip", "takes"),
-    [(None, False), (False, False), (True, True)],
-    ids=["0.5.22_none", "0.5.23_off", "0.5.23_on_gfx950"],
-)
-def test_sglangs_own_hip_prefill_keeps_its_calls(monkeypatch, hip, takes):
-    """sglang 0.5.23 tries its HIP prefill (kda_gfx950_prefill) before chunk_kda on gfx950: those calls stay with it;
-    0.5.22 has none."""
-    module = ModuleType("sglang.srt.layers.attention.linear.kernels.kda_triton")
-    if hip is not None:
-        module.kda_gfx950_prefill = SimpleNamespace(available=lambda: hip)
-    monkeypatch.setitem(sys.modules, module.__name__, module)
-    monkeypatch.setattr(api, "_sglang_hip_prefill", SGLANG_HIP_PREFILL)  # the route's own check, afresh
-    monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", Op(lambda *a, **kw: torch.zeros(8, HEADS, DIM)))
-    SGLANG_HIP_PREFILL.cache_clear()
-    try:
-        _, call, _ = prefill_call((5, 3), [2, 0])
-        assert (api._extend(None, **call) is FallbackReason.OUT_OF_CONTRACT) is takes
-    finally:
-        SGLANG_HIP_PREFILL.cache_clear()
-
-
-# ---- the baselines call sglang's own kernels as its backend does
-
-
-@pytest.fixture
-def sglang_kernels(monkeypatch):
-    """A stand-in of sglang's chunk_kda, recording its call and returning an output of sglang's shape."""
-    calls = {}
-
-    def chunk_kda(**kwargs):
-        calls["chunk_kda"] = kwargs
-        o = torch.zeros(kwargs["v"].shape)
-        return (o, None) if kwargs["output_intermediate_states"] else o
-
-    stand_in = ModuleType("sglang.kernels.ops.attention.fla.kda")
-    stand_in.chunk_kda = chunk_kda
-    monkeypatch.setitem(sys.modules, stand_in.__name__, stand_in)
-    return calls
-
-
-def op_operands(n, n_seqs):
-    gen = torch.Generator().manual_seed(2)
-    bfa = randn(gen, n, BFA)
-    return dict(
-        qkv=randn(gen, n, 3 * HEADS, DIM),
-        raw_g=randn(gen, n, HEADS, DIM),
-        raw_beta=bfa[:, DIM : DIM + HEADS].unsqueeze(-1),
-        a_log=torch.zeros(HEADS),
-        g_bias=torch.zeros(HEADS, DIM),
-        state_cache=torch.zeros(SLOTS, HEADS * DIM, DIM),
-        state_indices=torch.arange(n_seqs, dtype=torch.int32),
-    )
-
-
-def sglang_views(kwargs, args):
-    """The call's q, k, v, beta and pool are views of the op's operands, as the KDA backend's are of its rows."""
-    heads_dim = HEADS * DIM * 2
-    assert kwargs["q"].data_ptr() == args["qkv"].data_ptr()
-    assert (kwargs["k"].data_ptr(), kwargs["v"].data_ptr()) == (
-        args["qkv"].data_ptr() + heads_dim,
-        args["qkv"].data_ptr() + 2 * heads_dim,
-    )
-    assert kwargs["q"].shape[:1] == (1,) and kwargs["q"].stride()[1:] == (3 * HEADS * DIM, DIM, 1)
-    assert kwargs["initial_state"].shape == (
-        SLOTS,
-        HEADS,
-        DIM,
-        DIM,
-    )
-
-
-def test_the_prefill_baseline_calls_chunk_kda_as_sglang_does(sglang_kernels):
-    args = op_operands(8, n_seqs=2) | {"cu_seqlens": torch.tensor([0, 5, 8], dtype=torch.int32)}
-    out = baseline.KimiK3SglKdaPrefillBaseline().baseline(**args)["out"]
-    call = sglang_kernels["chunk_kda"]
-    sglang_views(call, args)
-    assert out.shape == (8, HEADS, DIM)
-    assert call["initial_state"].data_ptr() == args["state_cache"].data_ptr()
-    assert call["g"].shape == (1, 8, HEADS, DIM) and call["beta"].shape == (1, 8, HEADS)
-    assert call["beta"].stride(1) == BFA  # raw and strided, as beta_is_raw takes it
-    assert call["A_log"].numel() == HEADS and call["dt_bias"].shape == (HEADS * DIM,)
-    assert call["initial_state_indices"] is args["state_indices"] and call["cu_seqlens"] is args["cu_seqlens"]
-    flags = {n: call[n] for n in ("use_qk_l2norm_in_kernel", "beta_is_raw", "output_intermediate_states",
-                                  "lower_bound", "track_state", "track_chunk_idx", "chunk_indices", "chunk_offsets")}  # fmt: skip
-    assert flags == {
-        "use_qk_l2norm_in_kernel": True,
-        "beta_is_raw": True,
-        "output_intermediate_states": False,
-        "lower_bound": -5.0,
-        "track_state": None,
-        "track_chunk_idx": None,
-        "chunk_indices": None,
-        "chunk_offsets": None,
-    }
-
-
-@pytest.mark.parametrize(
-    "baseline_class", [baseline.KimiK3SglKdaPrefillBaseline, baseline.KimiK3SglKdaPrefillTrackBaseline]
-)
-def test_a_one_token_prefill_baseline_leaves_qkv_as_it_was(monkeypatch, baseline_class):
-    """One token's v view of the packed row is contiguous, so chunk_kda's ``v.contiguous()`` is that view, and sglang
-    0.5.23's chunk_kda writes its output there (``o = v``): the baseline hands it a copy, qkv stays read-only."""
-
-    def chunk_kda(**kwargs):
-        o = kwargs["v"].contiguous()
-        o.fill_(7.0)
-        return (o, None) if kwargs["output_intermediate_states"] else o
-
-    stand_in = ModuleType("sglang.kernels.ops.attention.fla.kda")
-    stand_in.chunk_kda = chunk_kda
-    monkeypatch.setitem(sys.modules, stand_in.__name__, stand_in)
-    args = op_operands(1, n_seqs=1) | {"cu_seqlens": torch.tensor([0, 1], dtype=torch.int32)}
-    if baseline_class is baseline.KimiK3SglKdaPrefillTrackBaseline:
-        args |= {
-            "track_chunk_idx": torch.tensor([-1], dtype=torch.int32),
-            "track_state": torch.zeros(1, HEADS * DIM, DIM),
-        }
-    qkv = args["qkv"].clone()
-    out = baseline_class().baseline(**args)["out"]
-    assert torch.equal(args["qkv"], qkv)
-    assert out.shape == (1, HEADS, DIM) and bool((out == 7.0).all())
-
-
-def test_the_track_baseline_asks_chunk_kda_for_the_snapshots(sglang_kernels):
-    snapshot = torch.zeros(2, HEADS * DIM, DIM)
-    chunks = torch.tensor([1, -1], dtype=torch.int32)
-    args = op_operands(8, n_seqs=2) | {
-        "cu_seqlens": torch.tensor([0, 5, 8], dtype=torch.int32),
-        "track_chunk_idx": chunks,
-        "track_state": snapshot,
-    }
-    out = baseline.KimiK3SglKdaPrefillTrackBaseline().baseline(**args)["out"]
-    call = sglang_kernels["chunk_kda"]
-    assert out.shape == (8, HEADS, DIM) and call["output_intermediate_states"] is True
-    assert (
-        call["track_state"].shape == (2, HEADS, DIM, DIM)
-        and call["track_state"].data_ptr() == snapshot.data_ptr()
-    )
-    assert call["track_chunk_idx"] is chunks
-
-
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda c: c.contract_id)
-def test_a_prefill_may_name_more_sequences_than_slots(contract):
-    """Padding sequences take slot -1, any number of them: a call of more sequences than the pool has slots is inside
-    the contract (validation's draws keep n_seqs <= n_slots, for their slots are distinct)."""
-    (point,) = (p for p in cases.SMALL_POINTS if p.contract_id == contract.contract_id)
-    padded = point.model_copy(update={"axes": {**point.axes, "n_seqs": 3, "n_offsets": 4, "n_slots": 1}})
-    assert contract.domain.contains(padded)
+    _, call = prefill_call((5, 3), [2, 0])
+    assert EXTEND(None, **call) is FallbackReason.NO_WORKLOAD

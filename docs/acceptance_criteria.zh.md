@@ -13,7 +13,8 @@
 
 - CI 会测量每个 workload，并将相对 baseline 的加速比写入 kernel 文件。
 - 每个 kernel 文件至少须有一个 workload 同时满足结果正确且加速 ≥ 5%，方可合入；否则 validation 会报 `no_qualifying_workload` 并失败。
-- 运行时，AKLR 仅对加速 ≥ 5% 的 workload 启用该 kernel，其余 workload 回退执行原有代码。
+- 运行时，精确 workload key 须达到 `AKLR_MIN_SPEEDUP`（默认 1.05）方可启用该 kernel。
+- 仅在 `any_size` 轴上不同的 workload 共用一个 key：只要其中至少一个达到门槛，且没有记录为精度失败的 workload，该 schema 即可服务此 key 覆盖的所有合法轴值，包括已测但低于速度门槛的兄弟 workload。其他兄弟 workload 没有独立的速度底线。
 - baseline 定义在算子的 `baseline.py` 中：`aklr/plugins/aiter/` 下的算子通常以 AITER 算子为 baseline，插件算子则以 SGLang 或 vLLM 的原有实现为 baseline。
 
 ## 端到端标准：2%

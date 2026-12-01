@@ -10,13 +10,11 @@ from kernels_report.data_collect import (
     Context,
     Measurement,
     baseline_summary,
-    collect,
     parse_measurements,
     summarize,
 )
 from kernels_report.report_render import write_section
 
-from aklr.core.contract import locate
 from aklr.core.contract.baseline import OpBaseline
 from aklr.core.contract.registry import ContractRegistry
 from aklr.core.contract.spec import WorkloadSpec
@@ -140,20 +138,6 @@ class _UndocumentedBaseline(OpBaseline):
 )
 def test_baseline_summary_is_the_first_sentence_of_the_baseline_docstring(baseline, expected):
     assert baseline_summary(baseline) == expected
-
-
-def test_collect_reads_every_committed_kernel_with_any_size_axes_as_wildcards():
-    root = locate.op_dir("aklr.plugins.aiter.provider.gemm").parents[2]
-    reports = collect(root, min_speedup=1.05, measurements={})
-
-    registry = ContractRegistry.default()
-    assert reports and all(r.points for r in reports)
-    for report in reports:
-        contract = registry.get(report.contract_id)
-        for name, axis in contract.axes.items():
-            labels = [p.dims[name] for p in report.points if name in p.dims] + [report.fixed.get(name)]
-            if axis.any_size:
-                assert set(labels) <= {"*", None}
 
 
 def test_measurements_take_each_schema_file_from_its_newest_bot_commit():

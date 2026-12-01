@@ -30,7 +30,7 @@ import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
-from aklr.plugins.vllm.hook import _original, vllm_route
+from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.kimi_k3.latent_moe import failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 
@@ -262,7 +262,7 @@ def _checked_call(runner, group, key, args, kwargs, fused_output, shared_output,
     rank's differs the bucket stays with vLLM (this call returns vLLM's out)."""
     given = shared_output.clone()  # both tails write it in place
     ours = _served(args, kwargs)
-    theirs = _original(_shard_up_proj_tail)(runner, fused_output, given, trunc_size)
+    theirs = original(_shard_up_proj_tail)(runner, fused_output, given, trunc_size)
     agreed = _all_ranks(_agrees(ours, theirs), group.cpu_group)
     _CHECKED[key] = agreed
     if not agreed:
