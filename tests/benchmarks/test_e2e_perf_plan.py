@@ -260,11 +260,8 @@ def test_a_labeled_pr_from_this_repository_starts_the_workflow():
     gate = workflow["jobs"]["plan"]["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in gate
     assert gate.count("'ci:e2e-perf-mi355x'") == 2
-    # ci:priority-high restarts a run only on SaFE, the backend with priorities.
-    priority = (
-        "github.event.label.name == 'ci:priority-high' && "
-        "(vars.AKLR_E2E_PERF_GPU_RUNNER || 'aklr-safe') == 'aklr-safe'"
-    )
+    # Adding ci:priority-high restarts the run at high.
+    priority = "github.event.label.name == 'ci:priority-high')"
     assert priority in " ".join(gate.split())
     assert priority in " ".join(workflow["concurrency"]["group"].split())
     assert "'ci:priority-high') && 'high'" in workflow["env"]["AKLR_GPU_PRIORITY"]

@@ -25,7 +25,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [sglang]
   glm52-fp8:
     display_name: GLM-5.2 FP8
@@ -40,7 +39,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [sglang]
   musespark-fp4:
     display_name: Muse Spark Open MXFP4
@@ -55,7 +53,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [vllm]
   dsv41flash-fp4:
     display_name: DeepSeek-V4.1-Flash
@@ -70,7 +67,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [sglang, vllm]
   kimik3-fp4:
     display_name: Kimi-K3 MXFP4
@@ -85,7 +81,6 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [vllm, sglang]
   qwen38next-fp4:
     display_name: Qwen3.8-Flash-Next MXFP4
@@ -100,5 +95,4 @@ models:
           gpu_name_pattern: '\bMI355X\b'
           gpu_arch: gfx950
           gpu_count: 8
-        runner_label: conductor-mi355x
         frameworks: [sglang]

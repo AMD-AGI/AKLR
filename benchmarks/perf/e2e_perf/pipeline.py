@@ -33,7 +33,7 @@ def resolve_group(config: dict, model: str, target: str | None, framework: str |
         raise ConfigError(f"unknown model {model!r}; choose from {known}")
     targets = models[model].get("targets")
     if not isinstance(targets, dict) or not targets:
-        raise ConfigError(f"models.{model}.targets must define hardware, runner_label and frameworks")
+        raise ConfigError(f"models.{model}.targets must define hardware and frameworks")
     if target is None:
         if len(targets) != 1:
             raise ConfigError(
