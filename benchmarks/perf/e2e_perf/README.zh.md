@@ -230,7 +230,7 @@ models:
 | `workloads[].num_prompts_per_conc` | 每点请求数 = max(该值 × 并发数, `min_num_prompts`)，正整数 |
 | `workloads[].min_num_prompts` | 每点请求数下界，正整数；避免低并发点请求太少、误差偏大 |
 | `workloads[].warmups_per_conc` | 每点预热请求数 = 该值 × 并发数 |
-| `workloads[].seed` | 客户端随机种子 |
+| `workloads[].seed` | 客户端随机种子，整数；每点实际用 `seed + 并发数`，AKLR 两个模式下相同，使请求数相同的点不会重复同一批 prompt 而命中前缀缓存 |
 | `models.<id>` | 模型标识，用于 CLI 选择、目录与结果；1–64 位小写字母、数字、`_`、`-`，首位须为字母或数字 |
 | `display_name` | 必填，报告展示名 |
 | `family` | 必填，模型系列，其 recipe 存放在 `recipes/<family>/` 下 |

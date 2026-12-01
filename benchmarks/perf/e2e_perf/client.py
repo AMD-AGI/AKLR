@@ -29,7 +29,7 @@ def client_argv(
         "--random-input-len", str(workload["isl"]),
         "--random-output-len", str(workload["osl"]),
         "--random-range-ratio", str(workload["random_range_ratio"]),
-        "--seed", str(workload["seed"]),
+        "--seed", str(workload["seed"] + conc),
         "--num-prompts", str(num_prompts(workload, conc)),
         "--max-concurrency", str(conc),
         "--request-rate", "inf",

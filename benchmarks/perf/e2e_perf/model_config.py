@@ -45,6 +45,8 @@ def check_workloads(workloads, path) -> None:
         ids.append(validate_id(workload.get("id"), "workload"))
         if not all(positive_int(workload.get(key)) for key in WORKLOAD_INTS):
             raise ConfigError(f"{path}: workload {ids[-1]} needs positive ints {', '.join(WORKLOAD_INTS)}")
+        if type(workload.get("seed")) is not int:
+            raise ConfigError(f"{path}: workload {ids[-1]} needs an int seed")
     if len(set(ids)) != len(ids):
         raise ConfigError(f"{path}: workload ids must be distinct")
 

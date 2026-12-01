@@ -231,7 +231,7 @@ models:
 | `workloads[].num_prompts_per_conc` | Prompts per point = max(this × concurrency, `min_num_prompts`); a positive integer |
 | `workloads[].min_num_prompts` | Floor on prompts per point, a positive integer, so low-concurrency points are not too noisy |
 | `workloads[].warmups_per_conc` | Warm-up requests per point = this × concurrency |
-| `workloads[].seed` | Client random seed |
+| `workloads[].seed` | Client random seed, an int; each point sends `seed + concurrency`, the same in both AKLR modes, so points with the same prompt count do not repeat prompts a prefix cache would serve |
 | `models.<id>` | Model identity for CLI selection, directories and results; 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` | Required name shown in reports |
 | `family` | Required model series; its recipes live in `recipes/<family>/` |

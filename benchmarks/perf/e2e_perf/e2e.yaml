@@ -11,7 +11,7 @@ workloads: # Each mode's server runs every workload in order, each at every conc
     num_prompts_per_conc: 10 # 10 × conc prompts per point, as InferenceX fixed-seq runs
     min_num_prompts: 300 # but at least this many, so low-concurrency points are not too noisy
     warmups_per_conc: 2
-    seed: 0
+    seed: 0 # each point sends seed + conc, so points the floor gives equal counts draw different prompts
 models:
   glm52-fp4:
     display_name: GLM-5.2 MXFP4
