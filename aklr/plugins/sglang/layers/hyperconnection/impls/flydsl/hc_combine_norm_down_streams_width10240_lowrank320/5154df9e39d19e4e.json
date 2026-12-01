@@ -1,0 +1,297 @@
+{
+  "schema_version": 5,
+  "name": "hc_combine_norm_down_streams_width10240_lowrank320",
+  "contract_id": "hc_combine_norm_down@1.0",
+  "description": "hc_combine_norm's residual_out and normed_out, and t_out = silu((normed_out @ w_down.T) / hc_count): the low-rank gate activation of the next sublayer's mix (w_down is that mix's down projection).",
+  "op_type": "hyperconnection",
+  "axes": {
+    "n_tokens": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "streams_width": {
+      "type": "const",
+      "value": 10240,
+      "description": "The hc_count streams side by side."
+    },
+    "hidden_size": {
+      "type": "const",
+      "value": 2560,
+      "description": "Width of one stream."
+    },
+    "inject_rows": {
+      "type": "const",
+      "value": 4,
+      "description": "w_inject's rows: one per stream."
+    },
+    "lowrank": {
+      "type": "const",
+      "value": 320,
+      "description": "Width of the gate's low-rank projection."
+    }
+  },
+  "attrs": {
+    "hc_count": 4
+  },
+  "inputs": {
+    "residual": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The streams before this sublayer's write-back."
+    },
+    "block_output": {
+      "shape": [
+        "n_tokens",
+        "hidden_size"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The sublayer's output."
+    },
+    "x_normed": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The normalized streams this sublayer read."
+    },
+    "w_inject": {
+      "shape": [
+        "inject_rows",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The injection gate's projection, as nn.Linear holds it."
+    },
+    "norm_weight": {
+      "shape": [
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "The next sublayer's grouped Gemma RMSNorm weight (scales by 1 + weight)."
+    },
+    "eps": {
+      "shape": null,
+      "dtype": "float32",
+      "description": "Added to each stream's mean square."
+    },
+    "w_down": {
+      "shape": [
+        "lowrank",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "lecun_normal",
+        "fan_in": 10240
+      },
+      "description": "The next sublayer's mix's down projection, as nn.Linear holds it."
+    }
+  },
+  "outputs": {
+    "residual_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "The streams after the write-back."
+    },
+    "normed_out": {
+      "shape": [
+        "n_tokens",
+        "streams_width"
+      ],
+      "dtype": "bfloat16",
+      "description": "residual_out normalized for the next sublayer's read."
+    },
+    "t_out": {
+      "shape": [
+        "n_tokens",
+        "lowrank"
+      ],
+      "dtype": "bfloat16",
+      "description": "silu of normed_out's down projection over hc_count: what the next mix's up projection reads."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "n_tokens": 1
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 2
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 3
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 4
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 5
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 6
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 7
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 8
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 9
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 10
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 11
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 12
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 13
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 14
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 15
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    },
+    {
+      "axes": {
+        "n_tokens": 16
+      },
+      "scalars": {
+        "eps": 9.999999974752427e-07
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": []
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "flydsl",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "flydsl": ">=0.4.0"
+    },
+    "author": "AKLR",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"Gated-residual write-back, the next sublayer's grouped Gemma RMSNorm and its mix's down projection, BF16\ngfx950, decode/verify-sized rows, one launch. t_out reads the write-back unrounded, normed_out the BF16\nwrite-back: the two differ by BF16 rounding only.\"\"\"\n\nimport functools\n\nimport flydsl.compiler as flyc\nimport flydsl.expr as fx\nimport torch\nfrom flydsl._mlir import ir\nfrom flydsl._mlir.dialects import arith as std_arith\nfrom flydsl._mlir.dialects import llvm\nfrom flydsl._mlir.dialects import rocdl as rocdl_d\nfrom flydsl.expr import const_expr, gpu, math, range_constexpr, rocdl\nfrom flydsl.expr.typing import T as _T\n\n_HC = 4\n_VEC = 8\n_WAVES = 4\n_SC01 = 17  # sc0 | sc1: device-coherent access past the non-coherent caches\n_CNT_LINE = 128  # bytes per tile counter: one cache line each\n_TAG_MUL = 0x9E3779B97F4A7C15  # odd: mixes the queue address into the dispatch id\n_TAG_MASK = (1 << 55) - 1\n_S3 = 64  # floats per 16-row tile for the three row sums (3 * 16, padded)\n_LOG2E = 1.4426950408889634\n\n\ndef _load(tensor, offset, width, dtype):\n    if width * (4 if dtype == fx.Float32 else 2) == 16:\n        kind = fx.rocdl.BufferCopy128b()\n    elif dtype == fx.Float32:\n        kind = fx.rocdl.BufferCopy32b()\n    else:\n        kind = fx.rocdl.BufferCopy16b()\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    frag = fx.make_rmem_tensor(width, dtype)\n    fx.copy(fx.make_copy_atom(kind, dtype), view, frag)\n    return fx.Vector(frag.load())\n\n\ndef _store_vec(tensor, offset, value, dtype, width):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(width, 1))\n    atom = fx.make_copy_atom(fx.rocdl.BufferCopy128b(), dtype)\n    frag = fx.make_rmem_tensor(width, dtype)\n    frag.store(value)\n    fx.copy(atom, frag, view)\n\n\ndef _store1(tensor, offset, value, dtype):\n    view = fx.make_view(fx.get_iter(tensor) + fx.Int32(offset), fx.make_layout(1, 1))\n    atom = fx.make_copy_atom(\n        fx.rocdl.BufferCopy32b() if dtype == fx.Float32 else fx.rocdl.BufferCopy16b(), dtype\n    )\n    frag = fx.make_rmem_tensor(1, dtype)\n    frag.store(fx.Vector.from_elements([value], dtype))\n    fx.copy(atom, frag, view)\n\n\ndef _mfma(av, bv, acc):\n    return fx.Vector(\n        rocdl.mfma_f32_16x16x32_bf16(\n            acc.ir_value().type, [av.ir_value(), bv.ir_value(), acc.ir_value(), 0, 0, 0]\n        )\n    )\n\n\ndef _lds_ptr(base_i32, elem_ty, align, byte_offset):\n    ptr_ty = fx.PointerType.get(elem_ty, fx.AddressSpace.Shared, align)\n    byte_ptr_ty = fx.PointerType.get(_T.i8, fx.AddressSpace.Shared, align)\n    base = fx.inttoptr(byte_ptr_ty, fx.Int32(base_i32))\n    return fx.recast_iter(ptr_ty, fx.add_offset(base, byte_offset))\n\n\ndef _lds_st(base, idx, value):\n    fx.ptr_store(value, _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(idx) * fx.Int32(4)))\n\n\ndef _lds_ld(base, idx):\n    return fx.Float32(\n        fx.ptr_load(\n            _lds_ptr(base, fx.Float32.ir_type, 4, fx.Int32(idx) * fx.Int32(4)), result_type=fx.Float32.ir_type\n        )\n    )\n\n\ndef _sigmoid_fast(x, scale):\n    \"\"\"sigmoid(scale * x) from the hardware exp2 and reciprocal (about 1 ulp each).\"\"\"\n    e = fx.Float32(rocdl.exp2(_T.f32, (x * fx.Float32(-scale * _LOG2E)).ir_value()))\n    return fx.Float32(rocdl.rcp(_T.f32, fx.Float32(1.0) + e))\n\n\ndef _rsq_fast(x):\n    return fx.Float32(rocdl.rsq(_T.f32, x.ir_value()))\n\n\ndef _wave_sum(v):\n    for sh in range_constexpr(6):\n        v = v + fx.Float32(gpu.shuffle(v, fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n    return v\n\n\ndef _as_i32(v):\n    if isinstance(v, int):\n        return fx.arith.constant(v)\n    v = fx.arith.unwrap(v)\n    t = v.type\n    if isinstance(t, ir.IntegerType):\n        if t.width == 32:\n            return v\n        if t.width > 32:\n            return std_arith.TruncIOp(_T.i32, v).result\n        return std_arith.ExtSIOp(_T.i32, v).result\n    return std_arith.IndexCastOp(_T.i32, v).result\n\n\ndef _rsrc(tensor):\n    buf = rocdl.make_buffer_tensor(tensor, max_size=False)\n    return fx.arith.unwrap(rocdl.get_buffer_rsrc(fx.get_iter(buf)))\n\n\ndef _bstore(data, rsrc, byte_off, aux=0):\n    rocdl_d.RawPtrBufferStoreOp(\n        fx.arith.unwrap(data),\n        rsrc,\n        _as_i32(byte_off),\n        fx.arith.constant(0),\n        aux=ir.IntegerAttr.get(_T.i32, aux),\n    )\n\n\ndef _bload(res_ty, rsrc, byte_off, aux=0):\n    return rocdl_d.RawPtrBufferLoadOp(\n        res_ty, rsrc, _as_i32(byte_off), fx.arith.constant(0), aux=ir.IntegerAttr.get(_T.i32, aux)\n    ).result\n\n\ndef _gep(base_ptr, byte_offset):\n    base_ptr = fx.arith.unwrap(base_ptr)\n    i8 = ir.IntegerType.get_signless(8)\n    return llvm.GEPOp(base_ptr.type, base_ptr, [fx.arith.unwrap(byte_offset)], [-(2**31)], i8, None).result\n\n\ndef _i64c(v):\n    return std_arith.ConstantOp(_T.i64, ir.IntegerAttr.get(_T.i64, v)).result\n\n\ndef _launch_tag():\n    \"\"\"A 55-bit hash of the dispatch id and the queue address: the same in every workgroup of a launch.\"\"\"\n    did = llvm.call_intrinsic(_T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n    qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n    qpi = llvm.PtrToIntOp(_T.i64, qp).result\n    tag = std_arith.AndIOp(\n        std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result,\n        _i64c(_TAG_MASK),\n    ).result\n    return std_arith.ShLIOp(tag, _i64c(8)).result\n\n\ndef _counter_ptr(ws_tensor, byte_off):\n    off = std_arith.ExtSIOp(_T.i64, _as_i32(byte_off)).result\n    return _gep(fx.to_llvm_ptr(fx.get_iter(ws_tensor)), off)\n\n\ndef _arrive(cptr, tag_base):\n    \"\"\"Count in on a launch-tagged counter (a word left by another launch is reset first); the old word.\"\"\"\n    cur = llvm.LoadOp(\n        _T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n    ).result\n    stale = std_arith.CmpIOp(std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cur, _i64c(8)).result,\n                             std_arith.ShRUIOp(tag_base, _i64c(8)).result).result  # fmt: skip\n    expect = std_arith.SelectOp(stale, cur, _i64c(-1)).result\n    llvm.cmpxchg(cptr, expect, tag_base, llvm.AtomicOrdering.monotonic, llvm.AtomicOrdering.monotonic,\n                 syncscope=\"agent\", alignment=8)  # fmt: skip\n    return llvm.atomicrmw(\n        llvm.AtomicBinOp.add, cptr, _i64c(1), llvm.AtomicOrdering.monotonic, syncscope=\"agent\", alignment=8\n    )\n\n\ndef _reads(cptr, want):\n    \"\"\"1 if the counter holds ``want`` (this launch's tag and the full count), else 0.\"\"\"\n    cur = llvm.LoadOp(\n        _T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n    ).result\n    return fx.Int32(\n        std_arith.ExtUIOp(_T.i32, std_arith.CmpIOp(std_arith.CmpIPredicate.eq, cur, want).result).result\n    )\n\n\n@functools.cache\ndef _shared(words):\n    @fx.struct\n    class Shared:\n        buf: fx.Array[fx.Int32, words, 16]\n\n    return Shared\n\n\ndef _lds_words(MT, NTW):\n    tiles = MT * NTW\n    reduce_words = _WAVES * (2 * tiles + MT) * 256 + _WAVES * MT * _S3\n    fold_words = 64 + 2 * 16 * MT * _HC\n    return max(2 * _HC * _HC, reduce_words, fold_words)\n\n\n@flyc.kernel\ndef _cnd(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    ROWS_A: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANE: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    LIVE: fx.Constexpr[int],\n    RS: fx.Constexpr[int],\n):\n    \"\"\"Fold form: row workgroups write residual_out and normed_out; split-K workgroups build t_out without\n    normed_out, which is linear in residual and block_output once each stream's g and rms are known. The split\n    counting in last on its tile's launch-tagged counter folds every split in order: bitwise reproducible.\"\"\"\n    K = _HC * HS\n    NB = L // (16 * NTW)\n    KS = K // S\n    STEPS = KS // 32 // _WAVES\n    TILES = MT * NTW\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    bid = fx.Int32(gpu.block_id(\"x\"))\n    lds = fx.SharedAllocator().allocate(_shared(_lds_words(MT, NTW))).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    rs = fx.rocdl.make_buffer_tensor(Rs, max_size=False)\n    y = fx.rocdl.make_buffer_tensor(Y, max_size=False)\n    xn = fx.rocdl.make_buffer_tensor(XN, max_size=False)\n    wi = fx.rocdl.make_buffer_tensor(WI, max_size=False)\n    nw = fx.rocdl.make_buffer_tensor(NW, max_size=False)\n    if bid < NA:\n        # ---- row workgroup: residual_out and normed_out of one (row, stream) or of ROWS_A rows ----\n        PER = HS // 64\n        NV = PER // _VEC\n        ro = fx.rocdl.make_buffer_tensor(RO, max_size=False)\n        no = fx.rocdl.make_buffer_tensor(NO, max_size=False)\n        if const_expr(RS == _HC):\n            # waves split the gate's dot by x's streams; wave 0 alone writes the stream back and normalizes it\n            row = bid // _HC\n            sc = bid % _HC\n            rbase = row * K\n            ybase = row * HS\n            col = wave * HS + lane * PER\n            tcol = sc * HS + lane * PER\n            ycol = lane * PER\n            own = wave == fx.Int32(0)\n            wis, xs, rv, yv, nwv = [], [], [], [], []\n            for v in range_constexpr(NV):\n                wis.append(_load(wi, sc * K + col + v * _VEC, _VEC, fx.BFloat16))\n                xs.append(_load(xn, rbase + col + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n            # the write-back's inputs are real on wave 0 only; the other waves read past the end (zeros)\n            for v in range_constexpr(NV):\n                rv.append(\n                    _load(rs, own.select(rbase + tcol, M * K) + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32)\n                )\n                yv.append(\n                    _load(y, own.select(ybase + ycol, M * HS) + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32)\n                )\n                nwv.append(_load(nw, own.select(tcol, K) + v * _VEC, _VEC, fx.BFloat16))\n            inv_hs = fx.Float32(1.0 / HS)\n            d = (xs[0] * wis[0].to(fx.Float32)).reduce(\"add\")\n            for v in range_constexpr(1, NV):\n                d = d + (xs[v] * wis[v].to(fx.Float32)).reduce(\"add\")\n            d = _wave_sum(d)\n            if lane == 0:\n                _lds_st(base, wave, d)\n            gpu.barrier()\n            wv_u = fx.Int32(rocdl.readfirstlane(_T.i32, wave))\n            if wv_u == fx.Int32(0):\n                dot = fx.Float32(0.0)\n                for wv in range_constexpr(_HC):\n                    dot = dot + _lds_ld(base, wv)\n                gs = fx.Float32(2.0) / (fx.Float32(1.0) + math.exp(-dot * fx.Float32(1.0 / _HC)))\n                ss = fx.Float32(0.0)\n                outs = []\n                for v in range_constexpr(NV):\n                    r2 = (rv[v] + yv[v] * gs).to(fx.BFloat16)\n                    outs.append(r2)\n                    _store_vec(ro, rbase + tcol + v * _VEC, r2, fx.BFloat16, _VEC)\n                    r2f = r2.to(fx.Float32)\n                    ss = ss + (r2f * r2f).reduce(\"add\")\n                ss = _wave_sum(ss)\n                rms = math.rsqrt(ss * inv_hs + EPS)\n                for v in range_constexpr(NV):\n                    nv = (outs[v].to(fx.Float32) * rms * (nwv[v].to(fx.Float32) + fx.Float32(1.0))).to(\n                        fx.BFloat16\n                    )\n                    _store_vec(no, rbase + tcol + v * _VEC, nv, fx.BFloat16, _VEC)\n        else:\n            col = wave * HS + lane * PER\n            ycol = lane * PER\n            wiv = []\n            for t in range_constexpr(_HC):\n                for v in range_constexpr(NV):\n                    wiv.append(_load(wi, t * K + col + v * _VEC, _VEC, fx.BFloat16))\n            nwv = []\n            for v in range_constexpr(NV):\n                nwv.append(_load(nw, col + v * _VEC, _VEC, fx.BFloat16))\n            inv_hs = fx.Float32(1.0 / HS)\n            for rr in range_constexpr(ROWS_A):\n                row = bid * ROWS_A + rr\n                live = row < M\n                rbase = live.select(row * K, M * K)\n                ybase = live.select(row * HS, M * HS)\n                xs, rv, yv = [], [], []\n                for v in range_constexpr(NV):\n                    xs.append(_load(xn, rbase + col + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n                    rv.append(_load(rs, rbase + col + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n                    yv.append(_load(y, ybase + ycol + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n                slot = (rr % 2) * _HC * _HC\n                for t in range_constexpr(_HC):\n                    d = (xs[0] * wiv[t * NV].to(fx.Float32)).reduce(\"add\")\n                    for v in range_constexpr(1, NV):\n                        d = d + (xs[v] * wiv[t * NV + v].to(fx.Float32)).reduce(\"add\")\n                    d = _wave_sum(d)\n                    if lane == 0:\n                        _lds_st(base, wave * _HC + t + slot, d)\n                gpu.barrier()\n                dot = fx.Float32(0.0)\n                for wv in range_constexpr(_HC):\n                    dot = dot + _lds_ld(base, fx.Int32(slot + wv * _HC) + wave)\n                gs = fx.Float32(2.0) / (fx.Float32(1.0) + math.exp(-dot * fx.Float32(1.0 / _HC)))\n                ss = fx.Float32(0.0)\n                outs = []\n                for v in range_constexpr(NV):\n                    r2 = (rv[v] + yv[v] * gs).to(fx.BFloat16)\n                    outs.append(r2)\n                    r2f = r2.to(fx.Float32)\n                    ss = ss + (r2f * r2f).reduce(\"add\")\n                ss = _wave_sum(ss)\n                rms = math.rsqrt(ss * inv_hs + EPS)\n                if live:\n                    for v in range_constexpr(NV):\n                        _store_vec(ro, rbase + col + v * _VEC, outs[v], fx.BFloat16, _VEC)\n                        nv = (outs[v].to(fx.Float32) * rms * (nwv[v].to(fx.Float32) + fx.Float32(1.0))).to(\n                            fx.BFloat16\n                        )\n                        _store_vec(no, rbase + col + v * _VEC, nv, fx.BFloat16, _VEC)\n    else:\n        # ---- split-K workgroup: P1, P2, G and the row sums of one K split, then the fold ----\n        b = bid - NA\n        nb = b % NB\n        sp = (b // NB) % S\n        mg = b // (NB * S)\n        tile_id = nb * fx.Int32(MG) + mg\n        cptr = _counter_ptr(WS, tile_id * _CNT_LINE + PLANES_BYTES)\n        # read early so the load overlaps the split: it only tells another launch's word from this launch's\n        cur = llvm.LoadOp(\n            _T.i64, cptr, alignment=8, ordering=llvm.AtomicOrdering.monotonic, syncscope=\"agent\"\n        ).result\n        wd = fx.rocdl.make_buffer_tensor(WD, max_size=False)\n        stream = (sp * KS) // HS\n        kw0 = sp * KS + wave * (STEPS * 32) + lane // 16 * 8\n        ky0 = kw0 - stream * HS\n        wrows = [(nb * (16 * NTW) + n * 16 + lane % 16) * K for n in range_constexpr(NTW)]\n        c16 = lane % 16\n        wirow = (c16 < _HC).select(c16 * K, _HC * K)  # rows past w_inject's 4 read zero\n        arows, yrows = [], []\n        for t in range_constexpr(MT):\n            row = mg * (16 * MT) + t * 16 + c16\n            arows.append((row < M).select(row * K, M * K))\n            yrows.append((row < M).select(row * HS, M * HS))\n        acc1 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        acc2 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        accg = [fx.Vector.filled(4, 0.0, fx.Float32)] * MT\n        srr = [fx.Float32(0.0)] * MT\n        sry = [fx.Float32(0.0)] * MT\n        syy = [fx.Float32(0.0)] * MT\n        one = fx.Float32(1.0)\n        for g0 in range_constexpr(0, STEPS, HOIST):\n            cnt = min(HOIST, STEPS - g0)\n            bws, nws, bis, rvs, yvs, xvs = [], [], [], [], [], []\n            for j in range_constexpr(cnt):\n                kk = kw0 + (g0 + j) * 32\n                ky = ky0 + (g0 + j) * 32\n                for n in range_constexpr(NTW):\n                    bws.append(_load(wd, wrows[n] + kk, 8, fx.BFloat16))\n                nws.append(_load(nw, kk, 8, fx.BFloat16))\n                bis.append(_load(wi, wirow + kk, 8, fx.BFloat16))\n                for t in range_constexpr(MT):\n                    rvs.append(_load(rs, arows[t] + kk, 8, fx.BFloat16))\n                    yvs.append(_load(y, yrows[t] + ky, 8, fx.BFloat16))\n                    xvs.append(_load(xn, arows[t] + kk, 8, fx.BFloat16))\n            for j in range_constexpr(cnt):\n                scale = nws[j].to(fx.Float32) + one\n                for t in range_constexpr(MT):\n                    rf = rvs[j * MT + t].to(fx.Float32)\n                    yf = yvs[j * MT + t].to(fx.Float32)\n                    a1 = (rf * scale).to(fx.BFloat16)\n                    a2 = (yf * scale).to(fx.BFloat16)\n                    for n in range_constexpr(NTW):\n                        q = t * NTW + n\n                        acc1[q] = _mfma(a1, bws[j * NTW + n], acc1[q])\n                        acc2[q] = _mfma(a2, bws[j * NTW + n], acc2[q])\n                    accg[t] = _mfma(xvs[j * MT + t], bis[j], accg[t])\n                    srr[t] = srr[t] + (rf * rf).reduce(\"add\")\n                    sry[t] = sry[t] + (rf * yf).reduce(\"add\")\n                    syy[t] = syy[t] + (yf * yf).reduce(\"add\")\n        # sum the four 8-column groups of a row (lanes 16 apart), then the waves through LDS\n        for t in range_constexpr(MT):\n            for sh in range_constexpr(4, 6):\n                srr[t] = srr[t] + fx.Float32(gpu.shuffle(srr[t], fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n                sry[t] = sry[t] + fx.Float32(gpu.shuffle(sry[t], fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n                syy[t] = syy[t] + fx.Float32(gpu.shuffle(syy[t], fx.Int32(1 << sh), fx.Int32(64), mode=\"xor\"))\n        NQ = 2 * TILES + MT\n        vecs = acc1 + acc2 + accg\n        for q in range_constexpr(NQ):\n            for i in range_constexpr(4):\n                _lds_st(base, ((wave * NQ + q) * 4 + i) * 64 + lane, vecs[q][i])\n        s3base = _WAVES * NQ * 256\n        if lane < 16:\n            for t in range_constexpr(MT):\n                o = s3base + (wave * MT + t) * _S3 + lane\n                _lds_st(base, o, srr[t])\n                _lds_st(base, o + 16, sry[t])\n                _lds_st(base, o + 32, syy[t])\n        gpu.barrier()\n        # thread (wave=i, lane) sums element i of its lane over the waves: this split's partials\n        parts = []\n        for q in range_constexpr(NQ):\n            acc = fx.Float32(0.0)\n            for wv in range_constexpr(_WAVES):\n                if const_expr(LIVE):\n                    # thread tid sums element (row tid // 16, col tid % 16): the planes are row-major\n                    acc = acc + _lds_ld(base, ((wv * NQ + q) * 4 + lane // 16) * 64 + wave * 16 + lane % 16)\n                else:\n                    acc = acc + _lds_ld(base, ((wv * NQ + q) * 4) * 64 + wave * 64 + lane)\n            parts.append(acc)\n        ws = _rsrc(WS)\n        plane = (tile_id * S + sp) * PLANE\n        for q in range_constexpr(NQ):\n            _bstore(parts[q], ws, (plane + q * 256 + tid) * 4, _SC01)\n        if tid < MT * _S3:\n            ts3 = tid // _S3\n            es3 = tid % _S3\n            s3 = fx.Float32(0.0)\n            for wv in range_constexpr(_WAVES):\n                s3 = s3 + _lds_ld(base, s3base + (wv * MT + ts3) * _S3 + es3)\n            _bstore(s3, ws, (plane + NQ * 256 + tid) * 4, _SC01)\n        rocdl.s_waitcnt(vmcnt=0)\n        gpu.barrier()\n        flag = _lds_ptr(base, fx.Int32.ir_type, 4, fx.Int32(0))\n        if tid == fx.Int32(0):\n            did = llvm.call_intrinsic(_T.i64, \"llvm.amdgcn.dispatch.id\", [], [], [])\n            qp = llvm.call_intrinsic(ir.Type.parse(\"!llvm.ptr<4>\"), \"llvm.amdgcn.queue.ptr\", [], [], [])\n            qpi = llvm.PtrToIntOp(_T.i64, qp).result\n            tag = std_arith.AndIOp(\n                std_arith.AddIOp(did, std_arith.MulIOp(qpi, _i64c(_TAG_MUL - (1 << 64))).result).result,\n                _i64c(_TAG_MASK),\n            ).result\n            tag_base = std_arith.ShLIOp(tag, _i64c(8)).result\n            stale = std_arith.CmpIOp(\n                std_arith.CmpIPredicate.ne, std_arith.ShRUIOp(cur, _i64c(8)).result, tag\n            ).result\n            # a word from another launch is reset to this launch's tag with count 0; one already tagged is left\n            expect = std_arith.SelectOp(stale, cur, _i64c(-1)).result\n            llvm.cmpxchg(\n                cptr,\n                expect,\n                tag_base,\n                llvm.AtomicOrdering.monotonic,\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=8,\n            )\n            old = llvm.atomicrmw(\n                llvm.AtomicBinOp.add,\n                cptr,\n                _i64c(1),\n                llvm.AtomicOrdering.monotonic,\n                syncscope=\"agent\",\n                alignment=8,\n            )\n            last = std_arith.CmpIOp(\n                std_arith.CmpIPredicate.eq, old, std_arith.OrIOp(tag_base, _i64c(S - 1)).result\n            ).result\n            fx.ptr_store(fx.Int32(std_arith.ExtUIOp(_T.i32, last).result), flag)\n        gpu.barrier()\n        is_last = fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n        if const_expr(LIVE):\n            if is_last == fx.Int32(1):\n                # wave w holds rows 4w..4w+3, so a wave with no live row folds nothing; the last wave's rows\n                # are never live here, so it works out the coefficients while the live waves load the planes\n                wv_u = fx.Int32(rocdl.readfirstlane(_T.i32, wave))\n                rows_left = M - mg * (16 * MT)\n                cbase = 16 * MT * _HC  # LDS: coefA[16*MT*HC] then coefB\n                if wv_u == fx.Int32(_WAVES - 1):\n                    if lane < rows_left * _HC:\n                        r16 = lane // _HC\n                        sc0 = lane % _HC\n                        gidx = r16 * 16 + sc0\n                        gsum = fx.Float32(0.0)\n                        for so in range_constexpr(S):\n                            po = (tile_id * S + so) * PLANE + 2 * TILES * 256 + gidx\n                            gsum = gsum + fx.Float32(_bload(_T.f32, ws, po * 4, _SC01))\n                        gg = fx.Float32(2.0) * _sigmoid_fast(gsum, 1.0 / _HC)\n                        SPS = S // _HC  # splits per stream\n                        msq = fx.Float32(0.0)\n                        for j in range_constexpr(SPS):\n                            po = (tile_id * S + sc0 * SPS + j) * PLANE + NQ * 256 + r16\n                            a_rr = fx.Float32(_bload(_T.f32, ws, po * 4, _SC01))\n                            a_ry = fx.Float32(_bload(_T.f32, ws, (po + 16) * 4, _SC01))\n                            a_yy = fx.Float32(_bload(_T.f32, ws, (po + 32) * 4, _SC01))\n                            msq = msq + (a_rr + gg * (fx.Float32(2.0) * a_ry + gg * a_yy))\n                        rms = _rsq_fast(msq * fx.Float32(1.0 / HS) + EPS) * fx.Float32(1.0 / _HC)\n                        _lds_st(base, fx.Int32(64) + lane, rms)\n                        _lds_st(base, fx.Int32(64 + cbase) + lane, rms * gg)\n                    gpu.barrier()\n                if wv_u * 4 < rows_left:\n                    sums = []\n                    for q in range_constexpr(TILES):\n                        s1 = [fx.Float32(0.0)] * _HC\n                        s2 = [fx.Float32(0.0)] * _HC\n                        for so in range_constexpr(S):\n                            sx = (so * KS) // HS\n                            pq = (tile_id * S + so) * PLANE + q * 256 + tid\n                            s1[sx] = s1[sx] + fx.Float32(_bload(_T.f32, ws, pq * 4, _SC01))\n                            s2[sx] = s2[sx] + fx.Float32(_bload(_T.f32, ws, (pq + TILES * 256) * 4, _SC01))\n                        sums.append((s1, s2))\n                    gpu.barrier()\n                    t_out = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n                    for q in range_constexpr(TILES):\n                        n = q % NTW\n                        rl = wave * 4 + lane // 16\n                        s1, s2 = sums[q]\n                        tot = fx.Float32(0.0)\n                        for c in range_constexpr(_HC):\n                            ca = _lds_ld(base, fx.Int32(64) + rl * _HC + c)\n                            cb = _lds_ld(base, fx.Int32(64 + cbase) + rl * _HC + c)\n                            tot = tot + ca * s1[c] + cb * s2[c]\n                        vv = tot * _sigmoid_fast(tot, 1.0)\n                        trow = mg * (16 * MT) + rl\n                        colw = nb * (16 * NTW) + n * 16 + lane % 16\n                        if trow < M:\n                            _store1(t_out, trow * L + colw, vv.to(fx.BFloat16), fx.BFloat16)\n        elif is_last == fx.Int32(1):\n            # every split's P1 and P2 summed per stream (in split order) while the coefficients are worked out\n            sums = []\n            for q in range_constexpr(TILES):\n                s1 = [fx.Float32(0.0)] * _HC\n                s2 = [fx.Float32(0.0)] * _HC\n                for so in range_constexpr(S):\n                    sx = (so * KS) // HS\n                    pq = (tile_id * S + so) * PLANE + q * 256 + tid\n                    s1[sx] = s1[sx] + fx.Float32(_bload(_T.f32, ws, pq * 4, _SC01))\n                    s2[sx] = s2[sx] + fx.Float32(_bload(_T.f32, ws, (pq + TILES * 256) * 4, _SC01))\n                sums.append((s1, s2))\n            # per (row, stream): g from G over all splits, the mean square from the row sums of the stream's splits\n            cbase = 16 * MT * _HC  # LDS: coefA[16*MT*HC] then coefB\n            if tid < 16 * MT * _HC:\n                rl0 = tid // _HC\n                sc0 = tid % _HC\n                tt = rl0 // 16\n                r16 = rl0 % 16\n                gidx = (r16 % 4) * 64 + (r16 // 4) * 16 + sc0\n                gsum = fx.Float32(0.0)\n                for so in range_constexpr(S):\n                    po = (tile_id * S + so) * PLANE + (2 * TILES + tt) * 256 + gidx\n                    gsum = gsum + fx.Float32(_bload(_T.f32, ws, po * 4, _SC01))\n                gg = fx.Float32(2.0) * _sigmoid_fast(gsum, 1.0 / _HC)\n                SPS = S // _HC  # splits per stream\n                msq = fx.Float32(0.0)\n                for j in range_constexpr(SPS):\n                    po = (tile_id * S + sc0 * SPS + j) * PLANE + NQ * 256 + tt * _S3 + r16\n                    a_rr = fx.Float32(_bload(_T.f32, ws, po * 4, _SC01))\n                    a_ry = fx.Float32(_bload(_T.f32, ws, (po + 16) * 4, _SC01))\n                    a_yy = fx.Float32(_bload(_T.f32, ws, (po + 32) * 4, _SC01))\n                    msq = msq + (a_rr + gg * (fx.Float32(2.0) * a_ry + gg * a_yy))\n                rms = _rsq_fast(msq * fx.Float32(1.0 / HS) + EPS) * fx.Float32(1.0 / _HC)\n                _lds_st(base, fx.Int32(64) + tid, rms)\n                _lds_st(base, fx.Int32(64 + cbase) + tid, rms * gg)\n            gpu.barrier()\n            t_out = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n            for q in range_constexpr(TILES):\n                t, n = q // NTW, q % NTW\n                rl = t * 16 + lane // 16 * 4 + wave\n                s1, s2 = sums[q]\n                tot = fx.Float32(0.0)\n                for c in range_constexpr(_HC):\n                    ca = _lds_ld(base, fx.Int32(64) + rl * _HC + c)\n                    cb = _lds_ld(base, fx.Int32(64 + cbase) + rl * _HC + c)\n                    tot = tot + ca * s1[c] + cb * s2[c]\n                vv = tot * _sigmoid_fast(tot, 1.0)\n                trow = mg * (16 * MT) + rl\n                colw = nb * (16 * NTW) + n * 16 + lane % 16\n                if trow < M:\n                    _store1(t_out, trow * L + colw, vv.to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.jit\ndef _launch(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    ROWS_A: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANE: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    LIVE: fx.Constexpr[int],\n    RS: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    NB = L // (16 * NTW)\n    _cnd(Rs, Y, XN, WI, NW, WD, RO, NO, Tt, WS, M, NA, EPS, HS, L, MT, MG, NTW, S, ROWS_A, HOIST, PLANE,\n         PLANES_BYTES, LIVE, RS).launch(\n        grid=(NA + NB * S * MG,), block=(64 * _WAVES,), stream=stream\n    )  # fmt: skip\n\n\n_MAX_POLLS = 1 << 16  # far above a normal wait: a reducer not released by then writes NaN, so it terminates\n\n\ndef _lds_words_hybrid(MT, NTW):\n    return max(16 + 2 * _HC * _HC, _WAVES * 2 * MT * NTW * 256)\n\n\n@flyc.kernel\ndef _cnd_hybrid(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    ROWS_A: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    GR_BYTES: fx.Constexpr[int],\n):\n    \"\"\"Row workgroups first: residual_out, normed_out, and each row's g and rms per stream (device-coherent), then\n    a count-in on the row group's counter. Split-K workgroups next, waiting for nothing: P1 and P2 of their split,\n    published, then a count-in on the tile's counter. Reducers last: wait for the tile's splits and its rows, then\n    t_out = silu(sum over splits in order of rms[s] * (P1 + g[s] * P2) / HC). Every wait is on workgroups\n    dispatched before the waiting one.\"\"\"\n    K = _HC * HS\n    NB = L // (16 * NTW)\n    KS = K // S\n    STEPS = KS // 32 // _WAVES\n    TILES = MT * NTW\n    NBW = NB * S * MG\n    PLANE = 2 * TILES * 256\n    tid = fx.Int32(gpu.thread_id(\"x\"))\n    lane = tid % 64\n    wave = tid // 64\n    bid = fx.Int32(gpu.block_id(\"x\"))\n    lds = fx.SharedAllocator().allocate(_shared(_lds_words_hybrid(MT, NTW))).peek()\n    base = fx.Int32(fx.ptrtoint(lds.buf.ptr))\n    flag = _lds_ptr(base, fx.Int32.ir_type, 4, fx.Int32(0))\n    ws = _rsrc(WS)\n    rs = fx.rocdl.make_buffer_tensor(Rs, max_size=False)\n    y = fx.rocdl.make_buffer_tensor(Y, max_size=False)\n    nw = fx.rocdl.make_buffer_tensor(NW, max_size=False)\n\n    def wait_for(cnt_byte_off, target):\n        \"\"\"Thread 0 polls the counter until it holds this launch's tag and ``target``; 1 (to every thread) if it\n        did before the poll limit.\"\"\"\n        if tid == fx.Int32(0):\n            tag_base = _launch_tag()\n            want = std_arith.OrIOp(tag_base, std_arith.ExtSIOp(_T.i64, _as_i32(target)).result).result\n            cptr = _counter_ptr(WS, cnt_byte_off)\n            ok = _reads(cptr, want)\n            polls = fx.Int32(0)\n            while (ok == fx.Int32(0)) & (polls < fx.Int32(_MAX_POLLS)):\n                rocdl_d.s_sleep(2)\n                ok = _reads(cptr, want)\n                polls = polls + fx.Int32(1)\n            fx.ptr_store(ok, flag)\n        gpu.barrier()\n        return fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n\n    def wait_for2(off_a, target_a, off_b, target_b):\n        \"\"\"wait_for on two counters at once.\"\"\"\n        if tid == fx.Int32(0):\n            tag_base = _launch_tag()\n            want_a = std_arith.OrIOp(tag_base, std_arith.ExtSIOp(_T.i64, _as_i32(target_a)).result).result\n            want_b = std_arith.OrIOp(tag_base, std_arith.ExtSIOp(_T.i64, _as_i32(target_b)).result).result\n            pa = _counter_ptr(WS, off_a)\n            pb = _counter_ptr(WS, off_b)\n            ok = _reads(pa, want_a) & _reads(pb, want_b)\n            polls = fx.Int32(0)\n            while (ok == fx.Int32(0)) & (polls < fx.Int32(_MAX_POLLS)):\n                rocdl_d.s_sleep(2)\n                ok = _reads(pa, want_a) & _reads(pb, want_b)\n                polls = polls + fx.Int32(1)\n            fx.ptr_store(ok, flag)\n        gpu.barrier()\n        return fx.Int32(fx.ptr_load(flag, result_type=fx.Int32.ir_type))\n\n    if bid < NA:\n        # ---- row workgroup ----\n        xn = fx.rocdl.make_buffer_tensor(XN, max_size=False)\n        wi = fx.rocdl.make_buffer_tensor(WI, max_size=False)\n        PER = HS // 64\n        NV = PER // _VEC\n        ro = fx.rocdl.make_buffer_tensor(RO, max_size=False)\n        no = fx.rocdl.make_buffer_tensor(NO, max_size=False)\n        col = wave * HS + lane * PER\n        ycol = lane * PER\n        wiv = []\n        for t in range_constexpr(_HC):\n            for v in range_constexpr(NV):\n                wiv.append(_load(wi, t * K + col + v * _VEC, _VEC, fx.BFloat16))\n        nwv = []\n        for v in range_constexpr(NV):\n            nwv.append(_load(nw, col + v * _VEC, _VEC, fx.BFloat16))\n        inv_hs = fx.Float32(1.0 / HS)\n        for rr in range_constexpr(ROWS_A):\n            row = bid * ROWS_A + rr\n            live = row < M\n            rbase = live.select(row * K, M * K)\n            ybase = live.select(row * HS, M * HS)\n            xs, rv, yv = [], [], []\n            for v in range_constexpr(NV):\n                xs.append(_load(xn, rbase + col + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n                rv.append(_load(rs, rbase + col + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n                yv.append(_load(y, ybase + ycol + v * _VEC, _VEC, fx.BFloat16).to(fx.Float32))\n            slot = 16 + (rr % 2) * _HC * _HC\n            for t in range_constexpr(_HC):\n                d = (xs[0] * wiv[t * NV].to(fx.Float32)).reduce(\"add\")\n                for v in range_constexpr(1, NV):\n                    d = d + (xs[v] * wiv[t * NV + v].to(fx.Float32)).reduce(\"add\")\n                d = _wave_sum(d)\n                if lane == 0:\n                    _lds_st(base, wave * _HC + t + slot, d)\n            gpu.barrier()\n            dot = fx.Float32(0.0)\n            for wv in range_constexpr(_HC):\n                dot = dot + _lds_ld(base, fx.Int32(slot + wv * _HC) + wave)\n            gs = fx.Float32(2.0) / (fx.Float32(1.0) + math.exp(-dot * fx.Float32(1.0 / _HC)))\n            ss = fx.Float32(0.0)\n            outs = []\n            for v in range_constexpr(NV):\n                r2 = (rv[v] + yv[v] * gs).to(fx.BFloat16)\n                outs.append(r2)\n                r2f = r2.to(fx.Float32)\n                ss = ss + (r2f * r2f).reduce(\"add\")\n            ss = _wave_sum(ss)\n            rms = math.rsqrt(ss * inv_hs + EPS)\n            if live:\n                for v in range_constexpr(NV):\n                    _store_vec(ro, rbase + col + v * _VEC, outs[v], fx.BFloat16, _VEC)\n                    nv = (outs[v].to(fx.Float32) * rms * (nwv[v].to(fx.Float32) + fx.Float32(1.0))).to(\n                        fx.BFloat16\n                    )\n                    _store_vec(no, rbase + col + v * _VEC, nv, fx.BFloat16, _VEC)\n                if lane == 0:\n                    # the reducers' coefficients for this row and stream: rms / HC and rms * g / HC\n                    co = (GR_BYTES // 4 + (row * _HC + wave) * 2) * 4\n                    _bstore(rms * fx.Float32(1.0 / _HC), ws, co, _SC01)\n                    _bstore(rms * gs * fx.Float32(1.0 / _HC), ws, co + 4, _SC01)\n        rocdl.s_waitcnt(vmcnt=0)\n        gpu.barrier()\n        if tid == fx.Int32(0):\n            _arrive(_counter_ptr(WS, (bid * ROWS_A) // (16 * MT) * _CNT_LINE + PLANES_BYTES), _launch_tag())\n    elif bid < NA + NBW:\n        # ---- split-K workgroup: P1 = bf16(residual * (1 + w)) @ w_down.T, P2 = bf16(block_output * (1 + w)) @ w_down.T\n        b = bid - NA\n        nb = b % NB\n        sp = (b // NB) % S\n        mg = b // (NB * S)\n        wd = fx.rocdl.make_buffer_tensor(WD, max_size=False)\n        stream = (sp * KS) // HS\n        kw0 = sp * KS + wave * (STEPS * 32) + lane // 16 * 8\n        ky0 = kw0 - stream * HS\n        c16 = lane % 16\n        wrows = [(nb * (16 * NTW) + n * 16 + c16) * K for n in range_constexpr(NTW)]\n        arows, yrows = [], []\n        for t in range_constexpr(MT):\n            row = mg * (16 * MT) + t * 16 + c16\n            arows.append((row < M).select(row * K, M * K))\n            yrows.append((row < M).select(row * HS, M * HS))\n        acc1 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        acc2 = [fx.Vector.filled(4, 0.0, fx.Float32)] * TILES\n        one = fx.Float32(1.0)\n        for g0 in range_constexpr(0, STEPS, HOIST):\n            cnt = min(HOIST, STEPS - g0)\n            bws, nws, rvs, yvs = [], [], [], []\n            for j in range_constexpr(cnt):\n                kk = kw0 + (g0 + j) * 32\n                ky = ky0 + (g0 + j) * 32\n                for n in range_constexpr(NTW):\n                    bws.append(_load(wd, wrows[n] + kk, 8, fx.BFloat16))\n                nws.append(_load(nw, kk, 8, fx.BFloat16))\n                for t in range_constexpr(MT):\n                    rvs.append(_load(rs, arows[t] + kk, 8, fx.BFloat16))\n                    yvs.append(_load(y, yrows[t] + ky, 8, fx.BFloat16))\n            for j in range_constexpr(cnt):\n                scale = nws[j].to(fx.Float32) + one\n                for t in range_constexpr(MT):\n                    a1 = (rvs[j * MT + t].to(fx.Float32) * scale).to(fx.BFloat16)\n                    a2 = (yvs[j * MT + t].to(fx.Float32) * scale).to(fx.BFloat16)\n                    for n in range_constexpr(NTW):\n                        q = t * NTW + n\n                        acc1[q] = _mfma(a1, bws[j * NTW + n], acc1[q])\n                        acc2[q] = _mfma(a2, bws[j * NTW + n], acc2[q])\n        vecs = acc1 + acc2\n        NQ = 2 * TILES\n        for q in range_constexpr(NQ):\n            for i in range_constexpr(4):\n                _lds_st(base, ((wave * NQ + q) * 4 + i) * 64 + lane, vecs[q][i])\n        gpu.barrier()\n        tile_id = nb * fx.Int32(MG) + mg\n        plane = (tile_id * S + sp) * PLANE\n        for q in range_constexpr(NQ):\n            acc = fx.Float32(0.0)\n            for wv in range_constexpr(_WAVES):\n                acc = acc + _lds_ld(base, ((wv * NQ + q) * 4) * 64 + wave * 64 + lane)\n            _bstore(acc, ws, (plane + q * 256 + tid) * 4, _SC01)\n        rocdl.s_waitcnt(vmcnt=0)\n        gpu.barrier()\n        if tid == fx.Int32(0):\n            _arrive(_counter_ptr(WS, (MG + tile_id) * _CNT_LINE + PLANES_BYTES), _launch_tag())\n    else:\n        # ---- reducer: one 16x16 piece of a tile ----\n        c = bid - NA - NBW\n        tile_id = c // TILES\n        q = c % TILES\n        nb = tile_id // MG\n        mg = tile_id % MG\n        rows_here = (M - mg * (16 * MT)) < (16 * MT)\n        nrows = rows_here.select(M - mg * (16 * MT), fx.Int32(16 * MT))\n        ok = wait_for2(\n            (MG + tile_id) * _CNT_LINE + PLANES_BYTES, fx.Int32(S),\n            mg * _CNT_LINE + PLANES_BYTES, (nrows + (ROWS_A - 1)) // ROWS_A,\n        )  # fmt: skip\n        t = q // NTW\n        n = q % NTW\n        trow = mg * (16 * MT) + t * 16 + lane // 16 * 4 + wave\n        crow = (trow < M).select(trow, fx.Int32(0))\n        ca, cb = [], []\n        for sc in range_constexpr(_HC):\n            co = (GR_BYTES // 4 + (crow * _HC + sc) * 2) * 4\n            ca.append(fx.Float32(_bload(_T.f32, ws, co, _SC01)))\n            cb.append(fx.Float32(_bload(_T.f32, ws, co + 4, _SC01)))\n        tot = (ok == fx.Int32(0)).select(fx.Float32(float(\"nan\")), fx.Float32(0.0))\n        for so in range_constexpr(S):\n            sx = (so * KS) // HS\n            pq = (tile_id * S + so) * PLANE + q * 256 + tid\n            p1 = fx.Float32(_bload(_T.f32, ws, pq * 4, _SC01))\n            p2 = fx.Float32(_bload(_T.f32, ws, (pq + TILES * 256) * 4, _SC01))\n            tot = tot + ca[sx] * p1 + cb[sx] * p2\n        vv = tot / (fx.Float32(1.0) + math.exp(-tot))\n        colw = nb * (16 * NTW) + n * 16 + lane % 16\n        t_out = fx.rocdl.make_buffer_tensor(Tt, max_size=False)\n        if trow < M:\n            _store1(t_out, trow * L + colw, vv.to(fx.BFloat16), fx.BFloat16)\n\n\n@flyc.jit\ndef _launch_hybrid(\n    Rs: fx.Tensor,\n    Y: fx.Tensor,\n    XN: fx.Tensor,\n    WI: fx.Tensor,\n    NW: fx.Tensor,\n    WD: fx.Tensor,\n    RO: fx.Tensor,\n    NO: fx.Tensor,\n    Tt: fx.Tensor,\n    WS: fx.Tensor,\n    M: fx.Int32,\n    NA: fx.Int32,\n    EPS: fx.Float32,\n    HS: fx.Constexpr[int],\n    L: fx.Constexpr[int],\n    MT: fx.Constexpr[int],\n    MG: fx.Constexpr[int],\n    NTW: fx.Constexpr[int],\n    S: fx.Constexpr[int],\n    ROWS_A: fx.Constexpr[int],\n    HOIST: fx.Constexpr[int],\n    PLANES_BYTES: fx.Constexpr[int],\n    GR_BYTES: fx.Constexpr[int],\n    stream: fx.Stream,\n):\n    NB = L // (16 * NTW)\n    _cnd_hybrid(Rs, Y, XN, WI, NW, WD, RO, NO, Tt, WS, M, NA, EPS, HS, L, MT, MG, NTW, S, ROWS_A, HOIST,\n                PLANES_BYTES, GR_BYTES).launch(\n        grid=(NA + NB * S * MG + NB * MG * MT * NTW,), block=(64 * _WAVES,), stream=stream\n    )  # fmt: skip\n\n\n# (max M, fold (else hybrid), 16-row tiles per split workgroup, 16-column tiles of L per split workgroup, K splits,\n# rows per row workgroup, K steps whose loads are issued together), measured on MI355X with cold weights\n_CONFIGS = (\n    (16, True, 1, 2, 20, 1, 4),\n    (32, False, 1, 2, 20, 1, 4),\n    (48, False, 2, 2, 20, 1, 4),\n    (64, False, 1, 4, 20, 1, 4),\n    (96, False, 3, 4, 16, 2, 5),\n    (128, False, 4, 4, 16, 2, 5),\n    (192, False, 3, 4, 20, 2, 4),\n    (256, False, 4, 4, 16, 2, 5),\n)\n\n\ndef plan(m, l, cfg=None):\n    \"\"\"The launch's shape for M rows: the kernel's compile-time choices and workspace layout.\"\"\"\n    _, fold, mt_max, ntw, s, rows_a, hoist = cfg or next((c for c in _CONFIGS if m <= c[0]), _CONFIGS[-1])\n    mtt = -(-m // 16)\n    mt = min(mtt, mt_max)\n    mg = -(-mtt // mt)\n    nb = l // (16 * ntw)\n    tiles = mt * ntw\n    if fold:\n        plane = (2 * tiles + mt) * 256 + mt * _S3\n        lines = nb * mg\n    else:\n        plane = 2 * tiles * 256\n        lines = mg + nb * mg\n    # a counter's count sits in its low 8 bits\n    assert s < 256 and 16 * mt // rows_a < 256\n    planes_bytes = nb * mg * s * plane * 4\n    gr_off = planes_bytes + lines * _CNT_LINE\n    live = int(fold and mt == 1 and mg == 1 and m <= 16 - 16 // _WAVES)  # no live row in the last fold wave\n    rs = _HC if live and m <= 4 else 1  # past four rows the extra row workgroups no longer pay off\n    na = _HC * m if rs == _HC else -(-m // rows_a)\n    return dict(fold=fold, live=live, mt=mt, mg=mg, ntw=ntw, s=s, rows_a=rows_a, hoist=hoist, na=na, rs=rs,\n                plane=plane, planes_bytes=planes_bytes, gr_off=gr_off,\n                ws_bytes=gr_off + (0 if fold else m * _HC * 2 * 4))  # fmt: skip\n\n\ndef _run(\n    residual, block_output, x_normed, w_inject, norm_weight, w_down, eps, residual_out, normed_out, t_out, cfg\n):\n    m, k = residual.shape\n    if m == 0:\n        return\n    l = w_down.shape[0]\n    p = plan(m, l, cfg)\n    # the split planes, the launch-tagged counters and the reducers' coefficients: written before read, never zeroed\n    ws = torch.empty(p[\"ws_bytes\"], device=residual.device, dtype=torch.uint8)\n    args = (residual, block_output, x_normed, w_inject, norm_weight, w_down, residual_out, normed_out, t_out, ws,\n            m, p[\"na\"], float(eps), k // _HC, l, p[\"mt\"], p[\"mg\"], p[\"ntw\"], p[\"s\"], p[\"rows_a\"], p[\"hoist\"])  # fmt: skip\n    stream = torch.cuda.current_stream(residual.device)\n    if p[\"fold\"]:\n        _launch(*args, p[\"plane\"], p[\"planes_bytes\"], p[\"live\"], p[\"rs\"], stream)\n    else:\n        _launch_hybrid(*args, p[\"planes_bytes\"], p[\"gr_off\"], stream)\n\n\ndef run(\n    *, residual, block_output, x_normed, w_inject, norm_weight, w_down, hc_count, eps, residual_out, normed_out, t_out\n):  # fmt: skip\n    \"\"\"residual_out, normed_out [M, 4*HS] and t_out [M, L] for residual [M, 4*HS], block_output [M, HS] (HC = 4).\"\"\"\n    _run(residual, block_output, x_normed, w_inject, norm_weight, w_down, eps, residual_out, normed_out,\n         t_out, None)  # fmt: skip\n"
+      }
+    ]
+  }
+}
