@@ -1204,7 +1204,11 @@ class _Built:
     def _warm_normal_moe(self) -> None:
         """At the first eager forward, run the normal MoE at 1 to MAX_ROWS rows: the
         decode graphs run the monokernels instead, so no later extend step compiles
-        its kernels (per rank, no collective)."""
+        its kernels (per rank, no collective). AKLR's own MoE experts route stands
+        aside, or the row counts it serves would leave SGLang's kernels uncompiled,
+        which is what this warms."""
+        from aklr.plugins.sglang.layers.moe_topk.dsv4_moe_experts_route import stand_aside
+
         moe = self._normal_moe
         if moe is None or torch.cuda.is_current_stream_capturing():
             return
@@ -1215,8 +1219,9 @@ class _Built:
             dtype=torch.bfloat16,
             device=self.runner.device,
         )
-        for m in range(1, MAX_ROWS + 1):
-            moe.forward_normal(x[:m], return_moe_output=True)
+        with stand_aside():
+            for m in range(1, MAX_ROWS + 1):
+                moe.forward_normal(x[:m], return_moe_output=True)
 
 
 def _longest_context(hf_config) -> int:
