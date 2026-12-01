@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The route of Kimi-K3's KDA prefill on sglang's Triton backend (TritonKDAKernel.extend): how the KDA backend's
-calls map onto the ops and which calls stay with sglang, on stand-ins of sglang 0.5.22 and 0.5.23 (whose extend
-takes the same parameters)."""
+"""The routes of Kimi-K3's KDA on sglang's Triton backend: the prefill (TritonKDAKernel.extend, on stand-ins of
+sglang 0.5.22 and 0.5.23, whose extend takes the same parameters) and 0.5.23's chain verify in ReplaySSM ring mode
+(KDAAttnBackend._forward_target_verify). How the KDA backend's calls map onto the ops and which calls stay with
+sglang."""
 
 import inspect
 import sys
@@ -12,9 +13,11 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import torch
 
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.layers.kda_triton import api
+from aklr.plugins.sglang.layers.kda_triton.contract import KIMI_K3_SGL_KDA_VERIFY
 
 TARGET = "sglang.srt.layers.attention.linear.kernels.kda_triton.TritonKDAKernel.extend"
 (EXTEND,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
@@ -91,7 +94,8 @@ class Op:
         self.calls.append((args, kwargs))
         if self.reason is not None:
             return self.reason
-        return torch.zeros(args[0].shape[0], HEADS, DIM, dtype=torch.bfloat16)
+        rows = args[0] if args else kwargs["mixed_qkv"]
+        return torch.zeros(rows.shape[0], HEADS, DIM, dtype=torch.bfloat16)
 
 
 def unasked():
@@ -281,3 +285,303 @@ def test_a_declined_prefill_goes_back_to_sglang(monkeypatch):
     monkeypatch.setattr(api, "kimi_k3_sgl_kda_prefill", Op(reason=FallbackReason.NO_WORKLOAD))
     _, call = prefill_call((5, 3), [2, 0])
     assert EXTEND(None, **call) is FallbackReason.NO_WORKLOAD
+
+
+# ---- chain verify (sglang 0.5.23, ReplaySSM ring mode)
+
+VERIFY_TARGET = "sglang.srt.layers.attention.linear.kda_backend.KDAAttnBackend._forward_target_verify"
+(VERIFY,) = (declared.route for declared in hook.routes() if declared.target == VERIFY_TARGET)
+# sglang 0.5.23's KDAAttnBackend._forward_target_verify (srt/layers/attention/linear/kda_backend.py)
+SGLANG_TARGET_VERIFY = [(n, P, EMPTY) for n in ("self", "layer", "forward_batch", "mixed_qkv", "a", "b")]
+
+# two requests' chains of four draft tokens; sglang's request pool (a window line a request, then the padding
+# requests' line) and the rows of a slot's ring
+REQUESTS, STEPS, POOL, RING = 2, 4, 4, 8
+TOKENS, CONV = REQUESTS * STEPS, 3 * HEADS * DIM
+# a row of sglang's fused in-projection at this head count, [q, k, v | g | f_a | b | pad to 8]: the convolution
+# input and beta are column slices of it
+SPLIT = (CONV, HEADS * DIM, DIM, HEADS, 6)
+ROW = sum(SPLIT)
+CODEC = FastKeyCodec.from_contract(KIMI_K3_SGL_KDA_VERIFY)
+FAST_KEY = FastKeyFnGenerator(CODEC, torch.device("cpu")).generate()
+
+
+def test_the_verify_route_takes_sglangs_parameters():
+    assert parameters(VERIFY) == SGLANG_TARGET_VERIFY
+
+
+def point_of(call):
+    """The contract's Point of a call the route hands the op, the api's defaults filled in; None outside the
+    contract."""
+    key = FAST_KEY({p.name: call.get(p.name, p.default) for p in KIMI_K3_SGL_KDA_VERIFY.api_params})
+    return None if key is None else CODEC.to_point(key)
+
+
+class TritonKDAKernel:
+    """sglang's Triton KDA kernel as the backend's dispatcher holds it for verify: the route knows it by name."""
+
+
+class FlashInferKDAKernel:
+    """Another of sglang's verify kernels."""
+
+
+def dispatcher(kernel, is_nv_cutedsl=False):
+    """The backend's kernel dispatcher, as far as the route reads it."""
+    return SimpleNamespace(
+        verify_kernel=kernel, verify_backend=SimpleNamespace(is_nv_cutedsl=lambda: is_nv_cutedsl)
+    )
+
+
+def spec_info(draft_token_num=STEPS, ragged_verify_layout=None):
+    return SimpleNamespace(draft_token_num=draft_token_num, ragged_verify_layout=ragged_verify_layout)
+
+
+@pytest.fixture
+def verify(monkeypatch):
+    """A dense chain verify as the KDA backend's forward_extend hands it over under
+    --enable-linear-replayssm-spec: the layer, its cache with the rings and no per-step snapshots, the metadata of
+    chains, and the projections, the convolution input and beta column slices of the fused in-projection's output,
+    the gate dense. On stand-ins of the sglang modules the route imports (off CUDA, PP spec's stable rows off) and
+    of the op, which takes every call. ``run`` calls the route on them as they are then."""
+    sglang = SimpleNamespace(is_cuda=False, stable_rows=False, selections=[])
+
+    def select_verify_intermediate_state_indices(default_indices, req_pool_indices, valid, pool_size):
+        # srt/layers/attention/linear/utils.py
+        sglang.selections.append((default_indices, req_pool_indices, valid, pool_size))
+        if not sglang.stable_rows:
+            return default_indices
+        req_rows = req_pool_indices[: valid.shape[0]]
+        return torch.where(valid, req_rows, torch.full_like(req_rows, pool_size)).to(torch.int32)
+
+    linear = ModuleType("sglang.srt.layers.attention.linear")
+    linear.kda_backend = SimpleNamespace(is_cuda=lambda: sglang.is_cuda)
+    linear.utils = SimpleNamespace(
+        pp_spec_stable_rows_enabled=lambda: sglang.stable_rows,
+        select_verify_intermediate_state_indices=select_verify_intermediate_state_indices,
+    )
+    monkeypatch.setitem(sys.modules, linear.__name__, linear)
+    op = Op()
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_verify", op)
+
+    gen = torch.Generator().manual_seed(3)
+    mixed_qkv, _, _, beta, _ = randn(gen, TOKENS, ROW).split(SPLIT, dim=-1)
+    layer = SimpleNamespace(
+        layer_id=3,
+        num_q_heads=HEADS,
+        num_k_heads=HEADS,
+        num_v_heads=HEADS,
+        head_q_dim=DIM,
+        head_k_dim=DIM,
+        head_v_dim=DIM,
+        conv_weights=torch.randn(CONV, 4, generator=gen),
+        bias=None,
+        A_log=torch.zeros(1, 1, HEADS, 1),
+        dt_bias=torch.zeros(HEADS * DIM),
+        lower_bound=-5.0,
+    )
+    cache = SimpleNamespace(
+        conv=[torch.zeros(SLOTS, 3, CONV, dtype=torch.bfloat16)],
+        temporal=torch.zeros(SLOTS, HEADS, DIM, DIM),
+        intermediate_ssm=None,
+        intermediate_conv_window=[torch.zeros(POOL + 1, STEPS, 3, CONV, dtype=torch.bfloat16)],
+        replayssm_rawv=torch.zeros(SLOTS, HEADS, RING, DIM, dtype=torch.bfloat16),
+        replayssm_rawk=torch.zeros(SLOTS, HEADS, RING, DIM, dtype=torch.bfloat16),
+        replayssm_g=torch.zeros(SLOTS, HEADS, RING, DIM),
+        replayssm_beta=torch.zeros(SLOTS, HEADS, RING),
+    )
+    metadata = SimpleNamespace(
+        mamba_cache_indices=torch.tensor([4, 1], dtype=torch.int32),
+        query_start_loc=torch.arange(REQUESTS + 1, dtype=torch.int32) * STEPS,
+        retrieve_next_token=None,
+        retrieve_next_sibling=None,
+        retrieve_parent_token=None,
+    )
+    backend = SimpleNamespace(
+        forward_metadata=metadata,
+        kernel_dispatcher=dispatcher(TritonKDAKernel()),
+        req_to_token_pool=SimpleNamespace(mamba2_layer_cache={layer.layer_id: cache}.__getitem__, size=POOL),
+        verify_intermediate_state_indices=torch.arange(POOL, dtype=torch.int32),
+        accept_lens_pool=None,
+    )
+    call = SimpleNamespace(
+        sglang=sglang,
+        op=op,
+        backend=backend,
+        layer=layer,
+        cache=cache,
+        metadata=metadata,
+        batch=SimpleNamespace(spec_info=spec_info(), req_pool_indices=torch.tensor([3, 0])),
+        mixed_qkv=mixed_qkv,
+        a=randn(gen, TOKENS, HEADS * DIM),
+        b=beta,
+    )
+    call.run = lambda: VERIFY(call.backend, call.layer, call.batch, call.mixed_qkv, call.a, call.b)
+    return call
+
+
+def test_a_chain_verify_runs_the_op_on_views_of_sglangs_projections_and_pools(verify):
+    """The projections' rows apart, as the fused in-projection leaves them: the op reads them where they are
+    (strided_rows), and the weights, pools, windows and rings as the layer and its cache hold them; its output goes
+    back as sglang's [1, tokens, heads, dim]."""
+    out = verify.run()
+    ((args, call),) = verify.op.calls
+    assert not args and out.shape == (1, TOKENS, HEADS, DIM) and out.dtype == torch.bfloat16
+
+    qkv, gate, beta = call["mixed_qkv"], call["a"], call["b"]
+    assert qkv.shape == (TOKENS, 3 * HEADS, DIM) and qkv.stride() == (ROW, DIM, 1)
+    assert gate.shape == (TOKENS, HEADS, DIM) and gate.is_contiguous()
+    assert beta.shape == (TOKENS, HEADS, 1) and beta.stride() == (ROW, 1, 1)
+    assert (qkv.data_ptr(), gate.data_ptr(), beta.data_ptr()) == (
+        verify.mixed_qkv.data_ptr(),
+        verify.a.data_ptr(),
+        verify.b.data_ptr(),
+    )
+    layer, cache = verify.layer, verify.cache
+    held = {
+        "conv_weight": layer.conv_weights,
+        "conv_state": cache.conv[0],
+        "conv_window": cache.intermediate_conv_window[0],
+        "ssm_state": cache.temporal,
+        "ring_v": cache.replayssm_rawv,
+        "ring_k": cache.replayssm_rawk,
+        "ring_g": cache.replayssm_g,
+        "ring_beta": cache.replayssm_beta,
+    }
+    assert all(call[name] is tensor for name, tensor in held.items())
+    assert call["a_log"].shape == (HEADS,) and call["a_log"].data_ptr() == layer.A_log.data_ptr()
+    assert call["dt_bias"].shape == (HEADS, DIM) and call["dt_bias"].data_ptr() == layer.dt_bias.data_ptr()
+    slots, lines = call["cache_indices"], call["window_indices"]
+    assert slots.tolist() == [4, 1] and slots.data_ptr() == verify.metadata.mamba_cache_indices.data_ptr()
+    assert lines.tolist() == [0, 1]
+    assert lines.data_ptr() == verify.backend.verify_intermediate_state_indices.data_ptr()
+    # the mask of live slots, which only PP spec's stable rows read, is not computed
+    assert verify.sglang.selections == []
+    scalars = {n: v for n, v in call.items() if not isinstance(v, torch.Tensor)}
+    assert scalars == {"storage": "strided_rows", "scale": DIM**-0.5, "lower_bound": -5.0}
+
+    point = point_of(call)
+    assert point.layout_variant_name == "strided_rows" and point.attrs == {"has_lower_bound": True}
+    assert point.axes == {
+        "n_requests": REQUESTS,
+        "n_verify_tokens": STEPS,
+        "n_tokens": TOKENS,
+        "n_heads": HEADS,
+        "n_slots": SLOTS,
+        "n_lines": POOL + 1,
+        "ring_len": RING,
+    }
+
+
+def test_a_layer_without_a_gate_floor_verifies_on_the_softplus_gate(verify):
+    """sglang's Triton verify kernel takes the softplus gate at beta 1 and threshold 20
+    (TritonKDAKernel.target_verify)."""
+    verify.layer.lower_bound = None
+    verify.run()
+    ((_, call),) = verify.op.calls
+    scalars = {n: v for n, v in call.items() if not isinstance(v, torch.Tensor)}
+    assert scalars == {
+        "storage": "strided_rows",
+        "scale": DIM**-0.5,
+        "softplus_beta": 1.0,
+        "softplus_threshold": 20.0,
+    }
+    assert point_of(call).attrs == {"has_lower_bound": False}
+
+
+@pytest.mark.parametrize("extra", [0, 3], ids=["dense", "rows_off_eight_channels"])
+def test_dense_projections_go_to_the_verify_op_as_rows_too(verify, extra):
+    """A dense tensor is rows a row apart: the same layout, the same kernels; so are rows apart by a distance that is
+    no multiple of eight channels (the kernel copies those dense)."""
+    rows = torch.zeros(TOKENS, CONV + extra, dtype=torch.bfloat16)[:, :CONV]
+    verify.mixed_qkv, verify.b = rows.copy_(verify.mixed_qkv), verify.b.contiguous()
+    verify.run()
+    ((_, call),) = verify.op.calls
+    assert call["storage"] == "strided_rows"
+    assert (call["mixed_qkv"].data_ptr(), call["b"].data_ptr()) == (
+        verify.mixed_qkv.data_ptr(),
+        verify.b.data_ptr(),
+    )
+    assert point_of(call).layout_variant_name == "strided_rows"
+
+
+def test_under_pp_spec_each_request_takes_its_own_window_line(verify):
+    """SGLANG_ENABLE_PP_SPEC: sglang's select_verify_intermediate_state_indices, on the mask of live slots, gives a
+    live request the line of its row in the request pool and a padding request the line past the pool."""
+    verify.sglang.stable_rows = True
+    verify.metadata.mamba_cache_indices = torch.tensor([4, -1], dtype=torch.int32)
+    verify.run()
+    ((_, call),) = verify.op.calls
+    assert call["window_indices"].tolist() == [3, POOL] and call["window_indices"].dtype == torch.int32
+    ((default, rows, live, pool_size),) = verify.sglang.selections
+    assert default is verify.backend.verify_intermediate_state_indices
+    assert rows is verify.batch.req_pool_indices and live.tolist() == [True, False] and pool_size == POOL
+    assert point_of(call) is not None
+
+
+def test_the_nv_cutedsl_backend_off_cuda_verifies_on_the_triton_kernel(verify):
+    """sglang's dispatcher holds the Triton kernel for verify under the nv_cutedsl backend, whose CuTe kernel takes
+    the call on CUDA only (_can_run_dspark_cutedsl_mtp)."""
+    verify.backend.kernel_dispatcher = dispatcher(TritonKDAKernel(), is_nv_cutedsl=True)
+    assert verify.run().shape == (1, TOKENS, HEADS, DIM)
+    assert len(verify.op.calls) == 1
+
+
+def changed(**fields):
+    """A change of a verify call: each ``holder__field``, or field of the call itself, set to its value."""
+
+    def change(call):
+        for path, value in fields.items():
+            holder, separator, field = path.partition("__")
+            setattr(getattr(call, holder) if separator else call, field if separator else holder, value)
+
+    return change
+
+
+# what keeps a verify with sglang, each named for the reason the route logs
+STAYS_WITH_SGLANG = {
+    "no_ring": changed(cache__replayssm_rawv=None),
+    "snapshots": changed(cache__intermediate_ssm=torch.zeros(1)),
+    # sglang without --enable-linear-replayssm-spec
+    "snapshot_mode": changed(cache__replayssm_rawv=None, cache__intermediate_ssm=torch.zeros(1)),
+    "ragged": changed(batch__spec_info=spec_info(ragged_verify_layout=object())),
+    "tree_next_token": changed(metadata__retrieve_next_token=torch.zeros(1)),
+    "tree_next_sibling": changed(metadata__retrieve_next_sibling=torch.zeros(1)),
+    "tree_parent_token": changed(metadata__retrieve_parent_token=torch.zeros(1)),
+    "conv_bias": changed(layer__bias=torch.zeros(CONV)),
+    "fused_accept_state": changed(backend__accept_lens_pool=torch.ones(POOL + 1)),
+    "other_verify_kernel": changed(backend__kernel_dispatcher=dispatcher(FlashInferKDAKernel())),
+    "nv_cutedsl_on_cuda": changed(
+        sglang__is_cuda=True, backend__kernel_dispatcher=dispatcher(TritonKDAKernel(), True)
+    ),
+    "broken_chains": changed(batch__spec_info=spec_info(draft_token_num=3)),
+    "more_query_heads": changed(layer__num_q_heads=2 * HEADS),
+    "more_key_heads": changed(layer__num_k_heads=2 * HEADS),
+    "narrow_query_heads": changed(layer__head_q_dim=DIM // 2),
+    "narrow_value_heads": changed(layer__head_v_dim=DIM // 2),
+    "narrow_convolution_input": changed(mixed_qkv=torch.zeros(TOKENS, CONV - DIM, dtype=torch.bfloat16)),
+    "short_gate": changed(a=torch.zeros(TOKENS, HEADS * DIM - 1, dtype=torch.bfloat16)),
+    "wide_beta": changed(b=torch.zeros(TOKENS, HEADS + 1, dtype=torch.bfloat16)),
+    "convolution_channels_apart": changed(
+        mixed_qkv=torch.zeros(TOKENS, 2 * CONV, dtype=torch.bfloat16)[:, ::2]
+    ),
+    "gate_rows_apart": changed(
+        a=torch.zeros(TOKENS, HEADS * DIM + 8, dtype=torch.bfloat16)[:, : HEADS * DIM]
+    ),
+    "beta_heads_apart": changed(b=torch.zeros(TOKENS, 2 * HEADS, dtype=torch.bfloat16)[:, ::2]),
+    "wide_a_log": changed(layer__A_log=torch.zeros(1, 1, HEADS + 1, 1)),
+    "short_dt_bias": changed(layer__dt_bias=torch.zeros(HEADS * DIM - 1)),
+}
+
+
+@pytest.mark.parametrize("change", STAYS_WITH_SGLANG.values(), ids=list(STAYS_WITH_SGLANG))
+def test_other_verifies_stay_with_sglang(verify, change):
+    change(verify)
+    assert verify.run() is FallbackReason.OUT_OF_CONTRACT
+    assert not verify.op.calls
+
+
+def test_a_declined_verify_goes_back_to_sglang(verify, monkeypatch):
+    """The op's own answer to the call (no kernel at its Point, or a Point first met inside a graph capture) goes
+    back to sglang as it is."""
+    monkeypatch.setattr(api, "kimi_k3_sgl_kda_verify", Op(reason=FallbackReason.NOT_WARMED))
+    assert verify.run() is FallbackReason.NOT_WARMED
