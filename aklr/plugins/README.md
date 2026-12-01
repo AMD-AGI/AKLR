@@ -12,7 +12,7 @@ A plugin has three parts:
 - Ops: each made of a contract, a reference, a baseline and kernels, written as `aklr/plugins/aiter/README.md` says.
 - Routes: code that replaces a framework function and hands the call to an op; when the op does not take the call, it falls back to the framework's original implementation.
 
-The SGLang plugin also has monokernels, which replace a model's whole decode step (Rules for monokernels).
+The SGLang plugin also has monokernels, which replace a model's whole decode step ([Rules for monokernels](#rules-for-monokernels)).
 
 ```
 aklr/plugins/
@@ -27,7 +27,8 @@ aklr/plugins/
 │   │       ├── baseline.py   SGLang's original implementation, the baseline for kernel performance
 │   │       └── impls/        kernel implementations, one JSON file per kernel
 │   ├── layers/               mirrors SGLang's srt/layers/, with the same layout
-│   └── monokernels/          specs for SGLang's --enable-amd-monokernel, one package per model: spec.py and its layer ops
+│   ├── monokernels/          specs for SGLang's --enable-amd-monokernel, one package per model: spec.py and its layer ops, or the launches vendored for it
+│   └── speculative/          steps around SGLang's speculative decoding (srt/speculative/): its own kernels, launched less often
 ├── vllm/                     the vLLM plugin (AKLR_VLLM_PLUGIN=1)
 │   ├── __init__.py           entry: hooks the routes in each worker once its device is bound
 │   ├── hook.py               @vllm_route wraps the function a vLLM function looks up at run time
@@ -71,19 +72,57 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 
 ## Rules for monokernels
 
-A monokernel runs a model's whole decode step as AKLR kernels, one launch per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/` (`glm53/`: GLM-5.3 FP8).
+A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
+
+- `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
+- `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
+
+Rules:
 
 - On only when all hold:
   - `--enable-amd-monokernel` is passed;
   - `AKLR_SGLANG_PLUGIN=1` (the routes' switch too), and not `AKLR_DISABLE=1`;
   - the SGLang release is one the spec lists in `SPECS` (`monokernels/__init__.py`);
   - SGLang does not load sgl-amd-mono too;
-  - AKLR serves the layer's op: a validated kernel measured faster than SGLang.
+  - AKLR serves the layer's op: a validated kernel measured faster than SGLang (a vendored package: the spec's own start-up checks accept the setup).
 - sgl-amd-mono: SGLang runs one monokernel plugin. With both loaded, `--enable-amd-monokernel` on a model AKLR covers stops start-up and asks for one: `SGLANG_PLUGINS=aklr` or `SGLANG_PLUGINS=sgl_amd_mono`. SGLang's ROCm images ship sgl-amd-mono, so AKLR's monokernels need `SGLANG_PLUGINS=aklr` there.
-- Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with an MTP draft, `draft.py`.
-- No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds.
+- Package: the files of any op package (`contract.py`, `reference.py`, `baseline.py`, `api.py`, `impls/`), plus `spec.py` (the `MonoSpec`) and, for a model with a draft, `draft.py`.
+- A vendored package (`deepseek_v41/`, with `common/`, its device runtime) keeps `spec.py` and `draft.py` and has no op files: its kernels are stateful launches on SGLang's weights, caches and peer buffers, kept as sgl-amd-mono writes them. `monokernels/VENDORED.md` names the commit and lists AKLR's changes, each marked `aklr:` in the code. No contract, no `aklr validate`: they are checked by running the model. Each module lists what it reads of SGLang in `SGLANG_READS`, which is sgl-amd-mono's own record of the interface it follows.
+- No route, no patch: where the spec interface does not reach (the LM head, the draft's steps), the spec wraps methods of the model object it builds. The vendored glue (`deepseek_v41/glue/`, sgl-amd-mono#95) wraps SGLang's functions itself, at build: each piece compares itself with SGLang's at its first eager call on every rank and keeps SGLang's where they differ or its kernel does not build (`DSV4.1 glue <piece>: ...` in the log); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's.
 - Fallback: a setup the spec cannot run stops start-up with the reason; prefill, and a layer at a batch size no kernel serves, run SGLang's code. Within a step, a layer launch that falls back raises (a captured CUDA graph cannot fall back); the head, the embedding and the draft entry fall back to SGLang's code.
 - Imports: a monokernel package may import public names from `layers/` and `models/`, never the reverse.
+
+## Rules for steps around SGLang's speculative decoding
+
+A step here is an `around` route with no op behind it: it changes when SGLang's own kernels run, not what they compute, so it has no contract and no `aklr validate`; it is checked against SGLang's own function in its tests and by running the model.
+
+- `speculative/dspark_step_logits.py` (DSpark's draft block on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's default draft keeps every Markov step's logits for the accept of sampled rows, and all-gathers each step's whole `[rows, vocab]` row to do it (five gathers a decode iteration, as long as the link takes for the bytes). The step keeps the rank's shard and picks the token across the ranks as SGLang's greedy draft does, with the rows sampled at their temperatures (the same tokens, bit for bit); after the draft, a step with a sampled row gathers the shards into SGLang's `step_logits` before the accept reads them, and an all-greedy step gathers nothing.
+  - On for the draft graph's tail (`DsparkDraftSampler`) when the draft is not greedy, the head's vocabulary is split and DP attention is off; `AKLR_SGLANG_DSPARK_STEP_LOGITS=0` turns it off.
+  - The eager draft block (no captured graph) allocates its logits per call and runs SGLang's code.
+  - A megakernel draft sampler that steps on the shards (the monokernel draft's Markov kernels) is handed the same buffer (`megakernel_shards`), so the gather before a sampled accept is this one at every batch size.
+- `speculative/dspark_verify_logits.py` (DSpark's verify logits on a vocabulary split over TP ranks, SGLang 0.5.23): SGLang's target verify all-gathers the whole `[rows, vocab]` logits and casts them to float32 at every step, and a static verify graph whose accept is the fused greedy tail only takes their row argmax. The graph keeps the rank's shard and takes the best of the ranks' bests (`shard_argmax`: `torch.argmax`'s order, NaN first and the lowest index among equals), leaving SGLang's logits buffer unwritten; after a replay whose step is not the graph's own greedy accept (a sampled row, logprobs, an accept that is not folded), the shards are gathered into the buffer before anything reads it.
+  - On for a DSpark static verify graph with the fused accept tail at every batch size (`SGLANG_DSPARK_FUSED_ACCEPT_TAIL`, which the DeepSeek-V4.1 monokernel's glue turns on) and no `SGLANG_DSPARK_SIMULATE_FOLD`, a head of one bf16 weight, no logit scale, soft cap or bias, TP without DP attention, and none of SGLang's observers of the verify logits; `AKLR_SGLANG_DSPARK_VERIFY_LOGITS=0` turns it off.
+  - A setup it does not take runs SGLang's code, decided at the first captured graph; a graph that cannot follow the ones before it stops the start rather than serve logits nobody gathered.
+
+## DeepSeek-V4.1's routes with no op behind them
+
+Two routes of SGLang's standard forward (no monokernel, or a batch the monokernel does not serve) that call aiter's
+and their own kernels directly: no contract and no `aklr validate` yet, so they are checked against SGLang's own
+calls in their tests (`tests/plugins/sglang/test_dsv4_sort_quant.py`, `test_dsv4_sparse_decode_route.py`, gfx950)
+and by running the model. Each has a switch.
+
+- `layers/moe_topk/dsv4_sort_quant*.py`: aiter's `fused_moe` sorts the pairs and then quantizes the hidden states
+  for stage 1, two launches (SGLang's small-sort patch fuses them only for hidden sizes that are multiples of 2048;
+  DeepSeek-V4.1's is 5120). One launch here, around SGLang's patch of aiter (`apply_aiter_small_moe_sort_patch`):
+  the sorted metadata up to `num_valid_ids`, the fp8 rows and the scale bytes of the rows holding a pair are
+  bitwise aiter's, rows without weight included. Taken at 385 experts, top 7, hidden 5120, MXFP8 activations on
+  MXFP4 weights, up to 288 rows; `AKLR_DSV4_SORT_QUANT=0` turns it off.
+- `layers/sparse_mla/dsv4_decode_route.py`: SGLang runs aiter's `pa_decode_sparse` with `skip_reduce` and reduces
+  the splits itself, the inverse RoPE folded in or as a launch of its own. The route runs aiter's kernel as one
+  launch, the inverse RoPE in aiter's epilogue, where that measured faster: calls of at most two key tiles at any
+  row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
+  counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
+  `AKLR_DSV4_SPARSE_DECODE=0` turns it off, `=bitwise` keeps the two-tile calls only.
 
 ## Validation and tests
 
@@ -98,11 +137,12 @@ Unit tests:
 
 - The small inputs in `tests/plugins/sglang/cases.py` feed the shared tests in `tests/plugins/aiter`.
 - `tests/plugins/sglang/test_hook.py` covers hooking, version checks, fallback, and exiting the process when start-up fails, and automatically checks every route: its target exists, has the same parameters, and is not replaced by another route.
-- `tests/plugins/sglang/test_monokernels.py` covers when the monokernel specs register, and checks them against the installed SGLang.
+- `tests/plugins/sglang/test_monokernels.py` covers when the monokernel specs register and which servers get the flag from AKLR, and checks them against the installed SGLang.
+- `tests/plugins/sglang/speculative/` covers which draft tails and verify graphs keep their shards and when they are gathered, and checks their results against SGLang's own on a GPU.
 
 ## Enabling the plugin and upgrading SGLang
 
-With AKLR installed, SGLang loads the plugin at start-up; `AKLR_SGLANG_PLUGIN=1` hooks the routes and registers the monokernel specs, which also need `--enable-amd-monokernel`. `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
+With AKLR installed, SGLang loads the plugin at start-up; `AKLR_SGLANG_PLUGIN=1` hooks the routes and registers the monokernel specs, which also need `--enable-amd-monokernel` (AKLR passes it for DeepSeek-V4.1). `AKLR_DISABLE=<contract id,...>` disables the listed ops; `AKLR_DISABLE=1` disables AKLR entirely.
 
 To see which routes and ops a run actually reaches, set `AKLR_TRACE=plugin` (the vLLM and sglang routes), `AKLR_TRACE=op` (every op dispatch, including the ops aiter calls) or `AKLR_TRACE=all` (both). Each process logs each distinct call once, served or fallen back:
 

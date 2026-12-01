@@ -36,13 +36,20 @@ aklr = "aklr.plugins.aiter.provider:provider"
 include = ["aklr", "aklr.*"]
 
 [tool.setuptools.package-data]
-"aklr.plugins" = ["*/*/*/impls/*/*/*.json", "*/*/*/*.hip"]
+"aklr.plugins" = ["*/*/*/impls/*/*/*.json", "*/*/*/*.hip", "sglang/monokernels/*/*/*/*.hip"]
 
 # The version is AKLR's commit: 0.1.devN+g<sha> before the first tag.
 [tool.setuptools_scm]
 
 [tool.ruff]
 line-length = 110
+# Vendored from sgl-amd-mono (aklr/plugins/sglang/monokernels/VENDORED.md): kept as upstream formats them,
+# so that a diff against upstream shows AKLR's changes only. force-exclude: pre-commit names files.
+extend-exclude = [
+    "aklr/plugins/sglang/monokernels/common",
+    "aklr/plugins/sglang/monokernels/deepseek_v41",
+]
+force-exclude = true
 
 [tool.ruff.lint]
 select = ["B", "F", "I", "W"]
