@@ -15,8 +15,8 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 AKLR = os.environ.get("KBCHECK_AKLR", "/exp/aklr")
-MQA = f"{AKLR}/aklr/plugins/aiter/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
-GEMM = f"{AKLR}/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+MQA = f"{AKLR}/aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+GEMM = f"{AKLR}/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MB = 4097
 N_PAGES = 111670
 

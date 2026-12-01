@@ -14,7 +14,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__flydsl_repo_tests__11_7_how_flydsl_measures", "page": "flydsl/flydsl_repo_tests.md",
         "statements": [226]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def _verify_output_as_page_says(c_out, c_ref, atol=1e-2, rtol=1e-2, logits_diff_threshold=2e-3):

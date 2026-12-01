@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__16_mainloop_10_reading_the_isa", "page": "flydsl/gemm.md", "statements": [228]}
 
 HERE = Path(__file__).resolve().parent
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 LINE = 228
 
 

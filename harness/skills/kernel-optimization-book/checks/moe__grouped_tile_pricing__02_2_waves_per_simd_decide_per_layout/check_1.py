@@ -23,7 +23,7 @@ META = {"order": "moe__grouped_tile_pricing__02_2_waves_per_simd_decide_per_layo
         "page": "moe/grouped_tile_pricing.md", "statements": [73]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 SHAPES = {(6288, 7168): [256, 1024, 1536, 2048, 4096, 8192], (6144, 1024): [4096], (2048, 7168): [4096, 16384]}
 L8 = "8-wave workgroup (2 waves/SIMD), 208/256x256 tile, A and B in LDS"
 L4 = "4-wave workgroup, 128-wide N tile, B in registers, occupancy as delivered (2 waves/SIMD at tile 128)"

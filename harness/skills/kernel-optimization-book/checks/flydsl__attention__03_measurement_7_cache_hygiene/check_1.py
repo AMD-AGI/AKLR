@@ -27,9 +27,9 @@ import kbcheck as kb
 META = {"order": "flydsl__attention__03_measurement_7_cache_hygiene", "page": "flydsl/attention.md",
         "statements": [100]}
 
-MLA = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+MLA = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
        "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PLACES = [("mla", MLA, {"batch"}, [8, 112]), ("gemm", GEMM, {"m"}, [1, 128])]
 
 

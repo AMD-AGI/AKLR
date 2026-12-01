@@ -20,7 +20,7 @@ import torch  # noqa: E402
 
 META = {"order": "attention__grid_dispatch__05_5_padding_and_empty_work", "page": "attention/grid_dispatch.md",
         "statements": [122]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
 
 PLACES = [(8, 8193), (64, 1025), (1, 1025), (256, 1025), (32, 2049), (16, 4097), (4, 16385)]  # (batch*heads, Sq)
 

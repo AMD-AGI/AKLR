@@ -25,7 +25,7 @@ import kbcheck as kb  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = {"order": "gemm__epilogue__01_1_the_facts_that_set_the_price", "page": "gemm/epilogue.md",
         "statements": [39, 42, 47, 52]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 P = 4096
 
 # label -> (W bytes per lane, L lanes per run, CB column-block stride in bytes, OFF shift of every block in bytes)

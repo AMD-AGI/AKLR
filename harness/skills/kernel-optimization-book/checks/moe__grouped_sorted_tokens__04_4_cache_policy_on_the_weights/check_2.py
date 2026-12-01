@@ -30,14 +30,14 @@ META = {"order": "moe__grouped_sorted_tokens__04_4_cache_policy_on_the_weights",
         "page": "moe/grouped_sorted_tokens.md", "statements": [182, 200, 205]}
 
 HERE = Path(__file__).resolve().parent
-E46 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_"
+E46 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_"
        "model_dim6144_n_experts128_topk4_inter_dim768/727df7871700d649.json")
 E46_ROWS = {
     512: (32, "flydsl_moe1_afp4_wfp4_bf16_t32x128x256_w4_fp4", "flydsl_moe2_afp4_wfp4_bf16_t32x128x256_atomic_bnt2"),
     1024: (32, "flydsl_moe1_afp4_wfp4_bf16_t32x128x256_w4_fp4", "flydsl_moe2_afp4_wfp4_bf16_t32x128x256_atomic_bnt2"),
     4096: (64, "flydsl_moe1_afp4_wfp4_bf16_t64x128x256_w3_bnt0_fp4", "flydsl_moe2_afp4_wfp4_bf16_t64x128x256_atomic"),
 }
-E33 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
+E33 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
        "topk9_inter_dim2048/fa7e6f02d24a4982.json")
 SNR_FLOOR = 40.0  # dB against the baseline; the baseline's own atomic stage 2 reads 47-72 dB against itself
 

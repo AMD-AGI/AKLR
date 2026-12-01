@@ -18,7 +18,7 @@ import grouped_tt as gt
 META = {"order": "moe__grouped_group_mapping__03_3_a_static_upper_bound_grid_trimmed_on_t",
         "page": "moe/grouped_group_mapping.md", "statements": [107]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 BM = 256
 
 # (group sizes, N, K, original?)

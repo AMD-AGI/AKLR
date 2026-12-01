@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__01_1_pick_the_ruler_for_the_effect_size", "page": "gemm/measurement.md",
         "statements": [32, 39, 47]}
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/"
 RING = IMPLS + "339a1e8f35d37e20.json"     # tuned for m 1..128
 BIG = IMPLS + "81bbced6d486e469.json"      # tuned for m 256..1024
 AXES = {"n": 1024, "k": 7168}

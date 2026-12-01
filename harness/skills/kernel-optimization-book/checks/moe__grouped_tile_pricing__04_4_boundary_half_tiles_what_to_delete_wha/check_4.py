@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__04_4_boundary_half_tiles_what_to_delete_wha",
         "page": "moe/grouped_tile_pricing.md", "statements": [133, 142]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 BM = {"cols": 128, "cols256": 256, "waves": 128}
 BN = {"cols": 96, "cols256": 96, "waves": 192}

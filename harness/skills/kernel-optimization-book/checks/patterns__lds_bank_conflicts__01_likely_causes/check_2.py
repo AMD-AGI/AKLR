@@ -17,7 +17,7 @@ META = {"order": "patterns__lds_bank_conflicts__01_likely_causes", "page": "patt
         "statements": [35]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
 A = "8 waves 4x2, SIMD pair shares A fragment (m-fastest)"
 B = "8 waves 4x2, SIMD pair shares B fragment (n-fastest, delivered)"
 

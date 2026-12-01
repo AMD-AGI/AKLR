@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__datapath__07_7_prefetch_inside_the_k_loop", "page": "gemm/datapath.md",
         "statements": [241, 244]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 GOOD = dict(nx=8, gm=4)
 THRASH = dict(nx=1, gm=1)

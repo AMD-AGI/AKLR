@@ -13,7 +13,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__autotune__01_1_the_first_call_race_fp8_dense_race_304", "page": "gemm/autotune.md",
         "statements": [56]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 HERE = Path(__file__).resolve().parent
 # (n, k, m, scored?): the delivered kernel's scored shape, then off-set shapes (Llama-2 7B/70B projections and
 # wgrad-like cells with a long K and m as the hidden size), across tile count vs 256 CUs and B against L2/MALL.

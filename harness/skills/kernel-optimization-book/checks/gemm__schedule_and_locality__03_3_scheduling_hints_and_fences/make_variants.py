@@ -14,7 +14,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 N144 = IMPLS + "gemm_n144_k7168/f8ab3dbed316f795.json"
 N1536 = IMPLS + "gemm_n1536_k7168/3710ec19de2ec868.json"
 N2304 = IMPLS + "gemm_n2304_k1536/595f5d5c86d5c218.json"

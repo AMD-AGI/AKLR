@@ -24,8 +24,8 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__47_measurement_6_apparatus_traps", "page": "flydsl/gemm.md", "statements": [534]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-SMLA = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_extra_"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+SMLA = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_extra_"
         "lens_sinks_kv_cache_float8_e4m3fn_extra_kv_cache_float8_e4m3fn_padded_pages_query_length1_n_heads64_page_"
         "size256_n_indices128_extra_page_size2_n_extra_indices8256/09f5a6dd679e5878.json")
 

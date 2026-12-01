@@ -17,7 +17,7 @@ META = {"order": "attention__schedule_sync__05_5_s_setprio", "page": "attention/
         "statements": [110]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
             "mla_prefill_varlen_lse_prefix_no_causal_n_heads12_qk_head_dim192_v_head_dim128/e3e815430c8593a9.json")
 PLAIN = [(1024, 1024), (4096, 4096), (256, 8192)]
 

@@ -18,7 +18,7 @@ import kbcheck as kb
 
 META = {"order": "patterns__low_cu_utilization__02_rule_out_first", "page": "patterns/low_cu_utilization.md",
         "statements": [38]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 # (m, n, k) -> (tile_m, tile_n, m_warps, n_warps, stages): 128 tiles each
 PLACES = {(128, 4096, 8192): (128, 32, 2, 2, 4), (64, 8192, 2048): (64, 64, 2, 2, 6)}

@@ -13,9 +13,9 @@ import kbcheck as kb
 
 META = {"order": "gemm__measurement__06_6_apparatus_traps", "page": "gemm/measurement.md", "statements": [151]}
 LINE = 151
-BF16_T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
-BF16_SMALL_T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
-FP8_T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k8192/d9ecfacca235649e.json"
+BF16_T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
+BF16_SMALL_T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+FP8_T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k8192/d9ecfacca235649e.json"
 
 
 def _variants(call, names=("a", "b"), const=False):

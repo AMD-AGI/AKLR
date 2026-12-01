@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__07_7_the_operating_point_and_the_denominato", "page": "gemm/measurement.md",
         "statements": [186, 188, 194, 196]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (m, n, k, best TN (same for W=2 and W=4 in exploration), pinned TN)
 PLACES = [

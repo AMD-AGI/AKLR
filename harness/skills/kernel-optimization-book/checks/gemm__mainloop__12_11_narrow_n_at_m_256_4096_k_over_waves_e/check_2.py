@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e", "page": "gemm/mainloop.md",
         "statements": [376, 389, 393, 405, 409]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 N64 = ROOT + "gemm_n64_k4096/1ceb094e60e8e93a.json"
 N128 = ROOT + "gemm_n128_k6144/c58e9c0252303d4c.json"
 N256 = ROOT + "gemm_n256_k6144/e144986609f2bd34.json"

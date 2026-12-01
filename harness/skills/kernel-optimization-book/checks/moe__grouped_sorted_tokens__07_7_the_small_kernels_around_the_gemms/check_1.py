@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_sorted_tokens__07_7_the_small_kernels_around_the_gemms",
         "page": "moe/grouped_sorted_tokens.md", "statements": [264, 276]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 GLM = ROOT + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json"
 E513 = ROOT + "fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
 PLACES = [  # (template, experts, topk, model_dim, inter, tokens)

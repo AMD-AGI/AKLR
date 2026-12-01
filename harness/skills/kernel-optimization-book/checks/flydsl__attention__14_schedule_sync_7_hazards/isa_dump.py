@@ -7,7 +7,7 @@ os.environ["FLYDSL_DUMP_DIR"] = out
 os.environ["FLYDSL_RUNTIME_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, "/exp")
 import kbcheck as kb
-T = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_"
+T = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_"
      "qk_head_dim192_v_head_dim128/e3e815430c8593a9.json")
 task = kb.Task(kb.schema_text(T, workloads=[{"n_q": 3072, "n_kv": 66048, "n_offsets": 2}]))
 k = kb.load_impl(T) if src == "delivered" else kb.load_dir(src)

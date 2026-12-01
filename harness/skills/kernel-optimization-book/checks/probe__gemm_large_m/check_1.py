@@ -17,7 +17,7 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "probe__gemm_large_m", "page": "probe", "statements": [1, 2, 3, 4, 5]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 P3A = "/shared/ab_kernels/p3A"
 TILE = {512: (64, 96), 2048: (128, 192), 16384: (256, 256)}
 N, K = 3072, 1024

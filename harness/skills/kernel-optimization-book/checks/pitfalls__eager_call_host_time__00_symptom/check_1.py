@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__eager_call_host_time__00_symptom", "page": "pitfalls/eager_call_host_time.md",
         "statements": [17]}
 
-ROUTER = ("/exp/aklr/aklr/plugins/aiter/topk/impls/flydsl/"
+ROUTER = ("/exp/aklr/aklr/plugins/aiter/provider/topk/impls/flydsl/"
           "biased_grouped_topk_renormalize_n_experts896_topk16/ac401aa1545b29d7.json")
 SIZES = [64, 893, 2732, 9397, 16384]
 CALLS = 50

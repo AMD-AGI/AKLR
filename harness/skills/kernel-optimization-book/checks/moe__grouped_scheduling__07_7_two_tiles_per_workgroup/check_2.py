@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__07_7_two_tiles_per_workgroup", "page": "moe/grouped_scheduling.md",
         "statements": [270]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 H1, HP, FM = ("half tail, one per workgroup", "half tails paired, two per workgroup", "full-height masked tail")
 
 

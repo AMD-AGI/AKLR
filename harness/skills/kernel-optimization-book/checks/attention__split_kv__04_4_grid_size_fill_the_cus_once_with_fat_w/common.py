@@ -6,7 +6,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = Path(__file__).resolve().parent
-SRC = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_"
+SRC = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_"
        "seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 NCU = 256
 _ROUNDS = ((16, 1), (32, 2), (40, 1), (64, 2), (80, 3))

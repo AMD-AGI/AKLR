@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE))
 META = {"order": "flydsl__kernels__flydsl_authoring_method__06_tier_2_memory_hierarchy",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [97]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = [(16384, 16384), (4096, 4096), (1024, 1024), (32768, 2048), (2048, 32768)]
 LABEL = {"tr_lds": "XOR-swizzled 64x64 LDS tile", "tr_naive_cst": "2-byte stores, coalesced (no LDS)",
          "tr_reg_wave": "in-register 8x8, wave-tiled, 16 B (no LDS)"}

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "patterns__lds_bank_conflicts__03_candidate_techniques", "page": "patterns/lds_bank_conflicts.md",
         "statements": [58, 65, 67]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = (512, 1024, 2048, 4096)
 # the delivered configs: 4x1 waves at m = 1024, 2x2 elsewhere
 DELIVERED_SPLIT = {512: "2x2", 1024: "4x1", 2048: "2x2", 4096: "2x2"}

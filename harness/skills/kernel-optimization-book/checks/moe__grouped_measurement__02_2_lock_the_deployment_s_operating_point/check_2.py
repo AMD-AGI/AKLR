@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__02_2_lock_the_deployment_s_operating_point",
         "page": "moe/grouped_measurement.md", "statements": [61]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 FAMILY = "fused_moe_interleave_has_expert_mask_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts{}_topk6_inter_dim2048_global_experts256"
 TUNED = {32: ROOT + FAMILY.format(32) + "/bb6ccce6542567b1.json",
          64: ROOT + FAMILY.format(64) + "/adceb630ed50ab0b.json"}

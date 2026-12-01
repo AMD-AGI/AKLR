@@ -42,7 +42,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__41_autotune_6_the_launch_path", "page": "flydsl/gemm.md", "statements": [477, 486]}
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = {
     "k1024": (IMPLS + "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k1024/ad38f325b185a922.json", HERE / "bw", 1024),
     "k8192": (IMPLS + "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k8192/d9ecfacca235649e.json", HERE / "bw8", 8192),

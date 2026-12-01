@@ -25,7 +25,7 @@ import spin as sp
 
 META = {"order": "moe__grouped_scheduling__06_6_persistent_grid_or_one_tile_per_workgr",
         "page": "moe/grouped_scheduling.md", "statements": [206]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 TICK_US = 0.01  # s_memrealtime runs at 100 MHz
 N_CU = 256
 

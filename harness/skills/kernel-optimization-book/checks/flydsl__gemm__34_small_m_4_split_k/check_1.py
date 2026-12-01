@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__34_small_m_4_split_k", "page": "flydsl/gemm.md", "statements": [390]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json"
 SMALL = dict(TILE_M=16, TILE_N=32, BLOCK_M_WARPS=1, BLOCK_N_WARPS=1)
 MIN_SNR = 40.0  # the delivered kernel reads 47.5 dB at n=1024,k=7168,m=16; split-K adds fp32 partial rounding
 

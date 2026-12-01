@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 META = {"order": "pitfalls__profiled_timer_floor__04_scope", "page": "pitfalls/profiled_timer_floor.md",
         "statements": [57]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 COUNTS = [0, 300, 600, 900, 1200, 1500, 1800, 2500, 6000]   # 0 = empty kernel; ~3.5 ns per iteration
 ROUNDS = 12
 REF = "back-to-back graph replay, CUDA events, no profiler"

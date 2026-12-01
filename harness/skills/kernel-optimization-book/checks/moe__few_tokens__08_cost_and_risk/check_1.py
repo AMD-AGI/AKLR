@@ -14,7 +14,7 @@ import kbcheck as kb
 
 META = {"order": "moe__few_tokens__08_cost_and_risk", "page": "moe/few_tokens.md", "statements": [182, 186]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json")
 TOKENS = (8, 16, 32, 64)
 

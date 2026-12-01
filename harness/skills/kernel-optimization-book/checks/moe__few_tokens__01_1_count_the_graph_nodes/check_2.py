@@ -13,7 +13,7 @@ import sys; sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "moe__few_tokens__01_1_count_the_graph_nodes", "page": "moe/few_tokens.md", "statements": [48, 53]}
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json")
 SORTS = [(257, 9, 6144, t) for t in (1, 8, 16, 64, 256, 1024, 4096)] + [(513, 11, 4096, t) for t in (8, 88, 320)]
 

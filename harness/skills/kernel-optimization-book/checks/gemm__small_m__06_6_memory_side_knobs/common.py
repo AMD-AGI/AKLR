@@ -7,7 +7,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 TEMPLATE = IMPLS + "gemm_n1024_k7168/339a1e8f35d37e20.json"
 SNR_SLACK_DB = 3.0  # a variant's SNR may sit at most this far under the delivered kernel's own at that case
 

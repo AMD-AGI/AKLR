@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_authoring_method__05_tier_1_structural_highest_impact_highest",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [76]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNR = "unrolled K loop (range_constexpr), 3-stage A ring"
 SCF = "constant-bound scf.for K loop, 2 blocks/iter, 3-stage A ring"

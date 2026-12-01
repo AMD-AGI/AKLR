@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_kernel_library__02_how_the_bf16_path_is_reached",
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [81, 83]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 
 
 def _rows():

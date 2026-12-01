@@ -22,7 +22,7 @@ META = {"order": "attention__grid_dispatch__08_8_scan_the_batch_axis_before_chas
         "page": "attention/grid_dispatch.md", "statements": [152, 158]}
 
 # any task gives AKLR's clock (graph timer, cache flush); the arms build their own tensors
-CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
                   "mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json")
 D = 128
 

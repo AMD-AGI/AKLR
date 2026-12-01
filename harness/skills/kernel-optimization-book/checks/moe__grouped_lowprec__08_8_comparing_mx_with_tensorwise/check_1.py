@@ -23,7 +23,7 @@ import mfma_fill
 META = {"order": "moe__grouped_lowprec__08_8_comparing_mx_with_tensorwise", "page": "moe/grouped_lowprec.md",
         "statements": [188]}
 LINE = 188
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def spread(total):

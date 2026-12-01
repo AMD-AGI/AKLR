@@ -15,7 +15,7 @@ import torch
 META = {"order": "moe__grouped_correctness__10_10_changes_elsewhere_break_grouped_kerne",
         "page": "moe/grouped_correctness.md", "statements": [152, 153]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [
     ("gemm_n1024_k4096/8558eb8e9b001462.json", {"n": 1024, "k": 4096}, [16, 256]),
     ("gemm_n1024_k7168/339a1e8f35d37e20.json", {"n": 1024, "k": 7168}, [1, 128]),

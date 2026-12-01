@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__00_route_here_when", "page": "moe/grouped_measurement.md",
         "statements": [31]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 K256 = IMPLS + "fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1_inter_dim512/0406d4dde7c767c3.json"
 K513 = IMPLS + "fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
 

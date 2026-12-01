@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__kernels__flydsl_authoring_method__03_step_2_classify_and_know_when_to_stop",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [41, 53]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (rows, cols) of the bf16 matrix: 512 MiB (E1's place), 256 MiB non-square, 32 MiB (inside MALL), 2 MiB (inside
 # the 4 MiB L2), 8 MiB (just above L2), 128 KiB (a few hundred workgroups: launch/latency bound)
 SHAPES = [(16384, 16384), (2048, 65536), (4096, 4096), (2048, 2048), (1024, 1024), (256, 256)]

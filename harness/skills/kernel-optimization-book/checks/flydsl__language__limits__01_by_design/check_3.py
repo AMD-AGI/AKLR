@@ -13,7 +13,7 @@ import kbcheck as kb
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "fastmath"))
 META = {"order": "flydsl__language__limits__01_by_design", "page": "flydsl/language/limits.md", "statements": [51]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N = 32 * 1024 * 1024
 LABELS = {"exp2_default": "exp2 rounds, default fx.exp2 (range reduction)", "exp2_fast": "exp2 rounds, fastmath fast",
           "fma_default": "mul+add rounds, default (v_pk_mul + v_pk_add)", "fma_contract": "mul+add rounds, fastmath contract (v_pk_fma)"}

@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json: C-store / plane aux set to 0, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json: C-store / plane aux set to 0, nothing else changed
 """FlyDSL bf16 GEMM out[m, _N] = a[m, _K] @ b[_N, _K]^T: A and B tiles stream into LDS by buffer-load
 DMA over a multi-stage pipeline, MFMA accumulates in fp32 in one fixed order, and C leaves through LDS
 or from registers. Tiles divide m and n exactly; m without a _CONFIGS row runs torch.matmul."""

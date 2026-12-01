@@ -30,7 +30,7 @@ import kbcheck as kb
 META = {"order": "gemm__correctness__07_7_register_classes_and_inline_asm", "page": "gemm/correctness.md",
         "statements": [216]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
 MS = [256, 512]  # the m the FlyDSL kernel serves; it hands m >= 1024 to hipBLASLt
 # the schedule axis: the delivered shift table runs m=512's second wave group half a K step behind, m=256 not;
 # the flipped variants swap that (only _SHIFT differs)

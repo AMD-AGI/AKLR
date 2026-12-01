@@ -22,7 +22,7 @@ META = {"order": "moe__grouped_variable_k__05_5_dispatch_order_variable_k_tiles_
         "page": "moe/grouped_variable_k.md", "statements": [104, 106, 112, 117]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
             "n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 RR = "hardware round-robin (num_xcd 1), GROUP_M 2"
 ARMS = {RR: (1, 0),

@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__01_1_the_register_wall_comes_before_lds",
         "page": "moe/grouped_tile_pricing.md", "statements": [50, 51, 56, 60, 63, 68]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n20480_k7168/48670711f8da2a3d.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n20480_k7168/48670711f8da2a3d.json"
 FLAT = {"use_half_tile_interleaved": False}
 CONFIGS = {  # name -> (cfg, waves per SIMD)
     "256x256 2x4 waves flat": (dict(FLAT), 2),

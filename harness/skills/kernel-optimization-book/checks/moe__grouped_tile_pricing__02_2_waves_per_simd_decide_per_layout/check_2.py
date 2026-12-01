@@ -22,7 +22,7 @@ META = {"order": "moe__grouped_tile_pricing__02_2_waves_per_simd_decide_per_layo
         "page": "moe/grouped_tile_pricing.md", "statements": [89]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 SHAPES = {(6288, 7168): [2048, 4096, 8192], (6144, 1024): [4096], (2048, 7168): [16384]}
 LB = "8-wave ping-pong, 8 s_barrier per K step (rendezvous before and after each MFMA cluster)"
 VARIANTS = {"w8nobar": "8-wave ping-pong, 4 s_barrier per K step (post-MFMA rendezvous removed)",

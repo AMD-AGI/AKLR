@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "patterns__memory_bound__00_symptom", "page": "patterns/memory_bound.md", "statements": [17]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MIB = 1 << 20
 SIZES = [64 * MIB, 512 * MIB, 2048 * MIB, 4096 * MIB]   # total bytes moved per call
 BLOCKS = 2048

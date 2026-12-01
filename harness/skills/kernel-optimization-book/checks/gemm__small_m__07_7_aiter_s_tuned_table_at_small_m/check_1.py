@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__small_m__07_7_aiter_s_tuned_table_at_small_m", "page": "gemm/small_m.md",
         "statements": [447]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 BF16 = "torch.bfloat16"
 # (n, k) and the M at which the padded-96 row is raced; B bytes 50 MB, 14 MB, 8 MB, 3 MB (one under the 4 MiB L2)
 PLACES = [((6144, 4096), [81, 84, 96]), ((1024, 7168), [84, 96]), ((4096, 1024), [84, 96]), ((256, 6144), [84, 96])]

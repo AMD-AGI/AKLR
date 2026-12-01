@@ -19,7 +19,7 @@ META = {"order": "attention__grid_dispatch__04_4_dispatch_order_is_a_list_schedu
         "page": "attention/grid_dispatch.md", "statements": [115]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 PLACES = [(12, 1696), (12, 3072), (12, 4096), (12, 8192), (12, 16384), (48, 2048)]
 FIXED_COST = 1.0  # tiles
 

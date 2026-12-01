@@ -22,7 +22,7 @@ META = {"order": "attention__schedule_sync__10_10_pipelining_and_dma", "page": "
         "statements": [209]}
 
 HERE = Path(__file__).resolve().parent
-CLOCK_TASK = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+CLOCK_TASK = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
               "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 LOADS, CHAIN_A = 4, 16
 # (workgroups per CU, stores S, FMA chain after the stores)

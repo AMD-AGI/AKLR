@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_correctness__07_7_prove_a_body_ran", "page": "moe/grouped_correctness.md",
         "statements": [113, 114, 118]}
 HERE = Path(__file__).resolve().parent / "tailgemm"
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K, BM = 1024, 7168, 64
 ARMS = {
     "masked loads every tile, no tail body": "masked",

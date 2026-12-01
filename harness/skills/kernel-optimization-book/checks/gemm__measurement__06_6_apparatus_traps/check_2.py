@@ -15,8 +15,8 @@ import kbcheck as kb
 
 META = {"order": "gemm__measurement__06_6_apparatus_traps", "page": "gemm/measurement.md", "statements": [160]}
 LINE = 160
-BIG_T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
-SMALL_T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+BIG_T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json"
+SMALL_T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 OFFSETS = {"B@+0": 0, "B@+4KiB": 4096, "B@+64KiB": 65536, "B@+1MiB+4KiB": (1 << 20) + 4096,
            "B@+37MB": 37_000_448, "B@+211MB": 211_001_344}
 

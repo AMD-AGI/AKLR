@@ -14,7 +14,7 @@ import kbcheck as kb
 META = {"order": "attention__grid_dispatch__00_route_here_when", "page": "attention/grid_dispatch.md",
         "statements": [30]}
 LINE = 30
-UA = "/exp/aklr/aklr/plugins/aiter/attention/impls/triton/"
+UA = "/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/"
 UA_WIN = UA + "unified_attention_max_q8_window2047_0_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/1516b0eb9622786d.json"
 UA_FULL_DIR = UA + "unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/"
 

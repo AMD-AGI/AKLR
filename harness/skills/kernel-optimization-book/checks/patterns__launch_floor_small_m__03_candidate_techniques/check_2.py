@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "patterns__launch_floor_small_m__03_candidate_techniques",
         "page": "patterns/launch_floor_small_m.md", "statements": [53]}
 HERE = Path(__file__).resolve().parent
-P = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+P = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [
     # the kernels E138 (S32) names as slower with preload: n2048 k2048 at m=16, n7168 k512 at m=16 and 32
     ("n2048_k2048", P + "gemm_n2048_k2048/340a6d0c546989bc.json", {"n": 2048, "k": 2048}, [16, 64, 128]),

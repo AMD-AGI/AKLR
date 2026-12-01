@@ -27,7 +27,7 @@ from hipmod import Module
 
 META = {"order": "gemm__datapath__00_route_here_when", "page": "gemm/datapath.md", "statements": [48]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = 1024
 # (op, width bits, waves per workgroup)
 PLACES = [("read", 32, 1), ("read", 64, 1), ("read", 128, 1), ("read", 32, 4), ("read", 128, 4),

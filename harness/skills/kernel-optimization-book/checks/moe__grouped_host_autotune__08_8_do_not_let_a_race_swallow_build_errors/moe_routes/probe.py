@@ -15,7 +15,7 @@ import kbcheck as kb  # noqa: E402
 import torch  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
             "interleaved_model_dim4096_n_experts256_topk6_inter_dim256/de33eb69f7382c64.json")
 T, arm = int(sys.argv[1]), sys.argv[2]
 mode = sys.argv[3] if len(sys.argv) > 3 else "call"

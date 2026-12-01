@@ -9,7 +9,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_lowprec__03_3_pack_four_e8m0_per_dword_per_group_whe",
         "page": "moe/grouped_lowprec.md", "statements": [101]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_interleave_has_expert_mask_has_num_local_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_expert_mask_has_num_local_"
             "tokens_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts32_topk6_inter_dim2048_global_experts256/"
             "bf632f3d14712f5c.json")
 HERE = os.path.dirname(os.path.abspath(__file__))

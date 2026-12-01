@@ -31,7 +31,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__27_schedule_and_locality_3_scheduling_hints",
         "page": "flydsl/gemm.md", "statements": [334]}
 PS_FILE = "/opt/venv/lib/python3.12/site-packages/aiter/ops/flydsl/kernels/preshuffle_gemm.py"
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
 CONFIGS = [  # name, in_dtype, (tile_m, tile_n, tile_k), async, (M, N, K)
     ("fp8 128x128x128 sync", "fp8", (128, 128, 128), False, (256, 1024, 1024)),
     ("fp8 256x128x128 sync", "fp8", (256, 128, 128), False, (512, 1024, 1024)),

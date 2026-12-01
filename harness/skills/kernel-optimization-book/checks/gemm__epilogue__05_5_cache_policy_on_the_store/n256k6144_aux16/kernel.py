@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json: C-store / plane aux set to 16, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json: C-store / plane aux set to 16, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b.T (trans_b): each workgroup splits its tile's K over its waves, each with
 a private LDS ring and no barrier in the K loop; larger m also split K over workgroups on different XCDs,
 whose last arriver sums the partials. Every sum runs in a fixed order, so the result is deterministic."""

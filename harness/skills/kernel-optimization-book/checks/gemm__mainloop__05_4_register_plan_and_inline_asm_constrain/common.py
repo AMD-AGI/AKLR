@@ -8,7 +8,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-GEMM_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def run_variant(module, name, reps, timeout=120):

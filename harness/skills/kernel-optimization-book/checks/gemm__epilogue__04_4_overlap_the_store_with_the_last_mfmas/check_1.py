@@ -33,7 +33,7 @@ META = {"order": "gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas", "
         "statements": [175, 183, 186]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
 
 
 def variant(n, k, m, cfg_m=None, **over):

@@ -27,7 +27,7 @@ import torch
 META = {"order": "gemm__workflow__05_the_round_discipline", "page": "gemm/workflow.md",
         "statements": [115, 124, 126, 127]}
 
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = {(1024, 7168): None,                       # incumbents from the delivered _SKW_CONFIG
           (4096, 2048): {16: (4, 16, 4, 16, None, 1), 128: (4, 16, 4, 32, None, 1)}}
 MS = {(1024, 7168): [16, 64, 128], (4096, 2048): [16, 128]}

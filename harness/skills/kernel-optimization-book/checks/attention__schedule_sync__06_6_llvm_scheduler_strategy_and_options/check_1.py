@@ -34,7 +34,7 @@ import common as C
 META = {"order": "attention__schedule_sync__06_6_llvm_scheduler_strategy_and_options",
         "page": "attention/schedule_sync.md", "statements": [132, 135, 137]}
 
-CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
                   "mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json")
 MIN_SNR_DB = 30.0
 ARMS = {

@@ -17,7 +17,7 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "probe__logits_32_heads", "page": "cases/fp8_paged_mqa_logits.md", "statements": ["S1", "S2", "S3"]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
 SHAPE = {"n_pages": 50264, "max_blocks": 4845, "max_seq_len": 310080}
 BATCHES = (1, 12, 48)
 SNR_MIN_DB = 30.0

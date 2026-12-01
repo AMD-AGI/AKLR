@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__05_5_noise_per_cell_and_arm_order", "page": "moe/grouped_measurement.md",
         "statements": [133, 137]}
 
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1"
         "_inter_dim512/0406d4dde7c767c3.json")
 CELLS = {512: "skewed", 8192: "balanced"}
 FILLERS_GIB = [0, 1, 4, 16]

@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "attention__grid_dispatch__02_2_xcd_major_mapping", "page": "attention/grid_dispatch.md",
         "statements": [71]}
 HERE = Path(__file__).resolve().parent
-DELIVERED = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
+DELIVERED = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
              "n_kv_heads2_head_dim64_block_size16/6070d2d9cef49ec6.json")
 PLAIN, ROT = "split-KV grid row-fastest, row = x", "split-KV grid row rotated, row = (x + y) % batch"
 # batch, equal lengths (every context this many tokens; None: the task's lengths, uniform in [1, 32768])

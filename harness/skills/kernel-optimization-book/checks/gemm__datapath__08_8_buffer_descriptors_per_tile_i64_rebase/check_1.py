@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "gemm__datapath__08_8_buffer_descriptors_per_tile_i64_rebase", "page": "gemm/datapath.md",
         "statements": [274]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SNR_MIN = 40.0
 ARMS = {
     "sgpr": "SGPR descriptor (uniform num_records)",

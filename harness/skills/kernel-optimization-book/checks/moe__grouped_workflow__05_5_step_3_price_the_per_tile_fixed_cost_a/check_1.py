@@ -16,8 +16,8 @@ import kbcheck as kb
 META = {"order": "moe__grouped_workflow__05_5_step_3_price_the_per_tile_fixed_cost_a",
         "page": "moe/grouped_workflow.md", "statements": [141]}
 
-BF16 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-FP8 = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/"
+BF16 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+FP8 = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/"
        + "SEARCH")
 KS = (512, 1024, 2048, 4096, 7168)
 N = 4096

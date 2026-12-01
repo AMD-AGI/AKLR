@@ -23,9 +23,9 @@ import kbcheck as kb
 META = {"order": "moe__grouped_workflow__04_4_step_2_audit_group_mapping_and_tile_or",
         "page": "moe/grouped_workflow.md", "statements": [126]}
 HERE = Path(__file__).resolve().parent
-MOE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
+MOE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
        "n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SL, RR = "8 contiguous XCD slices", "bid%8 round-robin (identity XCD order)"
 
 

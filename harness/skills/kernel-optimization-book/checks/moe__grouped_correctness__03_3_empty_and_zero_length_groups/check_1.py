@@ -26,7 +26,7 @@ import torch
 META = {"order": "moe__grouped_correctness__03_3_empty_and_zero_length_groups",
         "page": "moe/grouped_correctness.md", "statements": [59, 64]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
             "n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 MODES = {0: "record count unclamped", 1: "unsigned min 0xFFFFFFFF only", 2: "signed max 0, then unsigned min",
          3: "aiter shared helper (create_buffer_resource_from_addr), runtime count"}

@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__02_2_arm_order", "page": "gemm/measurement.md", "statements": [71]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 N_PROC = 8
 
 

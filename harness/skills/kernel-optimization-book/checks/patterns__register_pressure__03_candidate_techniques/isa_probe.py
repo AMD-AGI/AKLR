@@ -6,7 +6,7 @@ os.environ.update(FLYDSL_RUNTIME_ENABLE_CACHE="0", FLYDSL_DEBUG_DUMP_ASM="1", FL
 sys.path.insert(0, "/exp"); import kbcheck as kb
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 cap, ms = sys.argv[1], [int(x) for x in sys.argv[2:]]
 task = kb.Task(kb.schema_text(TEMPLATE, workloads=[{"m": m} for m in ms]))
 k = kb.load_dir(HERE / f"cap_{cap}")

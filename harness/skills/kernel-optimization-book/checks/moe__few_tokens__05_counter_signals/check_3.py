@@ -13,7 +13,7 @@ import kbcheck as kb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = {"order": "moe__few_tokens__05_counter_signals", "page": "moe/few_tokens.md", "statements": [147]}
-T = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json"
 FOLD = "fold: sort rebuilt in every stage-1 workgroup, atomic stage 2"
 
 

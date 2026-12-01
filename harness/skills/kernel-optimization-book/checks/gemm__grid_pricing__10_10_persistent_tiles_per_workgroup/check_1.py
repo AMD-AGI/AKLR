@@ -27,7 +27,7 @@ import arms as p3
 
 META = {"order": "gemm__grid_pricing__10_10_persistent_tiles_per_workgroup",
         "page": "gemm/grid_pricing.md", "statements": [399, 415]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # line 399: (n, k) -> m with whole 256-CU rounds of 256x256 tiles (>= 2 rounds)
 WALK_PLACES = {(3072, 512): [16384, 32768, 98304, 327680], (4096, 512): [8192], (4096, 256): [8192, 32768],
                (8192, 256): [4096], (3072, 1024): [32768], (3072, 4096): [16384]}

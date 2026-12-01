@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__07_7_two_tiles_per_workgroup", "page": "moe/grouped_scheduling.md",
         "statements": [259, 262, 265]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 W1, W2, E2, W3, W4 = ("one tile per workgroup", "WGT 2, consecutive tiles", "WGT 2, opposite ends paired",
                       "WGT 3, consecutive tiles", "WGT 4, consecutive tiles")
 

@@ -26,7 +26,7 @@ META = {"order": "flydsl__debug-flydsl-kernel__13_the_all_1s_isolation_test",
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [200]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
             "n_kv_heads2_head_dim64_block_size16/6070d2d9cef49ec6.json")
 BUGS = {0: "correct kernel",
         1: "V/P misalignment: V token rows reversed in the tile",

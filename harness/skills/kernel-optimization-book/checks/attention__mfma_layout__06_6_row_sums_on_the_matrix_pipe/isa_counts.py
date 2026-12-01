@@ -3,7 +3,7 @@ FlyDSL's ISA dump in a fresh cache and count, in each kernel's ISA, v_add_f32, v
 .vgpr_count / spill lines. Not a timing: run it with nothing else measuring.  python3 isa_counts.py"""
 import os, re, subprocess, sys, tempfile, json
 HERE = os.path.dirname(os.path.abspath(__file__))
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 CHILD = r'''
 import sys, importlib.util, torch
 sys.path.insert(0, "/exp"); 

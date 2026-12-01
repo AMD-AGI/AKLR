@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "moe__few_tokens__07_3_equivalence_under_atomics", "page": "moe/few_tokens.md", "statements": [175]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 PORT = ROOT + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json"
 WIDE = ROOT + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json"
 I512 = ROOT + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512/3f488296c3d52d4c.json"

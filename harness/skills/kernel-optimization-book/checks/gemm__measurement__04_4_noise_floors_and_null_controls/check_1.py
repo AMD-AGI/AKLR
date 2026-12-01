@@ -29,7 +29,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__04_4_noise_floors_and_null_controls", "page": "gemm/measurement.md",
         "statements": [121, 124, 129]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
 SMALL = ROOT + "2d5f180c8ce22cf3.json"   # delivered for m 8..240
 LARGE = ROOT + "c8b27d9562fb0f36.json"   # delivered for m 320..8192
 MS = [8, 64, 240, 320, 2048, 8192]

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_sorted_tokens__03_3_grid_shape_when_the_tokens_fill_only_a",
         "page": "moe/grouped_sorted_tokens.md", "statements": [144]}
 
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
         "fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048/b92ebdd46e149aa2.json")
 TOKENS = (4, 16, 64, 128, 256, 512)
 TILE_N = (64, 128, 256)

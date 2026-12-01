@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "gemm__grid_pricing__02_2_split_k_gate_on_wave_quantization_then", "page": "gemm/grid_pricing.md",
         "statements": [143]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
 PLACES = [(4096, [1024, 2048, 4096, 8192]), (16384, [4096])]
 ARMS = {
     "ring 32x32 whole K": ({1 << 30: (32, 32, 64, 4, 4, 11)}, None),

@@ -14,7 +14,7 @@ META = {"order": "flydsl__kernels__flydsl_kernel_library__00_route_here_when",
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [50]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 AITER = "aiter flydsl_hgemm at its tuned row config (atomic split-K per row)"
 BASE = "baseline gemm_a16w16 (tuned table)"
 DELIV = "delivered FlyDSL n1024 k7168 (GEMV / wave-split-K MFMA)"

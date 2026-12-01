@@ -14,7 +14,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__wait_free_fold__03_when_it_applies", "page": "gemm/wait_free_fold.md", "statements": [189]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 SNR_MIN = 70.0
 
 

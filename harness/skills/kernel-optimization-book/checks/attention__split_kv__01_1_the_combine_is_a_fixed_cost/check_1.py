@@ -25,7 +25,7 @@ from wall import wall_rounds
 
 META = {"order": "attention__split_kv__01_1_the_combine_is_a_fixed_cost", "page": "attention/split_kv.md",
         "statements": [45, 52]}
-MLA = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+MLA = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
        "cu_seqlens_k_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/5c322334b741571a.json")
 BATCHES = [8, 16, 24, 60]          # ~32 / 16 / 11 / 4 partials per (row, head), E42's places
 WALL_BATCHES = [8, 60]

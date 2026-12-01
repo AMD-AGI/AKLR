@@ -16,7 +16,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_lowprec__06_6_padding_goes_on_the_contraction_dimens",
         "page": "moe/grouped_lowprec.md", "statements": [143]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (n, k_real, k_padded, ms)
 PLACES = [
     (5760, 2880, 2944, [128, 1024, 2048]),  # gpt-oss gate-up projection: between the places of check_1

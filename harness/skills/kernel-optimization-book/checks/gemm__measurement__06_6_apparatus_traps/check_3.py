@@ -15,7 +15,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__measurement__06_6_apparatus_traps", "page": "gemm/measurement.md", "statements": [156]}
 LINE = 156
-HIP_T = "/exp/aklr/aklr/plugins/aiter/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
+HIP_T = "/exp/aklr/aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
 OFFSETS = {"out@+0": 0, "out@+4KiB": 4096, "out@+64KiB": 65536, "out@+1MiB+4KiB": (1 << 20) + 4096,
            "out@+37MB": 37_000_448, "out@+211MB": 211_001_344}
 

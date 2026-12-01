@@ -20,7 +20,7 @@ import l2probe  # noqa: E402
 
 META = {"order": "attention__split_kv__03_3_when_a_last_workgroup_reduces_ticket_l", "page": "attention/split_kv.md",
         "statements": [138]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 L = {"relaxed": "re-read after a relaxed atomic (no fence)",
      "acquire": "re-read after an agent-scope acquire (buffer_inv sc1)",
      "release": "re-read after an agent-scope release (buffer_wbl2 sc1)",

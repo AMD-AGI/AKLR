@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "gemm__wait_free_fold__05_how_to_confirm_it_took_effect", "page": "gemm/wait_free_fold.md",
         "statements": [221]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 HERE = os.path.dirname(os.path.abspath(__file__))
 KERNELS = [
     ("gemm_n384_k7168/f6d4b839f507a44f.json", 384, 7168, 256, "launch-tagged per-element slots", 4),

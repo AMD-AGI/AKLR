@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic",
         "page": "moe/grouped_scheduling.md", "statements": [136, 140]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (G, tokens per group when balanced, N=K, routings)
 PLACES = [(32, 2048, 2048, ("balanced", "moderate", "heavy")),   # E12's geometry: 32 groups x 16 M blocks

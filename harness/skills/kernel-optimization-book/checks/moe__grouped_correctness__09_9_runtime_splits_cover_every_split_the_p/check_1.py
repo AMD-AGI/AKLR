@@ -19,7 +19,7 @@ import wgrad_split as w  # noqa: E402
 
 META = {"order": "moe__grouped_correctness__09_9_runtime_splits_cover_every_split_the_p",
         "page": "moe/grouped_correctness.md", "statements": [139]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 H = I = 512
 PLACES = {  # name: tokens per group
     "small bench, 8 x 512": [512] * 8,

@@ -7,7 +7,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-B = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+B = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 TP = B + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/a4476f79f5fc47c8.json"
 EP = B + ("fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_"
           "inter_dim3072_global_experts896/4d6d7e107e66684a.json")

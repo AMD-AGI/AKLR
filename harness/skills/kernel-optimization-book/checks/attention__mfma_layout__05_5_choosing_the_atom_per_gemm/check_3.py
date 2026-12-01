@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "attention__mfma_layout__05_5_choosing_the_atom_per_gemm", "page": "attention/mfma_layout.md",
         "statements": [135]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
             "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 NP = 760149
 PLACES = [(1, 64), (1, 512), (2, 128), (1, 2048), (16, 256)]

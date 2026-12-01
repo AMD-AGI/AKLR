@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json: C-store / plane aux set to 2, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/862651698bc1ad5b.json: C-store / plane aux set to 2, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T, one deterministic launch per call: each workgroup DMAs the whole of K
 for its tile into XOR-swizzled LDS up front, then its waves run MFMAs chunk by chunk as each chunk lands."""
 

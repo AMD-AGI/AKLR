@@ -16,7 +16,7 @@ import kbcheck as kb
 import torch
 
 META = {"order": "patterns__memory_bound__02_rule_out_first", "page": "patterns/memory_bound.md", "statements": [51]}
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 EP = ROOT + ("fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_"
              "inter_dim3072_global_experts896/a1882dbbadc2d374.json")
 TP = ROOT + ("fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"

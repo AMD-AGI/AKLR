@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "gemm__autotune__07_7_failures_the_race_must_not_hide", "page": "gemm/autotune.md",
         "statements": [195]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 CONFIGS = {"ring W4 R6 (96 KiB LDS)": (4, 16, 6), "ring W8 R5 (160 KiB LDS)": (8, 16, 5),
            "ring W7 R6 (168 KiB LDS)": (7, 16, 6), "ring W8 R6 (192 KiB LDS)": (8, 16, 6)}
 

@@ -28,8 +28,8 @@ META = {"order": "gemm__grid_pricing__04_4_occupancy_moves_in_workgroup_sized_st
         "statements": [256, 267]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 INCUMBENT = {
     (28672, 512): IMPLS + "gemm_n28672_k512/1bb4b87c023603b1.json",
     (7168, 512): IMPLS + "gemm_n7168_k512/869d8015b4aaff53.json",

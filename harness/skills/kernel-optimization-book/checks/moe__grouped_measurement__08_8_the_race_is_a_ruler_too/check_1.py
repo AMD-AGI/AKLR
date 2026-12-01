@@ -24,7 +24,7 @@ META = {"order": "moe__grouped_measurement__08_8_the_race_is_a_ruler_too", "page
         "statements": [177]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n3072_k1536/a93ffba3bd75cf4c.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/triton/gemm_a8w8_blockwise_scaled_n3072_k1536/a93ffba3bd75cf4c.json"
 MS = [2048, 3072, 4096, 5120, 6144, 8192]
 RACE = {2048, 8192}
 DEPLOYED = 4096

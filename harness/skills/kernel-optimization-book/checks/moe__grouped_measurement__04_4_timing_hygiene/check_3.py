@@ -25,7 +25,7 @@ import torch
 META = {"order": "moe__grouped_measurement__04_4_timing_hygiene", "page": "moe/grouped_measurement.md",
         "statements": [121]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def outputs(task, run, call):

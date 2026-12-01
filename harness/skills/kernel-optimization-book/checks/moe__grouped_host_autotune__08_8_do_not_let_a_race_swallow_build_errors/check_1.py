@@ -28,7 +28,7 @@ import kbcheck as kb  # noqa: E402
 META = {"order": "moe__grouped_host_autotune__08_8_do_not_let_a_race_swallow_build_errors",
         "page": "moe/grouped_host_autotune.md", "statements": [169]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
             "interleaved_model_dim4096_n_experts256_topk6_inter_dim256/de33eb69f7382c64.json")
 LIMIT = 163840
 # (n_tokens, arm, mode): the delivered kernel at a served batch, the cap-lifted candidate below the limit (256,

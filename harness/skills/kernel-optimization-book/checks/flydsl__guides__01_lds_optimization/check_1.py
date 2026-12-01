@@ -37,7 +37,7 @@ import kbcheck as kb
 META = {"order": "flydsl__guides__01_lds_optimization", "page": "flydsl/guides.md", "statements": [43, 46, 47, 48, 49]}
 HERE = Path(__file__).resolve().parent
 SRC = HERE / "ldsbank" / "lds.hip"
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = {"latency": 8000, "throughput": 500}
 MODES = {"latency": 0, "throughput": 1}
 

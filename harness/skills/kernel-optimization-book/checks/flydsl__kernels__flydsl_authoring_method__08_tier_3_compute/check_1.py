@@ -33,7 +33,7 @@ TILES = {(128, 128, 128): ((64, 128, 128), (256, 128, 128)),
          (128, 256, 128): ((64, 256, 128), (256, 256, 128))}
 ORIGINAL = (16384, 16384, 4096)
 SHAPES = {ORIGINAL: list(TILES), (512, 8192, 8192): list(TILES)[:2], (512, 2048, 2048): list(TILES)[:2]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
 
 
 def _module():

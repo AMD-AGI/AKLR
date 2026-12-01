@@ -33,7 +33,7 @@ from hipmod import Module
 META = {"order": "gemm__datapath__03_3_bank_conflicts_compute_the_floor_then_", "page": "gemm/datapath.md",
         "statements": [92, 100, 106, 108]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = 512
 LDS_BYTES = 65536
 

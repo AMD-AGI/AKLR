@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__grid_pricing__03_3_asymmetric_operand_widths_the_best_til", "page": "gemm/grid_pricing.md",
         "statements": [237, 249]}
 
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = [  # m, n, k
     (8192, 3072, 12288),   # E17/E18 fc2
     (8192, 3072, 3072),    # E17/E18 out_proj

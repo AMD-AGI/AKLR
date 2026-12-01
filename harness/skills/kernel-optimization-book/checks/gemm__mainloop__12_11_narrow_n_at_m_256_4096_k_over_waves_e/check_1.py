@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e", "page": "gemm/mainloop.md",
         "statements": [376, 389, 393, 405]}
 
-N64 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
+N64 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
 SNR_DB = 40.0  # the delivered kernel reads 47 dB against the baseline on these inputs (bf16 output rounding)
 
 

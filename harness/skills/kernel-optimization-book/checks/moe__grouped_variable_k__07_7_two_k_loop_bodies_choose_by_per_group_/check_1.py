@@ -19,7 +19,7 @@ from wgrad_bodies import Wgrad
 META = {"order": "moe__grouped_variable_k__07_7_two_k_loop_bodies_choose_by_per_group_",
         "page": "moe/grouped_variable_k.md", "statements": [138, 141]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (G, M_g list, N, K, line, claim for arm a = exact-trip)
 PLACES = [

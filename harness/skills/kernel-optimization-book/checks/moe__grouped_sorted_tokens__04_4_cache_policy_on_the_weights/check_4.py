@@ -23,7 +23,7 @@ META = {"order": "moe__grouped_sorted_tokens__04_4_cache_policy_on_the_weights",
         "page": "moe/grouped_sorted_tokens.md", "statements": [191]}
 
 HERE = Path(__file__).resolve().parent
-E33 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
+E33 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
        "topk9_inter_dim2048/fa7e6f02d24a4982.json")
 ROW = (32, "flydsl_moe1_afp4_wfp4_bf16_t32x128x256_w2", "flydsl_moe2_afp4_wfp4_bf16_t32x128x256_atomic_bnt2")
 SNR_FLOOR = 40.0

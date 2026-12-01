@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "structure__gemm_small_m_n896_k7168", "page": "gemm/small_m.md", "statements": [3, 4]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 896, 7168
 MS = (1, 2, 4, 8, 16, 64, 128, 256)
 F_TILE = {1: "16x4", 2: "16x4", 4: "16x4", 8: "16x4", 16: "16x8", 64: "16x16", 128: "32x16", 256: "32x32"}

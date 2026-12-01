@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_host_autotune__03_3_cache_compiled_objects_and_launch_clos",
         "page": "moe/grouped_host_autotune.md", "statements": [65, 74, 83]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096"
             "_n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 # distinct token counts as a step sees them; all in the kernel's SMALL regime (one tile body for M < 512)
 COUNTS = [64, 65, 66, 67, 72, 80, 96, 100, 128, 160]

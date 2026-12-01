@@ -30,7 +30,7 @@ import kbcheck as kb  # noqa: E402
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 META = {"order": "flydsl__guides__02_prefetch_data_load", "page": "flydsl/guides.md", "statements": [72]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 BLOCKS, THREADS, ROUNDS = 3072, 256, 64
 PADS = (30, 40, 41, 60, 64)
 DUMP = tempfile.mkdtemp(prefix="kbcheck_occ_")

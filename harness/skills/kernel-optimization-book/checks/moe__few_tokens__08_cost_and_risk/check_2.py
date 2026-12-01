@@ -13,7 +13,7 @@ import torch
 
 META = {"order": "moe__few_tokens__08_cost_and_risk", "page": "moe/few_tokens.md", "statements": [182]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
             "b170772dab5a90d6.json")
 TOKENS = (8, 12, 16, 24, 32)

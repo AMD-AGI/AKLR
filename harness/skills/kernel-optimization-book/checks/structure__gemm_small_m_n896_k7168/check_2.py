@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "structure__gemm_small_m_n896_k7168", "page": "gemm/small_m.md", "statements": [2, 4]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 896, 7168
 MS = (8, 16, 32, 64, 128, 256)
 

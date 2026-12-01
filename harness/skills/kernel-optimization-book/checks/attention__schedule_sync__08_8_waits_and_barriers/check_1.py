@@ -28,7 +28,7 @@ import kbcheck as kb
 META = {"order": "attention__schedule_sync__08_8_waits_and_barriers", "page": "attention/schedule_sync.md",
         "statements": [167, 171, 183]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 # (heads, rows): steps per walk = rows / 64 (2 .. 16); workgroups = heads * rows / 64 (+ cut walks) against 256 CUs
 PLACES = [(12, 893), (12, 128), (12, 384), (12, 1024), (48, 1024), (64, 256)]
 LABELS = {"fenced": "fenced barrier (backend lgkmcnt(0)), graded V-read waits",

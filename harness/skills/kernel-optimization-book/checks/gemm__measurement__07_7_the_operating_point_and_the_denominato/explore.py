@@ -1,7 +1,7 @@
 import sys, itertools; sys.path.insert(0, "/exp")
 import kbcheck as kb
 D = sys.argv[1]; shapes = [tuple(map(int, s.split(","))) for s in sys.argv[2:]]
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 def cfg(W, TN, k, TM=16):
     LB = TM*128 + max(1, TN//8)*1024
     R = min(6, 160*1024 // (W*LB), k//W//64)

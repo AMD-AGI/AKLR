@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_lowprec__05_5_quantization_a_large_share_of_the_time",
         "page": "moe/grouped_lowprec.md", "statements": [134]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
 
 # (G experts, N rows per expert, K); n_tokens = G * N
 PLACES = [

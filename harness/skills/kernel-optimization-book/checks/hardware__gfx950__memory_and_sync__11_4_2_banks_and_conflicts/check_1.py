@@ -33,7 +33,7 @@ _spec = importlib.util.spec_from_file_location("lds_bank", HERE / "lds_bank.py")
 lds = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lds)
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (op, patterns timed together in one time_arms call)
 GROUPS = {
     "ds_read_b32": ["l", "2l", "16l", "32l", "64l", "32l+(l>>1)", "32l+(l&31)"],

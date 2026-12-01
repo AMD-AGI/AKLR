@@ -24,7 +24,7 @@ META = {"order": "moe__grouped_scheduling__05_5_longest_first_inside_a_wave",
         "page": "moe/grouped_scheduling.md", "statements": [199, 201]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
             "n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 GM, REV, CHOICE, RANK = "group-major walk", "unconditional reverse walk", \
     "walk direction from two half-sums", "full descending rank of groups"

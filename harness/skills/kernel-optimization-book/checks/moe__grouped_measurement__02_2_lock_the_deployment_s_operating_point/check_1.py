@@ -32,7 +32,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__02_2_lock_the_deployment_s_operating_point",
         "page": "moe/grouped_measurement.md", "statements": [83]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json")
 TOKENS = [4, 64, 128, 1024, 4096]
 CLAIMED = {64: 2.29, 128: 2.41}

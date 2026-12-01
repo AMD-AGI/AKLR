@@ -20,8 +20,8 @@ META = {"order": "gemm__epilogue__02_2_decide_whether_the_store_matters_befor", 
         "statements": [69]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
 N, K, MS = 2048, 2048, (512, 2048, 4096)
 INTACT = "intact delivered (cvt + bf16-pair buffer stores)"
 DELETED = "(1) C store deleted, data to asm sink"

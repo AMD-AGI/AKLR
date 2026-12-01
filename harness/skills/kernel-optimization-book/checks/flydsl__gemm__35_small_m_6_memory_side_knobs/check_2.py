@@ -17,7 +17,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "flydsl__gemm__35_small_m_6_memory_side_knobs", "page": "flydsl/gemm.md", "statements": [397, 399]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def arm(**cfg):

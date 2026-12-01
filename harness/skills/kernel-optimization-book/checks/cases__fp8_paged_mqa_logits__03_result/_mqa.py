@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
-KERNEL = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+KERNEL = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
 X, Y = "flydsl whole-page kernel (db2a9417)", "aiter deepgemm_fp8_paged_mqa_logits"
 FILLERS_GIB = (0, 4)
 SNR_DB = 30.0

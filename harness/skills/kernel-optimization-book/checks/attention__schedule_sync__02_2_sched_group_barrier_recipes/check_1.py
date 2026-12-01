@@ -27,7 +27,7 @@ import torch
 META = {"order": "attention__schedule_sync__02_2_sched_group_barrier_recipes", "page": "attention/schedule_sync.md",
         "statements": [47, 51, 54, 60]}
 
-CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
                   "mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json")
 MIN_SNR_DB = 30.0  # deployed reads 32.8 dB against bf16 SDPA of the same fp8 inputs (fp8 P); every arm must match it within 0.5 dB
 

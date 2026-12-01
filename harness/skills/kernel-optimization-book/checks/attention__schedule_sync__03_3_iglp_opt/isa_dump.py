@@ -12,7 +12,7 @@ os.environ["FLYDSL_RUNTIME_ENABLE_CACHE"] = "0"
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 task = kb.Task(kb.schema_text(TEMPLATE, workloads=[{"n_q": n_q, "n_kv": n_q, "n_offsets": 2}]))
 k = kb.load_dir(arm)
 acc = kb.accuracy(task, k.run, task.cases[0])

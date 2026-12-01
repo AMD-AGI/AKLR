@@ -22,7 +22,7 @@ META = {"order": "gemm__attribution__09_9_readings_you_cannot_trust", "page": "g
         "statements": [216]}
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl"
 KERNELS = [(f"{IMPLS}/gemm_n1024_k7168/339a1e8f35d37e20.json", {"n": 1024, "k": 7168}, {"m": 64}),
            (f"{IMPLS}/gemm_n1536_k7168/17eecb89414d56ed.json", {"n": 1536, "k": 7168}, {"m": 4096})]
 

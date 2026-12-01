@@ -28,7 +28,7 @@ META = {"order": "gemm__grid_pricing__07_7_bound_the_gain_before_building_the_il
         "statements": [338, 342]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (k, m) (k 8192 m 16384 dropped: 564 us a call kept the check near 15 min; its one run read a tie): k 1024 at every m the kernel has a tile for; k 4096 and 8192 (64 and 128 K steps per tile, B 24 and 48 MiB)
 PLACES = [(1024, m) for m in (512, 1024, 2048, 4096, 8192, 16384)] + [(4096, 2048), (8192, 512), (8192, 2048)]
 FULL, HALF, NONE = "full entry wait (stage 0 complete)", "half entry wait (half of stage 0 outstanding, illegal)", \

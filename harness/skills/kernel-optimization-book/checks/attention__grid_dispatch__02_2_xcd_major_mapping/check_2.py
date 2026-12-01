@@ -45,7 +45,7 @@ import kbcheck as kb
 META = {"order": "attention__grid_dispatch__02_2_xcd_major_mapping", "page": "attention/grid_dispatch.md",
         "statements": [53, 56, 60, 66]}
 HERE = Path(__file__).resolve().parent
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
 SPLIT = {2: 24, 6: 8, 8: 6, 10: 5, 12: 4, 16: 3, 24: 2, 48: 1, 96: 1}
 # (batch, kv_indices entries a request): the schema's own 7500, and 60000 to put the same grid's keys past the MALL
 PLACES = [(8, 7500), (2, 7500), (6, 7500), (10, 7500), (12, 7500), (16, 7500), (24, 7500), (48, 7500), (96, 7500),

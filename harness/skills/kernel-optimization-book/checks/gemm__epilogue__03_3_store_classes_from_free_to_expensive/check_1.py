@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "gemm__epilogue__03_3_store_classes_from_free_to_expensive", "page": "gemm/epilogue.md",
         "statements": [128, 144]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
 # m -> tile (TILE_M x TILE_N) and path of the delivered config table
 TILES = {8: "16x32 nonpersistent", 64: "64x32 nonpersistent", 128: "64x64 nonpersistent", 256: "128x128 nonpersistent", 893: "128x128 nonpersistent",
          2732: "160x256 persistent 8-wave", 16384: "256x256 persistent 8-wave (+96x64 tail none)"}

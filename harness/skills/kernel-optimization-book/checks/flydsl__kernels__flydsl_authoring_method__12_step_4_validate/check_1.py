@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_authoring_method__12_step_4_validate",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [213, 215]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [1, 16, 64, 256]
 
 

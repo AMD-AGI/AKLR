@@ -2,7 +2,7 @@
 (d0569f6d21f1ccad) with one knob changed each. Run once; the folders are kept beside the checks."""
 import json, pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent
-SRC = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
+SRC = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
 src = json.loads(pathlib.Path(SRC).read_text())["kernel"]["sources"][0]["content"]
 
 def must(text, old, new):

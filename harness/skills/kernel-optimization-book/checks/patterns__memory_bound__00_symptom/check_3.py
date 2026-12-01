@@ -14,7 +14,7 @@ import sys; sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "patterns__memory_bound__00_symptom", "page": "patterns/memory_bound.md", "statements": [26]}
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 TP = ROOT + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
 EP8 = (ROOT + "fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_"
        "inter_dim3072_global_experts896/")

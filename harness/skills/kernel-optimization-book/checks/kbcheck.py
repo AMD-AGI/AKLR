@@ -6,7 +6,7 @@ taken out. Nothing here judges a statement; a check file does, from the readings
 
     import kbcheck as kb
     task = kb.Task(kb.schema_text(TEMPLATE, axes={"n": 896, "k": 7168}, workloads=[{"m": 1}, {"m": 64}]))
-    kernel = kb.load_impl("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json")
+    kernel = kb.load_impl("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json")
     for case in task.cases:
         print(case, kb.accuracy(task, kernel.run, case))
         times = kb.time_kernels(task, case, {"delivered": kernel.run}, baseline=True)   # paired rounds, microseconds
@@ -50,6 +50,9 @@ from pathlib import Path
 Q = Path(os.environ.get("KBCHECK_Q", "/exp/q"))
 RESULTS = Path(os.environ.get("KBCHECK_RESULTS", "/exp/results"))
 AKLR_ROOT = Path(os.environ.get("KBCHECK_AKLR", "/exp/aklr"))
+# Definition files a test case was measured on and the library has since replaced or withdrawn, kept under their
+# own directory and file name: a path that no longer exists in the checkout is looked up here.
+DELIVERED = Path(__file__).resolve().parent / "delivered"
 # A gap under 2% names no winner. Measured: of the winners two GPUs agreed on, a re-run on a third environment
 # kept 81% of those with a gap of 1-2%, 97% at 2-3%, 99% at 3-10% and all above 10% (1,463 comparisons, 2026-11-26).
 MIN_EFFECT = float(os.environ.get("KBCHECK_MIN_EFFECT", "0.02"))
@@ -212,11 +215,18 @@ def case_id(axes: dict) -> str:
     return ",".join(f"{name}={value}" for name, value in axes.items())
 
 
+def delivered(json_path) -> Path:
+    """The definition file at this path, or the copy kept in ``delivered/`` when the checkout no longer holds it."""
+    path = Path(json_path)
+    kept = DELIVERED / path.parent.name / path.name
+    return kept if not path.exists() and kept.exists() else path
+
+
 def schema_text(template, *, axes: dict | None = None, attrs: dict | None = None, workloads: list[dict],
                 language: str = "flydsl") -> str:
     """A kernel-less schema of the template's contract at other constant axes, attributes and workloads, in AKLR's
     canonical text. ``template`` is a schema file of the same op (any definition under aklr/**/impls) or its JSON."""
-    raw = json.loads(json.dumps(template)) if isinstance(template, dict) else json.loads(Path(template).read_text())
+    raw = json.loads(json.dumps(template)) if isinstance(template, dict) else json.loads(delivered(template).read_text())
     for name, value in (axes or {}).items():
         if raw["axes"][name].get("type") != "const":
             raise ValueError(f"{name} is not a constant axis of the template: put it in the workloads")
@@ -235,11 +245,37 @@ def schema_text(template, *, axes: dict | None = None, attrs: dict | None = None
     return contract.narrow(point, workloads=raw["workloads"], kernel=raw["kernel"]).schema_text()
 
 
+class Clock:
+    """An op's timer, its baseline's ``profile``: one call's kernel time in a CUDA graph, in milliseconds, the cache
+    flushed before each call and the flush taken out. A reading that fails while the call itself did not raise is
+    the tracer's fault and is read once more, as AKLR's bench does."""
+
+    def __init__(self, profile) -> None:
+        self.profile = profile
+
+    def graph_reading(self, call) -> float:
+        raised = []
+
+        def guarded():
+            try:
+                return call()
+            except BaseException as error:
+                raised.append(error)
+                raise
+
+        try:
+            return self.profile(guarded)
+        except Exception:
+            if raised:
+                raise
+        return self.profile(call)
+
+
 class Task:
     """One schema's workloads as AKLR's bench sees them."""
 
     def __init__(self, text: str, device: str = "cuda") -> None:
-        from aklr.core.validation.stages._bench._evaluation._request import TrialRequest
+        from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
         self.text = text
         self.device = device
@@ -247,12 +283,7 @@ class Task:
         self._file.write_text(text)
         self.schema = registry().parse_schema(text.encode(), str(self._file))
         self.contract = registry().get(self.schema.contract_id)
-        self.requests = {
-            case_id(w.axes): TrialRequest.of_workload(
-                str(self._file), self.schema, self.contract, w, thresholds={}, incumbent=None
-            )
-            for w in self.schema.workloads
-        }
+        self.requests = {case_id(w.axes): ContractWorkload.of(self.schema, dict(w.axes)) for w in self.schema.workloads}
         self._clock = None
 
     @classmethod
@@ -269,16 +300,15 @@ class Task:
 
     def clock(self):
         if self._clock is None:
-            from aklr.core.validation.stages._measure import bind_clock
-
             self.contract.baseline.setup()
-            self._clock = bind_clock(self.contract.baseline)
+            self._clock = Clock(self.contract.baseline.profile)
         return self._clock
 
     def api_call(self, case: str) -> dict:
-        """The op's call on AKLR's timing inputs of ``case``, as the baseline takes it; new tensors each time."""
+        """The op's call on the inputs AKLR's bench draws for the first trial of ``case``, as the baseline takes it;
+        new tensors each time."""
         request = self.requests[case]
-        return request.assemble_call(request.compose_inputs(None, self.device), self.device)
+        return request.assemble_call(request.draw("trial 0", self.device), self.device)
 
     def kernel_call(self, case: str) -> dict:
         """The same call as AKLR's builder hands it to a kernel's ``run``: the schema's call keys, the outputs the
@@ -325,7 +355,7 @@ def load_dir(path, entry: str = "kernel.py"):
 
 
 def impl_sources(json_path) -> dict[str, str]:
-    kernel = json.loads(Path(json_path).read_text())["kernel"]
+    kernel = json.loads(delivered(json_path).read_text())["kernel"]
     return {source["path"]: source["content"] for source in kernel["sources"]}
 
 
@@ -347,6 +377,7 @@ def load_impl(json_path):
     from aklr.core.platform.toolchain import unmet_requirement
     from aklr.core.runtime.builder import BuilderRegistry
 
+    json_path = delivered(json_path)
     schema = registry().parse_schema(Path(json_path).read_bytes(), str(json_path))
     why = unmet_requirement(schema.kernel.requires)
     if why is not None:
@@ -508,11 +539,45 @@ def summary(values: list[float]) -> dict:
     }
 
 
+def ratio_lower_bound(log_ratios: list[float], *, alpha: float) -> float:
+    """The one-sided Student-t lower bound of the mean ratio, from its rounds' log ratios."""
+    n = len(log_ratios)
+    df = n - 1
+    lo, hi = 0.0, 1.0
+    for _ in range(100):  # the 1 - alpha quantile of Student t with n - 1 degrees of freedom, by bisection
+        x = (lo + hi) / 2
+        lo, hi = (x, hi) if _beta_regularized(df / 2, 0.5, x) < 2 * alpha else (lo, x)
+    t_quantile = math.sqrt(df * (1 - lo) / lo)
+    half_width = t_quantile * statistics.stdev(log_ratios) / math.sqrt(n)
+    return math.exp(statistics.fmean(log_ratios) - half_width)
+
+
+def _beta_regularized(a: float, b: float, x: float) -> float:
+    if x <= 0 or x >= 1:
+        return float(x >= 1)
+    if x > (a + 1) / (a + b + 2):
+        return 1 - _beta_regularized(b, a, 1 - x)
+    tiny = 1e-300
+    c, d = 1.0, 1 / (1 - (a + b) * x / (a + 1))
+    h = d
+    for m in range(1, 400):
+        even = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m))
+        odd = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))
+        for numerator in (even, odd):
+            d = 1 + numerator * d
+            d = 1 / (d if abs(d) > tiny else tiny)
+            c = 1 + numerator / c
+            c = c if abs(c) > tiny else tiny
+            h *= c * d
+        if abs(c * d - 1) < 1e-15:
+            break
+    log_front = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+    return math.exp(log_front + a * math.log(x) + b * math.log1p(-x)) * h / a
+
+
 def ratio_bounds(a: list[float], b: list[float], alpha: float = 0.025) -> tuple[float, float, float]:
     """b over a from paired readings: the geometric mean of the rounds' ratios and its lower and upper bounds
-    (Student t on the log ratios, each side at ``alpha``, AKLR's own bound). Above 1: a is faster."""
-    from aklr.core.validation.stages._measure import ratio_lower_bound
-
+    (Student t on the log ratios, each side at ``alpha``). Above 1: a is faster."""
     logs = [math.log(y / x) for x, y in zip(a, b, strict=True)]
     mean = math.exp(statistics.fmean(logs))
     if len(logs) < 2 or len(set(logs)) == 1:

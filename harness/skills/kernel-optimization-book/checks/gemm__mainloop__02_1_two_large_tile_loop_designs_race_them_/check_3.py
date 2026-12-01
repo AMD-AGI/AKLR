@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__02_1_two_large_tile_loop_designs_race_them_", "page": "gemm/mainloop.md",
         "statements": [82, 90, 100]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 L8 = "8-wave 2x4, 2 waves/SIMD, half-tile ping-pong, 256x256"
 L4 = "4-wave 2x2, 1 wave/SIMD, full-tile compiled K loop, 256x256x32 4-stage LDS ring"

@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_knob_space__01_bf16_fp16_hgemm_flydsl_hgemm_aiter_ops_f",
         "page": "flydsl/kernels/flydsl_knob_space.md", "statements": [43, 55, 66, 70]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/243648f4674e3d98.json"
 MIN_SNR = 30.0
 
 def cfg(tm, tn, tk, wm, wn, wk=1, stages=2, split=1, blds=False):

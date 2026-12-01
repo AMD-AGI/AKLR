@@ -12,7 +12,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__attribution__01_1_two_probes_that_classify_the_regime_wi", "page": "gemm/attribution.md",
         "statements": [45]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 CLAIMED = {"copy_": 4.98, "add_out": 6.25, "sum": 3.74, "amax": 2.01}
 SIZES_MIB = [8, 64, 512, 2048]   # around the 4 MiB L2 / 256 MiB MALL and the "about 1 GiB" of the text
 

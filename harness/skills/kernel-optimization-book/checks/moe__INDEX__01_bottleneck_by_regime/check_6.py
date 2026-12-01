@@ -12,7 +12,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 META = {"order": "moe__INDEX__01_bottleneck_by_regime", "page": "moe/INDEX.md", "statements": [62]}
-D = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+D = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 TP = D + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
 
 

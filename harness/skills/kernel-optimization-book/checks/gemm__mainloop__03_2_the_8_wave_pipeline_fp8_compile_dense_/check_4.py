@@ -18,7 +18,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__mainloop__03_2_the_8_wave_pipeline_fp8_compile_dense_", "page": "gemm/mainloop.md",
         "statements": [139, 142]}
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1280_k7168/67a621bfd7700a60.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1280_k7168/67a621bfd7700a60.json"
 HERE = Path(__file__).resolve().parent
 # the delivered row for 4096 < m <= 12288 (192x256x64, 2 stages, A 3-deep, 2x4 waves)
 ROW = (192, 256, 64, 2, 1, 2, 4, False, 8, False, 0, 0, 0, "a", ((0, 0), (0, 1), (1, 1), (1, 2)))

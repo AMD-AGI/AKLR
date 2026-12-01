@@ -25,7 +25,7 @@ META = {"order": "gemm__epilogue__02_2_decide_whether_the_store_matters_befor", 
         "statements": [75, 69]}
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 TEMPLATE = IMPLS + "gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = {  # (n, k): (delivered kernel, {m: saving % the page gives, None: not on the page})
     (2048, 2048): ("gemm_n2048_k2048/5a9a1fa180113692.json", {256: None, 512: None, 2048: 6.604, 4096: 8.273}),

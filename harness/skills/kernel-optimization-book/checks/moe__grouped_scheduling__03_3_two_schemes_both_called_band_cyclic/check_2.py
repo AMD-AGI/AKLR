@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__03_3_two_schemes_both_called_band_cyclic",
         "page": "moe/grouped_scheduling.md", "statements": [153, 156, 162, 163]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MN = 2048
 TOTAL = 65536
 GM, BI, PT, IS = ("group-major, identity XCD", "band interleave (tile row), identity XCD",

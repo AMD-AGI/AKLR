@@ -37,7 +37,7 @@ META = {"order": "moe__grouped_lowprec__07_7_the_c_store_for_grouped_outputs", "
         "statements": [157, 167, 170, 176, 177]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
+T = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
      "model_dim3584_n_experts896_topk16_inter_dim384/cd34c815d08c302d.json")
 TOKENS = [256, 1024, 2048, 4096, 9397, 16384, 32768]
 SHAPE = {"model_dim": 3584, "n_experts": 896, "topk": 16, "inter_dim": 384}

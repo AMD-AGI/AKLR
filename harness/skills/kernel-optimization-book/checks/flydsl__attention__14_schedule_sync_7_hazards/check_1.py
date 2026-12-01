@@ -18,7 +18,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__attention__14_schedule_sync_7_hazards", "page": "flydsl/attention.md", "statements": [191]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_"
+T = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_lse_prefix_no_causal_n_heads12_"
      "qk_head_dim192_v_head_dim128/e3e815430c8593a9.json")
 PLACES = [{"n_q": 3072, "n_kv": 66048, "n_offsets": 2}, {"n_q": 7680, "n_kv": 33792, "n_offsets": 2},
           {"n_q": 4096, "n_kv": 4096, "n_offsets": 2}, {"n_q": 1024, "n_kv": 1024, "n_offsets": 2},

@@ -12,7 +12,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-IMPLS = kb.AKLR_ROOT / "aklr/plugins/aiter/gemm/impls/flydsl"
+IMPLS = kb.AKLR_ROOT / "aklr/plugins/aiter/provider/gemm/impls/flydsl"
 META = {"order": "flydsl__kernels__flydsl_kernel_library__05_bf16_gemm_kernels_described_in_the_case_",
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [110, 120, 134, 136]}
 

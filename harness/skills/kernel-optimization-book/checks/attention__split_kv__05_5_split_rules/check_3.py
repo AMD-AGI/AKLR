@@ -11,7 +11,7 @@ import kbcheck as kb
 import torch
 
 META = {"order": "attention__split_kv__05_5_split_rules", "page": "attention/split_kv.md", "statements": [218]}
-LOGITS = "/exp/aklr/aklr/plugins/aiter/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
+LOGITS = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
 
 
 def wgs(rows, s):

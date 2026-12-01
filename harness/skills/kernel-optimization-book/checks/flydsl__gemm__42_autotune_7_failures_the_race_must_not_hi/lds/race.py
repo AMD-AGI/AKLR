@@ -19,7 +19,7 @@ sys.path.insert(0, "/exp")
 over_bytes, static, kind = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 order = sys.argv[4] if len(sys.argv) > 4 else "valid_first"
 VALID = 65536
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 import kbcheck as kb  # noqa: E402  (first: AKLR's tracer must register before the first kernel)
 import torch  # noqa: E402

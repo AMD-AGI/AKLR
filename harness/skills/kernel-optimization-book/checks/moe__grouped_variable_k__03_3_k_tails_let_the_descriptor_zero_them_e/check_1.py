@@ -21,7 +21,7 @@ import wgrad_token_inner as w
 
 META = {"order": "moe__grouped_variable_k__03_3_k_tails_let_the_descriptor_zero_them_e",
         "page": "moe/grouped_variable_k.md", "statements": [77]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # its Task gives the clock only
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # its Task gives the clock only
 OUT_M, OUT_N, G = 1024, 1024, 8
 
 

@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__schedule_and_locality__02_2_tile_order_across_xcds", "page": "gemm/schedule_and_locality.md",
         "statements": [87]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 GMS = (1, 2, 4, 8)
 PLACES = [(8, 1024, 2048), (8, 4096, 2048), (4, 4096, 1536)]
 

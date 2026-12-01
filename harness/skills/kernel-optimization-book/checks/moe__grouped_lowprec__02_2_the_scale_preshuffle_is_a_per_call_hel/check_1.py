@@ -27,7 +27,7 @@ from hipmod import Module
 META = {"order": "moe__grouped_lowprec__02_2_the_scale_preshuffle_is_a_per_call_hel", "page": "moe/grouped_lowprec.md",
         "statements": [68]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PADS = [0, 4, 12, 32, 64, 128, 256]
 SIZES_MIB = [8, 128]
 

@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "attention__mfma_layout__06_6_row_sums_on_the_matrix_pipe", "page": "attention/mfma_layout.md",
         "statements": [159]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
             "mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json")
 ARMS = {"MFMA row sum, compiler bf16 pack": "rowsum_mfma",
         "MFMA row sum, inline-asm v_cvt_pk_bf16_f32 pack, no padding": "rowsum_mfma_asmpack",

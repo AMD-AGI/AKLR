@@ -13,7 +13,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_workflow__01_1_what_the_group_dimension_changes", "page": "moe/grouped_workflow.md",
         "statements": [74]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_"
             "topk9_inter_dim256/e33e2bc97ec165f1.json")
 TOKENS = [512, 1024, 4096]
 ROUTABLE = 256

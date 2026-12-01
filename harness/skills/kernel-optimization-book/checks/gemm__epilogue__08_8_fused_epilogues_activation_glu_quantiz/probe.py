@@ -1,6 +1,6 @@
 import sys; sys.path.insert(0, "/exp")
 import kbcheck as kb, os
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 H = os.path.dirname(os.path.abspath(__file__))
 ms = [int(x) for x in sys.argv[1].split(",")]
 task = kb.Task(kb.schema_text(GEMM, axes={"n": 3072, "k": 1024}, workloads=[{"m": m} for m in ms]))

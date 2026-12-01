@@ -35,7 +35,7 @@ META = {"order": "gemm__attribution__04_4_at_the_power_cap_price_in_watts_not_in
         "statements": [100, 103, 109, 112]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 3072, 1024
 BLOCK_S, WARM_S = 11.0, 4.0
 

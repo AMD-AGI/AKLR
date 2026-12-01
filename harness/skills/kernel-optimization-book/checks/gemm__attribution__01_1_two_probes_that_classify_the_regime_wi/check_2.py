@@ -16,7 +16,7 @@ import triton.language as tl
 
 META = {"order": "gemm__attribution__01_1_two_probes_that_classify_the_regime_wi", "page": "gemm/attribution.md",
         "statements": [33]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 STEPS_AT_W1 = 2048
 
 

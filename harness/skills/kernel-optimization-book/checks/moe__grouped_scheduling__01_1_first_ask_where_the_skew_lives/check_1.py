@@ -23,7 +23,7 @@ import vk_wgrad as vk
 
 META = {"order": "moe__grouped_scheduling__01_1_first_ask_where_the_skew_lives",
         "page": "moe/grouped_scheduling.md", "statements": [70, 73]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def hist(kind, G, total, hot_at=(0, 1, 2, 3)):

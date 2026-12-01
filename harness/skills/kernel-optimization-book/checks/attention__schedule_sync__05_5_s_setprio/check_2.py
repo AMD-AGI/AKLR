@@ -24,7 +24,7 @@ META = {"order": "attention__schedule_sync__05_5_s_setprio", "page": "attention/
         "statements": [122]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
             "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 SC = {"head_dim_v": 512, "sm_scale": 0.07216878235340118, "kv_scale": 1.0}
 # (batch, table_width): E45's b8 / b48 / b112 at the served cache, and b8 over a short cache (few steps per chunk)

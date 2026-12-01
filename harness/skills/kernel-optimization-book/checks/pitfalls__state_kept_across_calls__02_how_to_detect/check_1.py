@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__state_kept_across_calls__02_how_to_detect",
         "page": "pitfalls/state_kept_across_calls.md", "statements": [72]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 SHAPES = [(16, 2048, 2048), (16, 8192, 8192), (4096, 4096, 4096), (16, 16384, 16384)]  # (m, n, k)
 ORIGINAL = {(16, 8192, 8192), (4096, 4096, 4096), (16, 2048, 2048)}
 ROUNDS = 10

@@ -5,7 +5,7 @@ changes. Run once; the folders are kept beside the checks. aux: 0 default, 1 sc0
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-G = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+G = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 # tag -> (delivered json, [(old, new with {X}, count)], aux values)
 SPECS = {
     "n1536k128": (G + "gemm_n1536_k128/d04dde8be68a2a26.json", [("_C_STORE_SC1 = 16", "_C_STORE_SC1 = {X}", 1)], (0, 2, 16)),

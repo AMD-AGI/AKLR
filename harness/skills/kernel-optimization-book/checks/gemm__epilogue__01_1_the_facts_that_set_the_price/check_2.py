@@ -21,7 +21,7 @@ import kbcheck as kb  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = {"order": "gemm__epilogue__01_1_the_facts_that_set_the_price", "page": "gemm/epilogue.md", "statements": [56]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MIN_SNR_DB = 40.0  # bf16 output rounded once from fp32: a correct kernel reads > 45 dB against the baseline
 
 STORE = "C stored (p3A as written)"

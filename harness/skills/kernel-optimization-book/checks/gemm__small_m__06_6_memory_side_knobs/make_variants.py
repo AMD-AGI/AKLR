@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-IMPLS = Path("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl")
+IMPLS = Path("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl")
 K6144 = IMPLS / "gemm_n6144_k6144/feac6650c272c5eb.json"
 K4096 = IMPLS / "gemm_n6144_k4096/c735728bd507cf29.json"
 K2048 = IMPLS / "gemm_n4096_k2048/1e5f6ad3b4de2f6f.json"

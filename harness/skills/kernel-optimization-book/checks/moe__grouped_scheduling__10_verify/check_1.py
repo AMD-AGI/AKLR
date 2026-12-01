@@ -16,7 +16,7 @@ import kbcheck as kb
 
 META = {"order": "moe__grouped_scheduling__10_verify", "page": "moe/grouped_scheduling.md", "statements": [296]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 CALLS = 5
 
 

@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__baseline_silently_wrong__02_how_to_detect", "page": "pitfalls/baseline_silently_wrong.md",
         "statements": [52]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 FP4 = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0]
 
 # (format, m, n, k, data, original)

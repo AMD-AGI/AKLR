@@ -11,7 +11,7 @@ import torch
 
 META = {"order": "attention__INDEX__01_route_by_symptom", "page": "attention/INDEX.md", "statements": [63]}
 
-IMPL = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/"
         "unified_attention_max_q8_window2047_0_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/"
         "1516b0eb9622786d.json")
 BATCHES = (1, 16, 64)

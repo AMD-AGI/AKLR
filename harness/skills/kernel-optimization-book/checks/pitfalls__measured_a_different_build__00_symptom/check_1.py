@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__measured_a_different_build__00_symptom", "page": "pitfalls/measured_a_different_build.md",
         "statements": [32]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 K = 7168
 FULL, HALF = K // 512, K // 1024

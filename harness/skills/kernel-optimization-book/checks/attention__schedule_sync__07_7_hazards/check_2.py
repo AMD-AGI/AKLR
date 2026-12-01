@@ -23,7 +23,7 @@ META = {"order": "attention__schedule_sync__07_7_hazards", "page": "attention/sc
 
 HERE = Path(__file__).resolve().parent
 SRC = HERE / "clampcost" / "loop.cpp"
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 NAMES = {"per_element": "v_min anchor per element (8/step)", "per_vector": "v_min anchor per 4-element vector (2/step)",
          "per_pair": "v_min anchor per pair of vectors (1/step, unsafe)"}
 # (blocks of 256 threads, steps): 256 blocks = 1 wave per SIMD, 2048 = 8 waves per SIMD

@@ -16,7 +16,7 @@ import kbcheck as kb
 META = {"order": "gemm__workflow__03_step_2_let_the_evidence_pick_the_problem", "page": "gemm/workflow.md",
         "statements": [93]}
 
-KERNEL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k7168/e00565cfde230fd0.json"
+KERNEL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k7168/e00565cfde230fd0.json"
 N, K = 3584, 7168
 MS = [64, 512, 2048, 4096, 16384]
 

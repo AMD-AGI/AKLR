@@ -17,7 +17,7 @@ import torch  # noqa: E402
 
 META = {"order": "probe__fused_moe_inter512", "page": "probe", "statements": ["why"]}
 HERE = Path(__file__).resolve().parent
-MOE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11"
+MOE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11"
        "_inter_dim512/657d1f53cca5f5d9.json")
 P4A = "/shared/ab_kernels/p4A"
 TOKENS = [88, 256]

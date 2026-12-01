@@ -27,7 +27,7 @@ __global__ void k(float* o) {
 }
 """
 SIZES = (65536, 65540, 163840, 163844)
-CONTROL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+CONTROL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 
 
 def compiles(arch: str, nbytes: int) -> bool:

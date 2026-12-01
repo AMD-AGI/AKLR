@@ -19,7 +19,7 @@ import chunks
 
 META = {"order": "attention__grid_dispatch__07_7_the_first_order_term_is_live_batch_kv_",
         "page": "attention/grid_dispatch.md", "statements": [141]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (B, Hq, Hkv, S, D, original); per-chunk grid ~ B/2 * Hq * S/128 q tiles against 256 CUs. D = 128: aiter's
 # prebuilt v3 varlen kernels (E19's D = 64 needs a CK build of minutes on this stack)

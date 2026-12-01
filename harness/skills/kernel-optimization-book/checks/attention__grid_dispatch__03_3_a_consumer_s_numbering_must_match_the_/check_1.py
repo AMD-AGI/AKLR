@@ -24,12 +24,12 @@ META = {"order": "attention__grid_dispatch__03_3_a_consumer_s_numbering_must_mat
         "page": "attention/grid_dispatch.md", "statements": [89]}
 
 HERE = Path(__file__).resolve().parent
-SPARSE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_sinks_kv_cache_"
+SPARSE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_sinks_kv_cache_"
           "float8_e4m3fn_padded_pages_query_length1_n_heads64_page_size256_n_indices128/30ca5406afa323e5.json")
-EXTRA = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_"
+EXTRA = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_"
          "extra_lens_sinks_kv_cache_float8_e4m3fn_extra_kv_cache_float8_e4m3fn_padded_pages_query_length1_n_heads64_"
          "page_size256_n_indices128_extra_page_size2_n_extra_indices8256/09f5a6dd679e5878.json")
-EXTRA512 = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_"
+EXTRA512 = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_lse_sparse_lens_extra_extra_idx_"
             "extra_lens_sinks_kv_cache_float8_e4m3fn_extra_kv_cache_float8_e4m3fn_padded_pages_query_length1_n_heads64_"
             "page_size256_n_indices128_extra_page_size64_n_extra_indices512/e80a8786cd629998.json")
 # (template, extra indices, rows). Axes: rows % 8 (== 0: every partial of a row was written on XCD row % 8, so the

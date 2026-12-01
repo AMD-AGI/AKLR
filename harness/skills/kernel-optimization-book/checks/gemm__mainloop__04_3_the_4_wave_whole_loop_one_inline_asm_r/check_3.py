@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__04_3_the_4_wave_whole_loop_one_inline_asm_r", "page": "gemm/mainloop.md",
         "statements": [205, 210, 211, 212]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
 LABELS = {"slot": "4-wave, DMAs spread by MFMA slot (delivered)",
           "head": "4-wave, all DMAs at the phase head",
           "icount": "4-wave, DMAs spread by instruction count",

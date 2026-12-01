@@ -44,7 +44,7 @@ META = {"order": "flydsl__debug-flydsl-kernel__15_a_bound_or_address_baked_from_
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [216, 223]}
 HERE = Path(__file__).resolve().parent
 PROBE = HERE / "probe" / "probe.py"
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = [(64, 256), (128, 512), (256, 1024), (512, 2048)]
 ORDERS = {"smallest first": [0, 1, 2, 3], "largest first": [3, 2, 1, 0], "mixed 256K,4M,64K,1M": [1, 3, 0, 2]}
 

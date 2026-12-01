@@ -19,7 +19,7 @@ from pathlib import Path
 META = {"order": "patterns__register_pressure__03_candidate_techniques", "page": "patterns/register_pressure.md",
         "statements": [62]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 LINE = 62
 # (axes, workloads, caps): plain-MFMA path at two m, the inline-asm LDS path at 4096^3 (the evidence's size)
 PLACES = [({"n": 1024, "k": 4096}, [{"m": 3072}, {"m": 8192}], ["95", "94", "84", "64"]),

@@ -28,7 +28,7 @@ CLAIMED = {(200, 0): (72, 128), (256, 0): (128, 128), (256, 256): (128, 384)}   
 
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl"
 DELIVERED = [  # impl, axes, case
     (f"{IMPLS}/gemm_n1536_k7168/17eecb89414d56ed.json", {"n": 1536, "k": 7168}, {"m": 4096}),
     (f"{IMPLS}/gemm_n1536_k7168/3710ec19de2ec868.json", {"n": 1536, "k": 7168}, {"m": 4096}),

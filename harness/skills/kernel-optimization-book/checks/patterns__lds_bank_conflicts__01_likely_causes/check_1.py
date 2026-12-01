@@ -25,7 +25,7 @@ META = {"order": "patterns__lds_bank_conflicts__01_likely_causes", "page": "patt
         "statements": [35]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HIP = "/exp/aklr/aklr/plugins/aiter/gemm/impls/hip/"
+HIP = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/hip/"
 SHAPES = [
     # template, variant, n, k, {m: (wave grid WMxWN, a frags per wave, b frags per wave)}
     (HIP + "gemm_n25256_k8192/a435fa6cead5c1be.json", "share_b_n25256_k8192.json", 25256, 8192,

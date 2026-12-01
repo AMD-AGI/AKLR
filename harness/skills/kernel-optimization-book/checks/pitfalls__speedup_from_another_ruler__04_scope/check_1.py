@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__speedup_from_another_ruler__04_scope", "page": "pitfalls/speedup_from_another_ruler.md",
         "statements": [85]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [
     ("N512 K4096, b preshuffled, a_scale row-major",
      ROOT + "gemm_a8w8_blockwise_scaled_b_shuffled_row_major_a_scale_n512_k4096/28f1ec94b60ce6b4.json",

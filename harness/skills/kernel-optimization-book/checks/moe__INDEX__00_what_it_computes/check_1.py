@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "moe__INDEX__00_what_it_computes", "page": "moe/INDEX.md", "statements": [41]}
 LINE = 41
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 INTERLEAVE = IMPLS + ("fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts256_topk6_"
                       "inter_dim512/972c3bd59239eaf2.json")
 SWIGLU_SMALL = IMPLS + ("fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_model_dim6144_n_experts128_topk4_"
@@ -83,7 +83,7 @@ def _references(task, case, rm, call):
         args.update({k: v for k, v in over.items() if k in ("gate_mode", "act_quant")})
         if name != "bf16" and args.get("activation") == "swiglu":
             # the reference keeps swiglu bf16 below 256 rows whatever gate_mode says: quantize explicitly
-            from aklr.plugins.aiter.fused_moe import reference as R
+            from aklr.plugins.aiter.provider.fused_moe import reference as R
             saved = R.SWIGLU_BF16_ROWS
             R.SWIGLU_BF16_ROWS = 0
             try:
@@ -106,7 +106,7 @@ def run():
             m = int(case.split("n_tokens=")[1].split(",")[0])
             request = task.requests[case]
             with kb.card():
-                rm = request.compose_inputs(None, task.device)
+                rm = request.draw("trial 0", task.device)
                 call = request.assemble_call(rm, task.device)
                 refs = _references(task, case, rm, call)
                 base = task.contract.baseline.baseline(**call)["out"]

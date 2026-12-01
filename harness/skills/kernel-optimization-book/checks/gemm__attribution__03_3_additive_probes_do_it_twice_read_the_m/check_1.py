@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "gemm__attribution__03_3_additive_probes_do_it_twice_read_the_m", "page": "gemm/attribution.md",
         "statements": [93, 82]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ROUNDS = 8
 
 

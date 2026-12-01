@@ -20,8 +20,8 @@ import kbcheck as kb
 
 META = {"order": "gemm__autotune__06_6_the_launch_path", "page": "gemm/autotune.md", "statements": [179]}
 
-BF16 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-A8W8 = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/"
+BF16 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+A8W8 = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/"
         "78e6bbcadf087b68.json")
 
 

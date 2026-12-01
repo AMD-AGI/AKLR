@@ -24,7 +24,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__correctness__06_6_bounds", "page": "gemm/correctness.md", "statements": [188]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ROWS, LINE_DW, BLOCK = 8, 64, 256
 PLACES = [(1, 8), (1, 4), (64, 8), (64, 4), (256, 8), (256, 4), (2048, 8), (2048, 4)]
 GUARDS = ["store_if", "store_desc"]

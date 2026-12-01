@@ -32,7 +32,7 @@ META = {"order": "attention__schedule_sync__10_10_pipelining_and_dma", "page": "
         "statements": [239, 226]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
             "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 # batch -> (forced rounds of 256 CTAs or None for the kernel's own table)
 PLACES = [(8, None), (40, None), (32, None), (80, None), (112, None), (112, 1), (8, 4), (8, 8)]

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_group_mapping__00_route_here_when", "page": "moe/grouped_group_mapping.md",
         "statements": [47, 48]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 K256 = IMPLS + "fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1_inter_dim512/0406d4dde7c767c3.json"
 K513 = IMPLS + "fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
 K896 = IMPLS + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/cd34c815d08c302d.json"

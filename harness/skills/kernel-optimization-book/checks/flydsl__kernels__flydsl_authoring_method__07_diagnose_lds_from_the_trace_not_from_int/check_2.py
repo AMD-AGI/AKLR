@@ -30,7 +30,7 @@ from hipmod import Module
 META = {"order": "flydsl__kernels__flydsl_authoring_method__07_diagnose_lds_from_the_trace_not_from_int",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [131, 165]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = 256
 OPS = {3: "ds_write_b32", 0: "ds_read_b32"}
 

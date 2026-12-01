@@ -23,7 +23,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__wait_free_fold__04_counter_signals", "page": "gemm/wait_free_fold.md", "statements": [193, 214]}
 HERE = Path(__file__).resolve().parent
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 
 # (n, k) -> m values
 PLACES = {(6144, 16384): [32, 64, 96, 128, 256], (6144, 4096): [64, 128, 256], (3072, 8192): [64, 128]}

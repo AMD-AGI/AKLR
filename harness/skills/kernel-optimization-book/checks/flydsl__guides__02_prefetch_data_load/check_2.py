@@ -23,7 +23,7 @@ import kbcheck as kb  # noqa: E402
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 META = {"order": "flydsl__guides__02_prefetch_data_load", "page": "flydsl/guides.md", "statements": [90, 82]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ELEMS = 64 * 1024 * 1024  # 256 MiB of fp32
 VEC = 4
 # (blocks, threads): waves per CU = blocks * threads / 64 / 256 when every CU gets the same share

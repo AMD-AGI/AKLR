@@ -18,8 +18,8 @@ import kbcheck as kb
 
 META = {"order": "gemm__mainloop__10_9_throughput_arithmetic", "page": "gemm/mainloop.md", "statements": [348, 354]}
 
-BF16 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n4096_k8192/2e78c2ee72697c18.json"
-FP8 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
+BF16 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192/2e78c2ee72697c18.json"
+FP8 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
 
 # (template, dtype, n, k, a_bytes, b_bytes, c_bytes, ridge the page gives)
 SHAPES = [

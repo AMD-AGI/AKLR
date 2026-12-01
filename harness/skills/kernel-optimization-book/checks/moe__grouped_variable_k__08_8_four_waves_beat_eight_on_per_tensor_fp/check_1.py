@@ -14,7 +14,7 @@ import kbcheck as kb
 
 META = {"order": "moe__grouped_variable_k__08_8_four_waves_beat_eight_on_per_tensor_fp",
         "page": "moe/grouped_variable_k.md", "statements": [148]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 M_VALUES = [256, 1024, 1536, 2048, 4096, 8192]
 MIN_SNR_DB = 40.0   # every arm read 96 dB or more against the baseline; the delivered kernel itself 100-113 dB
 

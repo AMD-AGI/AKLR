@@ -24,7 +24,7 @@ META = {"order": "moe__few_tokens__02_2_fold_the_routing_sort_into_stage_1", "pa
         "statements": [72, 82]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/5d5b47d0fbd5c2ba.json")
 TOKENS = [2, 8, 16, 32, 64, 128, 256]
 ORIGINAL = {8, 16, 32, 64}

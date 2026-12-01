@@ -50,7 +50,7 @@ def profile(G, L, N, K, order, counter):
 
 def run():
     points = []
-    task = kb.Task(kb.schema_text("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json",
+    task = kb.Task(kb.schema_text("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json",
                                   workloads=[{"m": 1}]))
     with kb.card():
         for G, L, N, K in PLACES:

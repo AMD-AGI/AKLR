@@ -18,7 +18,7 @@ def probe(cfg):
 
 def ruler_control(line):
     """The ruler's floor: one delivered GEMM timed against itself under two labels (no statement here is a time)."""
-    tpl = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+    tpl = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
     task = kb.Task(kb.schema_text(tpl, workloads=[{"m": 64}]))
     kernel = kb.load_impl(tpl)
     case = task.cases[0]

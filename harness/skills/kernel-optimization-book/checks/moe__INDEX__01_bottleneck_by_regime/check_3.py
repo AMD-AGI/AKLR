@@ -28,9 +28,9 @@ sys.path.insert(0, str(HERE))
 import kbcheck as kb  # noqa: E402
 
 META = {"order": "moe__INDEX__01_bottleneck_by_regime", "page": "moe/INDEX.md", "statements": [60]}
-E257 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_"
+E257 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_"
         "topk9_inter_dim256/5d5b47d0fbd5c2ba.json")
-E513 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
+E513 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
         "topk11_inter_dim512/657d1f53cca5f5d9.json")
 FOLD = "sort folded into stage 1, 2 launches"
 SEP = "separate aiter sort, 3 launches"

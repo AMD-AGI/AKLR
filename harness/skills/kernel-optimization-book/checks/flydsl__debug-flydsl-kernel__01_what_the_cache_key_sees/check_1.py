@@ -42,7 +42,7 @@ META = {"order": "flydsl__debug-flydsl-kernel__01_what_the_cache_key_sees", "pag
         "statements": [39, 53, 65, 83]}
 HERE = Path(__file__).resolve().parent
 PROBE = HERE / "probe" / "probe.py"
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 HELPER = "def helper_value():\n    return {v}\n\n\nclass HelperCls:\n    def value(self):\n        return {v}\n"
 

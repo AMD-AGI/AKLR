@@ -33,7 +33,7 @@ import kbcheck as kb
 META = {"order": "flydsl__attention__13_schedule_sync_6_llvm_scheduler_strategy_", "page": "flydsl/attention.md",
         "statements": [184]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
             "mla_prefill_varlen_lse_prefix_no_causal_n_heads12_qk_head_dim192_v_head_dim128/e3e815430c8593a9.json")
 # served workloads (4632/62932 is the AgentX round the kernel was built for) and two off the served grid
 SHAPES = [(4632, 62932), (7680, 33792), (1024, 8192), (8192, 8192)]

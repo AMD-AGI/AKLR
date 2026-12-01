@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 META = {"order": "flydsl__kernels__flydsl_authoring_method__06_tier_2_memory_hierarchy",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [102, 109]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N_FLOATS = 2 ** 27  # 512 MiB
 CUS = 256
 

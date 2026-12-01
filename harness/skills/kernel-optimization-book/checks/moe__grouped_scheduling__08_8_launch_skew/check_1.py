@@ -26,7 +26,7 @@ META = {"order": "moe__grouped_scheduling__08_8_launch_skew", "page": "moe/group
         "statements": [277]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json"
 MS = [4096, 16384, 35107, 104093, 200000, 342073]
 ORIGINAL = {35107, 104093, 342073}
 

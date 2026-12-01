@@ -20,7 +20,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-IMPLS = kb.AKLR_ROOT / "aklr/plugins/aiter/gemm/impls/flydsl"
+IMPLS = kb.AKLR_ROOT / "aklr/plugins/aiter/provider/gemm/impls/flydsl"
 REPEATS = 12
 
 

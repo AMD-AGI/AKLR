@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "structure__gemm_small_m_n896_k7168", "page": "gemm/small_m.md", "statements": [1]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (n, k): ms
 # p1A's GEMVs need K a multiple of 1024 (m 1) and 3584 (m 2), its m-4 tile K / 4 >= 14 x 64

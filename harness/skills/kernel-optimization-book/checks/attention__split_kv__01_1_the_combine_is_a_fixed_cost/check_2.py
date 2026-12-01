@@ -22,7 +22,7 @@ import combine as cb
 
 META = {"order": "attention__split_kv__01_1_the_combine_is_a_fixed_cost", "page": "attention/split_kv.md",
         "statements": [59, 52]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SLICE_PLACES = [(96, 16), (224, 16), (512, 16), (1536, 16), (6144, 16), (224, 4), (224, 32), (1536, 32)]
 WAVE_PLACES = [(16, 32), (96, 32), (96, 4), (128, 16), (96 * 16, 32)]   # (row-heads, partials)
 

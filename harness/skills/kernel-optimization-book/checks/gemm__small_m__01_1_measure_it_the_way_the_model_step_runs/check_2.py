@@ -26,8 +26,8 @@ import kbcheck as kb
 META = {"order": "gemm__small_m__01_1_measure_it_the_way_the_model_step_runs", "page": "gemm/small_m.md",
         "statements": [66, 73]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 
 
 def _kernels():

@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "gemm__epilogue__03_3_store_classes_from_free_to_expensive", "page": "gemm/epilogue.md",
         "statements": [118, 124]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
 TILES = {256: "128x128 nonpersistent", 893: "128x128 nonpersistent", 2732: "160x256 persistent 8-wave",
          16384: "256x256 persistent 8-wave"}
 

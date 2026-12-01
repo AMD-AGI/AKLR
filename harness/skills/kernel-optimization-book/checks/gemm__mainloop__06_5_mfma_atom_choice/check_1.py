@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__mainloop__06_5_mfma_atom_choice", "page": "gemm/mainloop.md", "statements": [274, 283]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
 HERE = Path(__file__).resolve().parent
 
 T256 = (256, 256, 64, 2, 2, 4)      # 8 waves, 256x256 tile: E18's tile

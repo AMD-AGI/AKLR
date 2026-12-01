@@ -26,7 +26,7 @@ import arms as p3
 
 META = {"order": "moe__grouped_scheduling__06_6_persistent_grid_or_one_tile_per_workgr",
         "page": "moe/grouped_scheduling.md", "statements": [228, 236]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (n, k) -> m values; tiles = m / 256 * 12, rounds = tiles / 256
 PLACES = {(3072, 512): [16384, 32768, 98304, 327680], (3072, 1024): [32768], (3072, 4096): [32768]}
 ONE = "one tile per workgroup (256x256)"

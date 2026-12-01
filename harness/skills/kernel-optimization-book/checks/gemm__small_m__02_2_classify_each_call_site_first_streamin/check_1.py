@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__small_m__02_2_classify_each_call_site_first_streamin", "page": "gemm/small_m.md",
         "statements": [109, 111, 112]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 M = 8
 
 

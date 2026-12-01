@@ -32,7 +32,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_variable_k__04_4_mx_the_lever_is_when_the_scales_are_lo",
         "page": "moe/grouped_variable_k.md", "statements": [93]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # loop trip counts chosen so every launch reads about 100-250 us
 ITERS = {("m16", "ind"): 200, ("m32", "ind"): 200, ("m16", "dep"): 1600, ("m32", "dep"): 800}
 FMT = ("fp8", "fp6", "fp4")

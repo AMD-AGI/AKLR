@@ -123,7 +123,7 @@ def fused_moe(contract, point, sizes, request):
     axes = point.axes
     routes = axes["n_tokens"] * axes["topk"]
     # Under an expert mask the routes name experts of the whole group and this rank drops the others
-    # (aklr/plugins/aiter/fused_moe/contract.py: topk_ids over 0..global_experts-1).
+    # (aklr/plugins/aiter/provider/fused_moe/contract.py: topk_ids over 0..global_experts-1).
     masked = bool(point.attrs.get("has_expert_mask"))
     group = axes["global_experts"] if masked else axes["n_experts"]
     experts = axes["n_experts"] * (1 - (1 - 1 / group) ** routes)   # expected local experts the routes name
@@ -149,7 +149,7 @@ def fused_moe(contract, point, sizes, request):
 def paged_logits(contract, point, sizes, request):
     import torch
 
-    call = request.assemble_call(request.compose_inputs(None, "cpu"), "cpu")
+    call = request.assemble_call(request.draw("trial 0", "cpu"), "cpu")
     lengths, table = call["context_lens"].long(), call["block_tables"].long()
     page_tokens = call["kv_cache"].shape[1]
     page_bytes = sizes["kv_cache"] // call["kv_cache"].shape[0]
@@ -191,7 +191,7 @@ def bounds(schema_path: Path) -> list[dict]:
             raise
         sys.path.insert(0, root)
     from aklr.core.contract.registry import ContractRegistry
-    from aklr.core.validation.stages._bench._evaluation._request import TrialRequest
+    from aklr.core.validation.validators.bench._measure._contract_workload import ContractWorkload
 
     registry = ContractRegistry.default()
     text = schema_path.read_text()
@@ -200,7 +200,7 @@ def bounds(schema_path: Path) -> list[dict]:
     model = MODELS.get(schema.contract_id.split("@")[0], generic)
     rows = []
     for workload in schema.workloads:
-        request = TrialRequest.of_workload(str(schema_path), schema, contract, workload, thresholds={}, incumbent=None)
+        request = ContractWorkload.of(schema, dict(workload.axes))
         sizes = tensor_bytes(contract, request.point)
         compute_seconds, byte_count, note, floor, why, outside = model(contract, request.point, sizes, request)
         compute, read = compute_seconds * 1e6, byte_count / HBM_READ * 1e6

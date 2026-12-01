@@ -23,7 +23,7 @@ import mfma_bench as mb  # noqa: E402
 
 META = {"order": "hardware__gfx950__matrix_core__08_4_throughput", "page": "hardware/gfx950/matrix_core.md",
         "statements": [216]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 V = mb.variant
 LINE = 216
 

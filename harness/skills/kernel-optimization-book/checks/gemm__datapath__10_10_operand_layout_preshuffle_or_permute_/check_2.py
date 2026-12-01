@@ -10,7 +10,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__datapath__10_10_operand_layout_preshuffle_or_permute_", "page": "gemm/datapath.md",
         "statements": [321]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 LINE = 321
 N, KPAD = 5120, 3072
 MS = [32768, 2048, 64]          # E26's m (compute bound, many tiles); fewer tiles than 256 CUs x 2; decode-like

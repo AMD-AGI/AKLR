@@ -24,7 +24,7 @@ import torch
 
 META = {"order": "cases__fp8_paged_mqa_logits__01_counter_signals", "page": "cases/fp8_paged_mqa_logits.md",
         "statements": [44, 52]}
-T = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
 HERE = Path(__file__).resolve().parent
 W, POOL = 4097, 200000
 

@@ -25,7 +25,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__language__limits__00_open_limits", "page": "flydsl/language/limits.md", "statements": [44]}
 HERE = Path(__file__).resolve().parent
-T = "/exp/aklr/aklr/plugins/aiter/rms_norm/impls/triton/rms_norm_hidden_size6144/76e6a27406ca04fc.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json"
 TOKENS = [4, 64, 1024, 8192]
 MIN_SNR = 90.0  # the delivered Triton kernel reads 95.6 dB at n_tokens=1024; the variants 97-99 dB, inf at 4
 

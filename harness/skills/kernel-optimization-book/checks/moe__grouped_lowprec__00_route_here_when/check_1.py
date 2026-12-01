@@ -14,7 +14,7 @@ import kbcheck as kb
 
 META = {"order": "moe__grouped_lowprec__00_route_here_when", "page": "moe/grouped_lowprec.md", "statements": [32]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 SHAPES = [
     ("situv2 E896 top16 inter384",
      IMPLS + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/54abf86b347e3dfd.json",

@@ -25,7 +25,7 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "attention__split_kv__03_3_when_a_last_workgroup_reduces_ticket_l", "page": "attention/split_kv.md",
         "statements": [129, 144]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
 SPLIT = {2: 15, 6: 8, 12: 4, 24: 2}
 L_FOLD = "cprr: last split to arrive merges the whole row (128 heads x 512) in the launch, no wait"
 L_COMB = "cprr: same producer + separate combine launch"

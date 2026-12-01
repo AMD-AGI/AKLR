@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__03_3_few_tokens_per_group_when_block_m_128_",
         "page": "moe/grouped_tile_pricing.md", "statements": [102, 108, 111]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 K = 2048
 N_CU = 256
 # (G, tokens per group, N)

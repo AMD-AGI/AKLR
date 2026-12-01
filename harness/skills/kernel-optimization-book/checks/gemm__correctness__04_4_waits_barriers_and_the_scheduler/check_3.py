@@ -26,7 +26,7 @@ from _common import child
 META = {"order": "gemm__correctness__04_4_waits_barriers_and_the_scheduler", "page": "gemm/correctness.md",
         "statements": [153]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n144_k7168/f8ab3dbed316f795.json"
+TPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n144_k7168/f8ab3dbed316f795.json"
 AUX = {"aux0": "aux 0, empty body", "sc0": "sc0, empty body", "nt": "nt, empty body", "sc1": "sc1, empty body",
        "sc0sc1": "sc0 sc1, empty body", "sc0ntsc1": "sc0 nt sc1, empty body", "bit31": "bit 31, empty body",
        "bit31_sc0sc1": "bit 31 + sc0 sc1, empty body", "sleep1": "sc0 sc1, s_sleep 1 in body",

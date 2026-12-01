@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 import kbcheck as kb  # noqa: E402
 
 META = {"order": "structure__fused_moe_launch_count", "page": "moe/grouped_sorted_tokens.md", "statements": [1, 2]}
-MOE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
+MOE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
        "topk11_inter_dim512/657d1f53cca5f5d9.json")
 TOKENS = (88, 176, 256, 320)  # p4A serves 88, 176-256 in steps of 16, 288, 320 and raises elsewhere
 A_LABEL = "2 launches: sort+quant+zero folded into stage 1 (p4A)"

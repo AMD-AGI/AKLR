@@ -15,7 +15,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 META = {"order": "gemm__autotune__02_2_never_regress_the_incumbent_first_chal", "page": "gemm/autotune.md",
         "statements": [83, 74]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 SWZ = (0, 1, 4, 16)
 
 

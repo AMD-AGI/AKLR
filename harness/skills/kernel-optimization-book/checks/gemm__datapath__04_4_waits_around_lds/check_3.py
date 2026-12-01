@@ -23,8 +23,8 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "gemm__datapath__04_4_waits_around_lds", "page": "gemm/datapath.md", "statements": [151]}
 HERE = Path(__file__).resolve().parent
-BIG = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n4096_k8192/2e78c2ee72697c18.json"
-TWIN = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n8192_k4096/326521f04ca6707a.json"
+BIG = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n4096_k8192/2e78c2ee72697c18.json"
+TWIN = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n8192_k4096/326521f04ca6707a.json"
 ASM = "ring, asm LDS DMA + own counted wait"
 INTR = "ring, intrinsic LDS DMA (compiler-inserted waits)"
 

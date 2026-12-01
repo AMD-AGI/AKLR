@@ -16,7 +16,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_variable_k__10_10_beta_1_accumulating_into_an_existing_",
         "page": "moe/grouped_variable_k.md", "statements": [210]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (m = output rows, n = output cols, k = tokens of the expert)
 PLACES = [(2880, 2880, 128), (2880, 2880, 512), (2880, 2880, 2048), (2880, 2880, 8192), (5760, 2880, 512), (5760, 2880, 2048), (5760, 2880, 8192)]
 REF = "128x128"

@@ -16,7 +16,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__workflow__06_recurring_mistakes", "page": "gemm/workflow.md", "statements": [157]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LABELS = ("split-K W4, tile 16x8 M-block 8, ring 6 (table row m=16)",
           "split-K W4, tile 32x16, ring 4, rot 27 (table row m=128)")

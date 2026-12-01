@@ -9,7 +9,7 @@ import kbcheck as kb
 
 META = {"order": "structure__gemm_small_m_n896_k7168", "page": "gemm/small_m.md", "statements": [2]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 A_LABEL = {16: "p1A: 16x32 tile, split 8, splits on one XCD, slots in L2",
            64: "p1A: 64x32 tile, split 8, splits on one XCD, slots in L2",
            256: "p1A: 64x64 tile, split 4, splits over XCDs, arrival counter"}

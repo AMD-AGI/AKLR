@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__small_m__08_8_correctness_traps_specific_to_small_m", "page": "gemm/small_m.md",
         "statements": [466]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/triton/gemm_n6144_k2048/8307d207feb8e734.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n6144_k2048/8307d207feb8e734.json"
 ARMS = {"floor grid, no N predicate": ("floor", "none"), "ceil grid, element N predicate": ("ceil", "elem"),
         "ceil grid, 16 B vector stored if it starts < N": ("ceil", "vec_start"),
         "ceil grid, 16 B vector stored if wholly < N": ("ceil", "vec_whole")}

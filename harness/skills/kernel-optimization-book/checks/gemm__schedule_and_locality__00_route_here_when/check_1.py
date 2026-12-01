@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__schedule_and_locality__00_route_here_when",
         "page": "gemm/schedule_and_locality.md", "statements": [41]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (groups, tokens per group, N, K)
 PLACES = [(1, 8192, 4096, 4096),    # 2048 tiles (8 rounds), B 32 MiB > L2

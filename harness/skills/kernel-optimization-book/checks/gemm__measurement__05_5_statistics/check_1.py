@@ -25,7 +25,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__measurement__05_5_statistics", "page": "gemm/measurement.md", "statements": [136, 139, 143]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 GAPS = (0.003, 0.01, 0.03)
 
 

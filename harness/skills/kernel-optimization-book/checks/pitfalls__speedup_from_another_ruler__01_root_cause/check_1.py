@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__speedup_from_another_ruler__01_root_cause",
         "page": "pitfalls/speedup_from_another_ruler.md", "statements": [41]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
             "gemm_a8w8_blockwise_scaled_b_shuffled_row_major_a_scale_n512_k4096/28f1ec94b60ce6b4.json")
 GIB = 1 << 30
 MIB = 1 << 20

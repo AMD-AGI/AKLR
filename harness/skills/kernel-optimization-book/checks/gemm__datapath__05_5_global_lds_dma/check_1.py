@@ -30,7 +30,7 @@ from hipmod import Module
 
 META = {"order": "gemm__datapath__05_5_global_lds_dma", "page": "gemm/datapath.md", "statements": [174, 186, 190]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MC = "/opt/rocm/llvm/bin/llvm-mc"
 BLOCKS = 256
 

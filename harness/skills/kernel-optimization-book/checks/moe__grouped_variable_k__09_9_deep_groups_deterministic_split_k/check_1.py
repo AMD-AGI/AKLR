@@ -28,7 +28,7 @@ META = {"order": "moe__grouped_variable_k__09_9_deep_groups_deterministic_split_
         "page": "moe/grouped_variable_k.md", "statements": [174, 194]}
 
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, S = 2048, 8
 POL = {"default": 0, "nt": 1, "sc1": 2}
 

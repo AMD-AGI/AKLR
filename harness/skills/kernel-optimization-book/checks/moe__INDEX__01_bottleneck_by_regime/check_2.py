@@ -26,7 +26,7 @@ from hbm_read import reader  # noqa: E402
 
 META = {"order": "moe__INDEX__01_bottleneck_by_regime", "page": "moe/INDEX.md", "statements": [62, 63]}
 
-D = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+D = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 TP = D + "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
 EP = (D + "fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_"
       "inter_dim3072_global_experts896/")

@@ -23,7 +23,7 @@ import torch
 META = {"order": "flydsl__moe__05_grouped_sorted_tokens_2_how_the_work_is_", "page": "flydsl/moe.md",
         "statements": [138]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 TILE_M, TILE_N, TILE_K = 32, 256, 128
 
 

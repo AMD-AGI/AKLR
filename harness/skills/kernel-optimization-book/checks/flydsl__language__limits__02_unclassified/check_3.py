@@ -21,7 +21,7 @@ import kbcheck as kb  # noqa: E402
 META = {"order": "flydsl__language__limits__02_unclassified", "page": "flydsl/language/limits.md", "statements": [114]}
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-RULER = "/exp/aklr/aklr/plugins/aiter/rms_norm/impls/triton/rms_norm_hidden_size6144/76e6a27406ca04fc.json"
+RULER = "/exp/aklr/aklr/plugins/aiter/provider/rms_norm/impls/triton/rmsnorm_hidden_size6144/bda995cb29a0eb2b.json"
 
 
 def run():

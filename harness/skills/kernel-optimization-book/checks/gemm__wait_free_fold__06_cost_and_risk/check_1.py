@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__wait_free_fold__06_cost_and_risk", "page": "gemm/wait_free_fold.md", "statements": [246, 250]}
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 N6144_SMALL = IMPLS + "gemm_n6144_k16384/bcdd859c59f09017.json"   # m 1..128, split-K 4 at m 32..128
 N6144_LARGE = IMPLS + "gemm_n6144_k16384/83ba6c53658c6b24.json"   # m 256..4096
 N4096 = IMPLS + "gemm_n4096_k2048/1e5f6ad3b4de2f6f.json"         # m 1..128

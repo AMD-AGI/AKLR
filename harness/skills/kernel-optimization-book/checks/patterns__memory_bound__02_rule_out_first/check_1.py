@@ -18,7 +18,7 @@ import kbcheck as kb
 import torch
 
 META = {"order": "patterns__memory_bound__02_rule_out_first", "page": "patterns/memory_bound.md", "statements": [47]}
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json")
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json")
 MiB = 1 << 20
 SIZES = [32 * MiB, 64 * MiB, 128 * MiB, 256 * MiB, 1024 * MiB, 4096 * MiB]
 # bytes moved per call, as multiples of one buffer

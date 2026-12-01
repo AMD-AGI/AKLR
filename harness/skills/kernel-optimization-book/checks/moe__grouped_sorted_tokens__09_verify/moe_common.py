@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
-DELIVERED = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
+DELIVERED = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
              "model_dim3584_n_experts896_topk16_inter_dim384/cd34c815d08c302d.json")
 
 # aiter's own stage-1 XCD remap (the installed aiter's mixed_moe_gemm_2stage_common.py): a split of the padded

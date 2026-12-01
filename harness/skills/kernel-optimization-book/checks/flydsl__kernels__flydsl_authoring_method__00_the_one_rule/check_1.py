@@ -15,7 +15,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__kernels__flydsl_authoring_method__00_the_one_rule",
         "page": "flydsl/kernels/flydsl_authoring_method.md", "statements": [20]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 
 # best and worst skw config per m, from a sweep of 8 configs (W,TN,R[,TM,TME,ROT]) on 2026-11-27

@@ -18,7 +18,7 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "moe__INDEX__01_bottleneck_by_regime", "page": "moe/INDEX.md", "statements": [59]}
 
-D = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+D = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 SHAPES = [
     (D + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json",
      {"model_dim": 6144, "n_experts": 257, "topk": 9, "inter_dim": 256}, [1, 2, 8], {1: 0.331, 2: 0.463}),

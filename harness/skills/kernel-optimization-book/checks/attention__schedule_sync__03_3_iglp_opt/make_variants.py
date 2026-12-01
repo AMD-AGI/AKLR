@@ -4,7 +4,7 @@ import json, os, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SRC = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+SRC = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 LINE = "                    rocdl.iglp_opt(1)\n"
 IND = "                    "
 # strategy 1 (MFMASmallGemmOpt) as LLVM builds it: MFMACount*3 x {DS 2, MFMA 1}, sync id 0; the region holds the 12 S MFMAs

@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__04_4_band_width_group_m_against_k",
         "page": "moe/grouped_scheduling.md", "statements": [170, 172, 176, 181, 187]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 GMS = (1, 2, 4, 8, 16)
 MIB = 1 << 20
 

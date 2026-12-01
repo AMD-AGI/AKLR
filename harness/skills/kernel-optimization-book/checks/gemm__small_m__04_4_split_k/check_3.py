@@ -22,7 +22,7 @@ import kbcheck as kb
 import arms
 
 META = {"order": "gemm__small_m__04_4_split_k", "page": "gemm/small_m.md", "statements": [156, 157]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (n, k, m, tile (bm, bn, bk, mw, nw), split, original)
 PLACES = [

@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "flydsl__debug-flydsl-kernel__06_locate_it_from_the_host",
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [129, 141]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PRINT = re.compile(r"^\s*print\s*\(|fx\.printf|\bprintf\s*\(", re.M)
 
 

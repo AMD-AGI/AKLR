@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "gemm__grid_pricing__02_2_split_k_gate_on_wave_quantization_then", "page": "gemm/grid_pricing.md",
         "statements": [179]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 SPLITS = {32: 4, 64: 4, 128: 3, 256: 3}
 # E50's places: (M, N, K, split, out dtype, E50's count of differing calls in 120 or None)
 REPRO = [(1280, 64, 4096, 8, "bf16", 119), (512, 2560, 6144, 3, "bf16", 119), (2048, 2048, 2048, 4, "bf16", 0),

@@ -31,7 +31,7 @@ import mfma_bench as mb  # noqa: E402
 
 META = {"order": "attention__mfma_layout__01_1_mfma_timing_on_gfx950_measured", "page": "attention/mfma_layout.md",
         "statements": [46, 47, 48, 50, 53, 58, 60]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 V = mb.variant
 PIPE = {"16x16x32": 16, "32x32x16": 32, "16x16x16": 16}
 X = {"16x16x32": 8, "32x32x16": 8, "16x16x16": 4}

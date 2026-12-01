@@ -8,7 +8,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/mla_decode_fwd_cprr_query_length5_n_heads128/0f365b7665693aaf.json"
 # folder: what differs from the delivered decode_large.py
 VARIANTS = {
     "combine": "MERGEKS = 0: the same producer split, partials merged by a second (combine) launch",

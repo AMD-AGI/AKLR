@@ -18,7 +18,7 @@ META = {"order": "attention__schedule_sync__10_10_pipelining_and_dma", "page": "
         "statements": [216]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_"
             "cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 NATURAL = {8: 1, 16: 1, 24: 2, 32: 2, 40: 1, 48: 2, 56: 2, 64: 2, 80: 3, 96: 4, 112: 4}
 D3 = "3 rotating key tiles, 1 barrier a step (delivered)"

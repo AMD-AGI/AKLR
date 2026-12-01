@@ -14,7 +14,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__00_route_here_when", "page": "moe/grouped_tile_pricing.md",
         "statements": [41]}
 
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
 
 # (G, m per group, N, K): many tokens per group (compute-bound), the 256-row tile boundary, few tokens per
 # group (m < 128, weight-bytes-bound), a short K (few K iterations per tile)

@@ -10,7 +10,7 @@ Run once: python3 make_variants.py   (writes the folders beside this file)
 import json, re, sys
 from pathlib import Path
 
-SRC = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+SRC = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 HERE = Path(__file__).resolve().parent
 
 CONF_OLD = """        32: (32, 96, 2, 2, 8, 4, 1),

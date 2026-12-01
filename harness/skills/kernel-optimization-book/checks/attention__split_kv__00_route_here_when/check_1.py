@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "attention__split_kv__00_route_here_when", "page": "attention/split_kv.md", "statements": [37]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/"
             "paged_attention_decode_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6070d2d9cef49ec6.json")
 SEGS = (2, 4, 8, 16)
 # the delivered table: (smallest batch, tile, tiles per segment, warps)

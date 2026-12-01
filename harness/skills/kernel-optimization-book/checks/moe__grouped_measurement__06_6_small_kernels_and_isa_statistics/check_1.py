@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__06_6_small_kernels_and_isa_statistics",
         "page": "moe/grouped_measurement.md", "statements": [149]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 REPS = 40
 KS = (0, 1, 2, 4)
 ROUNDS = 16

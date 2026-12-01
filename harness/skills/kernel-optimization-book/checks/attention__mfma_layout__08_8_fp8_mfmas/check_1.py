@@ -33,7 +33,7 @@ from hipmod import Module
 META = {"order": "attention__mfma_layout__08_8_fp8_mfmas", "page": "attention/mfma_layout.md",
         "statements": [171, 188]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # atom -> (bf16 form, legacy fp8 form, wide f8f6f4 form, the K of each)
 ATOMS = {"32x32": ("bf16_32x32x16", "fp8_32x32x16", "f8f6f4_32x32x64", "f8f6f4s_32x32x64"),

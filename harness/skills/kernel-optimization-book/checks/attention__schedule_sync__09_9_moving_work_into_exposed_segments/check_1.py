@@ -28,7 +28,7 @@ META = {"order": "attention__schedule_sync__09_9_moving_work_into_exposed_segmen
         "page": "attention/schedule_sync.md", "statements": [195, 198, 200, 203, 206]}
 
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 STEPS = 256
 WAVES = (1, 2, 4)  # blocks of 4 waves: 256 blocks on 256 CUs = 1 wave per SIMD
 

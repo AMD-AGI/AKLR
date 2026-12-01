@@ -25,9 +25,9 @@ import hotcold
 META = {"order": "gemm__small_m__01_1_measure_it_the_way_the_model_step_runs", "page": "gemm/small_m.md",
         "statements": [93, 95]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ALLOCS = 4  # E15 had 8; 4 + 4 arms keep a run under 15 minutes
-KERNEL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json"
+KERNEL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json"
 
 
 def spread(t, labels):

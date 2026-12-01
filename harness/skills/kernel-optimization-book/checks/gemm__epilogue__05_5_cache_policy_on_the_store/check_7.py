@@ -10,7 +10,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__epilogue__05_5_cache_policy_on_the_store", "page": "gemm/epilogue.md", "statements": [277, 278]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/quant/impls/hip/per_group_quant_mxfp8_hidden_size7168/8480caae0c25689c.json"
 
 
 def run():

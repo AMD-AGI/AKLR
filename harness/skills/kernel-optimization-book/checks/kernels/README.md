@@ -12,9 +12,9 @@ for the same task, with different structures, at shapes the book has no measurem
 | p3 | bf16 GEMM, N 3072, K 1024 | `kb.schema_text(GEMM, axes={"n": 3072, "k": 1024}, workloads=[{"m": m} ...])` | m 512, 1024, 2048, 4096, 8192, 16384 | 1.297 | 1.188 |
 | p4 | fused MoE, 513 experts, top-k 11, model dim 4096, inter dim 512 | `kb.schema_text(MOE, workloads=[{"n_tokens": t} ...])` | n_tokens 88, 176, 192, 208, 224, 240, 256, 288, 320 | 1.078 | 1.050 |
 
-    GEMM   = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-    LOGITS = "/exp/aklr/aklr/plugins/aiter/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
-    MOE    = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
+    GEMM   = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+    LOGITS = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
+    MOE    = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
 
 The speedups are against AKLR's baseline, each lane on its own GPU, the mean over the task's workloads; they
 were not measured again side by side. Load one with `kb.load_dir("/shared/ab_kernels/p1B")` and check its

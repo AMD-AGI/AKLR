@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SNR_MIN = 40.0  # delivered bf16 GEMMs read 45-50 dB against the baseline; a wrong tile reads far below
 _TASKS = {}
 

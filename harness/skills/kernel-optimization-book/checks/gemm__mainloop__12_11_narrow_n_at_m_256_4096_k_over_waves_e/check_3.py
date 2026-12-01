@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__12_11_narrow_n_at_m_256_4096_k_over_waves_e", "page": "gemm/mainloop.md",
         "statements": [412, 409]}
 
-N64 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
+N64 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SNR_DB = 40.0  # the delivered kernel reads about 47 dB against the baseline
 
@@ -69,7 +69,7 @@ def run():
                 points.append(kb.point(place, times[kept], times[label], labels=(kept, label), claim=claim,
                                        original=original, line=412))
     mod256 = kb.load_dir(os.path.join(HERE, "n256_wave0_fold"))
-    N256 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json"
+    N256 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json"
 
     def arm256(M, N, K, box, wave0):
         launch = mod256._build(M, N, K, 16, 16, 128, box, 1, False, mod256._KROT[256], WAVE0_FOLD=wave0)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE))
 import kbcheck as kb  # noqa: E402
 
 META = {"order": "structure__fused_moe_launch_count", "page": "moe/grouped_sorted_tokens.md", "statements": [3, 1]}
-MOE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
+MOE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
        "topk11_inter_dim512/657d1f53cca5f5d9.json")
 TOKENS = (16, 88, 176, 256, 320, 512)
 # the delivered p4B (kw2) reads 45-48 dB at 88-320 tokens and 39 dB at 16 (outside the range it was built for);

@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__20_datapath_4_waits_around_lds", "page": "flydsl/gemm.md", "statements": [258]}
 HERE = Path(__file__).resolve().parent
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/2ad128ac8ad9facc.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/2ad128ac8ad9facc.json"
 LABEL = {"fence_s0": "gpu.barrier() loop barrier (lgkmcnt(0)+s_barrier), ring depth as delivered",
          "bare_s1": "bare s_barrier loop barrier, one spare ring slot per operand",
          "lgkm_s0": "inline s_waitcnt lgkmcnt(0); s_barrier loop barrier, ring depth as delivered"}

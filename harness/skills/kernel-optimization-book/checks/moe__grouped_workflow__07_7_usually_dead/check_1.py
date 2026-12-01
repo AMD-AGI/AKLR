@@ -21,7 +21,7 @@ import sys; sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "moe__grouped_workflow__07_7_usually_dead", "page": "moe/grouped_workflow.md", "statements": [167]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 CONFIG = {"BLOCK_SIZE_M": 256, "BLOCK_SIZE_K": 64, "BLOCK_SIZE_N": 256, "GROUP_SIZE": 4, "GRID_DIM": 256,
           "num_warps": 8, "num_stages": 2, "waves_per_eu": 0, "matrix_instr_nonkdim": 16}
 SKEW = [b * 256 for b in (51, 32, 20, 13, 8, 5, 3, 2)]

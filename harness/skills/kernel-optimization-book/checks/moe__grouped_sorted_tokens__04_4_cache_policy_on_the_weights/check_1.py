@@ -29,9 +29,9 @@ META = {"order": "moe__grouped_sorted_tokens__04_4_cache_policy_on_the_weights",
         "page": "moe/grouped_sorted_tokens.md", "statements": [176, 182]}
 
 HERE = Path(__file__).resolve().parent
-E46 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_"
+E46 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_swiglu_has_swiglu_limit_shuffled_16x16_"
        "model_dim6144_n_experts128_topk4_inter_dim768/727df7871700d649.json")
-P4 = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
+P4 = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
       "topk11_inter_dim512/657d1f53cca5f5d9.json")
 SNR_FLOOR = 40.0  # dB against the baseline; the baseline's own atomic stage 2 reads 47-72 dB against itself
 

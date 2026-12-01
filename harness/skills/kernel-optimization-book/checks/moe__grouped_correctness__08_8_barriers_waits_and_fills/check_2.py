@@ -17,7 +17,7 @@ META = {"order": "moe__grouped_correctness__08_8_barriers_waits_and_fills", "pag
         "statements": [124]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 REPEATS = 10
 SHAPES = [(1024, 7168, [4, 8, 64, 128]), (1024, 2048, [8]), (4096, 7168, [8])]
 

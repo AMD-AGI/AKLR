@@ -1,7 +1,7 @@
 """Variant for a test case of gemm/mainloop.md §11 (two flags added to `_build_gemm`, nothing else changed):
 ILV gives wave w the K tiles w, w + KW, ... in place of a contiguous K slice; ISSUE_FIRST issues the next tile's
 DMA before the wait (lgkmcnt(0), issue, vmcnt((STAGES - 1) * loads)) in place of after it.
-Copied from /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json.
+Copied from /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json.
 
 bf16 GEMM ``out = a @ b.T`` in FlyDSL: each wave reduces its own K slice through a private LDS ring
 (`_build_gemm`); past the largest `_CONFIGS` bucket, K is split across workgroups (`_build_fold`)."""

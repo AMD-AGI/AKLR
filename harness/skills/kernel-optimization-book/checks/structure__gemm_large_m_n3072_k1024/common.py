@@ -8,7 +8,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 A = kb.load_dir(os.path.join(HERE, "p3A"))
 B = kb.load_dir(os.path.join(HERE, "p3B"))
 A_CFG = A._CFG

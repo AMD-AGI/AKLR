@@ -19,7 +19,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EP = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_has_expert_mask_act_quant8_gate_up_"
+EP = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_has_expert_mask_act_quant8_gate_up_"
       "interleaved_model_dim3584_n_experts112_topk16_inter_dim3072_global_experts896/d536d92628851ec1.json")
 
 META = {"order": "flydsl__moe__06_grouped_sorted_tokens_3_grid_shape_when_", "page": "flydsl/moe.md",

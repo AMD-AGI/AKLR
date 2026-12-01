@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "flydsl__debug-flydsl-kernel__16_differential_against_another_backend",
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [233]}
 
-G = "/exp/aklr/aklr/plugins/aiter/gemm/impls"
+G = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls"
 PLACES = [  # (flydsl impl, delivered triton impl or None for aiter's gemm_a16w16, n, k, m)
     (f"{G}/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json", f"{G}/triton/gemm_n6144_k2048/8307d207feb8e734.json", 6144, 2048, 8),
     (f"{G}/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json", f"{G}/triton/gemm_n6144_k2048/8307d207feb8e734.json", 6144, 2048, 64),

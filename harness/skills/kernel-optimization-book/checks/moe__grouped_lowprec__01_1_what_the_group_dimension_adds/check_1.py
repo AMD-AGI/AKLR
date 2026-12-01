@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_lowprec__01_1_what_the_group_dimension_adds", "page": "moe/grouped_lowprec.md",
         "statements": [49]}
 
-ROOT = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ROOT = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 K_G32 = ROOT + ("fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_n_experts32_topk2_inter_dim4096_global_experts257/"
                 "f177ca7a63aba628.json")
 K_E513 = ROOT + "fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"

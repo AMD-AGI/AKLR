@@ -21,8 +21,8 @@ import kbcheck as kb
 META = {"order": "gemm__epilogue__03_3_store_classes_from_free_to_expensive", "page": "gemm/epilogue.md",
         "statements": [128]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-K7168 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
-K3584 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
+K7168 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
+K3584 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3584_k512/ecae7e3c4af063b2.json"
 # (template, flip folder, n, m, delivered is direct?, tile, claim on (direct, staged))
 PLACES = [
     (K7168, "n7168_k512_flip", 7168, 1024, True, "TILE_M=128 pipelined", "tie"),

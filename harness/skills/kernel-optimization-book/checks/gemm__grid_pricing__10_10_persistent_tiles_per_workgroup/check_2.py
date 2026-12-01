@@ -24,7 +24,7 @@ import arms as p3
 
 META = {"order": "gemm__grid_pricing__10_10_persistent_tiles_per_workgroup",
         "page": "gemm/grid_pricing.md", "statements": [404]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (n, k) -> m, whole 256-CU rounds of 256x256 tiles
 PLACES = {(3072, 512): [16384, 32768, 98304, 327680], (3072, 1024): [32768], (28672, 512): [4096]}
 DELAYS = (8, 32, 64, 128, 512)

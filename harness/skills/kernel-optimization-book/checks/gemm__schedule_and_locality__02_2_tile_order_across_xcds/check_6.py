@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__schedule_and_locality__02_2_tile_order_across_xcds", "page": "gemm/schedule_and_locality.md",
         "statements": [91]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2112_k7168/8fccc9b8902f6794.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2112_k7168/8fccc9b8902f6794.json"
 SM = "split 4, distributed fold, split-major XCD runs (delivered)"
 TM = "split 4, distributed fold, tile-major XCD runs"
 RR = "split 4, distributed fold, no remap (round-robin)"

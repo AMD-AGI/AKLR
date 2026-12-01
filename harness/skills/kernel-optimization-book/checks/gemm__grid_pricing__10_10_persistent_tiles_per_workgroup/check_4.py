@@ -25,7 +25,7 @@ import kernel as bres
 
 META = {"order": "gemm__grid_pricing__10_10_persistent_tiles_per_workgroup",
         "page": "gemm/grid_pricing.md", "statements": [390]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 K = 128
 # (n, slots) -> m
 PLACES = {(1536, 256): [1024, 1792], (1536, 1024): [4096], (2048, 1024): [2560], (8192, 256): [5120]}

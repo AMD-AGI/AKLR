@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "patterns__memory_bound__03_candidate_techniques", "page": "patterns/memory_bound.md",
         "statements": [81]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 
 
 def arm(name):

@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "attention__mfma_layout__06_6_row_sums_on_the_matrix_pipe", "page": "attention/mfma_layout.md",
         "statements": [154, 156]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
             "mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json")
 VALU = "VALU adds + end permlane reduce (delivered short_attn)"
 MFMA = "16x16x32 MFMA all-ones row sum"

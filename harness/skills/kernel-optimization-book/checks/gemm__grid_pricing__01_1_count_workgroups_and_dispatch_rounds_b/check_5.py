@@ -21,7 +21,7 @@ import common as c
 
 META = {"order": "gemm__grid_pricing__01_1_count_workgroups_and_dispatch_rounds_b", "page": "gemm/grid_pricing.md",
         "statements": [93, 107]}
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json"
 
 
 def t(bm, bn, st):

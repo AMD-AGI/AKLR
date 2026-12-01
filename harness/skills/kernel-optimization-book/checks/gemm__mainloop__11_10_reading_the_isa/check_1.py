@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__mainloop__11_10_reading_the_isa", "page": "gemm/mainloop.md", "statements": [361]}
 HERE = Path(__file__).resolve().parent
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 ADDED = {"pad4": {"4w": 4.5, "8w": 5.9}, "pad16": {"4w": 17.7, "8w": 23.6}, "pad64": {"4w": 70.7, "8w": 94.3}}
 
 

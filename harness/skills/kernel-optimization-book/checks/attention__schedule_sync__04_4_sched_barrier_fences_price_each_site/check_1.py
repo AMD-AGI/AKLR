@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "attention__schedule_sync__04_4_sched_barrier_fences_price_each_site",
         "page": "attention/schedule_sync.md", "statements": [82]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/"
             "mla_prefill_varlen_lse_prefix_no_causal_n_heads12_qk_head_dim192_v_head_dim128/e3e815430c8593a9.json")
 # n_q sets the query tiles (12 heads x n_q/BLOCK_M against 256 CUs), n_kv the loop length per tile
 PLACES = [{"n_q": 1024, "n_kv": 66048, "n_offsets": 2},

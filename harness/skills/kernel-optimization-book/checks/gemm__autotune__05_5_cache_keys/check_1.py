@@ -27,7 +27,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__autotune__05_5_cache_keys", "page": "gemm/autotune.md", "statements": [158, 169]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 TRIALS = 50
 
 

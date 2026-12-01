@@ -19,7 +19,7 @@ import torch
 META = {"order": "flydsl__gemm__29_epilogue_3_store_classes_from_free_to_ex", "page": "flydsl/gemm.md",
         "statements": [362]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k2048/41a72a4141c9d3ef.json"
 NAMES = {0: "BufferCopy16b copy atom", 1: "raw_ptr_buffer_store", 2: "UniversalCopy16b global store"}
 
 

@@ -16,7 +16,7 @@ os.environ.setdefault("KBCHECK_NO_TRACER", "1")
 import kbcheck as kb
 
 HERE = Path(__file__).resolve().parent
-SRC = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_"
+SRC = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_has_cache_"
        "seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 GRID_FS = ("0.94", "1.0", "1.09", "1.25", "1.5", "2.0", "2.06", "3.0", "4.0")
 

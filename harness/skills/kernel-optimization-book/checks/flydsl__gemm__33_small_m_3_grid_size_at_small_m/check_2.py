@@ -15,7 +15,7 @@ import sys; sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "flydsl__gemm__33_small_m_3_grid_size_at_small_m", "page": "flydsl/gemm.md", "statements": [384]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 COMMON = dict(block_n=128, block_k=64, stages=4, n_waves=2, k_waves=1, group_m=0, policy="ft")
 ONE_BLOCK = {24: (32, 2), 40: (48, 1), 72: (96, 2), 104: (128, 4)}   # M: (tile_m, m_waves) of the catalog's pair
 

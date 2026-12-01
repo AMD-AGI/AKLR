@@ -7,7 +7,7 @@ os.environ.update(FLYDSL_DEBUG_DUMP_ASM="1", FLYDSL_DUMP_DIR=dump, FLYDSL_RUNTIM
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k1536/f3ec187fc9c5a36c.json"
 task = kb.Task(kb.schema_text(T, workloads=[{"m": m}]))
 k = kb.load_impl(T) if arm == "delivered" else kb.load_dir(os.path.join(HERE, arm))
 acc = kb.accuracy(task, k.run, task.cases[0])["out"]["snr_db"]

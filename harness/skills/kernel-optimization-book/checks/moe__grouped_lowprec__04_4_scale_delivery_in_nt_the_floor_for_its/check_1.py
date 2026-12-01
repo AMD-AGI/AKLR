@@ -28,7 +28,7 @@ from hipmod import Module
 META = {"order": "moe__grouped_lowprec__04_4_scale_delivery_in_nt_the_floor_for_its", "page": "moe/grouped_lowprec.md",
         "statements": [115]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = 2048
 FORMATS = {0: "fp8", 4: "fp4"}
 SHAPES = {16: "16x16x128", 32: "32x32x64"}

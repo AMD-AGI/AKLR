@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__03_3_warmup_clocks_and_load", "page": "gemm/measurement.md",
         "statements": [106]}
 HERE = Path(__file__).resolve().parent
-KERNEL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1280_k7168/67a621bfd7700a60.json"
+KERNEL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1280_k7168/67a621bfd7700a60.json"
 ROUNDS = 8
 
 

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__07_mainloop_the_baseline_flydsl_s_2_stage_p", "page": "flydsl/gemm.md",
         "statements": [137]}
 # aiter's fp8 (per-token / per-channel scale, preshuffled B) template; shapes chosen whose baseline module is built
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
             "2d5f180c8ce22cf3.json")
 SNR_MIN = 30.0
 

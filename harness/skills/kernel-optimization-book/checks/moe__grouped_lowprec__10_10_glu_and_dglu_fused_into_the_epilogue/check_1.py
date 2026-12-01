@@ -26,7 +26,7 @@ META = {"order": "moe__grouped_lowprec__10_10_glu_and_dglu_fused_into_the_epilog
         "page": "moe/grouped_lowprec.md", "statements": [206, 216]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # only its clock
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # only its clock
 
 BIG = (128, 256, 64, 8, 8, 3, 2)     # BM, BN (gate+up), BK, group, warps, stages, waves_per_eu
 SMALL = (64, 128, 64, 4, 4, 3, 2)

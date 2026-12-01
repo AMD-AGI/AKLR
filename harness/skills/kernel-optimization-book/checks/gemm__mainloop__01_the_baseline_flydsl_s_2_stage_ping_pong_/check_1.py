@@ -23,7 +23,7 @@ import arms
 META = {"order": "gemm__mainloop__01_the_baseline_flydsl_s_2_stage_ping_pong_", "page": "gemm/mainloop.md",
         "statements": [66]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
             "gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json")
 
 # (n, k, m, tile_m, tile_n, tile_k)

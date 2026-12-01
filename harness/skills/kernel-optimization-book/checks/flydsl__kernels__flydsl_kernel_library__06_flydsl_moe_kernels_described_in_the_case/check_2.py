@@ -13,7 +13,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_kernel_library__06_flydsl_moe_kernels_described_in_the_case",
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [144]}
 
-ALLM = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+ALLM = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
         "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json")
 
 

@@ -33,7 +33,7 @@ import kbcheck as kb
 META = {"order": "gemm__attribution__05_5_the_wave_cycle_budget", "page": "gemm/attribution.md",
         "statements": [125, 129]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [512, 1024, 2048, 4096, 8192, 16384]
 GRID41 = {2048, 4096}
 P3B = {512, 1024}

@@ -22,7 +22,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__attention__05_lds_8_addresses", "page": "flydsl/attention.md", "statements": [121]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [8, 64, 128, 256]
 ARMS = {"rt_read": "runtime block_idx.z term in every LDS read offset",
         "rt_base": "runtime block_idx.z term folded once into the LDS base pointer",

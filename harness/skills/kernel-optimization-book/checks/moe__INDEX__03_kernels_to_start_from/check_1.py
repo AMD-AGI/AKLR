@@ -16,7 +16,7 @@ import kbcheck as kb
 
 META = {"order": "moe__INDEX__03_kernels_to_start_from", "page": "moe/INDEX.md", "statements": [127]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 KERNELS = [
     ("shuffled_16x16 hidden 6144 257 experts top-9 inter 256, all-m kernel (no sort, two launches at m<=2)",
      IMPLS + "fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/f13fecf15dbe0a9d.json", 2),

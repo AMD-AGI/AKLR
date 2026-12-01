@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "gemm__epilogue__03_3_store_classes_from_free_to_expensive", "page": "gemm/epilogue.md",
         "statements": [110, 111]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json"
 TILES = {512: "64x64", 1024: "128x64", 2048: "128x128", 4096: "256x128"}
 
 

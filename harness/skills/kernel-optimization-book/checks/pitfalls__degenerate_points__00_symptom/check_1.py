@@ -14,7 +14,7 @@ import json
 
 META = {"order": "pitfalls__degenerate_points__00_symptom", "page": "pitfalls/degenerate_points.md", "statements": [16]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_causal_bf16_lse_has_block_table_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_causal_bf16_lse_has_block_table_"
             "has_cu_seqlens_k_kv_cache_bfloat16_query_length8_n_heads96_page_size1/f6f727be6a8dd6e8.json")
 SCALARS = {"head_dim_v": 512, "sm_scale": 0.07216878235340118, "kv_scale": 1.0}
 

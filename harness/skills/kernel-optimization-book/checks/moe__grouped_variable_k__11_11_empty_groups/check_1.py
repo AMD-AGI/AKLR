@@ -12,7 +12,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_variable_k__11_11_empty_groups", "page": "moe/grouped_variable_k.md",
         "statements": [223]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 SIZES_MB = [1, 4, 16, 64, 256, 1024]
 
 

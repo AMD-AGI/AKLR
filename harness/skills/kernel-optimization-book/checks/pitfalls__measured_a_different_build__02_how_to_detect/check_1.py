@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__measured_a_different_build__02_how_to_detect",
         "page": "pitfalls/measured_a_different_build.md", "statements": [73]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MIN_SNR = 40.0   # the delivered kernel reads 47.7-49.0 dB against the baseline at m=4..128
 
 

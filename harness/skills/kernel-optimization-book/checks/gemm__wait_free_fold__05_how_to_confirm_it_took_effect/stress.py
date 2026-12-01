@@ -11,7 +11,7 @@ import torch
 
 
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 # (path, n, k, m values on the split-K path, fold form)
 KERNELS = [
     ("gemm_n6144_k16384/83ba6c53658c6b24.json", 6144, 16384, [256, 512], "counter, compare-and-swap retry, last arriver folds"),
@@ -26,7 +26,7 @@ KERNELS = [
     ("p1B", 896, 7168, [64], "p1B: every split reads its partners' 32-bit tags, device scope"),
 ]
 HERE = os.path.dirname(os.path.abspath(__file__))
-P1 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+P1 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 TRIES = 3
 CUS = 256
 

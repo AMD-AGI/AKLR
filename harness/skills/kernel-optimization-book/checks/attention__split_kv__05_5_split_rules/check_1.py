@@ -11,7 +11,7 @@ import kbcheck as kb
 import torch
 
 META = {"order": "attention__split_kv__05_5_split_rules", "page": "attention/split_kv.md", "statements": [205, 215]}
-LOGITS = "/exp/aklr/aklr/plugins/aiter/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
+LOGITS = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/2abcc1688769e0b3.json"
 SNR_MIN = 40.0  # dB against an fp32 torch reference; every arm read 51-53 dB at the original place
 
 

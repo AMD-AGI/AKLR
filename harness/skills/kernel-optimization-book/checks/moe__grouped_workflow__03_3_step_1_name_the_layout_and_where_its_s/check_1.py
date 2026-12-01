@@ -21,7 +21,7 @@ from grouped_nt import Grouped, skew_sizes, reference
 META = {"order": "moe__grouped_workflow__03_3_step_1_name_the_layout_and_where_its_s",
         "page": "moe/grouped_workflow.md", "statements": [94, 101]}
 
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/triton/gemm_n2624_k6144/0e3be159d29b3f28.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n2624_k6144/0e3be159d29b3f28.json"
 PLACES = [  # (G, M, N, K)
     (32, 131072, 3072, 4096),   # E10, ~6200 tiles = 24 rounds of 256 CUs, B per group 24 MiB > L2
     (32, 16384, 3072, 4096),    # ~800 tiles: 3 rounds

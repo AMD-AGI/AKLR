@@ -22,7 +22,7 @@ import os, sys; sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n64_k4096/1ceb094e60e8e93a.json"
 META = {"order": "gemm__wait_free_fold__02_folding_without_a_counter_launch_tagged_",
         "page": "gemm/wait_free_fold.md", "statements": [138, 143, 164]}
 SNR_MIN = 45.0

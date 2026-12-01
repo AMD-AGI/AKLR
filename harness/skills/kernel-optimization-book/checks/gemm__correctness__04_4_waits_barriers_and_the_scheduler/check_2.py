@@ -28,9 +28,9 @@ META = {"order": "gemm__correctness__04_4_waits_barriers_and_the_scheduler", "pa
         "statements": [142]}
 NAMES = {"splitk_all": "every split polls all others (capped, then NaN)",
          "splitk_last": "only the split dispatched last polls"}
-DELIVERED = [("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json", [16, 64, 112, 512, 893],
+DELIVERED = [("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json", [16, 64, 112, 512, 893],
               "FlyDSL bf16 split-K GEMM, last split polls the others (delivered)", 6144, 7168),
-             ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json", [256, 512],
+             ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/83ba6c53658c6b24.json", [256, 512],
               "FlyDSL bf16 split-K GEMM, arrival fold (delivered)", 6144, 16384)]
 
 

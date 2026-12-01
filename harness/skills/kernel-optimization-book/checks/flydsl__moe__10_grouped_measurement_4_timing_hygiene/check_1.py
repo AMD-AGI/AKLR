@@ -30,7 +30,7 @@ import kbcheck as kb  # noqa: E402
 META = {"order": "flydsl__moe__10_grouped_measurement_4_timing_hygiene", "page": "flydsl/moe.md", "statements": [200]}
 HERE = Path(__file__).resolve().parent
 PROBE = HERE / "elem" / "probe.py"
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # its clock only
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"  # its clock only
 
 # (form, processes: [(scenario, arg)], stale elements the statement predicts (2048: version 1's binary, 0: its own;
 #  None: the statement says nothing), whether E4 measured this form)

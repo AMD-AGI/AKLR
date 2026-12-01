@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__04_4_boundary_half_tiles_what_to_delete_wha",
         "page": "moe/grouped_tile_pricing.md", "statements": [160]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = [  # (n, k, [m...]); the first is E31's place
     (3584, 7168, [7, 256, 4096]),
     (1024, 512, [1]),

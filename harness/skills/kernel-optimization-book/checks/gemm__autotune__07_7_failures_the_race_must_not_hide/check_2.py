@@ -33,7 +33,7 @@ import kbcheck as kb
 META = {"order": "gemm__autotune__07_7_failures_the_race_must_not_hide", "page": "gemm/autotune.md",
         "statements": [198, 199]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 RACES = 12  # races per shape and kind, paired
 SHAPES = [(16, 4096, 4096), (64, 1024, 7168), (4096, 4096, 4096), (32768, 2880, 5120)]
 

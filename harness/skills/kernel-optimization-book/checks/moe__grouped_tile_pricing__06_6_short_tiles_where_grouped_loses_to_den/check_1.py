@@ -25,7 +25,7 @@ META = {"order": "moe__grouped_tile_pricing__06_6_short_tiles_where_grouped_lose
         "page": "moe/grouped_tile_pricing.md", "statements": [191, 193, 198, 202]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/78e6bbcadf087b68.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/78e6bbcadf087b68.json"
 KS = (512, 1024, 2048, 4096, 8192)
 SNR_DB = 30.0  # bf16 output of an fp8 GEMM: the variants read ~40+ dB against the baseline; 30 dB rejects a wrong one
 # equal FLOPs (m * k = const at n = 4096): few long tiles (arm a) against many short ones (arm b)

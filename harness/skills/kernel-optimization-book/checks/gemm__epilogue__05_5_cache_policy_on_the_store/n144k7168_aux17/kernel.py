@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n144_k7168/f8ab3dbed316f795.json: C-store / plane aux set to 17, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n144_k7168/f8ab3dbed316f795.json: C-store / plane aux set to 17, nothing else changed
 """BF16 GEMM out = a @ b.T for this op's fixed n and k in one FlyDSL dispatch.
 
 Split-K partials are summed in a fixed order, so results are bitwise reproducible."""

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_variable_k__12_12_output_layout", "page": "moe/grouped_variable_k.md",
         "statements": [237]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # (free dim M, free dim N, tokens per expert, experts): gpt-oss down projection 2880 x 2880 with 4 local experts at
 # several token counts (K steps per tile), one aligned control dim (2816 = 22 x 128, no straddle) and one larger

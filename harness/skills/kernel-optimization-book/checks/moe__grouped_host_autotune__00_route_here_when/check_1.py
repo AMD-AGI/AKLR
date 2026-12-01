@@ -14,7 +14,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_host_autotune__00_route_here_when", "page": "moe/grouped_host_autotune.md",
         "statements": [34]}
 
-D = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+D = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
      "fused_moe_interleave_has_swiglu_limit_gate_up_interleaved_model_dim4096_n_experts256_topk6_inter_dim512/")
 SMALL = D + "7f829107afe8cf06.json"
 LARGE = D + "972c3bd59239eaf2.json"

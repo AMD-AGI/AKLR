@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "cases__fp8_paged_mqa_logits__00_applies_when", "page": "cases/fp8_paged_mqa_logits.md",
         "statements": [23]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/"
             "db2a94175bd6e1d0.json")
 LINE = 23
 # (batch, n_pages, max_blocks): two of the delivered kernel's recorded sizes, the 262144-page pool, and places off

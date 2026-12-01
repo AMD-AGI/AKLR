@@ -29,7 +29,7 @@ META = {"order": "gemm__wait_free_fold__06_cost_and_risk", "page": "gemm/wait_fr
         "statements": [233, 234, 250, 256, 264]}
 
 HERE = Path(__file__).resolve().parent
-N6144 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+N6144 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 ROUNDS = 200
 
 

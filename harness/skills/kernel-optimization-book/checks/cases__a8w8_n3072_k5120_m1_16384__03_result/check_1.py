@@ -16,7 +16,7 @@ META = {"order": "cases__a8w8_n3072_k5120_m1_16384__03_result", "page": "cases/a
         "statements": [160]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
             "gemm_a8w8_blockwise_scaled_b_shuffled_n4096_k4096/78e6bbcadf087b68.json")
 AXES = {"n": 3072, "k": 5120}
 MS = [1, 8, 64, 256, 1024, 2048, 4096, 16384]

@@ -27,7 +27,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__08_mainloop_1_two_large_tile_loop_designs_r", "page": "flydsl/gemm.md",
         "statements": [142]}
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/"
             "2d5f180c8ce22cf3.json")
 SNR_MIN_FP8 = 30.0
 SNR_MIN_I8 = 40.0

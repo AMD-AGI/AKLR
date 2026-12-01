@@ -78,7 +78,7 @@ def run():
     points.append(kb.value(place, [float(len(bad))], unit="count", what="modules that fail to import", line=147))
     notes.append(f"aiter flydsl moe/grouped modules: {len(mods)}, fail to import: {len(bad)}")
     # 3. the ruler's control (same arm twice) on one delivered dense GEMM
-    tmpl = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+    tmpl = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
     task = kb.Task(kb.schema_text(tmpl, workloads=[{"m": 16}]))
     k = kb.load_impl(tmpl)
     case = task.cases[0]

@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "flydsl__kernels__flydsl_kernel_library__08_moe_grouped_gemm",
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [205]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
         "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
         "a4476f79f5fc47c8.json")
 BUILDS = {128: (1, 2, 4, 8), 2732: (1, 3, 8)}

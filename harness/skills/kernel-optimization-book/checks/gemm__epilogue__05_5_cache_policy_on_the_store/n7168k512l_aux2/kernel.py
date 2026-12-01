@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json: C-store / plane aux set to 2, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/869d8015b4aaff53.json: C-store / plane aux set to 2, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T for the fixed n and k below, trans_b and no bias, one fixed-order K sum per output.
 A and B tiles move global -> LDS by buffer-load DMA into an XOR-swizzled ring feeding bf16 MFMAs. Small m runs a
 one-shot tiled kernel; larger m runs an eight-wave pipelined tile walk, one persistent workgroup per CU."""

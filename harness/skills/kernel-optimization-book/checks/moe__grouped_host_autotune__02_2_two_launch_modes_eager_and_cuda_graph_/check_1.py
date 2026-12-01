@@ -20,7 +20,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_host_autotune__02_2_two_launch_modes_eager_and_cuda_graph_",
         "page": "moe/grouped_host_autotune.md", "statements": [55]}
 
-MOE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
+MOE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_"
        "topk11_inter_dim512/657d1f53cca5f5d9.json")
 AB = Path("/shared/ab_kernels")
 LINE = 55

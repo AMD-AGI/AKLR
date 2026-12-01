@@ -15,7 +15,7 @@ import kbcheck as kb
 
 META = {"order": "patterns__low_cu_utilization__02_rule_out_first", "page": "patterns/low_cu_utilization.md",
         "statements": [34]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 M = 8
 # (n, k): original E1 place, then fewer tiles / smaller B / fewer K steps

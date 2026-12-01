@@ -4,7 +4,7 @@ cap_none is the delivered source unchanged."""
 import sys, json
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-SRC = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+SRC = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 CALLS = ("        gemm_lds_kernel(A, B, C).launch(", "        gemm_kernel(A, B, C).launch(")
 
 def source():

@@ -18,7 +18,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__36_small_m_7_aiter_s_tuned_table_at_small_m", "page": "flydsl/gemm.md",
         "statements": [419]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 LINE = 419
 BF16 = "torch.bfloat16"
 

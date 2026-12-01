@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "attention__grid_dispatch__06_6_key_the_tile_heuristic_on_the_axis_the",
         "page": "attention/grid_dispatch.md", "statements": [134, 138]}
 
-CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/"
+CLOCK_TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/"
                   "unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/"
                   "6a75fb72aaa797fc.json")
 CUS = 256

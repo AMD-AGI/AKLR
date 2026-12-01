@@ -22,7 +22,7 @@ META = {"order": "moe__grouped_sorted_tokens__04_4_cache_policy_on_the_weights",
         "page": "moe/grouped_sorted_tokens.md", "statements": [200]}
 
 HERE = Path(__file__).resolve().parent
-CLOCK = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
+CLOCK = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
          "topk9_inter_dim2048/fa7e6f02d24a4982.json")
 
 

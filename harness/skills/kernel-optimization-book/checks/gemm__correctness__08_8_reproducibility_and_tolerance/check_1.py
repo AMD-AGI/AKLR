@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__correctness__08_8_reproducibility_and_tolerance", "page": "gemm/correctness.md",
         "statements": [235]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1536_k7168/033eae1b7b36c5ae.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/033eae1b7b36c5ae.json"
 REPEATS = 200
 # (k, m, split, c_init): partials per output = split, plus one if C starts at a bias instead of zero
 PLACES = [

@@ -21,7 +21,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__workflow__07_verifying_a_change", "page": "gemm/workflow.md", "statements": [163]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 BORROW = {512: (1024, 4096), 2048: (512, 8192), 4096: (1024, 16384), 16384: (2048, 8192)}
 SNR_MIN = 85.0  # p3A reads 90-92 dB at every m under every tile used here
 

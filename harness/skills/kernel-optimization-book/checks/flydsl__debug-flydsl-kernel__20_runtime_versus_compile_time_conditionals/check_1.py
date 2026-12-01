@@ -28,7 +28,7 @@ import kbcheck as kb
 META = {"order": "flydsl__debug-flydsl-kernel__20_runtime_versus_compile_time_conditionals",
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [311, 321]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 # arm -> (line, form, correct lanes for the condition, what the page predicts: "raise" or the lane count)
 ARMS = {

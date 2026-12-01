@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "patterns__shape_divergence__01_likely_causes",
         "page": "patterns/shape_divergence.md", "statements": [29]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = Path(__file__).resolve().parent
 # (layout, n, k, m)
 PLACES = [("cols", 3072, 1024, 512), ("cols", 3072, 1024, 2048), ("cols", 3072, 1024, 8192),

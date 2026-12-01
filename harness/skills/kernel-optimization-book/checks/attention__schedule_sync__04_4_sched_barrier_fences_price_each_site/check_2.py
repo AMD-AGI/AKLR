@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "attention__schedule_sync__04_4_sched_barrier_fences_price_each_site",
         "page": "attention/schedule_sync.md", "statements": [101]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_fp8_e4m3_lse_has_block_table_"
             "has_cache_seqlens_kv_cache_float8_e4m3fn_query_length1_n_heads96_page_size1/a41fafa05ca8a272.json")
 POOL = {"n_pages": 760149, "table_width": 112431}
 PLACES = [dict(batch=b, **POOL) for b in (2, 8, 32, 64, 112)]

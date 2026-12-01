@@ -29,7 +29,7 @@ META = {"order": "gemm__epilogue__06_6_bounds_without_per_column_masks", "page":
         "statements": [298]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k512/65d1e15ba917d093.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k512/65d1e15ba917d093.json"
 N, K = 7168, 512
 # m -> (whole-builder args after m, M_STEPS, origin); None = the delivered table's entry
 PLACES = {

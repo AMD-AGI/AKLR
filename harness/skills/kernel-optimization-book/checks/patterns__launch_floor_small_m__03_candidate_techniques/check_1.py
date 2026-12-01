@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "patterns__launch_floor_small_m__03_candidate_techniques",
         "page": "patterns/launch_floor_small_m.md", "statements": [53]}
 HERE = Path(__file__).resolve().parent
-P = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+P = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [
     # name, template, axes, m places (skw split-K classes up to m=512, tiled above), structure label
     ("n1536_k7168", P + "gemm_n1536_k7168/033eae1b7b36c5ae.json", {"n": 1536, "k": 7168}, [1, 16, 64, 240, 1030, 4100]),

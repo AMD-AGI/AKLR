@@ -23,7 +23,7 @@ META = {"order": "moe__grouped_group_mapping__06_6_pin_every_lookup_result_with_
         "page": "moe/grouped_group_mapping.md", "statements": [200, 204]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MOE = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
+MOE = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim4096_n_experts513_topk11_inter_dim512/657d1f53cca5f5d9.json"
 TOKENS = (88, 176, 256, 320)   # the only n_tokens this kernel runs are 88..320
 ARMS = {"pinned": "SGPR descriptor (base and record count pinned)",
         "ext_vgpr": "record count in VGPR, base pinned (waterfall)",

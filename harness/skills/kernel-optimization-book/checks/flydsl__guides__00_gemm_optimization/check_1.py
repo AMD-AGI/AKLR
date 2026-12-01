@@ -13,7 +13,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__guides__00_gemm_optimization", "page": "flydsl/guides.md", "statements": [35]}
 
-BF16 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+BF16 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 RIDGE = 300
 
 SHAPES = [  # (dtype, template, n, k, ladder of m)

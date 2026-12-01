@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_workflow__04_4_step_2_audit_group_mapping_and_tile_or",
         "page": "moe/grouped_workflow.md", "statements": [115]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 M, N = 16384, 2880
 PLACES = [(32, 2880, "balanced"), (8, 2880, "balanced"), (256, 2880, "balanced"), (8, 512, "balanced"),
           (32, 512, "skewed"), (256, 512, "skewed")]

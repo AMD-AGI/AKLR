@@ -30,7 +30,7 @@ import common as c
 
 META = {"order": "gemm__small_m__05_5_tile_warps_and_pipeline", "page": "gemm/small_m.md",
         "statements": [245, 254, 260]}
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl"
 TORCH = "torch.matmul"
 
 

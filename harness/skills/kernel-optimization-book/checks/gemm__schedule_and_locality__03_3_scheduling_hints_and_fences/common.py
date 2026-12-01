@@ -7,7 +7,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = Path(__file__).resolve().parent
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 
 
 def variant(name):

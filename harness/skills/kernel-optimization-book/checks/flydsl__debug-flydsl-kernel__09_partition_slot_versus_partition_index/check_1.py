@@ -28,7 +28,7 @@ META = {"order": "flydsl__debug-flydsl-kernel__09_partition_slot_versus_partitio
         "page": "flydsl/debug-flydsl-kernel.md", "statements": [161]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/"
             "paged_attention_decode_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6070d2d9cef49ec6.json")
 SCALE = 0.125
 WINDOWS = (0, 32, 1024, 8192, 32768)  # 32768 >= every context (max_blocks*16): lo = 0 as at 0

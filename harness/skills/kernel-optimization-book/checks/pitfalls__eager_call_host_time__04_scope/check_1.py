@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__eager_call_host_time__04_scope", "page": "pitfalls/eager_call_host_time.md",
         "statements": [55]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/topk/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/topk/impls/flydsl/"
             "biased_grouped_topk_renormalize_n_experts896_topk16/ac401aa1545b29d7.json")
 TOKENS = [8, 112, 893, 2732, 9397, 16384]
 ORIGINAL = {2732, 16384}

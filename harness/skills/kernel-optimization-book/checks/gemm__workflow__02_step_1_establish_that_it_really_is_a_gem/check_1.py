@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "gemm__workflow__02_step_1_establish_that_it_really_is_a_gem", "page": "gemm/workflow.md",
         "statements": [68]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SHAPES = {(896, 7168): (1, 4, 8, 16, 32), (4096, 1024): (1, 4, 8, 16, 32)}
 
 

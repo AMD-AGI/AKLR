@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__small_m__08_8_correctness_traps_specific_to_small_m", "page": "gemm/small_m.md",
         "statements": [473]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/triton/gemm_n6144_k2048/8307d207feb8e734.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/triton/gemm_n6144_k2048/8307d207feb8e734.json"
 # (n, k, m): the delivered kernel's shape at m 1 and 16; a deeper K; B of 8 MiB (over the 4 MiB L2, 64 tiles
 # < 256 CUs); B of 2 MiB (inside L2, 32 tiles)
 PLACES = [(6144, 2048, 1), (6144, 2048, 16), (6144, 7168, 1), (2048, 2048, 4), (1024, 1024, 1)]

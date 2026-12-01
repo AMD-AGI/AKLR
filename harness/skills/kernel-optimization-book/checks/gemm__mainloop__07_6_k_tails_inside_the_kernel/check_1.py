@@ -21,7 +21,7 @@ import torch
 
 META = {"order": "gemm__mainloop__07_6_k_tails_inside_the_kernel", "page": "gemm/mainloop.md", "statements": [289]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
 
 
 def _u8(shape, lo=0, hi=256):

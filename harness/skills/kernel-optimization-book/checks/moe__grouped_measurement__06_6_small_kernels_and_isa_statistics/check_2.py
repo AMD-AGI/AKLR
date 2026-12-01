@@ -29,7 +29,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__06_6_small_kernels_and_isa_statistics",
         "page": "moe/grouped_measurement.md", "statements": [156, 159]}
 
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
         "fused_moe_shuffled_16x16_model_dim6144_n_experts65_topk9_inter_dim2048/d0d05b32522e5cb2.json")
 
 LABEL = re.compile(r"^([A-Za-z_.$][\w.$]*):")

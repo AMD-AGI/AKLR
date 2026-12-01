@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "gemm__wait_free_fold__03_when_it_applies", "page": "gemm/wait_free_fold.md",
         "statements": [181, 189]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k16384/bcdd859c59f09017.json"
 PLACES = ((16384, (32, 64, 128, 256)), (4096, (64, 128)))
 SNR_MIN = 70.0  # delivered kernel's own SNR is 75-76 dB; split-K 1 (one packed round) reads 71.6-72.4
 FOLD = "one-launch split-K, wait-free last-arrival fold, zeroed counters"

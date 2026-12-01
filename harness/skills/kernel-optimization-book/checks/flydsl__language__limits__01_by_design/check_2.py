@@ -19,7 +19,7 @@ import kbcheck as kb
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "valu_split"))
 META = {"order": "flydsl__language__limits__01_by_design", "page": "flydsl/language/limits.md", "statements": [76]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PLACES = [(18, 4), (12, 4), (6, 8), (40, 2), (20, 4), (24, 4), (48, 2)]   # (NV live f32x4 values, waves_per_eu)
 ORIGINAL = (18, 4)   # E24's kernel had 64 arch VGPRs + 36/54 AGPRs at waves_per_eu 4: a demand just under 128
 LABELS = {"mark": "VALU, asyncmark pair, AGPR split allowed", "mark_agpr0": "VALU, asyncmark pair + amdgpu-agpr-alloc 0",

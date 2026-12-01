@@ -22,7 +22,7 @@ import chain  # noqa: E402
 
 META = {"order": "attention__mfma_layout__04_4_orientation_compute_s_and_keep_p_insid",
         "page": "attention/mfma_layout.md", "statements": [103]}
-CLOCK = ("/exp/aklr/aklr/plugins/aiter/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
+CLOCK = ("/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/paged_attention_decode_kv_split_pages_n_heads16_"
          "n_kv_heads2_head_dim64_block_size16/6070d2d9cef49ec6.json")
 IN_LANE, ON_LANE = "kv in-lane (P from S's element index, no transpose)", "kv on lane (P = trans of S^T, cross-lane)"
 # (batch*heads, seq, head dim, softmax, BN, stages). Isolated pairs (softmax False: P = exp2(S*sm - 4), no row

@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json: C-store / plane aux set to 2, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json: C-store / plane aux set to 2, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T for fixed n = _N, k = _K, adapted from aiter's FlyDSL hgemm: one persistent
 launch per call and no split-K, so every output is one fixed-order sum; a partial last round runs as shorter
 tail items. Shapes with fewer than _MIN_FLY_M rows use torch.matmul."""

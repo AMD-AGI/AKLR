@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json: C-store / plane aux set to 2, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3072_k512/fa4e12923a15c59a.json: C-store / plane aux set to 2, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T for fixed n = _N, k = _K, adapted from aiter's FlyDSL
 hgemm: one launch per call, no split-K, so every output is one fixed-order sum."""
 

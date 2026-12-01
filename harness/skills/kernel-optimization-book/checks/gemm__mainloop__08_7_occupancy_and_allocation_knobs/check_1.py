@@ -22,9 +22,9 @@ import torch  # noqa: E402
 
 META = {"order": "gemm__mainloop__08_7_occupancy_and_allocation_knobs", "page": "gemm/mainloop.md", "statements": [317]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-N2304 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
-N128 = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n128_k6144/c58e9c0252303d4c.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+N2304 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2304_k1536/595f5d5c86d5c218.json"
+N128 = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n128_k6144/c58e9c0252303d4c.json"
 
 
 def isa_regs(folder):

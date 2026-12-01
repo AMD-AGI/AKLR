@@ -21,7 +21,7 @@ import torch
 META = {"order": "flydsl__gemm__15_mainloop_8_flydsl_s_own_gemm_kernels_v0_", "page": "flydsl/gemm.md",
         "statements": [197, 204, 210]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 
 
 def _ps(m, n, k, tm, tn, tk):

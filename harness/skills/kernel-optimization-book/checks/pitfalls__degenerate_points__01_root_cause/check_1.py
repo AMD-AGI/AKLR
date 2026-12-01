@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__degenerate_points__01_root_cause", "page": "pitfalls/degenerate_points.md",
         "statements": [29]}
 LINE = 29
-IMPL = glob.glob("/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/flash_mla_with_kvcache_causal_bf16_lse_has_block_"
+IMPL = glob.glob("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_causal_bf16_lse_has_block_"
                  "table_has_cu_seqlens_k_kv_cache_bfloat16_query_length8_n_heads96_page_size1/f6f727be6a8dd6e8.json")[0]
 CH = 8
 

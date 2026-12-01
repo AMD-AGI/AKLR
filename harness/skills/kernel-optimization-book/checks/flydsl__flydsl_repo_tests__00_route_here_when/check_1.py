@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "flydsl__flydsl_repo_tests__00_route_here_when", "page": "flydsl/flydsl_repo_tests.md",
         "statements": [42]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 FLY = "FlyDSL run_perftest ruler, events path (eager, 20 rotated arg copies, no flush, host gaps in)"
 FLYP = "FlyDSL run_perftest ruler, default profiler path (device kernel time of 20 rotated eager calls, no flush)"
 AKLR = "AKLR graph ruler (flushed, per call)"

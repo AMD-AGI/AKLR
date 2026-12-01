@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n28672_k512/9849ffb29977d6f1.json: C-store / plane aux set to 0, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512/9849ffb29977d6f1.json: C-store / plane aux set to 0, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T (trans_b, no bias), one launch per call. Each workgroup DMAs K chunk
 by chunk into a ring of XOR-swizzled LDS slots while its waves run MFMAs on the chunks already landed, so
 every output sums in one fixed order. Shapes without a configuration fall back to torch.matmul."""

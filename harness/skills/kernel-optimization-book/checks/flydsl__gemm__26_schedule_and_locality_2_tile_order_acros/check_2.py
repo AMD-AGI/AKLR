@@ -13,7 +13,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__26_schedule_and_locality_2_tile_order_acros", "page": "flydsl/gemm.md",
         "statements": [318]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 # m -> (tile_m, delivered GROUP_M, workgroups)
 PLACES = {64: (64, 8, 50), 256: (64, 8, 200), 640: (128, 5, 250), 1024: (128, 4, 400)}
 

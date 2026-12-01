@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "gemm__grid_pricing__02_2_split_k_gate_on_wave_quantization_then", "page": "gemm/grid_pricing.md",
         "statements": [194, 138, 183]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n7168_k35840/7a3e4369839c9930.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n7168_k35840/7a3e4369839c9930.json"
 MS = [int(x) for x in os.environ.get("CHECK1_MS", "1300,2048,2600,2732,3500,4096").split(",")]
 CU = 256
 

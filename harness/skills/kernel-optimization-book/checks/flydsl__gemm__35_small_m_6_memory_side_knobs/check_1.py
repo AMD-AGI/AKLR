@@ -19,7 +19,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__gemm__35_small_m_6_memory_side_knobs", "page": "flydsl/gemm.md", "statements": [403, 408]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def probe(*argv):

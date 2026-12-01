@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_group_mapping__01_1_group_metadata_stays_on_the_device",
         "page": "moe/grouped_group_mapping.md", "statements": [63, 67]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 BM = 128
 
 

@@ -20,7 +20,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__flydsl_repo_tests__12_8_ir_dumps", "page": "flydsl/flydsl_repo_tests.md",
         "statements": [261]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [1, 8, 64, 128]   # m=1: dot GEMV kernel; 8, 64, 128: split-K workgroup kernel (other m fall back to torch)
 
 

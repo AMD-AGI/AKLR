@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 import kbcheck as kb
 
 META = {"order": "gemm__small_m__04_4_split_k", "page": "gemm/small_m.md", "statements": [229]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 896, 7168
 CFG = {16: (16, 32, 8, 8, 1, 2, 1, 2, 4, 2, 1), 64: (64, 32, 8, 8, 4, 2, 1, 2, 4, 2, 1),
        128: (64, 64, 8, 6, 4, 2, 1, 2, 4, 2, 1), 256: (64, 64, 4, 7, 4, 2, 1, 2, 4, 2, 1)}

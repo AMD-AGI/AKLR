@@ -26,7 +26,7 @@ META = {"order": "flydsl__kernels__flydsl_kernel_library__04_before_you_reuse_on
         "page": "flydsl/kernels/flydsl_kernel_library.md", "statements": [97, 100]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1536_k7168/1f9d05af759316ec.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/1f9d05af759316ec.json"
 REPEATS = 40
 
 

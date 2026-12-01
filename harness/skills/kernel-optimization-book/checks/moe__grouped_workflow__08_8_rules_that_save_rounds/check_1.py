@@ -16,7 +16,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_workflow__08_8_rules_that_save_rounds", "page": "moe/grouped_workflow.md",
         "statements": [202]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_interleave_has_swiglu_limit_gate_up_"
             "interleaved_model_dim4096_n_experts256_topk6_inter_dim512/7f829107afe8cf06.json")
 # (model_dim, n_experts, inter_dim): n_tokens
 GEOMS = [((4096, 256, 512), [2, 4]),     # the tuning geometry: product 8 (unroll) and 16 (loop)

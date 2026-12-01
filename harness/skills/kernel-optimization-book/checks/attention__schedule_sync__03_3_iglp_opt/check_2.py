@@ -18,7 +18,7 @@ import kbcheck as kb
 
 META = {"order": "attention__schedule_sync__03_3_iglp_opt", "page": "attention/schedule_sync.md", "statements": [73, 77]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla_prefill/impls/flydsl/mla_prefill_varlen_n_heads12_qk_head_dim192_v_head_dim128/f11f028bedd82c4a.json"
 ARMS = {
     "iglp_opt(1) in the S region (delivered)": "iglp1",
     "no iglp_opt": "none",

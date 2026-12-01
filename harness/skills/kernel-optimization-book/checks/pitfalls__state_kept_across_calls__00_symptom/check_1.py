@@ -95,11 +95,8 @@ def profile(arm) -> float:
 
 
 def use_ruler(task):
-    import torch
-    from aklr.core.validation.stages._measure import Clock
-
     task.contract.baseline.setup()
-    task._clock = Clock(synchronize=torch.cuda.synchronize, profile=profile)
+    task._clock = kb.Clock(profile)
 
 
 def refresher(call):

@@ -23,7 +23,7 @@ import mfma_bench as mb  # noqa: E402
 
 META = {"order": "attention__mfma_layout__01_1_mfma_timing_on_gfx950_measured", "page": "attention/mfma_layout.md",
         "statements": [56]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 V = mb.variant
 
 

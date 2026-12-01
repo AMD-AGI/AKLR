@@ -22,7 +22,7 @@ META = {"order": "gemm__epilogue__04_4_overlap_the_store_with_the_last_mfmas", "
         "statements": [178]}
 
 HERE = Path(__file__).resolve().parent
-JSON = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3648_k7168/2bdeb6dce0bd3b9b.json"
+JSON = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168/2bdeb6dce0bd3b9b.json"
 
 
 def run():

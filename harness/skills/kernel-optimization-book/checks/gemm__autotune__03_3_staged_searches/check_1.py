@@ -21,7 +21,7 @@ import torch
 
 META = {"order": "gemm__autotune__03_3_staged_searches", "page": "gemm/autotune.md", "statements": [125, 127, 133]}
 
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 1024, 7168
 
 # per m: incumbent (from _SKW_CONFIG) and one-knob moves: (label, family, config)

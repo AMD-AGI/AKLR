@@ -19,7 +19,7 @@ import kbcheck as kb  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = {"order": "gemm__epilogue__01_1_the_facts_that_set_the_price", "page": "gemm/epilogue.md", "statements": [47]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MIN_SNR_DB = 40.0
 BN = {512: 96, 4096: 192, 16384: 256}
 

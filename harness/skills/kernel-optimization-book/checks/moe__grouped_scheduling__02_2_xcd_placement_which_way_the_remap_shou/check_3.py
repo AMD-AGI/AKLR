@@ -23,7 +23,7 @@ META = {"order": "moe__grouped_scheduling__02_2_xcd_placement_which_way_the_rema
         "page": "moe/grouped_scheduling.md", "statements": [96]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096_"
             "n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 ARMS = {"identity order, GROUP_M 2": (0, 2), "identity order, GROUP_M 1": (0, 1),
         "8 contiguous XCD slices of the launch, GROUP_M 2": (1, 2),

@@ -10,7 +10,7 @@ import triton.language as tl
 sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
-BMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/bmm_n128_k512/cb9c0ab24296486c.json"
+BMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_n128_k512/cb9c0ab24296486c.json"
 MS = [8, 64, 112]
 SPINS = [0, 150, 300, 500, 700, 900, 1200, 1800, 3500, 5000]
 

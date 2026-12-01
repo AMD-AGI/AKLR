@@ -28,7 +28,7 @@ import kbcheck as kb
 META = {"order": "flydsl__language__version_notes__02_behaviour_that_changes_without_an_error",
         "page": "flydsl/language/version_notes.md", "statements": [57, 64, 70, 74, 81]}
 HERE = Path(__file__).resolve().parent
-CLOCK_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PASS = [["amdgpu-agpr-alloc", "0"], ["denormal-fp-math-f32", "preserve-sign,preserve-sign"]]
 
 

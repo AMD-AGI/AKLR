@@ -25,7 +25,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_tile_pricing__05_5_tail_bodies_compute_the_hit_rate_first",
         "page": "moe/grouped_tile_pricing.md", "statements": [180]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 FULL = (128, 128, 64, 2, 2)
 HALF = (128, 64, 64, 2, 2)
 QUARTER = (128, 32, 64, 2, 2)

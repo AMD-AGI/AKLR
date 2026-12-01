@@ -19,8 +19,8 @@ import kbcheck as kb
 
 META = {"order": "gemm__wait_free_fold__01_how_to_write_it", "page": "gemm/wait_free_fold.md", "statements": [48]}
 HERE = Path(__file__).resolve().parent
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-I = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+I = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 MONO, ACQ, FENCE = "monotonic counter atomics", "acq_rel counter atomics", "agent fences, plain partial stores/loads"
 
 

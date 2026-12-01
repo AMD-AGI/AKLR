@@ -18,7 +18,7 @@ import segs  # noqa: E402
 
 META = {"order": "attention__grid_dispatch__05_5_padding_and_empty_work", "page": "attention/grid_dispatch.md",
         "statements": [128]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
 
 PLACES = [  # (pass, segments, non-empty, rows per non-empty segment)
     ("bwd", 64, 1, 1024), ("bwd", 64, 1, 8192), ("bwd", 64, 8, 1024), ("bwd", 64, 32, 1024), ("bwd", 8, 1, 1024),

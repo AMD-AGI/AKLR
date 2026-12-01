@@ -27,7 +27,7 @@ import kbcheck as kb
 META = {"order": "gemm__measurement__09_9_closing_a_series_of_changes", "page": "gemm/measurement.md",
         "statements": [208, 213, 216]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = (512, 1024, 2048, 4096, 8192, 16384)
 SNR_MIN = 85.0  # the delivered-style BASE reads 90.5-91.3 dB at every cell
 

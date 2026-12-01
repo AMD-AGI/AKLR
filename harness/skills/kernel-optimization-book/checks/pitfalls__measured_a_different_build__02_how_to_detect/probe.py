@@ -4,7 +4,7 @@ import json, os, sys, time
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 cache, dump, src, ms = sys.argv[1], sys.argv[2], sys.argv[3], [int(x) for x in sys.argv[4].split(",")]
 import flydsl
 task = kb.Task(kb.schema_text(TEMPLATE, workloads=[{"m": m} for m in ms]))

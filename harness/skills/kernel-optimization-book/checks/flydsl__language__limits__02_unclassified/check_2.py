@@ -23,9 +23,9 @@ import kbcheck as kb  # noqa: E402
 
 META = {"order": "flydsl__language__limits__02_unclassified", "page": "flydsl/language/limits.md", "statements": [114]}
 HERE = Path(__file__).resolve().parent
-TP = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
+TP = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_"
       "model_dim3584_n_experts896_topk16_inter_dim384/cd34c815d08c302d.json")
-EP = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_has_expert_mask_act_quant8_gate_up_"
+EP = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_has_expert_mask_act_quant8_gate_up_"
       "interleaved_model_dim3584_n_experts112_topk16_inter_dim3072_global_experts896/14a9bad610d2bc7c.json")
 ALIGN = HERE / "moe_situv2_align16"
 

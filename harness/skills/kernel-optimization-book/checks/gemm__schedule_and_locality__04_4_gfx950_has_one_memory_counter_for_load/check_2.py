@@ -20,7 +20,7 @@ import arms as p3  # noqa: E402
 
 META = {"order": "gemm__schedule_and_locality__04_4_gfx950_has_one_memory_counter_for_load",
         "page": "gemm/schedule_and_locality.md", "statements": [225]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PLACES = {(3072, 256): [16384, 65536], (3072, 512): [32768], (3072, 1024): [32768], (3072, 4096): [16384]}
 WALK = "persistent walk, entry wait also drains the previous tile's C stores"
 XFER = "persistent walk, entry wait counts the C stores in flight (XFER)"

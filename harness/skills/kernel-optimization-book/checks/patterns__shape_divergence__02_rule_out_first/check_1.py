@@ -18,7 +18,7 @@ META = {"order": "patterns__shape_divergence__02_rule_out_first", "page": "patte
         "statements": [39]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [1, 4, 8, 16, 64, 256]
 PINNED_AT = (8, 16)
 MIN_SNR_DB = 30.0

@@ -15,7 +15,7 @@ import kbcheck as kb
 from common import race, pt, control_pt
 
 META = {"order": "gemm__epilogue__05_5_cache_policy_on_the_store", "page": "gemm/epilogue.md", "statements": [241, 253]}
-G = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+G = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 
 
 def run():

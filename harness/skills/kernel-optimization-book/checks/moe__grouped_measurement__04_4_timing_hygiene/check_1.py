@@ -19,7 +19,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_measurement__04_4_timing_hygiene", "page": "moe/grouped_measurement.md",
         "statements": [116]}
 
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_has_expert_mask_shuffled_16x16_model_dim4096"
             "_n_experts32_topk2_inter_dim4096_global_experts257/f177ca7a63aba628.json")
 TOKENS = [16, 128, 512, 2048, 8192]
 ROUNDS = 16

@@ -17,7 +17,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_scheduling__04_4_band_width_group_m_against_k",
         "page": "moe/grouped_scheduling.md", "statements": [183]}
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PLACES = [(2944, 5760, "nt"), (11520, 2944, "nt"), (2944, 5760, "nn")]
 ONE_D = "1D band: GROUP_M 2 row pair sweeping all N"
 ONE_D8 = "1D band: GROUP_M 8 sweeping all N"

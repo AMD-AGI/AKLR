@@ -13,7 +13,7 @@ import kbcheck as kb
 
 META = {"order": "structure__gemm_small_m_n896_k7168", "page": "gemm/small_m.md", "statements": [4]}
 HERE = Path(__file__).resolve().parent
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 N, K = 896, 7168
 # (TM, TN, S, R, WM, WN, BM, PK, CF, FOLD, MAP)
 TABLE = {64: (64, 32, 8, 8, 4, 2, 1, 2, 4, 1, 0), 256: (64, 64, 4, 7, 4, 2, 1, 2, 4, 2, 1)}

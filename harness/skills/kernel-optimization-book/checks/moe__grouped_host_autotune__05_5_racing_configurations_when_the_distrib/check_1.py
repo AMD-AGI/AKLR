@@ -25,7 +25,7 @@ META = {"order": "moe__grouped_host_autotune__05_5_racing_configurations_when_th
         "page": "moe/grouped_host_autotune.md", "statements": [127, 118, 115]}
 
 HERE = Path(__file__).resolve().parent
-TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+TEMPLATE = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
             "fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1_inter_dim512/0406d4dde7c767c3.json")
 TOKENS = [1024, 4096, 16384, 32768, 65536]
 SKEWED = [4096, 16384, 32768, 65536]

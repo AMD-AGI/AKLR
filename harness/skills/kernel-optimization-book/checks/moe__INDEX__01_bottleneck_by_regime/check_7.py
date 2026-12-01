@@ -8,7 +8,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 META = {"order": "moe__INDEX__01_bottleneck_by_regime", "page": "moe/INDEX.md", "statements": [64]}
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts33_"
         "topk9_inter_dim2048/fa7e6f02d24a4982.json")
 E4 = {128: 1.147, 256: 1.109, 1024: 1.609, 2048: 1.081}
 

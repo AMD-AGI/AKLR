@@ -24,7 +24,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__profiled_timer_floor__00_symptom", "page": "pitfalls/profiled_timer_floor.md",
         "statements": [22]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/bmm_n128_k512/cb9c0ab24296486c.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/bmm_n128_k512/cb9c0ab24296486c.json"
 ROUNDS = 16
 ZEROS = [1, 1 << 22, 1 << 24, 1 << 25, 1 << 26]
 LINE = 22

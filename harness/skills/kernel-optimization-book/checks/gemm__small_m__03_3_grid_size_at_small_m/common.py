@@ -6,7 +6,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SNR_MIN = 40.0  # the delivered kernel reads 47-48 dB against the baseline at n1024 k7168 m 8-32
 _TASKS = {}
 _SKW = None

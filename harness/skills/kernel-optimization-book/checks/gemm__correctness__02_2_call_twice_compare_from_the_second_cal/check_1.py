@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__correctness__02_2_call_twice_compare_from_the_second_cal", "page": "gemm/correctness.md",
         "statements": [84]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [  # (template, structure, workloads)
     (IMPLS + "gemm_n1536_k7168/748c8196724951da.json", "split-K, launch-tagged tile counter, last arrival sums",
      [{"m": 80}, {"m": 336}]),

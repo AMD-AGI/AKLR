@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, "probe"))
 
 META = {"order": "flydsl__gemm__37_wait_free_fold_how_to_write_it", "page": "flydsl/gemm.md", "statements": [438]}
 LINE = 438
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1536_k7168/748c8196724951da.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1536_k7168/748c8196724951da.json"
 
 
 def _v(place, values, what, claimed=None, unit="count"):

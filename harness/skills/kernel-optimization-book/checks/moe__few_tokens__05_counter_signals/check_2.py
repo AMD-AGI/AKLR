@@ -16,7 +16,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb
 
 META = {"order": "moe__few_tokens__05_counter_signals", "page": "moe/few_tokens.md", "statements": [144, 162]}
-BASE = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/"
+BASE = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim256/"
 ALLM = BASE + "f13fecf15dbe0a9d.json"
 FOLD = BASE + "5d5b47d0fbd5c2ba.json"
 CLAIMED = {1: 2.472, 2: 1.990}

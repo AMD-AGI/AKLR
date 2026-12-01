@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "hardware__gfx950__matrix_core__07_3_dependencies_and_wait_states",
         "page": "hardware/gfx950/matrix_core.md", "statements": [157, 177]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 PASSES = {"4x4x4_f16": 2, "16x16x32_bf16": 4, "32x32x16_bf16": 8, "32x32x4_2b_f16": 16}
 CORRECT = {  # waits tested on the exact-SrcC chain, per atom (the book's required count included)
     "4x4x4_f16": [0, 1, 2],

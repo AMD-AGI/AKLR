@@ -26,8 +26,8 @@ import kbcheck as kb
 
 META = {"order": "gemm__autotune__04_4_representative_probe_data", "page": "gemm/autotune.md", "statements": [140]}
 
-A8W8_LARGE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
-A8W8_SMALL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
+A8W8_LARGE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+A8W8_SMALL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/2d5f180c8ce22cf3.json"
 FP4_PLACES = [(4096, 4096, 32768), (4096, 4096, 4096), (32, 4096, 32768)]
 FP8_PLACES = [(A8W8_LARGE, [8192, 2048, 320]), (A8W8_SMALL, [16])]
 

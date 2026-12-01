@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json: C-store / plane aux set to 2, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k2048/5a9a1fa180113692.json: C-store / plane aux set to 2, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b.T: buffer DMAs fill an XOR-swizzled LDS ring that feeds MFMAs, split over K
 waves for small M and a fenced ping-pong mainloop otherwise; shapes missing from _ROUTE run torch.matmul."""
 

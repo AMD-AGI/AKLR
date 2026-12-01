@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "pitfalls__speedup_from_another_ruler__03_fix_or_workaround",
         "page": "pitfalls/speedup_from_another_ruler.md", "statements": [74, 76]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/"
 KERNELS = [
     ("n512_k4096_rowmajor_ascale",
      IMPLS + "gemm_a8w8_blockwise_scaled_b_shuffled_row_major_a_scale_n512_k4096/28f1ec94b60ce6b4.json",

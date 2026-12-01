@@ -12,7 +12,7 @@ os.environ["FLYDSL_DUMP_DIR"] = DUMP
 os.environ["FLYDSL_RUNTIME_ENABLE_CACHE"] = "0"
 sys.path.insert(0, "/exp")
 
-IMPL = ("/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPL = ("/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
         "fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/"
         "a4476f79f5fc47c8.json")
 

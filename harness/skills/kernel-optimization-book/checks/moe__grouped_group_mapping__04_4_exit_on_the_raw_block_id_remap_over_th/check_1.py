@@ -23,7 +23,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_group_mapping__04_4_exit_on_the_raw_block_id_remap_over_th",
         "page": "moe/grouped_group_mapping.md", "statements": [120, 126]}
 
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 SNR_MIN = 60.0  # bf16 output of an fp32 accumulation against a torch fp32 reference: 86 dB measured
 
 

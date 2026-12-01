@@ -19,7 +19,7 @@ META = {"order": "attention__mfma_layout__07_7_more_rows_per_wave", "page": "att
         "statements": [166]}
 
 # any task gives AKLR's graph clock; the arms below are plain closures on their own tensors
-CLOCK_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK_TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 PLACES = [  # (batch, hq, hkv, seq, d, causal)
     (4, 64, 8, 8192, 64, True),    # E16's shape

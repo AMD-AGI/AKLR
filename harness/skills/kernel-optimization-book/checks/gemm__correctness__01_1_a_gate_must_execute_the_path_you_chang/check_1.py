@@ -27,7 +27,7 @@ import kbcheck as kb
 META = {"order": "gemm__correctness__01_1_a_gate_must_execute_the_path_you_chang", "page": "gemm/correctness.md",
         "statements": [48, 52, 57, 72]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k4096/8558eb8e9b001462.json"
 N = 1024
 
 

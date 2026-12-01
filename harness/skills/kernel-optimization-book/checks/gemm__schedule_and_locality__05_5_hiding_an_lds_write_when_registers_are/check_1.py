@@ -26,7 +26,7 @@ META = {"order": "gemm__schedule_and_locality__05_5_hiding_an_lds_write_when_reg
         "page": "gemm/schedule_and_locality.md", "statements": [251, 255, 259, 260, 261, 263]}
 
 HERE = Path(__file__).resolve().parent
-CLOCK = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 STEPS = 256
 PRESS = (0, 160, 224, 256)
 DISTS = (1, 2)

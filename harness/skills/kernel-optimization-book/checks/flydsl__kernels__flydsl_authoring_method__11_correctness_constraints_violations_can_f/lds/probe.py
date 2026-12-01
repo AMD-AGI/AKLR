@@ -21,7 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, "/exp")
 nbytes, static, ruler = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 import kbcheck as kb  # noqa: E402  (first: AKLR's tracer registers before the first kernel)
 import torch  # noqa: E402

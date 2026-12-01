@@ -26,7 +26,7 @@ import kbcheck as kb
 META = {"order": "moe__grouped_group_mapping__05_5_tile_group_lookup_four_forms_and_their",
         "page": "moe/grouped_group_mapping.md", "statements": [141, 155, 160, 173, 185]}
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 M, N = 16384, 2880
 PLACES = [  # (G, K, load); the first is nearest the evidence (gpt-oss G=32, K=2880)
     (32, 2880, "balanced"), (32, 2880, "skewed"), (8, 2880, "balanced"), (256, 2880, "balanced"),

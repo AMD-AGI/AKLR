@@ -25,7 +25,7 @@ import torch
 
 META = {"order": "moe__INDEX__05_callers_that_compile_per_token_count_and", "page": "moe/INDEX.md",
         "statements": [209]}
-CLOCK = "/exp/aklr/aklr/plugins/aiter/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
+CLOCK = "/exp/aklr/aklr/plugins/aiter/provider/attention/impls/triton/unified_attention_max_q8_kv_split_pages_n_heads16_n_kv_heads2_head_dim64_block_size16/6a75fb72aaa797fc.json"
 
 T, G, M, N, CH = 8192, 8, 1024, 512, 1024
 S = T // CH                           # deepest geometry: one group holding every token

@@ -3,7 +3,7 @@ s_barrier of the kernel, the s_waitcnt lines directly before it. Usage: isa_prob
 (set FLYDSL_DEBUG_DUMP_ASM=1 FLYDSL_DUMP_DIR=<dir> FLYDSL_RUNTIME_ENABLE_CACHE=0; prints the summary)."""
 import sys, os, glob, re; sys.path.insert(0, "/exp")
 import kbcheck as kb
-T = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/2ad128ac8ad9facc.json"
+T = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/2ad128ac8ad9facc.json"
 arm, m = sys.argv[1], int(sys.argv[2]); k = int(sys.argv[3]) if len(sys.argv) > 3 else 1536
 task = kb.Task(kb.schema_text(T, axes={"n": 6144, "k": k}, workloads=[{"m": m}]))
 kb.accuracy(task, kb.load_dir(arm).run, task.cases[0])

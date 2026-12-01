@@ -1,4 +1,4 @@
-# VARIANT of /exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json: C-store / plane aux set to 0, nothing else changed
+# VARIANT of /exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json: C-store / plane aux set to 0, nothing else changed
 """FlyDSL bf16 GEMM out = a @ b^T: aiter's async-LDS FlyDSL HGEMM at split-K 1, so every output element
 is summed in one fixed order. Tile, K depth, stages and warp layout are tuned per m; others run the library.
 """

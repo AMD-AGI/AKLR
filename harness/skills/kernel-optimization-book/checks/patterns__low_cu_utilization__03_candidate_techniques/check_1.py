@@ -15,7 +15,7 @@ import torch
 
 META = {"order": "patterns__low_cu_utilization__03_candidate_techniques", "page": "patterns/low_cu_utilization.md",
         "statements": [52, 58]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # (m, n, k, split, claims): claim is for (split s, fixed fold) against split 1, and (split s, atomic + zeroing)

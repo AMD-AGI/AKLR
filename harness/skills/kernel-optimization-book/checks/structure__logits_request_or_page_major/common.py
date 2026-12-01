@@ -17,7 +17,7 @@ sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGITS = ("/exp/aklr/aklr/plugins/aiter/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/"
+LOGITS = ("/exp/aklr/aklr/plugins/aiter/provider/mla/impls/hip/fp8_paged_mqa_logits_page_size64_n_heads32/"
           "2abcc1688769e0b3.json")
 SNR_MIN_DB = 30.0  # the case page's accuracy bound (SQNR 30 dB); the kernels read 40+ dB where checked
 

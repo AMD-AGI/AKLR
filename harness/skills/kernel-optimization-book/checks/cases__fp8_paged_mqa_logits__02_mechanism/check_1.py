@@ -19,7 +19,7 @@ META = {"order": "cases__fp8_paged_mqa_logits__02_mechanism", "page": "cases/fp8
         "statements": [167]}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
 N_PAGES = 111670
 # (batch, max_blocks, original place?)
 PLACES = [(1, 4097, True), (2, 4097, True), (4, 4097, True), (1, 1024, False), (1, 16384, False),

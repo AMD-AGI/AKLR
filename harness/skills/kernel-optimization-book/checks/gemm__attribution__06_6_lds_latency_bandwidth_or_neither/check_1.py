@@ -34,7 +34,7 @@ META = {"order": "gemm__attribution__06_6_lds_latency_bandwidth_or_neither", "pa
         "statements": [142]}
 HERE = Path(__file__).resolve().parent
 BENCH = HERE / "ldsbench"
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 ITERS = 400
 COUNTERS = ["SQ_WAIT_ANY", "SQ_WAIT_INST_LDS", "SQ_WAVE_CYCLES", "SQ_LDS_IDX_ACTIVE", "SQ_VALU_MFMA_BUSY_CYCLES", "GRBM_GUI_ACTIVE"]
 

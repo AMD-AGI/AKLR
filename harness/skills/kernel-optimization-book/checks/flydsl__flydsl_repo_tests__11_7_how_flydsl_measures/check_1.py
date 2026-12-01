@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "flydsl__flydsl_repo_tests__11_7_how_flydsl_measures", "page": "flydsl/flydsl_repo_tests.md",
         "statements": [216]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (n, k, m, num_iters)
 PLACES = [(1024, 1024, 1, 20), (1024, 7168, 1, 20), (4096, 7168, 1, 20), (1024, 1024, 1, 100), (8192, 8192, 4096, 20)]
 ROUNDS = 16

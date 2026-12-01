@@ -18,7 +18,7 @@ import kbcheck as kb
 META = {"order": "gemm__grid_pricing__05_5_k_granularity_the_mfma_decides_what_a_",
         "page": "gemm/grid_pricing.md", "statements": [290]}
 
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
 HERE = Path(__file__).resolve().parent
 OPTS = dict(DMA_AT=1, A_FIRST=True, READ_ORDER=True, SOFF=True)
 BIG = ((256, 384, 64, 2, 2, 4), dict(MFMA32=True, C_SPLIT=2, SWZ_SHIFT=1, DMA_AT=1, EARLY=True, SOFF=True))

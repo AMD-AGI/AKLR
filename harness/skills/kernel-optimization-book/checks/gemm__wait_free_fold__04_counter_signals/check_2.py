@@ -17,7 +17,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__wait_free_fold__04_counter_signals", "page": "gemm/wait_free_fold.md", "statements": [193]}
 HERE = Path(__file__).resolve().parent
-DELIVERED = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n3648_k7168/df3ce7632a470864.json"
+DELIVERED = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n3648_k7168/df3ce7632a470864.json"
 MS = [24, 32, 40, 48, 56, 64, 80, 120, 160, 240]
 SHARE_FOLD = {40, 48, 80, 96, 112, 120, 160, 200, 240}  # rows the delivered table runs with FOLD 4 / 5
 SHARE = "bounded-wait share fold, every split sums 1/4 of the tile"

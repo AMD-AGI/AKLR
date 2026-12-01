@@ -2,7 +2,7 @@
 partials (KS == 1 path, the m=256 row) by wave 0 alone, each lane summing its own fragments in wave order and
 storing them as single bf16 values, in place of all 256 threads folding G columns each with packed stores.
 Nothing else is changed. Copied from
-/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json.
+/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n256_k6144/e144986609f2bd34.json.
 
 FlyDSL bf16 GEMM out = a @ b.T (trans_b): each workgroup splits its tile's K over its waves, each with
 a private LDS ring and no barrier in the K loop; larger m also split K over workgroups on different XCDs,

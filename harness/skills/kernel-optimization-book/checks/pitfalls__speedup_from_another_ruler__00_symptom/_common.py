@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl"
 SIZES = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
 
 

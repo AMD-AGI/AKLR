@@ -21,7 +21,7 @@ import racy  # noqa: E402
 
 META = {"order": "moe__grouped_correctness__09_9_runtime_splits_cover_every_split_the_p",
         "page": "moe/grouped_correctness.md", "statements": [142]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (M, N, K, splits, tile): grid = ceil(M/tile) * ceil(N/tile) * splits
 PLACES = [(1, 2048, 8192, 32, 64), (64, 1024, 8192, 8, 64), (64, 8192, 8192, 8, 64), (64, 10240, 8192, 8, 64),
           (64, 12288, 8192, 8, 64), (64, 32768, 8192, 8, 64), (1024, 16384, 4096, 4, 64),

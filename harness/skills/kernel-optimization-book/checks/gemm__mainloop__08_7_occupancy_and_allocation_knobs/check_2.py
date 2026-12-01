@@ -23,8 +23,8 @@ import torch  # noqa: E402
 
 META = {"order": "gemm__mainloop__08_7_occupancy_and_allocation_knobs", "page": "gemm/mainloop.md", "statements": [323]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
-IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n28672_k512/1bb4b87c023603b1.json"
 COPY, PLAIN = "tail body from an opaque tid copy", "tail body from tid"
 
 

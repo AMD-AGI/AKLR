@@ -24,7 +24,7 @@ from hipmod import Module
 
 META = {"order": "attention__mfma_layout__08_8_fp8_mfmas", "page": "attention/mfma_layout.md", "statements": [189]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def valu_counts(asm: str, kernel: str, loop_only: bool) -> dict:

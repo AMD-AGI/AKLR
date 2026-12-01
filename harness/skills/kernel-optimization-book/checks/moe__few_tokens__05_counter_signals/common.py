@@ -2,7 +2,7 @@ import json, sys
 sys.path.insert(0, "/exp")
 import kbcheck as kb
 
-SITU = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/b170772dab5a90d6.json"
+SITU = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/fused_moe_situv2_act_quant8_gate_up_interleaved_model_dim3584_n_experts896_topk16_inter_dim384/b170772dab5a90d6.json"
 SCALARS = {"beta": 4.0, "linear_beta": 25.0}
 
 

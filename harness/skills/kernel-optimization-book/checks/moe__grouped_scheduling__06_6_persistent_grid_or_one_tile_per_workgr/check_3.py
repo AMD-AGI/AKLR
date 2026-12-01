@@ -33,7 +33,7 @@ import dense_persist as dp
 
 META = {"order": "moe__grouped_scheduling__06_6_persistent_grid_or_one_tile_per_workgr",
         "page": "moe/grouped_scheduling.md", "statements": [228]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 # (n, k, m, tile, persistent grid = CUs x the one-tile kernel's workgroups per CU: 1 at 256x256 (210 VGPRs), 2 at
 # 128x128 (64 KiB LDS))
 PLACES = [(3072, 512, 35840, 256, 256), (3072, 512, 104448, 256, 256), (3072, 512, 344064, 256, 256),

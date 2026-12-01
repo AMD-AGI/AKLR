@@ -12,7 +12,7 @@ import kbcheck as kb
 
 META = {"order": "moe__grouped_lowprec__00_route_here_when", "page": "moe/grouped_lowprec.md", "statements": [32]}
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl/"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl/"
 SHAPES = [
     ("separated silu E256 top1 inter512 dim4096", IMPLS + "fused_moe_shuffled_16x16_model_dim4096_n_experts256_topk1_inter_dim512", [16, 256, 4096]),
     ("separated silu E33 top9 inter2048 dim6144", IMPLS + "fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048", [16, 256, 4096]),

@@ -21,7 +21,7 @@ import kbcheck as kb
 META = {"order": "gemm__attribution__02_2_subtractive_probes_remove_a_part_read_", "page": "gemm/attribution.md",
         "statements": [58, 65, 68]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MS = [8, 32, 64, 128, 256]
 B_ARM = "p1A split-K ring, all fills"
 D_ARM = "p1A split-K ring, main-loop fills dropped"

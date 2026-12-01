@@ -19,7 +19,7 @@ def child(script, cfg, timeout=800):
 
 def ruler_control(line):
     """The ruler's floor: one delivered GEMM timed against itself under two labels."""
-    tpl = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+    tpl = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
     task = kb.Task(kb.schema_text(tpl, workloads=[{"m": 64}]))
     kernel = kb.load_impl(tpl)
     t = kb.time_kernels(task, task.cases[0], {"x": kernel.run, "y": kernel.run})

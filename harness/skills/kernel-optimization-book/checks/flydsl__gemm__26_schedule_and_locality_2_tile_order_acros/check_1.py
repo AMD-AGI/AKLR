@@ -15,7 +15,7 @@ import kbcheck as kb
 META = {"order": "flydsl__gemm__26_schedule_and_locality_2_tile_order_acros", "page": "flydsl/gemm.md",
         "statements": [318]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_a8w8_a_float8_e4m3fn_b_shuffled_n6288_k7168/c8b27d9562fb0f36.json"
 MS = (2048, 4096, 8192, 12288, 16384)
 WG = {2048: 250, 4096: 500, 8192: 750, 12288: 1200, 16384: 1600}
 

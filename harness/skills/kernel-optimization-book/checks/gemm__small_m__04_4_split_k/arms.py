@@ -15,7 +15,7 @@ def hgemm(block_m, block_n, block_k, split_k, m_waves, n_waves, k_waves=1, stage
 # any N and K. '_compile_skw_av': whole K in one workgroup per TM x 8 tile, W waves split K inside it, partials
 # summed in wave order. '_compile_skw_sk': K split S ways across workgroups, each writes a plane and tags its slot
 # with the launch; the wave that sees all S tags folds the planes in split order (no wait, no zeroing launch).
-SKW_IMPL = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n2048_k7168/2a721151661b6ac1.json"
+SKW_IMPL = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n2048_k7168/2a721151661b6ac1.json"
 _SKW = None
 
 

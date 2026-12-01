@@ -16,7 +16,7 @@ META = {"order": "flydsl__kernels__flydsl_knob_space__06_failure_modes",
         "page": "flydsl/kernels/flydsl_knob_space.md", "statements": [150, 155]}
 
 REPS = 100
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 
 
 def _inputs(torch, M, N, K, bias):

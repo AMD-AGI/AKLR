@@ -22,7 +22,7 @@ import kbcheck as kb
 META = {"order": "gemm__mainloop__04_3_the_4_wave_whole_loop_one_inline_asm_r", "page": "gemm/mainloop.md",
         "statements": [215, 211]}
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k7168/d0569f6d21f1ccad.json"
 LABELS = {"head": "8-wave, all DMAs at the step head (delivered)",
           "head_nosched": "8-wave, all DMAs at the step head, fenced",
           "spread1": "8-wave, DMAs spread 1 per MFMA",

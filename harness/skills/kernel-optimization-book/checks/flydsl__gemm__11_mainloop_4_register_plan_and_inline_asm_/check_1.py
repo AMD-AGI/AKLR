@@ -29,7 +29,7 @@ import torch
 META = {"order": "flydsl__gemm__11_mainloop_4_register_plan_and_inline_asm_", "page": "flydsl/gemm.md",
         "statements": [164]}
 HERE = Path(__file__).resolve().parent
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n6144_k1536/d98f240e6ff6c6bb.json"
 LINE = 164
 
 

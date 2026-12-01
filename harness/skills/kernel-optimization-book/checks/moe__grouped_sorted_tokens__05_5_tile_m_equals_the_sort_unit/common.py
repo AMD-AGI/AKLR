@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, "/exp")
 import kbcheck as kb  # noqa: E402
 
-IMPLS = "/exp/aklr/aklr/plugins/aiter/fused_moe/impls/flydsl"
+IMPLS = "/exp/aklr/aklr/plugins/aiter/provider/fused_moe/impls/flydsl"
 # inter 3072, 112 local experts of 896, top-16, model dim 3584, expert mask (EP8): MXFP8 x MXFP4, stage 2 = down GEMM
 D536 = (f"{IMPLS}/fused_moe_situv2_has_expert_mask_act_quant8_gate_up_interleaved_model_dim3584_n_experts112_topk16_"
         "inter_dim3072_global_experts896/d536d92628851ec1.json")

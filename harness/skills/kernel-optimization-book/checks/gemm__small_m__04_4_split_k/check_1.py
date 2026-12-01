@@ -21,7 +21,7 @@ import kbcheck as kb
 import arms
 
 META = {"order": "gemm__small_m__04_4_split_k", "page": "gemm/small_m.md", "statements": [151, 196]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 MIN_SNR_DB = 40.0  # bf16 output: split-K partials read 45-48 dB against the baseline, split-K 1 reads inf
 
 # (line, n, k, m, label_a, arm_a, label_b, arm_b, claim, original, extra place keys)

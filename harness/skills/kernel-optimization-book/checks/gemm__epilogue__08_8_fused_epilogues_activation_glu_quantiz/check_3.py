@@ -16,7 +16,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__epilogue__08_8_fused_epilogues_activation_glu_quantiz", "page": "gemm/epilogue.md",
         "statements": [324]}
-GEMM = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+GEMM = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MS = [512, 2048, 8192, 16384]
 

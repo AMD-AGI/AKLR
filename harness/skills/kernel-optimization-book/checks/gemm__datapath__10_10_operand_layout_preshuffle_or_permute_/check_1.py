@@ -11,7 +11,7 @@ import kbcheck as kb
 
 META = {"order": "gemm__datapath__10_10_operand_layout_preshuffle_or_permute_", "page": "gemm/datapath.md",
         "statements": [321]}
-TEMPLATE = "/exp/aklr/aklr/plugins/aiter/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
+TEMPLATE = "/exp/aklr/aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_n1024_k7168/339a1e8f35d37e20.json"
 LINE = 321
 # (m, n, k): E26's place; fewer tiles than CUs; small K (few K steps); decode-like m (memory bound); larger N.
 PLACES = [(32768, 5120, 3072), (2048, 5120, 3072), (32768, 5120, 512), (64, 5120, 3072), (8192, 16384, 7168)]
