@@ -11,9 +11,10 @@ replicated linear on ROCm, once a step) is sharded the same way.
 
 A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
 have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
-layer's first call of a row bucket runs both the sharded projection and vLLM's own and the ranks exchange whether
-theirs agreed. Where any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or
-the collective is not one over the output columns) the bucket stays on the whole projection on every rank.
+layer's first call of a row bucket runs both the sharded projection and vLLM's own (on rows of the check's own
+too where the call's are all zero, as in a capture's warm-up) and the ranks exchange whether theirs agreed. Where
+any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or the collective is not
+one over the output columns) the bucket stays on the whole projection on every rank.
 
 This is a route with no op behind it: it changes which of aiter's GEMMs and of vLLM's collectives run, not what they
 compute, so it has no contract and no ``aklr validate``; it is checked against vLLM's own projection at each
@@ -73,7 +74,12 @@ def sharded(
         # the first call is checked against vLLM's, which a capture must not record
         return None
     ours, theirs = _all_gather(tp, gemm(x, shard, None)), own(x)
-    agreed = _all_ranks(_agrees(ours, theirs), tp.cpu_group)
+    ok = _agrees(ours, theirs)
+    if ok and not theirs.any():
+        # a capture's warm-up on buffers that hold nothing yet: zeros agree with anything
+        probe = _probe(x)
+        ok = _agrees(_all_gather(tp, gemm(probe, shard, None)), own(probe))
+    agreed = _all_ranks(ok, tp.cpu_group)
     _VERDICTS[key] = agreed
     if not agreed:
         _LOGGER.warning(
@@ -107,6 +113,14 @@ def _switched_on() -> bool:
     if value not in ("0", "1"):
         raise ValueError(f"{ENV_TP_SHARD}={value!r}: expected '0' or '1'")
     return value == "1"
+
+
+def _probe(x: torch.Tensor) -> torch.Tensor:
+    """Rows of x's shape for a check x itself cannot make, the same on every rank: row i, column j holds
+    ((7 i + j) mod 13 - 6) / 8."""
+    rows = torch.arange(x.shape[0], device=x.device)[:, None] * 7
+    columns = torch.arange(x.shape[1], device=x.device)[None, :]
+    return (((rows + columns) % 13 - 6) / 8).to(x.dtype)
 
 
 def _all_ranks(ok: bool, cpu_group) -> bool:

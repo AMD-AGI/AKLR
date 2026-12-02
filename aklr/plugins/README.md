@@ -162,7 +162,8 @@ contract and no `aklr validate`: it is checked against vLLM's own projection in 
 - Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's
   shape, whether a graph is being captured) and from a verdict they agree on over the TP group: a layer's first
   call of a row bucket (the rows' bit length) runs vLLM's own projection beside the sharded one, within 2^-7 of
-  each value plus 2^-5 of its row's rms. Where any rank's differs (ranks that do not hold the same rows, as under
+  each value plus 2^-5 of its row's rms (and again on rows of the check's own where the call's are all zero, as in
+  a capture's warm-up on empty buffers). Where any rank's differs (ranks that do not hold the same rows, as under
   sequence parallelism) the bucket stays on the whole projection on every rank; so does a call first reached
   inside a graph capture.
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the

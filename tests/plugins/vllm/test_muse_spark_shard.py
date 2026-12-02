@@ -209,3 +209,39 @@ def test_a_shard_aiters_all_gather_does_not_take_goes_through_vllms(ranks):
     ranks.others = project(x, layer.weight)
     assert torch.equal(LINEAR(None, layer, x), ranks.others)
     assert ranks.aiter_dims == [] and 0 in ranks.shards
+
+
+def gathers_from_the_shard(tp, weight, rolled=False):
+    """A TP all-gather that works the other ranks' columns out of the shard it is handed (``project``'s column j is
+    the rows' first value times row j of ``weight``), so that it answers for any rows; ``rolled``: a collective that
+    puts the ranks' columns in another order."""
+
+    def all_gather(x, dim=-1):
+        tp.shards[tp.rank_in_group] = x
+        first = x[:, :1].float() / weight[tp.rank_in_group * SHARD, 0].float()
+        whole = (first * weight[:, 0].float()[None, :]).to(x.dtype)
+        return torch.roll(whole, SHARD, dims=1) if rolled else whole
+
+    tp.all_gather = all_gather
+
+
+def test_a_first_call_on_all_zero_rows_is_checked_on_rows_of_the_routes_own(ranks):
+    """vLLM warms a capture size up on buffers that may hold nothing yet: zeros agree with anything, so the check
+    then also runs on rows of its own."""
+    layer, x = pooler(), torch.zeros((FIRST_ROWS, IN), dtype=BF16)
+    gathers_from_the_shard(ranks, layer.weight, rolled=True)
+    assert not LINEAR(None, layer, x).any()
+    live = rows(FIRST_ROWS)
+    ranks.gemms.clear()
+    assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
+    assert whole_weights(ranks)
+
+
+def test_all_zero_rows_that_check_out_on_the_routes_own_rows_are_sharded(ranks):
+    layer, x = pooler(), torch.zeros((FIRST_ROWS, IN), dtype=BF16)
+    gathers_from_the_shard(ranks, layer.weight)
+    assert not LINEAR(None, layer, x).any()
+    live = rows(FIRST_ROWS)
+    ranks.gemms.clear()
+    assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
+    assert [b.shape for b in ranks.gemms] == [(SHARD, IN)]
