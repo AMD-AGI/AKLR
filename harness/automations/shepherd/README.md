@@ -62,8 +62,8 @@ GPU CI submits its tests, and the ledger on the runner's disk says where each on
    `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the schedule).
 3. A member dispatches the workflow once with `init` to create the state directory.
 4. Label an issue and read the run: in `observe` it lists candidates and writes a report, and changes
-   nothing. Then switch to `mode: run` on probation (one campaign's budget, `max_parallel_campaigns: 1`,
-   `max_open_prs: 1`) until a real campaign reaches a draft PR, and raise the caps after.
+   nothing. Then switch to `mode: run` on probation (one pool's budget: a node, with a campaign on each card) until a real
+   campaign reaches a draft PR, and raise the caps after.
 
 After editing `shepherd-foreman.md`, run `gh aw compile shepherd-foreman` and commit the lock file with it.
 

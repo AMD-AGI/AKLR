@@ -15,7 +15,7 @@ on:
   # TEMPORARY, for the branch run of #435: takes issue 438 and creates the state directory. Remove before merge.
   push:
     branches: [zhenhuang12/shepherd-gh-aw]
-    paths: [.github/workflows/shepherd-foreman.lock.yml]
+    paths: [.github/workflows/shepherd-foreman.lock.yml, "harness/automations/shepherd/**"]
   workflow_dispatch:
     inputs:
       issue:

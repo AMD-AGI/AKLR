@@ -131,7 +131,7 @@ Each campaign records:
 - Next action, `outcome` once `ended` (delivered, merged, closed, failed, no gain, blocked, stopped), failure or blocked reason, delivered input identity, cooldown-until time.
 
 Each pool (`pools`, created on first use) records its `id` (unique), `bounds` fixed when it is made
-(`node_hours`: its slots times its hours), its `end` (ISO 8601 with a UTC offset; a campaign is placed
+(`node_hours`: its hours, one node), its `end` (ISO 8601 with a UTC offset; a campaign is placed
 only on a pool that has one), the release observations, and once released `settled_node_hours`. Which campaign holds which slot is read from the campaigns' `pool` and `gpu`. `save` rejects dropping a pool or changing its `bounds`, as for campaigns.
 
 ## Phases

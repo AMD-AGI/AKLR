@@ -150,6 +150,8 @@ def test_submit_posts_one_deployment_with_the_policys_resources(safe, tmp_path):
     payload = FakeSafe.workloads["c1-worker"]
     assert payload["workspaceId"] == "ws"
     assert payload["groupVersionKind"] == {"kind": "Deployment", "version": "v1"}
+    # As a PR's GPU CI: below the runs of main, which take the published measurements.
+    assert payload["priority"] == 1
     assert payload["images"] == ["registry/image@sha256:abc"]
     assert payload["resources"] == [{"replica": 1, "gpu": "8", "cpu": "96", "memory": "512Gi"}]
     # SaFE's own limit covers the wait for a node too; the pod limits the step itself.

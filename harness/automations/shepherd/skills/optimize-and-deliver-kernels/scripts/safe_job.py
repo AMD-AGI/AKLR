@@ -167,6 +167,8 @@ class Safe:
                 images=[self.image],
                 useWorkspaceStorage=False,
                 entryPoints=[base64.b64encode(command.encode()).decode()],
+                # CI's medium, a pull request's: main's GPU runs, at high, go first.
+                priority=1,
                 # SaFE counts from the dispatch, the wait for a node included; the pod limits the step.
                 timeout=(minutes + self.queue_minutes) * 60,
                 # A step leaves the GPUs idle for longer than the workspace lets a workload be.

@@ -32,9 +32,9 @@ Read a reference before the first action of its kind in a run:
 
 ## Rules for every step
 
-- Campaigns run as Primus-SaFE workloads, in parallel, one per slot of a **pool**: at most
-  `policy.max_parallel_campaigns` hold a slot at once (the ledger's `gpu`), and a slot holds one campaign
-  and one workload at a time.
+- Campaigns run in Primus-SaFE workloads, in parallel, one per slot of a **pool**: a pool is one node,
+  its slots are the node's cards (the ledger's `gpu`), and its campaigns share one workload at a time. At
+  most `policy.max_parallel_campaigns` hold a slot at once, over all pools.
 - Before any side effect, save its operation (under its ID in the entry's `operations`: unique external
   name, intent time, deadline) in the ledger; save the handle and `result` right after, in a second save.
   If the save fails, do not act.
@@ -137,7 +137,7 @@ except that an `unknown` that may be spending (a workload's submit) blocks admis
 
 Admit only in `run`, one campaign at a time, while all of these hold:
 
-- a slot is free (fewer than `max_parallel_campaigns` campaigns hold one);
+- a slot is free (fewer than `max_parallel_campaigns` campaigns hold one) on a pool that still takes campaigns ([pools](references/pools.md#placing-campaigns));
 - no `unknown` blocks admissions;
 - budget is left;
 - automation PRs plus undelivered candidates stay fewer than `max_open_prs`.
@@ -175,8 +175,8 @@ Admit only in `run`, one campaign at a time, while all of these hold:
    loop, finalize, stress, validation and every wait for a node. Node hours are bounded per pool, not per campaign.
 5. Check the budget. The committed budget is derived as [state](references/state.md#ledger-contents)
    says. Admit only if it plus the new bounds (and a new pool's, when no pool has a free slot that
-   outlives the deadline) stays within the cumulative caps, and the model hard limit covers
-   the whole campaign.
+   outlives the deadline) stays within the cumulative caps, and, when `budget.model_hard_limit_ref` names one, the model hard
+   limit covers the whole campaign.
 6. For a regime candidate, write its schema file holding only its workloads outside the clone, as
    forge-loop-campaign does. A roofline candidate is a re-optimization of the kernel main serves (the
    incumbent): write its schema file outside the clone with `kernel.sources` emptied, keeping the
