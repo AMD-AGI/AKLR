@@ -209,7 +209,7 @@ python -m aklr validate --base origin/main --validators audit,bench aklr/plugins
 | 部分 workload 标记为 `(demoted)`（降级） | 对应 workload 精度不达标（如 `numeric_mismatch`）或加速不足（`not_faster`）。推理时不会对其启用该 kernel；验证整体仍视为通过 | 优化 kernel，或从脚本中移除这些 `m` 值后重新生成 |
 | `no_qualifying_workload` | 没有任何 workload 同时满足正确性与加速比要求，验证失败 | 优化 kernel |
 
-精度误差排查与性能波动分析详见 `harness/skills/read-validation/SKILL.md`；kernel 性能优化指南详见 `harness/skills/kb/SKILL.md`。
+精度误差排查与性能波动分析详见 `harness/skills/read-validation/SKILL.md`；kernel 性能优化指南详见 `harness/skills/kernel-optimization-book/SKILL.md`。
 
 ## 5. 提交 PR 与生效流程
 

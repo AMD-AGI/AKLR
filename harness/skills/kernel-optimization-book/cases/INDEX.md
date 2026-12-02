@@ -6,7 +6,7 @@ kind: index
 
 Delivered kernels: what made them fast, under which conditions, and how to reproduce them.
 
-<!-- generated:start (maintenance/kb_index.py) -->
+<!-- generated:start (maintenance/book_index.py) -->
 | Page | Ops | Dtypes | Regimes | Contract | Basis |
 |---|---|---|---|---|---|
 | [fp8 block-scaled GEMM, shuffled B: N 4096 × K 256–8192, N 8192 / 32768 × K 1024, N 16384 / 65536 × K 1536, N 7168 × K 384 (m 64 and 128 only) — one structure per shape; skinny paths at large N and small m; at N 4096 with K 256, 512 and 1024, most of the 13 Points per file are not served](a8w8_n4096_k_sweep.md) | gemm | fp8 | M 1-64, M 128-512, M 1024-4096, skinny, large-N, short-K | bounded | measured N=1 |

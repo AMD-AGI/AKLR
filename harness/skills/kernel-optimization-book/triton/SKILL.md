@@ -1,5 +1,5 @@
 ---
-name: kb/triton
+name: kernel-optimization-book/triton
 description: >
   AKLR Triton/Gluon on gfx950/3.8.0: ABI, validation, timing, layouts,
   memory, MFMA, numerics and operator designs.
@@ -40,7 +40,7 @@ commit, run or PR; `aklr/…` paths are on main unless pinned.
 |GDN, 1 token/step or chunks (schedule per Point: §8)|[GDN](gdn.md)|
 |Ruler|`harness/skills/read-validation/references/ruler.md`|
 |SA0–SA5, ABI|`aklr/plugins/aiter/README.md` § The kernel section and ABI|
-|Cross-language|[KB](../SKILL.md)|
+|Cross-language|[Book](../SKILL.md)|
 
 ## Rules for every Triton or Gluon kernel in AKLR
 

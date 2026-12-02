@@ -6,7 +6,7 @@ kind: index
 
 Silent wrong results, FlyDSL version traps and measurement artifacts.
 
-<!-- generated:start (maintenance/kb_index.py) -->
+<!-- generated:start (maintenance/book_index.py) -->
 | Page | Scope | Gens | FlyDSL | Basis |
 |---|---|---|---|---|
 | [Profiled AKLR timing can mask differences between short kernels](aklr_dispatch_floor.md) | aklr validate and AKLR CI timing, measurement profiles 17 through 19, any kernel or baseline shorter than about 4.5 µs | gfx950 | 0.3.2 | measured N=3 |

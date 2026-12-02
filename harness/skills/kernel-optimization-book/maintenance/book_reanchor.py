@@ -5,8 +5,8 @@ Each citation of PAGE is read against PAGE at REV (the text it was written again
 working copy with the same text, evidence marks and spacing ignored. A citation whose line is gone or appears more
 than once is listed for a person to fix, and left as it is.
 
-    python maintenance/kb_reanchor.py gemm/small_m.md            # against HEAD
-    python maintenance/kb_reanchor.py gemm/small_m.md --dry-run
+    python maintenance/book_reanchor.py gemm/small_m.md            # against HEAD
+    python maintenance/book_reanchor.py gemm/small_m.md --dry-run
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from kb_lint import SKILL_ROOT, knowledge_pages
+from book_lint import SKILL_ROOT, knowledge_pages
 
 CITATION_RE = re.compile(r"^(-\s+S\d+\s+)(\S+?):(\d+)\b", re.MULTILINE)
 MARK_RE = re.compile(r"\*\(field[^)]*\)\*|\*field:\*")

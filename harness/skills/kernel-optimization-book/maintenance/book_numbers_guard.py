@@ -4,8 +4,8 @@
 Adding evidence ids to a card should leave its numbers alone: this prints every number the working copy
 has more or fewer of than the page at REV, so each change can be matched to a correction that was meant.
 
-    python maintenance/kb_numbers_guard.py gemm/small_m.md            # against HEAD
-    python maintenance/kb_numbers_guard.py gemm/small_m.md --rev main
+    python maintenance/book_numbers_guard.py gemm/small_m.md            # against HEAD
+    python maintenance/book_numbers_guard.py gemm/small_m.md --rev main
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from kb_lint import _prose, read_page
+from book_lint import _prose, read_page
 
 NUMBER_RE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?:e-?\d+)?")
 # The marks themselves, not what a `*(field: …)*` mark says: rewriting it as *(field, E<n>)* moves those numbers into

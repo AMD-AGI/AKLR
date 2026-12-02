@@ -1,5 +1,5 @@
 ---
-name: kb/hip
+name: kernel-optimization-book/hip
 description: >
   Making HIP kernels fast and AITER-exact on gfx950 (MI355X) inside AKLR. Covers memory-bound
   kernels (normalization, elementwise): the stores' cache policy, which schedule changes matter,
