@@ -46,7 +46,7 @@ python -m aklr validate <schema>
   states (ids that may come in any order) is the op's own `check`
   ([Reference and baseline](#reference-and-baseline)).
 - **Fast**: a workload's `speedup` is a lower bound of the baseline's time over the kernel's, both in a
-  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the entry
+  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the hard entry
   threshold (`DEFAULT_MIN_SPEEDUP`, 1.05 by default) or more; dispatch serves only the workloads at
   `AKLR_MIN_SPEEDUP` (1.05 by default) or more.
 

@@ -41,6 +41,7 @@ class BenchReport(ValidatorReport, name="bench"):
     bars: dict[str, float] = Field(default_factory=lambda: {t.value: t.bar for t in Threshold})
     evaluations: dict[str, dict[str, WorkloadSpec]] = Field(default_factory=dict)
     skipped_schemas: dict[str, str] = Field(default_factory=dict)
+    soft_admissions: tuple[str, ...] = ()
 
     @classmethod
     def from_verdicts(cls, verdicts: Sequence[SchemaVerdict], profile: MeasurementProfile) -> BenchReport:
@@ -52,6 +53,7 @@ class BenchReport(ValidatorReport, name="bench"):
             protocol=profile.digest,
             evaluations={v.path: v.evaluations for v in verdicts if v.evaluations is not None},
             skipped_schemas={v.path: v.skipped for v in verdicts if v.skipped is not None},
+            soft_admissions=tuple(v.path for v in verdicts if v.is_soft_admitted),
         )
 
     def console_lines(self) -> list[str]:
@@ -60,6 +62,11 @@ class BenchReport(ValidatorReport, name="bench"):
             lines.append(f"workloads: {len(self.records)}, demoted: {len(self.demotions)}")
         if self.skipped_schemas:
             lines.append(f"{len(self.skipped_schemas)} schemas skipped: kernel.requires")
+        if self.soft_admissions:
+            lines.append(
+                f"{len(self.soft_admissions)} schemas admitted at Soft Entry only:"
+                f" served only at a stored speedup of {self.bars[Threshold.HARD_ENTRY]}"
+            )
         return lines
 
     def record_blocks(self) -> list[Block]:
@@ -82,7 +89,8 @@ class BenchReport(ValidatorReport, name="bench"):
         profile = (
             f"protocol {self.protocol}: {p.num_trials} trials, each checked, then timed once per participant"
             f" in a {p.graph_budget_ms:g} ms graph; the ratio is their geometric mean;"
-            f" Entry {self.bars[Threshold.ENTRY]}, Retain {self.bars[Threshold.RETAIN]}"
+            f" Hard Entry {self.bars[Threshold.HARD_ENTRY]}, Soft Entry {self.bars[Threshold.SOFT_ENTRY]},"
+            f" Retain {self.bars[Threshold.RETAIN]}"
         )
         blocks: list[Block] = [
             Paragraph(escape(profile)),
@@ -105,4 +113,7 @@ class BenchReport(ValidatorReport, name="bench"):
         if self.skipped_schemas:
             skipped = tuple(f"`{path}`: {escape(why)}" for path, why in self.skipped_schemas.items())
             blocks += [Heading(4, "Skipped (kernel.requires)"), BulletList(skipped)]
+        if self.soft_admissions:
+            admitted = tuple(f"`{path}`" for path in self.soft_admissions)
+            blocks += [Heading(4, "Admitted at Soft Entry only"), BulletList(admitted)]
         return blocks

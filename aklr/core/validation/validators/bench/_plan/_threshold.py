@@ -26,7 +26,8 @@ class Threshold(StrEnum):
         member.failing_code = failing_code
         return member
 
-    ENTRY = "entry", DEFAULT_MIN_SPEEDUP, FindingCode.NOT_FASTER
+    HARD_ENTRY = "hard_entry", DEFAULT_MIN_SPEEDUP, FindingCode.NOT_FASTER
+    SOFT_ENTRY = "soft_entry", 1.03, FindingCode.NO_QUALIFYING_WORKLOAD
     RETAIN = "retain", 0.99, FindingCode.REGRESSED
 
     def passes(self, ratio: float) -> bool:

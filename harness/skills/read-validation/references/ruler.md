@@ -24,11 +24,11 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   | Case | Opponent | Threshold | Speedup written back |
   |---|---|---|---|
   | the base holds this very kernel at the Point | Baseline | Retain | measured |
-  | the base serves another kernel, with a stored speedup s | Incumbent | Entry | the speedup over the Incumbent × s |
-  | the base serves another kernel, without one, and the op has a Baseline | Baseline | Entry | measured |
-  | the base serves another kernel, without one, and the op has no Baseline | Incumbent | Entry | the speedup over the Incumbent |
+  | the base serves another kernel, with a stored speedup s | Incumbent | Hard Entry | the speedup over the Incumbent × s |
+  | the base serves another kernel, without one, and the op has a Baseline | Baseline | Hard Entry | measured |
+  | the base serves another kernel, without one, and the op has no Baseline | Incumbent | Hard Entry | the speedup over the Incumbent |
   | nothing served, no base or a first release | Baseline | Retain | measured |
-  | nothing served otherwise | Baseline | Entry | measured |
+  | nothing served otherwise | Baseline | Hard Entry | measured |
   | neither a Baseline nor an Incumbent | nothing | - | 1.0 |
 
 ## Judging
@@ -37,12 +37,22 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   bound: a ratio near a threshold can flip between runs. For the gate only, each trial's log ratio
   is clamped to ±ln 2: a report's `ratio` never shows more than 2.000. At either end, read the
   medians.
-- Thresholds: Entry 1.05 (`DEFAULT_MIN_SPEEDUP`; `not_faster` at or below it), Retain 0.99
-  (`regressed` at or below it), and dispatch's `AKLR_MIN_SPEEDUP`, 1.05 by default, the stored
-  `speedup` a Point needs to be served.
+- Thresholds: Hard Entry 1.05 (`DEFAULT_MIN_SPEEDUP`; `not_faster` at or below it), Soft Entry 1.03,
+  Retain 0.99 (`regressed` at or below it), and dispatch's `AKLR_MIN_SPEEDUP`, 1.05 by default,
+  the stored `speedup` a Point needs to be served.
 - A schema is admitted when at least one Point is correct and its speedup over its opponent, to 3
-  decimals, reaches Entry (>=, as dispatch compares a stored one), even where its gate was Retain;
-  where nothing is timed, correctness is enough.
+  decimals, reaches Hard Entry (>=, as dispatch compares a stored one), even where its gate was Retain;
+  where nothing is timed, correctness is enough. A Point where the base holds this very kernel
+  admits from Soft Entry instead, so a kernel measured near Hard Entry does not fail
+  `no_qualifying_workload` in one run and pass in the next. Its speedup is written back as
+  measured: under 1.05 it stays in the repository and is not served.
+- Soft Entry needs a base: without `--base` (CI's manual runs, and a push to main that was
+  force-pushed, or whose previous run was cancelled or could not be looked up) every Point admits
+  from Hard Entry.
+- A schema admitted with no Point at Hard Entry is listed under `Admitted at Soft Entry only`
+  (`soft_admissions` in `report.json`, and a line of the console summary). On main the bot writes a
+  measured speedup back when it differs from the stored one by more than 2%, so such a kernel can
+  go from served to not served without a failure; the list is where that shows.
 - The stored `speedup` is the geometric mean of the **unclamped** trials, to 3 decimals. A Point
   whose stored speedup is under 1.05 is never served.
 - Without `--base`, nothing is served at the base: Points are held to Retain against the Baseline.
