@@ -39,6 +39,7 @@ launch once on real weights, not through FlyDSL's compile-only mode
 
 from __future__ import annotations
 
+import functools  # aklr:
 import importlib.util
 import logging
 import os
@@ -88,7 +89,10 @@ K2_OPT = os.environ.get("SGLANG_AMD_MONO_K3_K2_OPT")
 # weights_proj and wq_b, handed to SGLang's MLA forward and indexer.
 MLA_PRE = os.environ.get("SGLANG_AMD_MONO_K3_MLA_PRE", "1") == "1"
 # SGLANG_AMD_MONO_K3_K1=0 builds no K1: every KDA layer keeps SGLang's attention.
-K1 = os.environ.get("SGLANG_AMD_MONO_K3_K1", "1") == "1"
+# aklr: unset, K1 is built unless AKLR routes a KDA layer's attention up to o_proj on this sglang (_K1_ROUTE):
+# with that route and the AttnRes and in-projection kernels a one-request step is shorter without the launch
+K1 = os.environ.get("SGLANG_AMD_MONO_K3_K1")
+_K1_ROUTE = "sglang.srt.models.kimi_k3.KimiK3DeltaAttention.forward_pre_o_proj"  # aklr:
 # aklr: 0 leaves a step of K2_ROWS rows (two requests of five draft tokens) to SGLang's forward
 TWO_REQUESTS = os.environ.get("SGLANG_AMD_MONO_K3_TWO_REQUESTS", "1") == "1"
 
@@ -473,6 +477,24 @@ class _Layer(msgspec.Struct):
     mla: Any = None  # (MlaPreBuild, weights): an MLA layer's projection front
 
 
+@functools.cache  # aklr:
+def _k1_wanted() -> bool:
+    """Whether the KDA layers get the K1 launch: as SGLANG_AMD_MONO_K3_K1 says; unset, where AKLR declares no
+    route for their attention (``_K1_ROUTE``) on the installed sglang."""
+    if K1 is not None:
+        return K1 == "1"
+    from aklr.plugins.sglang import hook
+
+    installed = hook.sglang_version()
+    routed = any(
+        route.target == _K1_ROUTE and hook.sglang_version_matches(installed, route.versions)
+        for route in hook.routes()
+    )
+    if routed:
+        logger.info("Kimi-K3 K1: not built, AKLR routes the KDA layers' attention on sglang %s", installed)
+    return not routed
+
+
 def _k2_blocks(layer) -> int:
     """Bank rows readable at this layer's MLP seam. A block-write layer
     snapshots its own pre-attention prefix on the attention side, so by the
@@ -490,7 +512,7 @@ def _weights(layer, i: int, rows: int, runner) -> _Layer:
     moe = layer.mlp
     return _Layer(
         # aklr: past MAX_ROWS (K2_ROWS: two requests) only the layer launch runs, on SGLang's attention
-        k1=k1_mod.build(layer, i, rows) if K1 and rows <= MAX_ROWS else None,
+        k1=k1_mod.build(layer, i, rows) if _k1_wanted() and rows <= MAX_ROWS else None,
         mla=_mla_build(layer, rows) if MLA_PRE and rows <= MAX_ROWS else None,
         i=i,
         key=K2Build(
