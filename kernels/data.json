@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "c002dd18cffdb2bdb911237ce173c86e33f84de0",
- "generated_at": "2026-12-02T06:43:33Z",
+ "commit": "48f723a8722bdd8d2ec69a97a55b658651274e51",
+ "generated_at": "2026-12-02T07:39:08Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -184189,612 +184189,6 @@
    ]
   },
   {
-   "contract_id": "kimi_k3_mla_decode@1.0",
-   "op_type": "mla_decode",
-   "op_package": "aklr.plugins.sglang.layers.mla_decode",
-   "baseline": "decode_attention_fwd with forward_decode's arguments for a decode CUDA graph",
-   "min_speedup": 1.05,
-   "kernels": 1,
-   "fixed": {
-    "n_heads": "12",
-    "n_slots": "*",
-    "n_kv_tokens": "*",
-    "q.dtype": "bfloat16",
-    "kv_cache.dtype": "float8_e4m3fn",
-    "kv_indptr.dtype": "int32",
-    "kv_indices.dtype": "int64",
-    "output.dtype": "bfloat16"
-   },
-   "measured": {
-    "run_id": "46792582950",
-    "measured_at": "2026-12-02T03:32:21Z",
-    "commit": "d7d216bd507aa18c7f63709c5bbbfe83f8792018",
-    "hardware": "MI355X"
-   },
-   "group": "sglang.layers.mla_decode",
-   "status": "ok",
-   "served": 36,
-   "geomean": 2.521944330291397,
-   "points": [
-    {
-     "dims": {
-      "n_seqs": "1",
-      "n_offsets": "2"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 5.513,
-     "microseconds": 17.3,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "2",
-      "n_offsets": "3"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 4.263,
-     "microseconds": 20.6,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "4",
-      "n_offsets": "5"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 4.506,
-     "microseconds": 32.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "8",
-      "n_offsets": "9"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 5.789,
-     "microseconds": 42.3,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "12",
-      "n_offsets": "13"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.99,
-     "microseconds": 93.4,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "16",
-      "n_offsets": "17"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.871,
-     "microseconds": 102.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "24",
-      "n_offsets": "25"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.308,
-     "microseconds": 98.6,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "32",
-      "n_offsets": "33"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.827,
-     "microseconds": 153.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "40",
-      "n_offsets": "41"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.242,
-     "microseconds": 268.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "48",
-      "n_offsets": "49"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.269,
-     "microseconds": 280.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "56",
-      "n_offsets": "57"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.42,
-     "microseconds": 261.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "64",
-      "n_offsets": "65"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.387,
-     "microseconds": 305.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "72",
-      "n_offsets": "73"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.607,
-     "microseconds": 300.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "80",
-      "n_offsets": "81"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.746,
-     "microseconds": 291.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "88",
-      "n_offsets": "89"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 1.834,
-     "microseconds": 259.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "96",
-      "n_offsets": "97"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.124,
-     "microseconds": 231.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "104",
-      "n_offsets": "105"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.245,
-     "microseconds": 211.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "112",
-      "n_offsets": "113"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.092,
-     "microseconds": 220.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "120",
-      "n_offsets": "121"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.227,
-     "microseconds": 223.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "128",
-      "n_offsets": "129"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.014,
-     "microseconds": 238.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "136",
-      "n_offsets": "137"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.491,
-     "microseconds": 187.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "144",
-      "n_offsets": "145"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.403,
-     "microseconds": 208.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "152",
-      "n_offsets": "153"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.771,
-     "microseconds": 179.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "160",
-      "n_offsets": "161"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.281,
-     "microseconds": 216.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "168",
-      "n_offsets": "169"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.84,
-     "microseconds": 175.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "176",
-      "n_offsets": "177"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.707,
-     "microseconds": 184.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "184",
-      "n_offsets": "185"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.862,
-     "microseconds": 179.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "192",
-      "n_offsets": "193"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.696,
-     "microseconds": 193.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "200",
-      "n_offsets": "201"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.01,
-     "microseconds": 170.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "208",
-      "n_offsets": "209"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 2.769,
-     "microseconds": 187.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "216",
-      "n_offsets": "217"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.135,
-     "microseconds": 164.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "224",
-      "n_offsets": "225"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.008,
-     "microseconds": 178.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "232",
-      "n_offsets": "233"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.197,
-     "microseconds": 168.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "240",
-      "n_offsets": "241"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.148,
-     "microseconds": 171.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "248",
-      "n_offsets": "249"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.335,
-     "microseconds": 160.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_seqs": "256",
-      "n_offsets": "257"
-     },
-     "reason": "served",
-     "kernel": "kimi_k3_mla_decode_n_heads12",
-     "language": "triton",
-     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/kimi_k3_mla_decode_n_heads12/a65ef8c5a41b0e0e.json",
-     "speedup": 3.089,
-     "microseconds": 180.0,
-     "requires": {
-      "triton": ">=3.8"
-     },
-     "candidates": 1
-    }
-   ]
-  },
-  {
    "contract_id": "kimi_k3_mla_prefill_gate@1.0",
    "op_type": "kimi_k3",
    "op_package": "aklr.plugins.sglang.models.kimi_k3",
@@ -188501,6 +187895,612 @@
      "path": "aklr/plugins/sglang/models/minimax_m2/impls/triton/minimax_m2_mxfp4_moe_shuffled_16x16_model_dim3072_n_routed256_n_experts64_inter_dim1536/f82c87618c3b5cd4.json",
      "speedup": 2.894,
      "microseconds": 18.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    }
+   ]
+  },
+  {
+   "contract_id": "mla_decode@1.0",
+   "op_type": "mla_decode",
+   "op_package": "aklr.plugins.sglang.layers.mla_decode",
+   "baseline": "decode_attention_fwd with forward_decode's arguments for a decode CUDA graph",
+   "min_speedup": 1.05,
+   "kernels": 1,
+   "fixed": {
+    "n_heads": "12",
+    "n_slots": "*",
+    "n_kv_tokens": "*",
+    "q.dtype": "bfloat16",
+    "kv_cache.dtype": "float8_e4m3fn",
+    "kv_indptr.dtype": "int32",
+    "kv_indices.dtype": "int64",
+    "output.dtype": "bfloat16"
+   },
+   "measured": {
+    "run_id": "46830348367",
+    "measured_at": "2026-12-02T07:38:15Z",
+    "commit": "6963358762dbc4168b6aff78869f277d796d92b3",
+    "hardware": "MI355X"
+   },
+   "group": "sglang.layers.mla_decode",
+   "status": "ok",
+   "served": 36,
+   "geomean": 2.514933940827583,
+   "points": [
+    {
+     "dims": {
+      "n_seqs": "1",
+      "n_offsets": "2"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 5.417,
+     "microseconds": 17.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "2",
+      "n_offsets": "3"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.97,
+     "microseconds": 25.8,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "4",
+      "n_offsets": "5"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 4.073,
+     "microseconds": 33.4,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "8",
+      "n_offsets": "9"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 5.916,
+     "microseconds": 43.7,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "12",
+      "n_offsets": "13"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.298,
+     "microseconds": 78.3,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "16",
+      "n_offsets": "17"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.1,
+     "microseconds": 98.2,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "24",
+      "n_offsets": "25"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.329,
+     "microseconds": 117.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "32",
+      "n_offsets": "33"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.95,
+     "microseconds": 142.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "40",
+      "n_offsets": "41"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.313,
+     "microseconds": 233.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "48",
+      "n_offsets": "49"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.377,
+     "microseconds": 267.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "56",
+      "n_offsets": "57"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.411,
+     "microseconds": 267.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "64",
+      "n_offsets": "65"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.414,
+     "microseconds": 399.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "72",
+      "n_offsets": "73"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.595,
+     "microseconds": 287.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "80",
+      "n_offsets": "81"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.868,
+     "microseconds": 246.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "88",
+      "n_offsets": "89"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.912,
+     "microseconds": 254.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "96",
+      "n_offsets": "97"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.068,
+     "microseconds": 237.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "104",
+      "n_offsets": "105"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 1.99,
+     "microseconds": 236.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "112",
+      "n_offsets": "113"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.169,
+     "microseconds": 228.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "120",
+      "n_offsets": "121"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.176,
+     "microseconds": 222.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "128",
+      "n_offsets": "129"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.02,
+     "microseconds": 250.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "136",
+      "n_offsets": "137"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.53,
+     "microseconds": 194.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "144",
+      "n_offsets": "145"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.459,
+     "microseconds": 202.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "152",
+      "n_offsets": "153"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.512,
+     "microseconds": 192.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "160",
+      "n_offsets": "161"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.317,
+     "microseconds": 219.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "168",
+      "n_offsets": "169"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.673,
+     "microseconds": 185.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "176",
+      "n_offsets": "177"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.69,
+     "microseconds": 186.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "184",
+      "n_offsets": "185"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.971,
+     "microseconds": 172.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "192",
+      "n_offsets": "193"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.371,
+     "microseconds": 214.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "200",
+      "n_offsets": "201"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.837,
+     "microseconds": 178.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "208",
+      "n_offsets": "209"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.028,
+     "microseconds": 168.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "216",
+      "n_offsets": "217"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.132,
+     "microseconds": 166.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "224",
+      "n_offsets": "225"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.897,
+     "microseconds": 187.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "232",
+      "n_offsets": "233"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.07,
+     "microseconds": 170.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "240",
+      "n_offsets": "241"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.121,
+     "microseconds": 170.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "248",
+      "n_offsets": "249"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 3.343,
+     "microseconds": 157.0,
+     "requires": {
+      "triton": ">=3.8"
+     },
+     "candidates": 1
+    },
+    {
+     "dims": {
+      "n_seqs": "256",
+      "n_offsets": "257"
+     },
+     "reason": "served",
+     "kernel": "mla_decode_n_heads12",
+     "language": "triton",
+     "path": "aklr/plugins/sglang/layers/mla_decode/impls/triton/mla_decode_n_heads12/c4baaa119167df39.json",
+     "speedup": 2.954,
+     "microseconds": 179.0,
      "requires": {
       "triton": ">=3.8"
      },
