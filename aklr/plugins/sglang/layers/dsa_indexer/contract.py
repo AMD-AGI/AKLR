@@ -276,6 +276,8 @@ DSA_INDEXER_KEY_PREPARE = OpContract(
 # The fp8 checkpoints' wq_b and wk: fp8 at a dequant scale per 128 x 128 block (sglang's
 # block-fp8 linears), their inputs quantized per 128-wide group. It keeps the bounds above.
 _BLOCK_SCALE = LogUniformDistribution(log2_lo=-3, log2_hi=0)
+# The index-K cache's bytes that the kernels' 32-bit offsets address: larger pools stay on sglang.
+_CACHE_BYTES = 2**31
 
 
 def _shuffled_facts(shuffled: bool) -> tuple[LayoutFact, ...]:
@@ -311,7 +313,7 @@ DSA_INDEXER_PREPARE_FP8 = OpContract(
         "model_groups": derived_axis("128-wide groups of model_dim.", "model_dim // 128"),
         "q_groups": derived_axis("128-wide groups of q_lora_rank.", "q_lora_rank // 128"),
     },
-    constraints=_KEY_CONSTRAINTS,
+    constraints=(*_KEY_CONSTRAINTS, f"n_pages * {PAGE_SIZE * (HEAD_DIM + 4)} < {_CACHE_BYTES}"),
     inputs={
         **{n: s for n, s in _PREPARE_INPUTS.items() if n != "k_norm_eps"},
         "wq_b": TensorSpec(
@@ -346,7 +348,8 @@ DSA_INDEXER_PREPARE_FP8 = OpContract(
     },
     outputs=DSA_INDEXER_PREPARE.outputs,
     # row-major, or as sglang holds block-fp8 weights for aiter's preshuffled GEMM on gfx950:
-    # shuffle_weight's 16 x 16 tiles, the scales as the checkpoint stores them
+    # shuffle_weight's 16 x 16 tiles, the scales as the checkpoint stores them. The baseline
+    # shuffles row-major weights once, as sglang's loading does, where that GEMM reads them.
     layout_variants=LayoutVariantsSpec(
         by_name={
             "row_major": LayoutVariant(detect_facts=_shuffled_facts(False)),

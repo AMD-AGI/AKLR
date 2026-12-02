@@ -45,15 +45,34 @@ def replicated_linear(x, weight):
     return unquant.tgemm.mm(x, weight, None, otype=x.dtype)
 
 
+def _as_loaded(weight):
+    """A block-fp8 weight as Fp8LinearMethod holds it after loading: on gfx950 with aiter's
+    preshuffled GEMM, a row-major weight of a shape not tuned for its triton GEMM is shuffled
+    into 16 x 16 tiles, once per tensor."""
+    from sglang.srt.layers.quantization import fp8_utils
+
+    if getattr(weight, "is_shuffled", False) or not fp8_utils._use_aiter_bpreshuffle_gfx95:
+        return weight
+    if fp8_utils.use_aiter_triton_gemm_w8a8_tuned_gfx950(*weight.shape):
+        return weight
+    shuffled = getattr(weight, "_aklr_preshuffled", None)
+    if shuffled is None:
+        from aiter.ops.shuffle import shuffle_weight
+
+        shuffled = shuffle_weight(weight, (16, 16))
+        weight._aklr_preshuffled = shuffled
+    return shuffled
+
+
 def _linear(x, weight, weight_scale):
     """wq_b or wk as ReplicatedLinear applies it: Fp8LinearMethod's aiter_w8a8_block_fp8_linear
-    (aiter's per-1x128 quantization, then its block-scale GEMM) on block-fp8 weights, else
-    replicated_linear."""
+    (aiter's per-1x128 quantization, then its block-scale GEMM) on block-fp8 weights as loaded,
+    else replicated_linear."""
     if weight_scale is None:
         return replicated_linear(x, weight)
     from sglang.srt.layers.quantization import fp8_utils
 
-    return fp8_utils.aiter_w8a8_block_fp8_linear(x, weight, [128, 128], weight_scale)
+    return fp8_utils.aiter_w8a8_block_fp8_linear(x, _as_loaded(weight), [128, 128], weight_scale)
 
 
 def _layer_norm(x, weight, bias, eps):
