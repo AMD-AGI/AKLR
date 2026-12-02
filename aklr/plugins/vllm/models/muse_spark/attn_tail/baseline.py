@@ -32,7 +32,8 @@ class MuseSparkAttnTailBaseline(VllmTpBaseline):
         new_stream=None,
         storage="row_major",
     ):
-        """vLLM's ffn_in [n_tokens, hidden_size] and new_stream [n_tokens, hidden_size]."""
+        """vLLM's ffn_in [n_tokens, hidden_size] and new_stream [n_tokens, hidden_size]; attn is written in place,
+        as in vLLM."""
         import torch
 
         try:

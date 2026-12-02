@@ -20,24 +20,30 @@ def _bf16(x):
 
 class MuseSparkAttnTailReference(DistOpReference):
     def reference(self, calls, rank):
-        """ffn_in and new_stream, every rank's; the ranks' calls in rank order (each on its rank's device, read on
-        ``rank``'s), the sum over ranks in rank order."""
+        """ffn_in and new_stream, every rank's, and attn as ``rank``'s call leaves it; the ranks' calls in rank order
+        (each on its rank's device, read on ``rank``'s), the sum over ranks in rank order."""
         call = calls[rank]
         device = call["attn"].device
 
         def read(c, name):
             return c[name].float().to(device)
 
-        projected = None
-        for c in calls:
+        projected = mine = None
+        for r, c in enumerate(calls):
             attn = read(c, "attn")
             rstd = (attn.square().mean(-1, keepdim=True) + c["o_eps"]).rsqrt()
-            gated = _bf16(attn * rstd * read(c, "gate").sigmoid()).flatten(1)
-            partial = _bf16(gated @ read(c, "o_weight").T)
+            gated = _bf16(attn * rstd * read(c, "gate").sigmoid())
+            mine = gated if r == rank else mine
+            partial = _bf16(gated.flatten(1) @ read(c, "o_weight").T)
             projected = partial if projected is None else projected + partial
         projected = _bf16(projected)
         normed = projected * (projected.square().mean(-1, keepdim=True) + call["post_eps"]).rsqrt()
         new_stream = read(call, "alpha") * read(call, "stream") + read(call, "beta") * normed
         gain = read(call, "norm_weight") + call["gain_center"]
         ffn_in = new_stream * (new_stream.square().mean(-1, keepdim=True) + call["pre_eps"]).rsqrt() * gain
-        return {"ffn_in": ffn_in.to(call["attn"].dtype), "new_stream": new_stream.to(call["stream"].dtype)}
+        dtype = call["attn"].dtype
+        return {
+            "ffn_in": ffn_in.to(dtype),
+            "new_stream": new_stream.to(call["stream"].dtype),
+            "attn": mine.to(dtype),
+        }

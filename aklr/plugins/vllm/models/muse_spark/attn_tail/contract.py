@@ -7,10 +7,11 @@ after_attention``, ``models/muse_spark/amd/model.py``).
 
 Each rank holds its own heads of the attention output and of the output gate (a column slice of its QKV + gate
 projection's rows, so its rows lie apart), and its columns of the row-parallel output projection. vLLM normalizes
-each head and gates it (``rms_norm_gated``, one Triton kernel), projects it (the rank's partial of the hidden rows),
+each head and gates it (``rms_norm_gated``, one Triton kernel, which writes over the attention output), projects it (the rank's partial of the hidden rows),
 all-reduces the partials over the group, and runs the attention boundary on every rank (``fused_norm_residual_norm_
 fwd``: the post-attention RMSNorm, which has no weight, the gated residual on the float32 stream, and the pre-FFN
-RMSNorm): four launches, one of them a collective. The op is those four as vLLM calls them."""
+RMSNorm): four launches, one of them a collective. The op is those four as vLLM calls them: the attention output is
+written in place, as vLLM's kernel writes it (vLLM reads it no more)."""
 
 from __future__ import annotations
 
@@ -57,7 +58,8 @@ MUSE_SPARK_ATTN_TAIL = OpContract(
     contract_id="muse_spark_attn_tail@1.0",
     description=(
         "Every rank r of the tensor-parallel group calls the op once, with its own attn, gate and o_weight. "
-        "g_r = bf16(attn_r * rsqrt(mean(attn_r**2) + o_eps) * sigmoid(gate_r)), the mean over each head; "
+        "g_r = bf16(attn_r * rsqrt(mean(attn_r**2) + o_eps) * sigmoid(gate_r)), the mean over each head, "
+        "written over attn_r; "
         "p_r = bf16(g_r @ o_weight_r.T), the heads flattened; o = bf16(sum over ranks of p_r) (vLLM's gated "
         "o-norm, output projection and all-reduce). Then the attention boundary, in float32: "
         "new_stream = alpha * stream + beta * o * rsqrt(mean(o**2) + post_eps) and "
@@ -81,10 +83,14 @@ MUSE_SPARK_ATTN_TAIL = OpContract(
     constraints=("hidden_size % tp_size == 0",),
     inputs={
         "attn": TensorSpec(
-            description="This rank's heads of the attention output.",
+            description="This rank's heads of the attention output; they become g_r, in place.",
             shape=("n_tokens", "n_heads", "head_dim"),
             dtype=_BF16,
             distribution=_FINITE,
+            mutable=True,
+            # one bf16 rounding of attn_r * rsqrt(...) * sigmoid(gate_r), whose reciprocal square root and sigmoid a
+            # kernel may compute an fp32 rounding apart from the reference's: a neighbouring bf16 value at a tie
+            error_bounds=GEMM_BF16_SNR,
         ),
         "gate": TensorSpec(
             description="This rank's heads of the output gate, before its sigmoid.",
