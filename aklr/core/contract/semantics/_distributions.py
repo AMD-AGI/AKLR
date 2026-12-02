@@ -524,6 +524,42 @@ class TopkStaticPlanDistribution(Distribution):
         return bool(tensor.equal(plan.to(tensor.device)))
 
 
+class SharedPageRowsDistribution(Distribution):
+    """A paged table whose rows come in runs of ``group`` copies of one row (speculative
+    decoding's draft tokens of a request share its page-table row): integers in [lo, hi],
+    distinct along the last dim. Drawn per run as the first entries of a random permutation;
+    the last run may be shorter."""
+
+    kind: Literal["shared_page_rows"] = "shared_page_rows"
+    lo: str | int
+    hi: str | int
+    group: int = 1
+    expr_fields = ("lo", "hi")
+
+    def accepts_dtype(self, dtype):
+        return dtype == DType.INT32
+
+    def sample(self, shape, dtype, generator):
+        import torch
+
+        rows, n = shape[0], math.prod(shape[1:])
+        span = self.hi - self.lo + 1
+        if n > span:
+            raise ValueError(f"{n} distinct values a row from [{self.lo}, {self.hi}]")
+        out = torch.empty((rows, n), dtype=torch.int64)
+        for start in range(0, rows, self.group):
+            row = torch.randperm(span, generator=generator)[:n] + self.lo
+            out[start : start + self.group] = row
+        return out.reshape(shape).to(torch_dtypes(dtype)[0])
+
+    def contains(self, tensor, dtype):
+        if not bool(((tensor >= self.lo) & (tensor <= self.hi)).all()):
+            return False
+        rows = tensor.reshape(tensor.shape[0], -1)
+        ordered = rows.sort(dim=-1).values
+        return bool((ordered[:, 1:] != ordered[:, :-1]).all())
+
+
 # A DeepSeek-V4 fp8 kv cache token, in bytes: payload, codes, scale slot, exponents
 _PAYLOAD_BYTES, _CODES, _SCALE_BYTES, _EXPONENTS = 576, 448, 8, 7
 
@@ -688,7 +724,8 @@ DistributionUnion = Annotated[
     | TopkStaticPlanDistribution
     | Deepseekv4Fp8KvCacheDistribution
     | Mxfp8NopeRowsDistribution
-    | DsaIndexKCacheDistribution,
+    | DsaIndexKCacheDistribution
+    | SharedPageRowsDistribution,
     Field(discriminator="kind"),
 ]
 _DISTRIBUTION_ADAPTER = TypeAdapter(DistributionUnion)
