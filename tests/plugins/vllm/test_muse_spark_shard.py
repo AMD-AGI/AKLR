@@ -178,3 +178,33 @@ def test_a_value_the_switch_does_not_document_is_an_error(ranks, monkeypatch):
     monkeypatch.setenv(api.ENV_TP_SHARD, "off")
     with pytest.raises(ValueError, match=api.ENV_TP_SHARD):
         LINEAR(None, pooler(), rows(FIRST_ROWS))
+
+
+def aiters_gather(tp, takes):
+    """vLLM's TP communicator with aiter's all-gather, as on gfx950: it takes a shard or not (``takes``), and
+    gathers as the TP group's own does, keeping the dim it was asked for (``aiter_dims``)."""
+    tp.aiter_dims = []
+
+    def custom_all_gather(x, dim=0):
+        tp.aiter_dims.append(dim)
+        return tp.all_gather(x, dim)
+
+    aiter = SimpleNamespace(should_custom_ag=lambda x: takes, custom_all_gather=custom_all_gather)
+    tp.device_communicator = SimpleNamespace(use_aiter_tp_all_gather=True, aiter_ar_comm=aiter)
+
+
+def test_the_shards_go_through_aiters_all_gather_where_vllms_communicator_has_it(ranks):
+    """vLLM's TP all-gather stages a captured graph's shard through a copy; aiter's own reads it in place."""
+    aiters_gather(ranks, takes=True)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert ranks.aiter_dims == [-1]
+
+
+def test_a_shard_aiters_all_gather_does_not_take_goes_through_vllms(ranks):
+    aiters_gather(ranks, takes=False)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert ranks.aiter_dims == [] and 0 in ranks.shards

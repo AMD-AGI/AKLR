@@ -5,7 +5,7 @@
 
 vLLM gives every TP rank the whole 4096 x 8192 pooler and the same rows, so every rank computes the same
 projection. Here rank r multiplies its own eighth of the weight's rows (the output columns r * 512 .. r * 512 + 511,
-a view of vLLM's weight) and vLLM's TP all-gather along the columns hands every rank the whole projection: one
+a view of vLLM's weight) and the TP group's all-gather along the columns hands every rank the whole projection: one
 eighth of the weight read and of the multiply, and one collective more.
 
 A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
@@ -65,11 +65,11 @@ def sharded(
     width = weight.shape[0] // _TP_SIZE
     shard = weight.narrow(0, tp.rank_in_group * width, width)
     if verdict:
-        return tp.all_gather(gemm(x, shard, None), -1)
+        return _all_gather(tp, gemm(x, shard, None))
     if torch.cuda.is_current_stream_capturing():
         # the first call is checked against vLLM's, which a capture must not record
         return None
-    ours, theirs = tp.all_gather(gemm(x, shard, None), -1), own(x)
+    ours, theirs = _all_gather(tp, gemm(x, shard, None)), own(x)
     agreed = _all_ranks(_agrees(ours, theirs), tp.cpu_group)
     _VERDICTS[key] = agreed
     if not agreed:
@@ -80,6 +80,22 @@ def sharded(
         )
         return theirs
     return ours
+
+
+def _all_gather(tp, shard: torch.Tensor) -> torch.Tensor:
+    """The ranks' shards side by side: aiter's all-gather where vLLM's TP communicator has it for the shard (it
+    reads a captured graph's shard in place, where vLLM's TP all-gather stages it through a copy), else vLLM's."""
+    comm = getattr(tp, "device_communicator", None)
+    aiter = getattr(comm, "aiter_ar_comm", None)
+    if (
+        aiter is not None
+        and getattr(comm, "use_aiter_tp_all_gather", False)
+        and aiter.should_custom_ag(shard)
+    ):
+        out = aiter.custom_all_gather(shard, dim=-1)
+        if out is not None:
+            return out
+    return tp.all_gather(shard, -1)
 
 
 def _switched_on() -> bool:
