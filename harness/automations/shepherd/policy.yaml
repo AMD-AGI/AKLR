@@ -19,8 +19,8 @@ execution:
     ca_urls:  # SaFE's certificate is signed by AMD's own CA.
       - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt
       - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt
-  pool_hours: 8  # How long a pool (one node) lasts, and its node-hour bound; longer than campaign.total_node_hours.
-  runtime_revision: Hyperloom AKLR@7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd, flydsl 0.3.2, claude-code 2.1.317  # KernelForge (Hyperloom AKLR branch) commit and flydsl version the readiness checks ran.
+  pool_hours: 7  # How long a pool (one node) lasts, and its node-hour bound; longer than campaign.total_node_hours.
+  runtime_revision: Hyperloom AKLR@7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd, claude-code 2.1.317  # KernelForge (Hyperloom AKLR branch) commit and Claude Code version a worker installs. FlyDSL is not pinned here: it is the one the image and the baseline AITER leave, as in GPU CI.
 policy:
   strategies: []  # Standing strategies, applied before every request. Empty: only issue requests admit.
   batch_size: 10
