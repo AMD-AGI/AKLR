@@ -14,10 +14,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / "automations/shepherd/skills/optimize-and-deliver-kernels/scripts/safe_job.py"
-)
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/foreman/scripts/safe_job.py"
 KEY = "safe-key-0123456789"
 
 
@@ -72,8 +69,6 @@ def safe(tmp_path):
     FakeSafe.workloads, FakeSafe.logs, FakeSafe.calls = {}, {}, []
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeSafe)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    (tmp_path / "safe.key").write_text(KEY + "\n")
-    (tmp_path / "safe.key").chmod(0o600)
     (tmp_path / "config.yaml").write_text(
         json.dumps(
             {
@@ -82,7 +77,6 @@ def safe(tmp_path):
                     "safe": {
                         "url": f"http://127.0.0.1:{server.server_port}",
                         "workspace": "ws",
-                        "key_file": str(tmp_path / "safe.key"),
                         "resources": {"gpu": "8", "cpu": "96", "memory": "512Gi"},
                     },
                 }
@@ -90,10 +84,11 @@ def safe(tmp_path):
         )
     )
 
-    def run(*command, code=0):
+    def run(*command, code=0, key=KEY):
         result = subprocess.run(
             [sys.executable, "-I", str(SCRIPT), *command, "--config", "config.yaml"],
             cwd=tmp_path,
+            env={**os.environ, "SHEPHERD_SAFE_API_KEY": key},
             capture_output=True,
             text=True,
         )
@@ -239,11 +234,9 @@ def test_delete_is_confirmed_only_when_the_workload_is_observed_gone(safe, tmp_p
     assert json.loads(safe("delete", "--name", "c1-worker"))["phase"] == "absent"
 
 
-def test_a_missing_or_open_key_file_is_refused(safe, tmp_path):
-    (tmp_path / "safe.key").chmod(0o644)
-    safe("status", "--name", "c1-worker", code=2)
-    (tmp_path / "safe.key").unlink()
-    safe("status", "--name", "c1-worker", code=2)
+def test_a_missing_key_is_refused(safe, tmp_path):
+    for key in ("", "  "):
+        assert "SHEPHERD_SAFE_API_KEY" not in safe("status", "--name", "c1-worker", code=2, key=key)
 
 
 def test_the_pod_stops_a_step_at_its_limit(tmp_path):
@@ -256,9 +249,9 @@ def test_the_pod_stops_a_step_at_its_limit(tmp_path):
 def test_the_committed_policy_names_what_a_submit_reads():
     import yaml
 
-    policy = yaml.safe_load((SCRIPT.parents[3] / "policy.yaml").read_text())
+    policy = yaml.safe_load((SCRIPT.parents[2] / "policy.yaml").read_text())
     safe = policy["execution"]["safe"]
-    assert safe["url"].startswith("https://") and safe["workspace"] and safe["key_file"]
+    assert safe["url"].startswith("https://") and safe["workspace"] and "key_file" not in safe
     assert {"gpu", "cpu", "memory", "sharedMemory", "ephemeralStorage"} <= set(safe["resources"])
     assert all(isinstance(value, str) for value in safe["resources"].values())
     assert all(url.startswith("https://") for url in safe["ca_urls"])

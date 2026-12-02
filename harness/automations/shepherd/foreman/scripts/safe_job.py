@@ -1,4 +1,4 @@
-"""A campaign step as one Primus-SaFE workload, the way AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py).
+"""A shell script as one Primus-SaFE workload, the way AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py).
 
 A step is a shell script. `submit` creates a Deployment in the policy's workspace whose pod runs it in
 `execution.image`; nothing can be sent to or fetched from the pod afterwards, so what the step needs rides in
@@ -14,7 +14,7 @@ from the pod's log, the end of the step's `output` and its `exit_code` once it e
 `safe_job.py collect --config <file> --name <workload> --output <new dir>` unpacks an ended step's `$OUTPUT`:
 regular files only, the whole archive or nothing.
 `safe_job.py delete --config <file> --name <workload>` deletes it and prints `absent` only once SaFE has none.
-The API key is the file `execution.safe.key_file` (mode 600) and is never printed. Exit 2: error.
+The API key is the environment variable `SHEPHERD_SAFE_API_KEY` and is never printed. Exit 2: error.
 """
 
 import argparse
@@ -107,13 +107,10 @@ class Safe:
         self.workspace = settings["workspace"]
         self.resources = dict(settings["resources"])
         self.queue_minutes = int(settings.get("queue_minutes", 60))
-        key = Path(settings["key_file"])
-        mode = key.lstat().st_mode
-        if not stat.S_ISREG(mode) or mode & 0o077:
-            raise ValueError(f"{key} must be a regular file of mode 600")
-        self.key = key.read_text().strip()
+        # From the job's environment, never from a file: nothing an agent's sandbox mounts holds it.
+        self.key = os.environ.get("SHEPHERD_SAFE_API_KEY", "").strip()
         if not self.key:
-            raise ValueError(f"{key} is empty")
+            raise ValueError("SHEPHERD_SAFE_API_KEY is not set")
         context = ssl.create_default_context()
         # SaFE's certificate is signed by AMD's own CA.
         for url in settings.get("ca_urls") or ():
