@@ -66,6 +66,10 @@ tools:
     toolsets: [repos, issues, pull_requests, actions]
 
 safe-outputs:
+  # The shepherd's own App, the one the gate comments as: a pull request it opens starts CI.
+  github-app:
+    app-id: ${{ vars.SHEPHERD_APP_ID }}
+    private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
   create-pull-request:
     draft: true
     max: 8
@@ -94,8 +98,8 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.AKLR_CLAUDE_APP_ID }}
-          private-key: ${{ secrets.AKLR_CLAUDE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
           permission-members: read
