@@ -929,6 +929,13 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    PointSpec(
+        contract_id="mla_v_project@1.0",
+        axes={"n_tokens": 4, "n_heads": 3, "v_head_dim": 32},
+        dtypes={"attn_output": "bfloat16", "w_vc": "bfloat16", "output": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(
