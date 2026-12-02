@@ -100,7 +100,7 @@ python -m kernelforge.cli forge-finalize --workspace $W --gpu 0 --model claude-o
 # The same answer, as the schema's determinism asks, on a stream limited to a few CUs and beside a second call of
 # its own: a kernel whose workgroups wait for each other does not give it, and validate cannot tell
 HIP_VISIBLE_DEVICES=0 python $W/driver.py --stress
-# What the book (its flydsl/ folder included) should learn from the run, as a patch for you to review
+# What the kernel optimization book (its flydsl/ folder included) should learn from the run, as a patch for you to review
 python -m kernelforge.cli forge-distill --workspace $W --model claude-opus-5-5 \
   --skill-dir $A/harness/skills/kernel-optimization-book --out $RUN/knowledge_patch \
   --reference $A --guide CONTRIBUTING.md \

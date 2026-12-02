@@ -64,6 +64,7 @@ def test_prepare_writes_the_task_and_prints_kernelforges_command(aklr_root: Path
     assert _skill_dirs(command) == [
         str(aklr_root / "harness" / "skills" / "kernel-optimization-book"),
         str(aklr_root / "harness" / "skills" / "kernel-optimization-book" / "flydsl"),
+        str(aklr_root / "harness" / "skills" / "aklr-kernel-rules"),
     ]
     assert {"--paired-keep", "--early-stop"} <= set(command)
 
@@ -118,7 +119,7 @@ def _skill_dirs(command: list[str]) -> list[str]:
     ("backend", "skill"),
     [("triton", "triton"), ("gluon", "triton")],
 )
-def test_the_agents_read_the_wiki_and_the_skill_of_the_language(
+def test_the_agents_read_the_book_the_skill_of_the_language_and_the_kernel_rules(
     aklr_root: Path, tmp_path: Path, capsys, backend, skill
 ):
     assert _prepare(aklr_root, tmp_path, "--kernel-backend", backend) == 0
@@ -126,6 +127,7 @@ def test_the_agents_read_the_wiki_and_the_skill_of_the_language(
     assert _skill_dirs(command) == [
         str(aklr_root / "harness" / "skills" / "kernel-optimization-book"),
         str(aklr_root / "harness" / "skills" / "kernel-optimization-book" / skill),
+        str(aklr_root / "harness" / "skills" / "aklr-kernel-rules"),
     ]
 
 
