@@ -124,7 +124,7 @@
       },
       "accuracy": "passed",
       "speedup": 1.743,
-      "microseconds": 29.8
+      "microseconds": 29.9
     },
     {
       "axes": {
@@ -135,8 +135,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.475,
-      "microseconds": 56.4
+      "speedup": 1.483,
+      "microseconds": 56.8
     },
     {
       "axes": {
@@ -147,8 +147,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.522,
-      "microseconds": 75.7
+      "speedup": 1.505,
+      "microseconds": 77.4
     },
     {
       "axes": {
@@ -159,8 +159,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.57,
-      "microseconds": 100.0
+      "speedup": 1.59,
+      "microseconds": 101.0
     },
     {
       "axes": {
@@ -171,8 +171,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.618,
-      "microseconds": 143.0
+      "speedup": 1.609,
+      "microseconds": 142.0
     },
     {
       "axes": {
@@ -183,8 +183,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.649,
-      "microseconds": 173.0
+      "speedup": 1.618,
+      "microseconds": 176.0
     },
     {
       "axes": {
@@ -195,8 +195,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.655,
-      "microseconds": 182.0
+      "speedup": 1.646,
+      "microseconds": 184.0
     },
     {
       "axes": {
@@ -207,8 +207,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.67,
-      "microseconds": 344.0
+      "speedup": 1.651,
+      "microseconds": 333.0
     },
     {
       "axes": {
@@ -219,8 +219,8 @@
         "norm_eps": 9.999999747378752e-06
       },
       "accuracy": "passed",
-      "speedup": 1.649,
-      "microseconds": 367.0
+      "speedup": 1.642,
+      "microseconds": 359.0
     }
   ],
   "layout_variants": {
