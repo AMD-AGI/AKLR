@@ -1,5 +1,5 @@
 ---
-name: kb
+name: kernel-optimization-book
 description: >
   What makes a kernel fast on gfx950 (MI350/MI355X) inside AKLR, and how to write it in FlyDSL, Triton/Gluon or
   HIP (the flydsl/, triton/ and hip/ folders: limits, errors, debugging, each language's own guides). Includes
@@ -52,8 +52,8 @@ wins. Check a plan against this table before writing code.
 - Before opening a page, write down the diagnosis so far (the regime and the trace or counter that shows it),
   the plan, and the one question whose answer would change the plan.
 - Pick one page and one section with the tables below, and read that, not the folder.
-- Then note what changed in the plan, and leave one line in the round's notes: `KB: matched <page> §<n>` or
-  `KB: no-match <question>`. The no-match lines are what this skill is missing.
+- Then note what changed in the plan, and leave one line in the round's notes: `Book: matched <page> §<n>` or
+  `Book: no-match <question>`. The no-match lines are what this skill is missing.
 - Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by the total
   time alone.
 - Before starting on an op, look in [cases/INDEX.md](cases/INDEX.md) for a delivered kernel of the same op and

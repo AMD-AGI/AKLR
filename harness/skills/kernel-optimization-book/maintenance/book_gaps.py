@@ -2,12 +2,13 @@
 """What forge-loop campaigns looked up in this skill, and what it did not answer.
 
 Reads each campaign's forge_experiments/: the skill files each round opened (`skill_reads` of the
-`iteration_result` events) and the `KB:` lines of each round's lesson (`KB: matched <page> §<n>`,
-`KB: no-match <question>`, `KB: none`). A lesson the loop wrote itself, because the round's agent
-wrote none, is counted as not recorded rather than as a round that looked nothing up.
+`iteration_result` events) and the `Book:` lines of each round's lesson (`Book: matched <page> §<n>`,
+`Book: no-match <question>`, `Book: none`). A lesson the loop wrote itself, because the round's agent
+wrote none, is counted as not recorded rather than as a round that looked nothing up. A campaign recorded while
+this skill was named `kb` wrote the lines as `KB:` and its reads as `kb/<page>`: both count as today's.
 
-    python maintenance/kb_gaps.py <campaign workspace or forge_experiments dir> ...
-    python maintenance/kb_gaps.py ws1 ws2 --json gaps.json
+    python maintenance/book_gaps.py <campaign workspace or forge_experiments dir> ...
+    python maintenance/book_gaps.py ws1 ws2 --json gaps.json
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-KB_LINE_RE = re.compile(r"^\s*[-*]?\s*`?KB:\s*(matched|no-match|none)\b`?\s*(.*?)`?\s*$", re.IGNORECASE)
-# The pages a `KB: matched` line names; it may name several and say more about each in words.
+BOOK_LINE_RE = re.compile(
+    r"^\s*[-*]?\s*`?(?:Book|KB):\s*(matched|no-match|none)\b`?\s*(.*?)`?\s*$", re.IGNORECASE
+)
+# The pages a `Book: matched` line names; it may name several and say more about each in words.
 PAGE_RE = re.compile(r"[\w./+-]+\.md")
 FALLBACK_MARK = "(no agent summary)"
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -34,8 +37,8 @@ class Gaps:
     rounds_opening_the_skill: int = 0
     lessons_by_agent: int = 0
     lessons_not_recorded: int = 0
-    lessons_with_kb_lines: int = 0
-    lessons_kb_none: int = 0
+    lessons_with_book_lines: int = 0
+    lessons_book_none: int = 0
     opened: Counter = field(default_factory=Counter)
     matched: Counter = field(default_factory=Counter)
     no_match: list = field(default_factory=list)
@@ -50,10 +53,10 @@ def experiments_dir(path: Path) -> Path | None:
 
 def _page(text: str) -> str:
     """A page as its path inside this skill, or as `<skill>/<path>` for a page of another skill (KernelForge records
-    reads as `<skill>/<path>`), without a § reference after it."""
+    reads as `<skill>/<path>`; `kb` is this skill's earlier name), without a § reference after it."""
     page = text.split("§", 1)[0].strip().strip("`").strip()
     first, _, rest = page.partition("/")
-    return rest if rest and first in (SKILL_ROOT.name, "flydsl-kernel-optimization") else page
+    return rest if rest and first in (SKILL_ROOT.name, "kb", "flydsl-kernel-optimization") else page
 
 
 def read_campaign(root: Path, gaps: Gaps) -> None:
@@ -77,8 +80,8 @@ def read_campaign(root: Path, gaps: Gaps) -> None:
             gaps.lessons_not_recorded += 1
             continue
         gaps.lessons_by_agent += 1
-        found = [m for m in map(KB_LINE_RE.match, text.splitlines()) if m]
-        gaps.lessons_with_kb_lines += bool(found)
+        found = [m for m in map(BOOK_LINE_RE.match, text.splitlines()) if m]
+        gaps.lessons_with_book_lines += bool(found)
         for match in found:
             verdict, rest = match.group(1).lower(), match.group(2)
             if verdict == "matched":
@@ -87,15 +90,15 @@ def read_campaign(root: Path, gaps: Gaps) -> None:
             elif verdict == "no-match":
                 gaps.no_match.append(f"{root.parent.name}/{lesson.stem}: {rest}")
             else:
-                gaps.lessons_kb_none += 1
+                gaps.lessons_book_none += 1
 
 
 def report(gaps: Gaps) -> str:
     lines = [
         f"{gaps.campaigns} campaigns, {gaps.rounds} rounds; {gaps.rounds_opening_the_skill} opened a skill file",
         (
-            f"lessons: {gaps.lessons_by_agent} by the round's agent ({gaps.lessons_with_kb_lines} with KB: lines, "
-            f"{gaps.lessons_kb_none} KB: none), {gaps.lessons_not_recorded} not recorded"
+            f"lessons: {gaps.lessons_by_agent} by the round's agent ({gaps.lessons_with_book_lines} with Book: lines, "
+            f"{gaps.lessons_book_none} Book: none), {gaps.lessons_not_recorded} not recorded"
         ),
         "",
         "page  opened  matched",

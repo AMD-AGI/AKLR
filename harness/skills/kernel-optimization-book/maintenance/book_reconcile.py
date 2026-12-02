@@ -11,8 +11,8 @@ matches it with the `sources:` of the pages in `cases/`:
 
 Run it monthly and after a batch of kernels merges; the missing ones are the next cases to write.
 
-    python maintenance/kb_reconcile.py                   # origin/main of this repository
-    python maintenance/kb_reconcile.py --rev HEAD --json reconcile.json
+    python maintenance/book_reconcile.py                   # origin/main of this repository
+    python maintenance/book_reconcile.py --rev HEAD --json reconcile.json
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from kb_lint import SKILL_ROOT, read_page
+from book_lint import SKILL_ROOT, read_page
 
 REPO_ROOT = SKILL_ROOT.parents[2]
 ROOTS = ("aklr/plugins",)

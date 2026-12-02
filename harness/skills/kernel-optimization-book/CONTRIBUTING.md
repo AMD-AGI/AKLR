@@ -3,7 +3,7 @@
 For anyone, person or agent, who adds or edits a page of this skill, its language folders (`flydsl/`, `triton/`,
 `hip/`) included. The rules exist so that an agent can find the one page
 that answers its question, trust what the page says for the conditions it states, and be told when a FlyDSL upgrade
-may have made it stale. `maintenance/kb_lint.py` enforces what can be checked mechanically; review does the rest.
+may have made it stale. `maintenance/book_lint.py` enforces what can be checked mechanically; review does the rest.
 
 ## Folders
 
@@ -33,7 +33,7 @@ may have made it stale. `maintenance/kb_lint.py` enforces what can be checked me
 ## Page kinds
 
 One page answers one kind of question. A page of each kind has the front matter fields and the sections below;
-`maintenance/kb_lint.py` lists the ones missing.
+`maintenance/book_lint.py` lists the ones missing.
 
 | Kind | Answers | Front matter; sections | Folder |
 |---|---|---|---|
@@ -107,12 +107,12 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
   stated as the condition under which it fails.
 - **No copy of an external rule.** AKLR's audit, contracts and serving threshold are linked to the section of
   `aklr/plugins/aiter/README.md` that states them, not restated: a restated rule goes stale when the README changes.
-- **No second page for the same thing.** A technique's `lever` is unique (`maintenance/kb_lint.py` reports a
+- **No second page for the same thing.** A technique's `lever` is unique (`maintenance/book_lint.py` reports a
   duplicate); search the skill for the lever, the op and the symptom before writing, and extend the page you find.
 - **No training-only or inference-only scope.** The same GEMM, attention and MoE kernels run in training and
   inference, so a page says when it applies by mechanism and shape: the M range, rows per group, whether K varies
   per group, query rows against KV length, causal or sparse access. Titles, file names and `regimes` carry no phase
-  word (training, inference, forward, backward, fwd, bwd, dgrad, wgrad, prefill, decode; `maintenance/kb_lint.py` reports
+  word (training, inference, forward, backward, fwd, bwd, dgrad, wgrad, prefill, decode; `maintenance/book_lint.py` reports
   them), and an index or "Route here when" line routes by the problem, not by the phase. A measurement may still say
   what it was measured on.
 - **No unchecked claim.** Every statement is checked against source, the ISA or a GPU run before it goes in.
@@ -120,9 +120,9 @@ Front matter is YAML: quote a value that contains `: `. `flydsl` is the version 
 ## How a page gets in
 
 1. Write the page in its folder (the table above), with the front matter and sections of its kind.
-2. `python maintenance/kb_lint.py <page>` reports no error. Link the page from where an agent looks for it: a row of
+2. `python maintenance/book_lint.py <page>` reports no error. Link the page from where an agent looks for it: a row of
    `SKILL.md`'s task or symptom table, or the package's `INDEX.md`. `patterns/`, `cases/` and `pitfalls/` need no
-   link by hand: `python maintenance/kb_index.py` rebuilds their generated `INDEX.md`.
+   link by hand: `python maintenance/book_index.py` rebuilds their generated `INDEX.md`.
 3. Review, in the pull request that adds it: each claim against its source or a run, no existing page that covers
    it, `basis` set.
 
@@ -134,14 +134,14 @@ like any other edit; one run covers this skill, its language folders included
 
 ## Upkeep
 
-- **FlyDSL upgrade**: `python maintenance/kb_lint.py --stale <new version>` lists the pages checked against another
+- **FlyDSL upgrade**: `python maintenance/book_lint.py --stale <new version>` lists the pages checked against another
   version. Re-read each `language-note`
   against the new source; a `source-semantics` page is possibly stale, not wrong. Set `flydsl` once the page is
   checked. Move the links pinned to `v0.3.2` and re-check `flydsl/guides.md` against the new version.
-- **Gaps**: the `KB: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
-  up; `maintenance/kb_gaps.py` collects them) are the next pages to write. Delivered kernels, fixes and known traps
+- **Gaps**: the `Book: no-match <question>` lines that optimization rounds leave (`SKILL.md` § How to look things
+  up; `maintenance/book_gaps.py` collects them) are the next pages to write. Delivered kernels, fixes and known traps
   without a `cases/` or `pitfalls/` page are the others: each month and after a batch of kernels merges,
-  `maintenance/kb_reconcile.py` lists the FlyDSL kernels on main that no case names.
+  `maintenance/book_reconcile.py` lists the FlyDSL kernels on main that no case names.
 - **Size**: each `SKILL.md`, this skill's and a language folder's, stays at most 150 lines and 12,000 bytes,
   because the optimization loop puts both into every round's prompt; a page over 600 lines is split.
 
@@ -149,18 +149,18 @@ like any other edit; one run covers this skill, its language folders included
 
 | Command | Does |
 |---|---|
-| `python maintenance/kb_lint.py [page ...]` | checks front matter, sections, marks and evidence lines, forbidden headings, links, `§<n>` references, architecture names, duplicate levers and sizes; exit 1 on an error; `--repo-root` for a copy of the skill |
-| `python maintenance/kb_lint.py --stale <version>` | lists pages and evidence lines checked against another FlyDSL version |
-| `python maintenance/kb_index.py [--check]` | rebuilds the generated `INDEX.md` of `patterns/`, `cases/` and `pitfalls/` |
-| `python maintenance/kb_quote_check.py <sidecar.tsv>` | checks that each quote of an evidence sidecar is at the source line it names |
-| `python maintenance/kb_numbers_guard.py <page> [--rev REV]` | lists the numbers an edit changed outside `## Evidence` and code |
-| `python maintenance/kb_reanchor.py <page> [--dry-run]` | moves the `S<n> path:line` citations of a page whose lines moved |
-| `python maintenance/kb_gaps.py <campaign workspace> ...` | what forge-loop rounds opened in this skill and the questions they found no page for |
-| `python maintenance/kb_reconcile.py [--rev REV]` | the FlyDSL kernels at a revision that no case page names, and cases whose files are gone |
+| `python maintenance/book_lint.py [page ...]` | checks front matter, sections, marks and evidence lines, forbidden headings, links, `§<n>` references, architecture names, duplicate levers and sizes; exit 1 on an error; `--repo-root` for a copy of the skill |
+| `python maintenance/book_lint.py --stale <version>` | lists pages and evidence lines checked against another FlyDSL version |
+| `python maintenance/book_index.py [--check]` | rebuilds the generated `INDEX.md` of `patterns/`, `cases/` and `pitfalls/` |
+| `python maintenance/book_quote_check.py <sidecar.tsv>` | checks that each quote of an evidence sidecar is at the source line it names |
+| `python maintenance/book_numbers_guard.py <page> [--rev REV]` | lists the numbers an edit changed outside `## Evidence` and code |
+| `python maintenance/book_reanchor.py <page> [--dry-run]` | moves the `S<n> path:line` citations of a page whose lines moved |
+| `python maintenance/book_gaps.py <campaign workspace> ...` | what forge-loop rounds opened in this skill and the questions they found no page for |
+| `python maintenance/book_reconcile.py [--rev REV]` | the FlyDSL kernels at a revision that no case page names, and cases whose files are gone |
 | `python analysis/isa_diff.py <a.s> <b.s> [--stream]` | compares two `NN_final_isa.s` dumps: resources and opcode counts, registers and labels normalized |
 | `python analysis/budget.py --arch-vgpr N --agpr N --waves W [--lds B]` or `--isa <s>` | gfx950 register and LDS budget, occupancy and the register ceiling of each reachable occupancy |
 | `python analysis/hotspot_analyzer.py <dispatch_dir> --topk 15 --mode both` | the hot instructions of an ATT trace (`profile.md`) |
 | `python analysis/pmc_l2_analyzer.py <counters.csv>` | L2 and HBM efficiency from rocprofv3 PMC counters (`profile.md`) |
 
-They need Python 3.9 or later and PyYAML: without it `maintenance/kb_lint.py` and `maintenance/kb_index.py`
+They need Python 3.9 or later and PyYAML: without it `maintenance/book_lint.py` and `maintenance/book_index.py`
 misread front matter, so lint reports errors and `--check` reports stale indexes that are not there.

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Lint kb, its language folders included, against CONTRIBUTING.md.
+"""Lint the book, its language folders included, against CONTRIBUTING.md.
 
 Pages of the new kinds (technique, pattern, op, case, pitfall, language-note, topic, method) and SKILL.md are held
 to the rules: an error fails the run. Pages written before the rules (kinds language, index, reference,
 and pages without front matter) only get warnings until they are converted.
 
-    python maintenance/kb_lint.py                     # the whole skill
-    python maintenance/kb_lint.py moe/foo.md          # some pages
-    python maintenance/kb_lint.py --stale 0.3.2       # pages and evidence lines checked against another FlyDSL version
+    python maintenance/book_lint.py                     # the whole skill
+    python maintenance/book_lint.py moe/foo.md          # some pages
+    python maintenance/book_lint.py --stale 0.3.2       # pages and evidence lines checked against another FlyDSL version
 """
 
 from __future__ import annotations
@@ -191,7 +191,7 @@ class Page:
 
     @property
     def kind(self) -> str:
-        if self.path.name == "SKILL.md":  # kb's and each language folder's
+        if self.path.name == "SKILL.md":  # the book's and each language folder's
             return "entry"
         if self.path.name == "CONTRIBUTING.md":
             return "guide"
