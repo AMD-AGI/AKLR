@@ -12,6 +12,9 @@ on:
     types: [labeled, closed]
   schedule:
     - cron: '7,37 * * * *'
+  # TEMPORARY, for the branch run of #435: takes issue 438 and creates the state directory. Remove before merge.
+  pull_request:
+    paths: [.github/workflows/shepherd-foreman.lock.yml]
   workflow_dispatch:
     inputs:
       issue:
@@ -144,14 +147,16 @@ jobs:
             echo "::notice::$GITHUB_TRIGGERING_ACTOR is not a member: nothing is read"
           fi
       - name: Create the state directory
-        if: steps.actor.outputs.ok == 'true' && inputs.init
-        run: python3 -I "$SCRIPTS/state.py" --root "$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["execution"]["state_dir"])' "$POLICY")" init
+        if: steps.actor.outputs.ok == 'true' && (inputs.init || github.event_name == 'pull_request')
+        run: |
+          root=$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["execution"]["state_dir"])' "$POLICY")
+          [[ $GITHUB_EVENT_NAME == pull_request && -d $root ]] || python3 -I "$SCRIPTS/state.py" --root "$root" init
       - name: Take the dispatched issue
         # As an issues event of now: dispatching it approves its text as it stands.
-        if: steps.actor.outputs.ok == 'true' && inputs.issue != ''
+        if: steps.actor.outputs.ok == 'true' && (inputs.issue != '' || github.event_name == 'pull_request')
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          ISSUE: ${{ inputs.issue }}
+          ISSUE: ${{ inputs.issue || '438' }}
         run: |
           [[ $ISSUE =~ ^[0-9]+$ ]] || { echo '::error::issue is not a number'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
@@ -163,13 +168,13 @@ jobs:
         # From the event's own copy of the issue, as the member saw it; later edits are never read.
         id: request
         if: >-
-          steps.actor.outputs.ok == 'true' && (inputs.issue != '' ||
+          steps.actor.outputs.ok == 'true' && ((inputs.issue != '' || github.event_name == 'pull_request') ||
           github.event.action == 'labeled' && github.event.label.name == 'shepherd' ||
           github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'shepherd'))
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ACTION: ${{ github.event.action == 'closed' && 'stop' || 'freeze' }}
-          EVENT: ${{ inputs.issue != '' && format('{0}/event.json', runner.temp) || github.event_path }}
+          EVENT: ${{ (inputs.issue != '' || github.event_name == 'pull_request') && format('{0}/event.json', runner.temp) || github.event_path }}
         run: |
           code=0
           python3 -I "$SCRIPTS/request.py" "$ACTION" --config "$POLICY" --event "$EVENT" \
