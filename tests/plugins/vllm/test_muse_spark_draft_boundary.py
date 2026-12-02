@@ -66,13 +66,13 @@ class Norm:
 
 
 class Gate:
-    """vLLM's MuseSparkNormPreservingResidualConnection with its coefficients materialized; called, it answers
-    stream + branch in float32."""
+    """vLLM's MuseSparkNormPreservingResidualConnection, its coefficients materialized unless ``ready`` is
+    False; called, it answers stream + branch in float32."""
 
-    def __init__(self, value):
+    def __init__(self, value, ready=True):
         self.alpha = torch.full((HIDDEN,), float(value), dtype=FP32)
         self.beta = torch.full((HIDDEN,), float(value) + 0.5, dtype=FP32)
-        self._coefficients_ready = True
+        self._coefficients_ready = ready
         self.calls = []
 
     def __call__(self, stream, branch):
@@ -256,7 +256,7 @@ def test_a_draft_whose_boundaries_no_contract_states_is_vllms_forward(op, case):
     elif case == "plain_residual":
         layer.add_ffn = lambda stream, branch: stream + branch
     elif case == "coefficients_not_ready":
-        layer.add_attn._coefficients_ready = False
+        layer.add_attn = Gate(13, ready=False)
     elif case == "scalar_alpha":
         layer.add_attn.alpha = 1.0
     elif case == "weight_after_the_post_norm":
