@@ -307,8 +307,19 @@ jobs:
             echo "::group::Validate plugins ($PLUGINS), check aklr/plugins/aiter"
             plugins=0 ops=0
             # shellcheck disable=SC2086 # PLUGINS is a list of flags
-            python3 -m aklr validate "${flags[@]}" $PLUGINS --out "$reports/validation-report" || plugins=$?
-            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" || ops=$?
+            python3 -m aklr validate "${flags[@]}" $PLUGINS --out "$reports/validation-report" \
+              2>&1 | tee "$state/validation-report.log" || plugins=$?
+            python3 -m aklr validate "${flags[@]}" --under aklr/plugins/aiter --no-timing --out "$reports/validation-check" \
+              2>&1 | tee "$state/validation-check.log" || ops=$?
+            echo '::endgroup::'
+            # The log ends with the second validation's conclusion: repeat what failed in each.
+            failures() { # <exit code> <what was validated> <its log>
+              [[ $1 != 0 ]] || return 0
+              echo "::error::Validation of $2 failed (exit $1)"
+              grep -E '^\[[0-9:]+\] [a-z_]+: (failed|aborted|  )|^validation ' "$3" || true
+            }
+            failures "$plugins" "plugins ($PLUGINS)" "$state/validation-report.log"
+            failures "$ops" 'aklr/plugins/aiter (--no-timing)' "$state/validation-check.log"
             exit $((plugins ? plugins : ops))
           fi
       - &finish_gpu_tests
