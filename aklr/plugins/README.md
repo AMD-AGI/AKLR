@@ -141,7 +141,7 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
-## Muse Spark's sharded pooler on vLLM, a route with no op behind it
+## Muse Spark's sharded pooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
@@ -168,6 +168,16 @@ contract and no `aklr validate`: it is checked against vLLM's own projection in 
 - The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
   outputs differ by one step).
 - `AKLR_MUSE_TP_SHARD=0` turns it off.
+
+The DSpark draft's fc is sharded the same way, by the same code. On ROCm vLLM builds it as a replicated linear
+(8192 x 40960, 640 MiB of weight; its column-parallel form belongs to the specialized decode, which ROCm does not
+run), and every rank multiplies it whole once a step on the target's concatenated hidden states. The route on
+`DFlashQwen3ForCausalLM.combine_hidden_states`, as Muse Spark's drafter calls it (`_combine_hidden_states`), has
+rank r multiply rows `1024 r` to `1024 r + 1023` of the weight with vLLM's own unquantized GEMM and gathers.
+
+- Measured the same way (four distinct weights a graph): 8 rows 106 us whole against 25 sharded, 64 rows 123
+  against 30, 384 rows 231 against 67, 8192 rows (eager) 3551 against 780. Sharded from 8 rows, the smallest step.
+- Tests: `tests/plugins/vllm/test_muse_spark_draft_fc.py`. The same switch turns it off.
 
 ## Validation and tests
 

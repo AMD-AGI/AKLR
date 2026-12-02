@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.models.muse_spark._tp_shard import ENV_TP_SHARD, SHARDED_ROWS, sharded
@@ -60,6 +62,40 @@ def _torch_linear(self, layer, x, bias=None):
         x, layer.weight, bias, gemm_a16w16, lambda rows: original(_torch_linear)(self, layer, rows, bias)
     )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
+
+
+@vllm_route(
+    "vllm.models.muse_spark.common.dspark.MuseSparkDSparkForCausalLM.combine_hidden_states",
+    "vllm.model_executor.models.qwen3_dflash.DFlashQwen3ForCausalLM.combine_hidden_states",
+    versions=_VERSIONS,
+)
+def _combine_hidden_states(self, hidden_states):
+    """The DSpark draft's fc, once a step on the target's concatenated hidden states: on ROCm a replicated
+    8192 x 40960 linear every rank multiplies whole. Under TP8, from SHARDED_ROWS' rows, this rank's eighth of
+    it with vLLM's own unquantized GEMM and the TP group's all-gather (_tp_shard); any other drafter, fc or call
+    is vLLM's."""
+    model = getattr(self, "model", None)
+    fc = getattr(model, "fc", None)
+    if (
+        type(fc).__name__ != "ReplicatedLinear"
+        or not model.use_aux_hidden_state
+        or hidden_states.dim() != 2
+        or hidden_states.shape[1] != fc.weight.shape[1]
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+
+    def gemm(rows, weight, bias):
+        # vLLM's unquantized method reads only the layer's weight: the fc with this rank's rows of it
+        return fc.quant_method.apply(SimpleNamespace(weight=weight), rows, bias)
+
+    out = sharded(
+        hidden_states.to(fc.params_dtype),
+        fc.weight,
+        fc.bias,
+        gemm,
+        lambda rows: original(_combine_hidden_states)(self, rows),
+    )
+    return FallbackReason.OUT_OF_CONTRACT if out is None else out
 
 
 @vllm_route(

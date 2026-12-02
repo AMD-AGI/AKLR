@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""Muse Spark's replicated pooler under TP8, computed once across the ranks.
+"""Muse Spark's replicated projections under TP8, computed once across the ranks.
 
 vLLM gives every TP rank the whole 4096 x 8192 pooler and the same rows, so every rank computes the same
 projection. Here rank r multiplies its own eighth of the weight's rows (the output columns r * 512 .. r * 512 + 511,
 a view of vLLM's weight) and the TP group's all-gather along the columns hands every rank the whole projection: one
-eighth of the weight read and of the multiply, and one collective more.
+eighth of the weight read and of the multiply, and one collective more. The DSpark draft's fc (8192 x 40960, a
+replicated linear on ROCm, once a step) is sharded the same way.
 
 A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
 have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
@@ -32,10 +33,11 @@ __all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "sharded"]
 _LOGGER = logging.getLogger(__name__)
 ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
 _TP_SIZE = 8
-# (output columns, input columns) of a replicated projection -> the rows from which it is sharded: below, the
-# collective (5 to 6 us) costs more than the smaller multiply saves over the fastest whole kernel (MI355X x8,
-# vLLM 0.34.0, measured at every multiple of 8 rows from 64 to 136 and up to 8192)
-SHARDED_ROWS = {(4096, 8192): 72}
+# (output columns, input columns) of a replicated projection -> the rows from which it is sharded (MI355X x8, vLLM
+# 0.34.0). The pooler: below 72 rows the collective (5 to 6 us) costs more than the smaller multiply saves over the
+# fastest whole kernel (measured at every multiple of 8 rows from 64 to 136 and up to 8192). The DSpark draft's fc:
+# 640 MiB of weight whole, 80 MiB sharded; measured from 8 rows up.
+SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8}
 # (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
 # the sharded projection is vLLM's; absent until that call
 _VERDICTS: dict[tuple[int, int], bool] = {}
