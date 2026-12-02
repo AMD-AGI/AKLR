@@ -1,0 +1,23 @@
+# Temporary: which host runs the aklr-claude runner. Removed before this pull request is ready.
+name: shepherd-probe
+on:
+  push:
+    branches: [zhenhuang12/shepherd-gh-aw]
+    paths: [.github/workflows/shepherd-probe.yaml]
+permissions: {}
+jobs:
+  probe:
+    runs-on: aklr-claude
+    timeout-minutes: 5
+    steps:
+      - run: |
+          set +e
+          echo "host=$(hostname) HOME=$HOME"
+          systemctl --user is-active aklr-claude-runner.service
+          ps -o pid,lstart,cmd -C Runner.Listener | cut -c1-160
+          df -hT / /var/tmp /home/zhuang12 | cat
+          echo "--- /tmp bind"; echo probe > /tmp/shepherd-probe.txt; docker run --rm -v /tmp/shepherd-probe.txt:/p.txt alpine cat /p.txt 2>&1 | tail -1
+          mkdir -p /var/tmp/zhuang12/probe && echo probe > /var/tmp/zhuang12/probe/p.txt
+          echo "--- /var/tmp bind"; docker run --rm -v /var/tmp/zhuang12/probe:/p alpine cat /p/p.txt 2>&1 | tail -1
+          rm -rf /var/tmp/zhuang12/probe /tmp/shepherd-probe.txt
+          echo "--- dockers"; ls -l /usr/bin/docker /snap/bin/docker 2>&1; systemctl is-active docker snap.docker.dockerd 2>&1 | paste -sd' '
