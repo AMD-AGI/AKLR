@@ -76,6 +76,8 @@ MUSE_SPARK_DRAFT_BOUNDARY = OpContract(
             dtype=_FP32,
             distribution=FiniteDistribution(),
             mutable=True,
+            # of the gated sum with the post-norm rounded to either neighbour where it lies between them: the
+            # reference's check
             error_bounds=tolerance(DType.FLOAT32),
         ),
         "alpha": TensorSpec(
@@ -117,6 +119,7 @@ MUSE_SPARK_DRAFT_BOUNDARY = OpContract(
             description="The next sublayer's input.",
             shape=("n_rows", "width"),
             dtype=_BF16,
+            # against the input norm of the stream the call left: the reference's check
             error_bounds=tolerance(DType.BFLOAT16),
         )
     },

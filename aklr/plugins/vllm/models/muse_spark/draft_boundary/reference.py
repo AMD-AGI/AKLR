@@ -10,33 +10,82 @@ from aklr.core.contract.reference import OpReference
 
 __all__ = ["MuseSparkDraftBoundaryReference"]
 
+# how far two float32 engines' norms of one row may part, relative: their sums of squares are taken in
+# different orders
+_NORM_SLACK = 2.0**-16
+
 
 def _rms_norm(x, eps):
     return x * torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + eps)
 
 
+def _input_norm(stream, dtype, pre_weight, pre_eps, pre_gain):
+    return (_rms_norm(stream.to(dtype).float(), pre_eps) * (pre_weight.float() + pre_gain)).to(dtype)
+
+
+def _other_neighbour(value, rounded):
+    """The value of ``rounded``'s dtype on the other side of float32 ``value`` from ``rounded``, as a float32:
+    a step of ``rounded``'s exponent away (a half step too far just below a power of two, which the caller's
+    tie test never lets through)."""
+    step = torch.exp2(torch.floor(torch.log2(rounded.float().abs().clamp_min(torch.finfo(torch.float32).tiny))) - 7.0)
+    return rounded.float() + torch.where(value >= rounded.float(), step, -step)
+
+
 class MuseSparkDraftBoundaryReference(OpReference):
     def reference(
-        self,
-        *,
-        branch,
-        stream,
-        alpha,
-        beta,
-        pre_weight,
-        post_eps,
-        post_gain,
-        pre_eps,
-        pre_gain,
-        post_weight=None,
-        **_,
+        self, *, branch, stream, alpha, beta, pre_weight, post_eps, post_gain, pre_eps, pre_gain, post_weight=None, **_
     ):
-        """out and the stream as the call leaves it."""
+        """out and the stream as the call leaves it; and what the check reads of the call."""
         dtype = branch.dtype
         x = branch.float()
         if post_weight is not None:
             x = x * (post_weight.float() + post_gain)
-        normed = _rms_norm(x, post_eps).to(dtype).float()
-        new_stream = alpha.float() * stream.float() + beta.float() * normed
-        y = _rms_norm(new_stream.to(dtype).float(), pre_eps) * (pre_weight.float() + pre_gain)
-        return {"out": y.to(dtype), "stream": new_stream.to(stream.dtype)}
+        normed = _rms_norm(x, post_eps)
+        scaled_stream = alpha.float() * stream.float()
+        new_stream = scaled_stream + beta.float() * normed.to(dtype).float()
+        return {
+            "out": _input_norm(new_stream, dtype, pre_weight, pre_eps, pre_gain),
+            "stream": new_stream.to(stream.dtype),
+            "normed": normed,
+            "scaled_stream": scaled_stream,
+            "beta": beta.float(),
+            "pre_weight": pre_weight,
+            "pre": torch.tensor([pre_eps, pre_gain], dtype=torch.float32),
+        }
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check``, with the two roundings judged as a correct kernel may take them. Two float32
+        norms of one row part in their last bits, so where the post-norm's value lies at the middle of two
+        values of the branch's dtype, two correct kernels round it apart and add post-norms a step apart: an
+        element of the stream must be the gated sum of one of them, the nearest, or the other neighbour where
+        the value is that close to their middle. The output is then judged against the input norm of the
+        stream the kernel itself wrote, which is rounded once and so has one right answer."""
+        produced_stream, produced_out = outputs["stream"], outputs["out"]
+        failures = super().check({**outputs, "stream": expected["stream"], "out": expected["out"]}, expected, schema)
+        tensors = schema.tensors()
+        dtype = produced_out.dtype
+        normed, beta, scaled_stream = expected["normed"], expected["beta"], expected["scaled_stream"]
+        nearest = normed.to(dtype)
+        other = _other_neighbour(normed, nearest)
+        is_tie = (normed - (nearest.float() + other) / 2).abs() <= normed.abs() * _NORM_SLACK
+        bound = tensors["stream"].error_bounds[0][1]
+        is_nearest = _is_close(produced_stream, scaled_stream + beta * nearest.float(), bound)
+        is_other = _is_close(produced_stream, scaled_stream + beta * other, bound) & is_tie
+        wrong = int((~(is_nearest | is_other)).sum())
+        if wrong:
+            failures["stream"] = (
+                f"{wrong} of {produced_stream.numel()} elements are not the gated sum of the stream and the "
+                "branch's post-norm"
+            )
+        pre_eps, pre_gain = (float(v) for v in expected["pre"])
+        own = _input_norm(produced_stream, dtype, expected["pre_weight"], pre_eps, pre_gain)
+        is_passed, detail = tensors["out"].error_bounds[0][1].compare(produced_out, own)
+        if not is_passed:
+            failures["out"] = f"against the input norm of the stream the kernel wrote: {detail}"
+        return failures
+
+
+def _is_close(actual, expected, bound):
+    return torch.isclose(
+        actual.float(), expected, rtol=bound.relative_tolerance, atol=bound.absolute_tolerance, equal_nan=True
+    )
