@@ -198,7 +198,7 @@ def test_a_row_count_whose_check_fails_stays_with_vllm(op, monkeypatch):
     assert len(op.calls) == 1
 
 
-@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+@pytest.mark.parametrize("n", [1, 20, 300, 8192])
 def test_other_row_counts_are_vllms(op, n):
     assert api.front(moe(), rows(n)) is FallbackReason.NO_WORKLOAD
     assert op.asked == []
