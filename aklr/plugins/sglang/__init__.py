@@ -13,7 +13,7 @@ from aklr.core.runtime.dispatch import register_sglang_plugin
 from aklr.plugins.sglang import hook, monokernels
 
 # declares its steps around SGLang's speculative decoding
-from aklr.plugins.sglang.speculative import dspark_step_logits, dspark_verify_logits  # noqa: F401
+from aklr.plugins.sglang.speculative import dspark_step_logits, dspark_verify_logits, dsv41_glue  # noqa: F401
 
 __all__ = ["register"]
 
