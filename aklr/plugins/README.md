@@ -75,7 +75,14 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
+- `muse_spark_layer/`: Muse Spark's MXFP4 layer at TP8 on SGLang 1.0.0, one AKLR layer op a covered decoder layer;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
+
+Muse Spark (`muse_spark_layer/`), on SGLang 1.0.0 (`lmsysorg/sglang:v1.0.0-rocm10-mi35x`):
+
+- Runs: DFlash's verify steps (8 draft tokens a request) of one or two requests, TP8 with EP8, the aiter backend, an E4M3 cache of 16 keys a page. Each layer with MXFP4 experts that has a layer after it is one launch; the first and last layers (bf16 experts), prefill, the draft model and every other step run SGLang's code.
+- The kernel has no measurement yet, so AKLR serves it only with `AKLR_MIN_SPEEDUP=0`; without it start-up stops and says so.
+- Each rank keeps its TP rows of every expert, about 0.85 GB a covered layer (51 GB a rank over the 60), taken at the first verify step from the memory outside `--mem-fraction-static`.
 
 Rules:
 
