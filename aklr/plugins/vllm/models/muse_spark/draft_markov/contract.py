@@ -80,7 +80,10 @@ _SOFT_CAP = ScalarSpec(
     interval=(1.0, 1024.0),
     default=20.0,
 )
-_TRANSFORM = "x = soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap)), every step in float32"
+_TRANSFORM = (
+    "x = bf16(soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap))), every step in float32 "
+    "and the result rounded to the logits' dtype"
+)
 
 MUSE_SPARK_DRAFT_MARKOV_ROUND = OpContract(
     contract_id="muse_spark_draft_markov_round@1.0",

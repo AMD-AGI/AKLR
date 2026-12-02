@@ -101,14 +101,15 @@ def _sample_sequential(self, num_reqs, head_hidden):
 
 
 def _same_vocabulary(speculator) -> bool | None:
-    """Whether the draft's tokens are the target's: no draft-to-target map, or one that sends every token of
-    the target's vocabulary to itself (Muse Spark's released draft carries such a map: vLLM then scatters a
-    round's logits into a buffer of the same columns and adds zero to the sampled ids). A reduced or permuted
-    draft vocabulary is vLLM's. None where the map is still to be read from the device while a graph is
-    being captured."""
+    """Whether the draft samples as the rounds state it: through a draft-to-target map that sends every token
+    of the target's vocabulary to itself. Muse Spark's released draft carries such a map (all zeros): vLLM then
+    scatters a round's transformed logits into a buffer of the cache's dtype and samples from that, which is
+    the rounding the round op states. Without a map vLLM samples from the float32 logits, and a reduced or
+    permuted draft vocabulary is another op: both are vLLM's. None where the map is still to be read from the
+    device while a graph is being captured."""
     index = speculator._d2t_scatter_index
     if index is None:
-        return True
+        return False
     same = _SAME_VOCABULARY.get(id(speculator))
     if same is None:
         if torch.cuda.is_current_stream_capturing():
