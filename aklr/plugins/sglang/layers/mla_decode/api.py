@@ -65,14 +65,12 @@ def _forward_decode(
 _EMPTY_LSE = -1e30
 
 
-@sglang_route(
-    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=("0.5.22", "0.5.23"),
-)
-def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
+def dcp_target_verify(self, q, layer, k_descale, n_rows):
     """DCP target verify on aiter's cp schedule as one op call: each query row reads this rank's shard
     of its request, prefix and window, up to its own global position, which is the causal mask.
-    Returns the partial and its natural-log lse for sglang's cross-rank merge."""
+    Returns the partial and its natural-log lse for sglang's cross-rank merge. Kimi-K3's route of
+    AiterAttnBackend._forward_verify_asm_cprr calls it for every query its core did not pack; the hook
+    takes one route a target."""
     import torch
 
     if layer.logit_cap or self.page_size != 1:
