@@ -18,6 +18,12 @@ it before each launch instead (a device op, which a captured graph replays): 7.9
 rows. The first reduce of a process outside a graph capture also runs SGLang's own and stops the server if the
 two disagree: every rank makes that call, so the all-to-all it needs is whole.
 
+A Kimi-K3.1 layer multiplies the reduce's result by its output gate in the next launch (the wrapper of its
+o_proj: ``kimi_k3_mla_output_gate`` on g_proj of the layer's input). ``install`` is given those layers and notes,
+at each one's ``_dcp_project_partials`` (the argument of the reduce call), whose reduce comes next; ``reduce``
+then has the layer compute its pending gate as the wrapper would, multiplies by it in the same launch and
+leaves the wrapper none to apply. ``SGLANG_AMD_MONO_K31_DCP_GATE=0`` leaves the gate to SGLang's launch.
+
 ``SGLANG_AMD_MONO_K31_DCP_COMBINE=0`` leaves SGLang's reduce in place; ``SGLANG_AMD_MONO_K31_DCP_ROWS`` is the
 widest step served (384 rows; a wider one is SGLang's).
 """
@@ -28,13 +34,18 @@ import torch
 
 # The SGLang names this module reads.
 SGLANG_READS = {
-    "srt/models/deepseek_common/attention_forward_methods/forward_mla_rocm.py": ("dcp_a2a_lse_reduce",),
+    "srt/models/deepseek_common/attention_forward_methods/forward_mla_rocm.py": (
+        "dcp_a2a_lse_reduce",
+        "_dcp_project_partials",
+    ),
+    "srt/models/kimi_k3.py": ("_gate_hidden_states", "_gate_pending_stream", "_compute_output_gate"),
     "srt/runtime_context.py": ("get_parallel",),
 }
 
 ENV = "SGLANG_AMD_MONO_K31_DCP_COMBINE"
 ROWS_ENV = "SGLANG_AMD_MONO_K31_DCP_ROWS"
 ADVANCE_ENV = "SGLANG_AMD_MONO_K31_DCP_ADVANCE"
+GATE_ENV = "SGLANG_AMD_MONO_K31_DCP_GATE"
 # the worst head's relative L2 distance to SGLang's reduce at the first call: both round to bf16 once, from
 # f32 sums in rank order
 CHECK_REL = 0.01
@@ -47,10 +58,47 @@ def say(msg):
         print(f"[k31 dcp] {msg}", flush=True)
 
 
-def install(heads: int, deadline_s: float) -> bool:
+def _note(attn, pending) -> None:
+    """Have ``attn``'s ``_dcp_project_partials`` leave the layer in ``pending`` before it projects: SGLang calls
+    it as the argument of the layer's reduce."""
+    project = attn._dcp_project_partials
+
+    def noted(attn_output):
+        pending[0] = attn
+        return project(attn_output)
+
+    attn._dcp_project_partials = noted
+
+
+def _pending_gate(attn, rows: int, width: int):
+    """The output gate ``attn``'s o_proj wrapper is about to apply to a [rows, width] bf16 reduce, computed as
+    the wrapper computes it and taken from the wrapper; None where there is none pending, or it is not a dense
+    bf16 g_proj of ``rows`` inputs on this stream."""
+    hidden = getattr(attn, "_gate_hidden_states", None)
+    if (
+        hidden is None
+        or not getattr(attn, "use_output_gate", False)
+        or attn._gate_pending_stream is not None
+        or hidden.shape[0] != rows
+        or attn.g_proj.weight.shape[0] != width
+        or attn.g_proj.weight.dtype != torch.bfloat16
+        or attn.o_proj.weight.dtype != torch.bfloat16
+    ):
+        return None
+    gate = attn._compute_output_gate(hidden)
+    if tuple(gate.shape) != (rows, width) or gate.dtype != torch.bfloat16 or not gate.is_contiguous():
+        raise RuntimeError(
+            f"k31 dcp combine: the output gate is {tuple(gate.shape)} {gate.dtype}, not a dense "
+            f"({rows}, {width}) bf16; {GATE_ENV}=0 leaves it to SGLang"
+        )
+    attn._gate_hidden_states = None
+    return gate
+
+
+def install(heads: int, deadline_s: float, layers=()) -> bool:
     """Put the one-launch reduce under ``forward_mla_rocm.dcp_a2a_lse_reduce``; False where it does not apply
-    (no DCP at this TP size, another comm backend, the switch off). Collective: every rank, in the same
-    order."""
+    (no DCP at this TP size, another comm backend, the switch off). ``layers``: the attention modules whose
+    output gate the reduce may take. Collective: every rank, in the same order."""
     from sglang.srt.models.deepseek_common.attention_forward_methods import forward_mla_rocm as forward
     from sglang.srt.runtime_context import get_parallel
 
@@ -91,6 +139,11 @@ def install(heads: int, deadline_s: float) -> bool:
     step = epoch[:1]
     local = heads // dcp_combine.TP
     checked = []
+    # the layer whose _dcp_project_partials ran last: its reduce is the next call
+    pending = [None]
+    if os.environ.get(GATE_ENV, "1") == "1":
+        for attn in layers:
+            _note(attn, pending)
 
     def serves(partials, lse, cp_group, comm_backend):
         return (
@@ -109,6 +162,7 @@ def install(heads: int, deadline_s: float) -> bool:
     def reduce(
         cp_attn_out, cp_attn_lse, cp_group, is_lse_base_on_e=True, cuda_graph_buffers=None, comm_backend="a2a"
     ):
+        attn, pending[0] = pending[0], None
         if not serves(cp_attn_out, cp_attn_lse, cp_group, comm_backend):
             return sglang_reduce(
                 cp_attn_out,
@@ -120,9 +174,10 @@ def install(heads: int, deadline_s: float) -> bool:
             )
         rows = cp_attn_out.shape[0]
         out = cp_attn_out.new_empty((rows, local, dcp_combine.HEAD_DIM))
+        gate = None if attn is None else _pending_gate(attn, rows, local * dcp_combine.HEAD_DIM)
         if not advance:
             step.add_(1)
-        dcp_combine.standalone(mmax, heads, 1, bool(is_lse_base_on_e), advance)(
+        dcp_combine.standalone(mmax, heads, 1, bool(is_lse_base_on_e), advance, gate is not None)(
             cp_attn_out.data_ptr(),
             cp_attn_lse.data_ptr(),
             out.data_ptr(),
@@ -135,6 +190,7 @@ def install(heads: int, deadline_s: float) -> bool:
             cp_attn_out.stride(1) * 2,
             cp_attn_lse.stride(0) * 4,
             cp_attn_lse.stride(1) * 4,
+            0 if gate is None else gate.data_ptr(),
             stream=torch.cuda.current_stream(),
         )
         if not checked and not torch.cuda.is_current_stream_capturing():
@@ -146,10 +202,16 @@ def install(heads: int, deadline_s: float) -> bool:
                 is_lse_base_on_e=is_lse_base_on_e,
                 cuda_graph_buffers=cuda_graph_buffers,
                 comm_backend=comm_backend,
-            ).float()
-            mine = out.float()
+            )
+            if gate is not None:
+                # the wrapper's own fallback: both factors bf16, the product rounded once
+                theirs = theirs * torch.sigmoid(gate).view_as(theirs)
+            theirs, mine = theirs.float(), out.float()
             rel = ((mine - theirs).norm(dim=-1) / theirs.norm(dim=-1).clamp(min=1e-6)).max().item()
-            say(f"first reduce: {rows} rows, worst head rel_l2 to SGLang's {rel:.2e}")
+            say(
+                f"first reduce: {rows} rows{', the output gate in the launch' if gate is not None else ''}, "
+                f"worst head rel_l2 to SGLang's {rel:.2e}"
+            )
             if not rel < CHECK_REL:
                 raise RuntimeError(
                     f"k31 dcp combine: rank {rank}'s first reduce is {rel:.2e} from SGLang's "
@@ -161,8 +223,10 @@ def install(heads: int, deadline_s: float) -> bool:
     reduce._k31_keep = (peers, epoch)
     forward.dcp_a2a_lse_reduce = reduce
     size = peers.bytes.numel() >> 20
+    gated = len(layers) if os.environ.get(GATE_ENV, "1") == "1" else 0
     say(
         f"the DSA layers' DCP reduce is one launch up to {mmax} rows ({heads} heads, peer buffer {size} MiB, "
-        f"the epoch bumped by {'the launch' if advance else 'the host'})"
+        f"the epoch bumped by {'the launch' if advance else 'the host'}"
+        f"{f', the output gate of {gated} layers in it' if gated else ''})"
     )
     return True

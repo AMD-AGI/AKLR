@@ -17,6 +17,10 @@ a NaN or +inf LSE (a shard with no key for the head) taken as -inf, in f32 in ra
 
 The layout is the widest step's (``mmax`` rows) and the row count a run-time argument, so one build serves
 every batch size; the regions are double-buffered by the launch parity as ``coll``'s are.
+
+``gated``: the owner multiplies its result by the layer's output gate before the store, as SGLang's
+``kimi_k3_mla_output_gate`` does on the reduce's output (the launch after it in a Kimi-K3.1 DSA layer):
+``bf16(bf16(reduced) * bf16(sigmoid(gate)))``, ``gate`` [m, heads / TP * 128] bf16 dense.
 """
 
 import flydsl.compiler as flyc
@@ -31,6 +35,7 @@ from aklr.plugins.sglang.monokernels.common.kept import kept
 from aklr.plugins.sglang.monokernels.common.ops import (
     bf2_f32,
     bf16_pair,
+    bf16_round,
     hw_exp,
     hw_exp2,
     hw_rcp,
@@ -48,6 +53,7 @@ TP = coll.TP
 HEAD_DIM = 128
 _NEG_INF = float("-inf")
 _POS_INF = float("inf")
+_LOG2E = 1.4426950408889634
 
 
 def layout(mmax, heads):
@@ -75,14 +81,15 @@ def _lse(word):
 _BUILDS: dict = {}
 
 
-def standalone(mmax, heads, launches, base_e=True, advance=False):
+def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
     """The launch for steps of up to ``mmax`` rows, ``launches`` of it a step (slot 0 ..): ``v`` and ``lse``
     by their byte strides a row and a head, ``out`` [m, heads / TP * 128] bf16 dense. ``advance``: the launch
     moves the epoch on itself (``common/epoch``: every CTA marks the epoch it read, CTA 0 bumps it once all
     have), for a caller with no step to bump it in: ``launches`` 1, slot 0, an epoch buffer of
-    ``guard.GUARD_WORDS + BLOCKS`` words."""
+    ``guard.GUARD_WORDS + BLOCKS`` words. ``gated``: ``out`` is the result times the sigmoid of ``gate`` (the
+    launch's last argument, as dense as ``out``; unread otherwise)."""
     keyed = key_tuple(locals(), SOURCES)
-    key = (mmax, heads, launches, base_e, advance)
+    key = (mmax, heads, launches, base_e, advance, gated)
     assert not advance or launches == 1
     if key in _BUILDS:
         return _BUILDS[key]
@@ -94,7 +101,7 @@ def standalone(mmax, heads, launches, base_e=True, advance=False):
     fo = 2 * half
     grp = BLOCKS // TP
 
-    name = f"k31_dcp_combine_m{mmax}_h{heads}_l{launches}_e{int(base_e)}_a{int(advance)}"
+    name = f"k31_dcp_combine_m{mmax}_h{heads}_l{launches}_e{int(base_e)}_a{int(advance)}_g{int(gated)}"
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def combine_kernel(
@@ -110,6 +117,7 @@ def standalone(mmax, heads, launches, base_e=True, advance=False):
         v_head: Int32,
         lse_row: Int32,
         lse_head: Int32,
+        gate: Int64,
     ):
         own = load_ptr64(peers, rank)
         with guard.scope(guard.Guard(epoch, own=own, peers=peers, rank=rank, npes=TP, flags_offset=fo)):
@@ -139,6 +147,7 @@ def standalone(mmax, heads, launches, base_e=True, advance=False):
                     c["put_words"](dst_ls, rank * mmax * hpr + row * hpr + hl, [ld_i32(lse, at // 4)])
             # the owner: each unit's TP partials and its head's TP LSE, in rank order
             r_out = rsrc(out)
+            r_gate = rsrc(gate)
             for it in range(bid * THREADS + tid, mmax * q4, BLOCKS * THREADS):
                 row, q = it // q4, it % q4
                 if fx.Int32(row) < m:
@@ -165,9 +174,21 @@ def standalone(mmax, heads, launches, base_e=True, advance=False):
                         vals = [x for word in got_v[src] for x in bf2_f32(word)]
                         acc = [a + x * weight for a, x in zip(acc, vals)]
                     inv = hw_rcp(fx.max(total, fx.Float32(1.0)))
+                    vals = [a * inv for a in acc]
+                    if const_expr(gated):
+                        # SGLang's output gate on the reduce's bf16 result, the sigmoid rounded to bf16 first
+                        pair = fx.Vector(
+                            bo.buffer_load(r_gate, (row * sl + 4 * q) // 2, vec_width=2, dtype=T.i32)
+                        )
+                        logits = [x for word in (pair[0], pair[1]) for x in bf2_f32(fx.Int32(word))]
+                        vals = [
+                            bf16_round(x)
+                            * bf16_round(fx.Float32(1.0) / (fx.Float32(1.0) + hw_exp2(g * -_LOG2E)))
+                            for x, g in zip(vals, logits)
+                        ]
                     words = [
-                        bf16_pair(acc[0] * inv, acc[1] * inv).bitcast(fx.Int32),
-                        bf16_pair(acc[2] * inv, acc[3] * inv).bitcast(fx.Int32),
+                        bf16_pair(vals[0], vals[1]).bitcast(fx.Int32),
+                        bf16_pair(vals[2], vals[3]).bitcast(fx.Int32),
                     ]
                     bo.buffer_store(fx.Vector.from_elements(words, fx.Int32), r_out, (row * sl + 4 * q) // 2)
             if const_expr(advance):
@@ -187,10 +208,11 @@ def standalone(mmax, heads, launches, base_e=True, advance=False):
         v_head: Int32,
         lse_row: Int32,
         lse_head: Int32,
+        gate: Int64,
         stream: fx.Stream = fx.Stream(None),
     ):  # noqa: B008
         _ = keyed
-        combine_kernel(v, lse, out, peers, rank, epoch, slot, m, v_row, v_head, lse_row, lse_head).launch(
+        combine_kernel(v, lse, out, peers, rank, epoch, slot, m, v_row, v_head, lse_row, lse_head, gate).launch(
             grid=(BLOCKS,), block=(THREADS,), stream=stream
         )
 

@@ -134,13 +134,14 @@ def _dcp_reduce(model, ctx) -> None:
     from aklr.plugins.sglang.monokernels.kimi_k31 import dcp_glue
 
     # the MLA layers by the replica attribute they carry: SGLang gathers the replicas themselves after this build
-    heads = {
-        layer.self_attn.num_local_heads * layer.self_attn.dcp_size
+    layers = [
+        layer.self_attn
         for layer in k3._backbone(model).layers
         if hasattr(layer.self_attn, "w_vc_qrep") and getattr(layer.self_attn, "dcp_size", 1) > 1
-    }
+    ]
+    heads = {attn.num_local_heads * attn.dcp_size for attn in layers}
     if len(heads) == 1:
-        dcp_glue.install(heads.pop(), ctx.deadline_s)
+        dcp_glue.install(heads.pop(), ctx.deadline_s, layers)
     else:
         dcp_glue.say(f"SGLang's reduce kept: the MLA layers' head counts under DCP are {sorted(heads)}")
 
