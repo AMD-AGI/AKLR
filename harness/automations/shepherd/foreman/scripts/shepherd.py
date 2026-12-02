@@ -732,8 +732,9 @@ class Shepherd:
         for batch in record["batches"]:
             for campaign in batch["campaigns"]:
                 target = campaign["spec"]["target"]
-                name = target["schema"].split("/")[-2] + (" (some Points)" if target.get("points") else "")
-                seen.add(target["schema"])
+                points = target.get("points")
+                name = target["schema"].split("/")[-2] + (f" ({len(points)} Points)" if points else "")
+                seen.add(target["schema"].split("/")[-2])
                 if campaign.get("outcome"):
                     state = campaign["outcome"]
                 elif campaign.get("proposed"):
@@ -741,11 +742,7 @@ class Shepherd:
                 elif campaign.get("stage"):
                     state = f"returned ({campaign['stage']})"
                 else:
-                    state = (
-                        "running"
-                        if batch.get("started_at")
-                        else f"waiting for a node ({batch.get('phase', 'submitted')})"
-                    )
+                    state = "running" if batch.get("started_at") else "waiting for a node"
                 pull = ""
                 if campaign.get("pr"):
                     draft = ", draft" if campaign.get("pr_draft") else ""
@@ -754,7 +751,8 @@ class Shepherd:
                 rows.append(f"| `{name}` | {campaign['id']} | {state} | {pull} | {summary} |")
         for item in (record["plan"] or {}).get("items", []):
             target = clipped(str(item.get("target", "")), 200)
-            if target and target not in seen and not any(target in row for row in rows):
+            # A target that has a campaign is its row already, however the playbook words it.
+            if target and not any(name in target for name in seen):
                 note = clipped(str(item.get("note", "")), 300).replace("|", "\\|").replace("\n", " ")
                 rows.append(
                     f"| `{target.split('/')[-2] if '/' in target else target}` | | {clipped(str(item.get('state', '')), 40)} | | {note} |"
@@ -763,6 +761,8 @@ class Shepherd:
             lines += ["", "| Target | Campaign | State | PR | Result |", "|---|---|---|---|---|", *rows]
         minutes = 0
         for batch in record["batches"]:
+            if not batch.get("started_at") and not batch.get("ended_at") and batch.get("phase"):
+                lines += ["", f"`{batch['name']}` waits for a node. SaFE says: {batch['phase']}"]
             if batch.get("started_at"):
                 end = datetime.fromisoformat(batch["deleted_at"]) if batch.get("deleted_at") else now()
                 minutes += (end - datetime.fromisoformat(batch["started_at"])).total_seconds() / 60

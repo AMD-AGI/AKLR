@@ -179,7 +179,7 @@ def test_dispatch_submits_the_registered_worker_with_the_specs_as_data(shepherd)
     shepherd.run("observe")
     assert shepherd.inbox()["requests"] == []
     shepherd.run("progress")
-    assert any("waiting for a node (Pending)" in part for call in shepherd.calls for part in call)
+    assert any("waits for a node. SaFE says: Pending" in part for call in shepherd.calls for part in call)
 
 
 @pytest.mark.parametrize(
