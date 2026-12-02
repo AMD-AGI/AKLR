@@ -260,10 +260,11 @@ MUSE_SPARK_DRAFT_MARKOV_FINISH = OpContract(
                 "request with a slot are written, every other row is left as it is."
             ),
             shape=("n_slots", "n_rounds", "vocab"),
-            dtype=_FP32,
+            # the dtype of the model's head, as vLLM's DraftLogitsCache keeps them
+            dtype=_BF16,
             distribution=FiniteDistribution(),
             mutable=True,
-            error_bounds=tolerance(DType.FLOAT32),
+            error_bounds=tolerance(DType.BFLOAT16),
         ),
         "picked": TensorSpec(
             description="Each request's tokens of the rounds before the last; its last column is not read.",

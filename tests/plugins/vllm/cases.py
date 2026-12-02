@@ -112,7 +112,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "biased": "bfloat16",
             "slots": "int64",
             "candidates": "float32",
-            "cache": "float32",
+            "cache": "bfloat16",
             "picked": "int64",
             "out": "int64",
         },
