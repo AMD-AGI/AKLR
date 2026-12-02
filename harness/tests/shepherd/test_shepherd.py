@@ -175,9 +175,11 @@ def test_dispatch_submits_the_registered_worker_with_the_specs_as_data(shepherd)
     assert job["env"]["MAIN_SHA"] == MAIN and job["env"]["ANTHROPIC_API_KEY"] == "model-key"
     record = shepherd.record()
     assert (record["status"], record["todo"], record["playbook"]) == ("running", [], PLAYBOOK)
-    # Nothing to do while it runs: the agent is not started.
+    # Nothing to do while it runs: the agent is not started. The comment says what SaFE says of it.
     shepherd.run("observe")
     assert shepherd.inbox()["requests"] == []
+    shepherd.run("progress")
+    assert any("waiting for a node (Pending)" in part for call in shepherd.calls for part in call)
 
 
 @pytest.mark.parametrize(
