@@ -159,6 +159,35 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # Muse Spark's MoE block shrunk, a one-rank group that holds every expert, as vLLM holds them for aiter
+    PointSpec(
+        contract_id="muse_spark_moe_block@1.0",
+        axes={
+            "n_tokens": 4,
+            "hidden_size": 256,
+            "model_dim": 2048,
+            "n_experts": 4,
+            "inter_dim": 256,
+            "global_experts": 5,
+        },
+        dtypes={
+            "x": "bfloat16",
+            "router_weight": "float32",
+            "expert_bias": "float32",
+            "pool_weight": "bfloat16",
+            "pre_norm_weight": "bfloat16",
+            "expert_mask": "int32",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "post_norm_weight": "bfloat16",
+            "up_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"tp_size": 1, "topk": 2},
+        layout_variant_name="shuffled_16x16",
+    ),
     # Kimi-K3's KDA speculative decode shrunk to two heads: two sequences of three tokens (the one after the accepted
     # token, two drafts)
     PointSpec(

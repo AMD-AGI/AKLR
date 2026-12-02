@@ -42,6 +42,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark.moe_block import api as moe_block
 from aklr.plugins.vllm.models.muse_spark.moe_front import api as moe_front
 from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE_TAIL
 
@@ -144,6 +145,10 @@ def _forward(self, hidden_states):
     """Muse Spark's MoE block of a step its fused ops may serve: the front op (``moe_front``) or vLLM's router and
     pooler, vLLM's experts as they are, then the finalize, the all-reduce and the unpooler as one op call. Returns
     what vLLM's forward does, the MoE's output [n, hidden], the same on every rank."""
+    # the whole MoE as one launch where the block op serves the step; else the scope's own path, untouched
+    out = moe_block.block(self, hidden_states)
+    if not isinstance(out, FallbackReason):
+        return out
     n = hidden_states.shape[0]
     tail_rows, front_rows = n in committed_rows(), n in moe_front.committed_rows()
     if not (tail_rows or front_rows):

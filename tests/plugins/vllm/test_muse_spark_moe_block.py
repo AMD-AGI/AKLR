@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Muse Spark's MoE block on vLLM: ``block``, which the MoE scope calls first, in place of ``MuseSparkMoE.forward``'s
+body; and the scope's own path for whatever ``block`` declines."""
+
+import itertools
+import sys
+import types
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+import aklr.plugins.vllm as plugin
+from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.muse_spark.moe_block import api
+from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
+
+DECLARED = {declared.callee: declared.route for declared in hook.routes()}
+SCOPE = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkMoE.forward"]
+
+TP, HIDDEN, POOLED, EXPERTS, LOCAL, TOPK = 8, 8192, 4096, 256, 32, 8
+BF16 = torch.bfloat16
+SERIAL = itertools.count(1)
+
+
+class Op:
+    """The op as ``block`` sees it: its calls, what its dispatcher answers, its out; served by a kernel in a package
+    of its own."""
+
+    def __init__(self):
+        self.calls, self.asked, self.reason = [], [], None
+        self.package = f"tests_muse_spark_moe_block_kernel_{next(SERIAL)}"
+        self.out = None
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return torch.ones(args[0].shape[0], HIDDEN, dtype=BF16) if self.out is None else self.out
+
+    def serving(self, *args, **kwargs):
+        self.asked.append((args, kwargs))
+        if self.reason is not None:
+            return self.reason
+        return SimpleNamespace(misc={"module_name": f"{self.package}.kernel"})
+
+
+class Moe(SimpleNamespace):
+    """vLLM's MuseSparkMoE as ``block`` and the scope read it; its own path answers ones, as the op does."""
+
+    def _router_logits(self, hidden_states):
+        self.ran.append("router")
+        return torch.zeros(hidden_states.shape[0], EXPERTS)
+
+    def _pool(self, hidden_states):
+        self.ran.append("pool")
+        return torch.zeros(hidden_states.shape[0], POOLED, dtype=BF16)
+
+
+def moe(**changes):
+    """A layer with MXFP4 experts under expert parallelism, as vLLM 0.34 builds Muse Spark's layers 1 to 60."""
+    quant = SimpleNamespace(
+        use_mxfp4_w4a4=True,
+        w1_bias=None,
+        w2_bias=None,
+        w1_scale=torch.zeros(LOCAL, 4, 2, dtype=torch.uint8),
+        w2_scale=torch.zeros(LOCAL, 4, 2, dtype=torch.uint8),
+    )
+    routed = SimpleNamespace(
+        quant_method=SimpleNamespace(moe_quant_config=quant),
+        moe_config=SimpleNamespace(
+            hidden_dim_unpadded=POOLED,
+            intermediate_size_per_partition=4096,
+            intermediate_size_per_partition_unpadded=4096,
+            intermediate_pad=0,
+        ),
+        activation=SimpleNamespace(name="SILU"),
+        use_ep=True,
+        expert_mask=torch.zeros(EXPERTS + 1, dtype=torch.int32),
+        w13_weight=torch.zeros(LOCAL, 4, 2, dtype=torch.uint8),
+        w2_weight=torch.zeros(LOCAL, 4, 2, dtype=torch.uint8),
+    )
+
+    def norm(before):
+        return SimpleNamespace(
+            weight=torch.ones(POOLED, dtype=BF16),
+            has_weight=True,
+            variance_epsilon=1e-8 if before else 1e-5,
+            fused_gain_center=1.0,
+            applies_weight_before_norm=before,
+        )
+
+    layer = Moe(
+        ran=[],
+        top_k=TOPK,
+        is_sequence_parallel=False,
+        _experts_take_expanded_input=True,
+        router=SimpleNamespace(weight=torch.zeros(EXPERTS, 16)),
+        expert_bias=torch.zeros(EXPERTS),
+        pre_expert_norm=norm(False),
+        post_expert_norm=norm(True),
+        moe_router=SimpleNamespace(
+            router_output_multiplier=None,
+            router_score_normalization="sigmoid",
+            router_score_division_eps=1e-15,
+            route_scale=1.0,
+        ),
+    )
+
+    def linear(name, width):
+        def call(x):
+            layer.ran.append(name)
+            return torch.ones(x.shape[0], width, dtype=BF16), None
+
+        call.weight = torch.zeros(width, 16, dtype=BF16)
+        return call
+
+    def experts(hidden_states, router_logits):
+        layer.ran.append("experts")
+        return torch.zeros(hidden_states.shape[0], POOLED, dtype=BF16)
+
+    experts.routed_experts, experts.routed_scaling_factor = routed, 1.0
+    layer.pooler, layer.unpooler, layer.experts = (
+        linear("pooler", POOLED),
+        linear("unpooler", HIDDEN),
+        experts,
+    )
+    for path, value in changes.items():
+        target, *rest = path.split(".")
+        holder = layer
+        for name in [target, *rest][:-1]:
+            holder = getattr(holder, name)
+        setattr(holder, path.rsplit(".", 1)[-1], value)
+    return layer
+
+
+@pytest.fixture
+def op(monkeypatch):
+    """The op, serving 8 and 16 rows; vLLM's TP group (TP 8, no CPU group) and one pipeline stage; no graph being
+    captured; the op's memory of earlier calls cleared; no step watch."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    fake = Op()
+    fake.setups = []
+    distributed = types.ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None)
+    distributed.get_pp_group = lambda: SimpleNamespace(world_size=1)
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+
+    def setup(cpu_group, rank, world, device):
+        fake.setups.append((rank, world, device))
+        return SimpleNamespace(cpu_group=cpu_group, hip=None, failed_word=0, peer_table=torch.zeros(1))
+
+    runtime = types.ModuleType(f"{fake.package}.runtime")
+    runtime.setup = setup
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
+    monkeypatch.setattr(api, "muse_spark_moe_block", fake)
+    monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    api.forget()
+    return fake
+
+
+def rows(n=8):
+    return torch.zeros(n, HIDDEN, dtype=BF16)
+
+
+def test_the_contract_states_vllms_block():
+    assert MUSE_SPARK_MOE_BLOCK.ranks == "tp_size"
+    assert set(MUSE_SPARK_MOE_BLOCK.outputs) == {"out"}
+    shared = {name for name, spec in MUSE_SPARK_MOE_BLOCK.inputs.items() if getattr(spec, "shared", False)}
+    # what every rank holds alike; its experts and their mask are its own
+    assert shared == {
+        "x", "router_weight", "expert_bias", "pool_weight", "pre_norm_weight", "post_norm_weight", "up_weight"
+    }  # fmt: skip
+
+
+def test_a_served_block_hands_vllms_operands_over(op):
+    """vLLM's own tensors, in place; the layer's scalars; the group set up once and watched; vLLM's path run once,
+    for the first call's check."""
+    layer, x = moe(), rows()
+    out = api.block(layer, x)
+    assert out.shape == (8, HIDDEN)
+    (args, kwargs), *_ = op.calls
+    routed = layer.experts.routed_experts
+    quant = routed.quant_method.moe_quant_config
+    expected = (x, layer.router.weight, layer.expert_bias, layer.pooler.weight, layer.pre_expert_norm.weight,
+                routed.expert_mask, routed.w13_weight, quant.w1_scale, routed.w2_weight, quant.w2_scale,
+                layer.post_expert_norm.weight, layer.unpooler.weight)  # fmt: skip
+    assert len(args) == len(expected) and all(a is b for a, b in zip(args, expected))
+    assert kwargs == {
+        "tp_size": TP, "topk": TOPK, "division_eps": 1e-15, "route_scale": 1.0, "pre_eps": 1e-5,
+        "pre_gain_center": 1.0, "post_eps": 1e-8, "post_gain_center": 1.0,
+    }  # fmt: skip
+    assert op.setups == [(0, TP, x.device)] and len(plugin.AFTER_STEP) == 1
+    assert layer.ran == ["router", "pool", "experts", "unpooler"]
+    # the next step of the row count: the op alone, nothing agreed again
+    layer.ran.clear()
+    api.block(layer, x)
+    assert layer.ran == [] and len(op.calls) == 2 and len(op.asked) == 1 and len(op.setups) == 1
+
+
+def test_other_row_counts_are_declined_before_anything(op):
+    layer = moe()
+    assert api.block(layer, rows(24)) is FallbackReason.NO_WORKLOAD
+    assert not op.asked and not op.calls and not op.setups and layer.ran == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"is_sequence_parallel": True},
+        {"unpooler": None},
+        {"_experts_take_expanded_input": False},
+        {"experts.routed_scaling_factor": 2.0},
+        {"moe_router.router_output_multiplier": 2.0},
+        {"moe_router.router_score_normalization": "softmax"},
+        {"pre_expert_norm.applies_weight_before_norm": True},
+        {"post_expert_norm.applies_weight_before_norm": False},
+        {"post_expert_norm": None},
+    ],
+)
+def test_a_layer_the_op_does_not_state_is_declined(op, change):
+    """The BF16 experts of the first and last layers, and anything else vLLM's forward would do otherwise."""
+    layer = moe(**change)
+    assert api.block(layer, rows()) is FallbackReason.OUT_OF_CONTRACT
+    assert not op.asked and not op.calls and layer.ran == []
+
+
+@pytest.mark.parametrize(
+    "path, value",
+    [
+        ("quant_method.moe_quant_config.use_mxfp4_w4a4", False),
+        ("quant_method.moe_quant_config.w1_bias", torch.zeros(1)),
+        ("activation", SimpleNamespace(name="GELU")),
+        ("use_ep", False),
+        ("expert_mask", None),
+        ("moe_config.intermediate_pad", 64),
+    ],
+)
+def test_experts_the_op_does_not_state_are_declined(op, path, value):
+    layer = moe()
+    holder = layer.experts.routed_experts
+    *parents, name = path.split(".")
+    for parent in parents:
+        holder = getattr(holder, parent)
+    setattr(holder, name, value)
+    assert api.block(layer, rows()) is FallbackReason.OUT_OF_CONTRACT
+    assert not op.asked and not op.calls
+
+
+def test_a_dispatcher_that_declines_runs_nothing(op):
+    op.reason = FallbackReason.NO_WORKLOAD
+    layer = moe()
+    assert api.block(layer, rows()) is FallbackReason.NO_WORKLOAD
+    assert not op.calls and not op.setups and layer.ran == []
+    # agreed once a key
+    assert api.block(layer, rows()) is FallbackReason.NO_WORKLOAD and len(op.asked) == 1
+
+
+def test_a_first_call_inside_a_capture_is_not_warmed(op, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert api.block(moe(), rows()) is FallbackReason.NOT_WARMED
+    assert not op.asked and not op.calls and not op.setups
+
+
+def test_a_first_call_that_differs_from_vllm_keeps_the_rows_with_vllm(op):
+    """The call returns vLLM's out, and the row count is declined from then on; another row count is checked on
+    its own."""
+    op.out = torch.full((8, HIDDEN), 3.0, dtype=BF16)
+    layer = moe()
+    out = api.block(layer, rows())
+    assert torch.equal(out, torch.ones(8, HIDDEN, dtype=BF16))
+    assert api.block(layer, rows()) is FallbackReason.INACCURATE and len(op.calls) == 1
+    op.out = None
+    assert api.block(layer, rows(16)).shape == (16, HIDDEN)
+
+
+def test_the_check_allows_what_mxfp4_activations_allow():
+    theirs = torch.randn(8, HIDDEN, generator=torch.Generator().manual_seed(0))
+    assert api._agrees(theirs.clone(), theirs)
+    # 26 dB a row passes, a missing stage (a row of zeros) and a non-finite value do not
+    assert api._agrees(theirs + 0.05 * torch.randn(8, HIDDEN), theirs)
+    wrong = theirs.clone()
+    wrong[3] = 0
+    assert not api._agrees(wrong, theirs)
+    wrong = theirs.clone()
+    wrong[0, 0] = float("nan")
+    assert not api._agrees(wrong, theirs)
+
+
+def test_the_scope_asks_the_block_first(op, monkeypatch):
+    """A step the block serves never reaches the scope's own path; a step it declines reaches it untouched."""
+    layer, x = moe(), rows()
+    out = SCOPE(layer, x)
+    assert out.shape == (8, HIDDEN) and len(op.calls) == 1
+    # the first call ran vLLM's path for its check; the second runs the op alone
+    layer.ran.clear()
+    assert SCOPE(layer, x).shape == (8, HIDDEN) and layer.ran == []
+    # declined: the scope goes on as without the block (here: no committed rows of its own either)
+    assert SCOPE(layer, rows(24)) is FallbackReason.NO_WORKLOAD
