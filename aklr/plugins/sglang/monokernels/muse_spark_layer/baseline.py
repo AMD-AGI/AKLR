@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import functools
+import importlib.util
 import struct
+from pathlib import Path
 
 from aklr.core.contract.baseline import DistOpBaseline
 
@@ -152,14 +154,11 @@ def muse_spark_layer_baseline(
     """sgl-amd-mono's Muse Spark whole-layer launch, which SGLang's ROCm images install as
     their monokernel plugin, on every rank of the group: its attention, K2, K3 and the next
     layer's K1 in one launch. The image's own copy is the one timed; an image without it, or
-    whose copy has no Muse Spark, has no baseline."""
+    whose copy has no Muse Spark, has no baseline (``MuseSparkLayerBaseline.unavailable``)."""
     import torch
 
-    try:
-        _aiter_kernel_signature()
-        from sgl_amd_mono.muse_spark.gfx950 import config
-    except ImportError as e:
-        raise NotImplementedError("the baseline needs the image's sgl-amd-mono, with its Muse Spark") from e
+    _aiter_kernel_signature()
+    from sgl_amd_mono.muse_spark.gfx950 import config
 
     # the launch is built for Muse Spark's shapes at TP8 alone
     muse = (residual.shape[1], q.shape[1], k_cache.shape[1], w13.shape[0], pooler.shape[0], w2.shape[2] * 2)
@@ -216,6 +215,16 @@ def muse_spark_layer_baseline(
 
 
 class MuseSparkLayerBaseline(DistOpBaseline):
+    def unavailable(self):
+        """sgl-amd-mono's version is the same with and without Muse Spark: the package's files tell."""
+        spec = importlib.util.find_spec("sgl_amd_mono")
+        if spec is None:
+            return "sgl-amd-mono is not installed"
+        roots = spec.submodule_search_locations or ()
+        if not any((Path(root) / "muse_spark" / "gfx950").is_dir() for root in roots):
+            return "the installed sgl-amd-mono has no Muse Spark (sgl_amd_mono.muse_spark.gfx950)"
+        return None
+
     def setup(self):
         """mori's symmetric heap over the group: the kernels' and the baseline's peer buffers
         (the partial rows and flags each rank pushes to the others) live there."""

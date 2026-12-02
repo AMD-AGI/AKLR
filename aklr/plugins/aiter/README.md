@@ -250,6 +250,11 @@ is the contract's `baseline`; every contract has exactly one:
 - Takes the kernel's call by keyword, imports the engine inside the method, returns the outputs by name (a mutable
   input it writes is read from the call), and raises `NotImplementedError` for a call the engine does not serve
   (bench: `baseline_unbound`).
+- `unavailable()` returns why the environment has nothing for the baseline to run (the engine is not installed, or its
+  copy has no code for the op), `None` by default; it reads the installed files and imports nothing. Validation then
+  checks the op's kernels against the reference, times nothing and writes nothing back, and lists the schema in the
+  report. An engine that is missing is this, not a `NotImplementedError`: that one says the schema holds a Point
+  the engine does not serve.
 - `setup()` sets up what the calls take for granted beyond their arguments, as the engine does before its first
   (mega_moe's mori heap), and `teardown()` undoes it; nothing by default.
 - `profile(fn)` times one call, the kernel's and the baseline's alike (a CUDA graph, cache flushes taken out);

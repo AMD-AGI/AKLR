@@ -73,6 +73,10 @@ class BenchValidator(Validator, name="bench"):
         for plan in plans:
             if plan.skipped is not None:
                 self.progress.write(f"skipped {plan.path}: kernel.requires: {plan.skipped}")
+            if plan.unavailable_baseline is not None:
+                self.progress.write(
+                    f"not timed {plan.path}: baseline unavailable: {plan.unavailable_baseline}"
+                )
         tasks = self.schedule.tasks(plans, self.profile)
         results: dict[str, list[WorkloadResult]] = {p.path: [] for p in plans}
         if tasks:

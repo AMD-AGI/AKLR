@@ -134,6 +134,7 @@ class SchemaVerdict:
     records: tuple[WorkloadRecord, ...]
     evaluations: dict[str, WorkloadSpec] | None
     skipped: str | None = None
+    unavailable_baseline: str | None = None
 
     @classmethod
     def judge(
@@ -189,4 +190,5 @@ class SchemaVerdict:
                 else None
             ),
             skipped=plan.skipped,
+            unavailable_baseline=plan.unavailable_baseline,
         )

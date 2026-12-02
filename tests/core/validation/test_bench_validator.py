@@ -198,6 +198,12 @@ def _codes(findings) -> list[str]:
     return [f.code for f in findings]
 
 
+def _without_a_baseline(monkeypatch: pytest.MonkeyPatch, why: str) -> None:
+    """gemm's baseline as in an environment that has nothing for it to run."""
+    baseline = OpCase.of("gemm@1.0").contract.baseline
+    monkeypatch.setattr(type(baseline), "unavailable", lambda self: why)
+
+
 class TestPlan:
     def test_a_kernel_less_schema_is_not_benched(self, repo: _Repo) -> None:
         assert repo.plans(None, repo.write(_schema(source=None), "1")) == []
@@ -351,6 +357,15 @@ class TestPlan:
         assert plan.workloads == ()
         assert plan.findings == ()
         assert plan.skipped.startswith("triton ")
+
+    def test_where_the_baseline_has_nothing_to_run_the_workloads_are_checked_against_nothing(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _without_a_baseline(monkeypatch, "the image ships no engine")
+        (plan,) = repo.plans(None, repo.write(_schema(), "2"))
+        assert (plan.findings, plan.skipped) == ((), None)
+        assert plan.unavailable_baseline == "the image ships no engine"
+        assert [w.opponent.label for w in plan.workloads] == ["nothing"]
 
     def test_untimed_the_workloads_not_recorded_failed_are_checked_against_nothing(self, repo: _Repo) -> None:
         repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
@@ -512,6 +527,23 @@ class TestVerdict:
         assert path.endswith("0000000000000002.json")
         assert why.startswith("triton ")
         assert "1 schemas skipped: kernel.requires" in report.console_lines()
+
+    @pytest.mark.parametrize(
+        ("outcome", "codes", "status"),
+        [pytest.param({}, [], "passed", id="accurate"), ("numeric_mismatch", ["numeric_mismatch"], "failed")],
+    )
+    def test_a_schema_whose_baseline_has_nothing_to_run_is_checked_listed_and_not_written_back(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch, outcome: dict | str, codes: list[str], status: str
+    ) -> None:
+        _without_a_baseline(monkeypatch, "the image ships no engine")
+        report = repo.run(_Tasks({1: outcome}), None, repo.write(_schema(), "2"))
+        assert (_codes(report.findings), report.status) == (codes, status)
+        assert (report.demotions, report.evaluations) == ((), {})
+        assert [r.versus for r in report.records] == ["nothing"]
+        ((path, why),) = report.unavailable_baselines.items()
+        assert path.endswith("0000000000000002.json")
+        assert why == "the image ships no engine"
+        assert "1 schemas checked, not timed: baseline unavailable" in report.console_lines()
 
     @pytest.mark.parametrize(
         ("outcome", "codes", "status"),

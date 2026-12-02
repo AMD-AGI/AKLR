@@ -7,6 +7,7 @@ writes it), and the all-reduce of the shared output. vLLM's TP group is set up o
 first call."""
 
 import contextlib
+import importlib.util
 import os
 import tempfile
 
@@ -42,11 +43,9 @@ def _vllm_tp(tp_size, device):
     """(vLLM's TP all-reduce, this rank's TP rank); vLLM's TP group set up over torch.distributed's ranks if none is."""
     if tp_size == 1:
         return (lambda x: x), 0
-    try:
-        from vllm.config import VllmConfig, set_current_vllm_config
-        from vllm.distributed import parallel_state as ps
-    except ImportError as e:
-        raise NotImplementedError("vLLM's tail needs vLLM") from e
+    from vllm.config import VllmConfig, set_current_vllm_config
+    from vllm.distributed import parallel_state as ps
+
     if not ps.model_parallel_is_initialized():
         if not dist.is_initialized() or dist.get_world_size() != tp_size:
             raise NotImplementedError(f"vLLM's tail needs a group of {tp_size} ranks")
@@ -64,11 +63,9 @@ def _vllm_tp(tp_size, device):
 def _vllm_norm(width, eps, device):
     key = (width, eps, device)
     if key not in _NORMS:
-        try:
-            from vllm.config import VllmConfig, set_current_vllm_config
-            from vllm.model_executor.layers.layernorm import RMSNorm
-        except ImportError as e:
-            raise NotImplementedError("vLLM's tail needs vLLM") from e
+        from vllm.config import VllmConfig, set_current_vllm_config
+        from vllm.model_executor.layers.layernorm import RMSNorm
+
         with set_current_vllm_config(VllmConfig()):
             _NORMS[key] = RMSNorm(width, eps=eps).to(device)
     return _NORMS[key]
@@ -111,6 +108,10 @@ def _captures_in_vllm_graph_capture():
 
 class KimiK3LatentMoeTailBaseline(DistOpBaseline):
     """vLLM's tail needs no setup of its own: vLLM's TP group is set up at the first call (``_vllm_tp``)."""
+
+    def unavailable(self):
+        """vLLM's tail needs vLLM."""
+        return None if importlib.util.find_spec("vllm") else "vLLM is not installed"
 
     def profile(self, fn):
         """DistOpBaseline's, its graphs captured as vLLM captures them (``_captures_in_vllm_graph_capture``); the

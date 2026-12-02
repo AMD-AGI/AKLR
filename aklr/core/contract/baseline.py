@@ -28,6 +28,14 @@ class OpBaseline(ABC):
     def teardown(self) -> None:  # noqa: B027 - optional
         """After a process's last call: undoes ``setup``."""
 
+    def unavailable(self) -> str | None:
+        """Why this environment has nothing for the baseline to run: the engine is not installed, or
+        its copy has no code for this op. None, the default, when it has. Read without importing the
+        engine or touching a GPU: validation asks while it plans, then checks such an op's kernels
+        against the reference and times nothing. A call the engine is here for and does not serve
+        raises ``NotImplementedError`` in ``baseline`` instead."""
+        return None
+
     @abstractmethod
     def baseline(self, **call: Any) -> Mapping[str, Tensor]:
         """The outputs, by name, of what the engine runs without AKLR on the kernel's call ``call``;

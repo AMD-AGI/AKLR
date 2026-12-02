@@ -26,7 +26,8 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   `validation-check-sglang-test-<attempt>` and `validation-check-vllm-test-<attempt>` (`aklr/plugins/aiter` built and checked
   in each image, no timing, no `schemas/`): `report.md` (one row per Point: verdict,
   what it was timed against, ratio, speedup and both medians; then the demotions, the schemas
-  skipped for a `kernel.requires` the image misses, and the findings), `report.json` and `schemas/`
+  skipped for a `kernel.requires` the image misses, those checked and not timed because the image has
+  nothing for their baseline to run, and the findings), `report.json` and `schemas/`
   (the schemas with the measured fields).
 - Nothing else is kept: the job deletes its GPU workload and that workload's files when it ends.
   Use the artifact. A job cancelled or timed out before its tests ended has no reports, only its
@@ -42,7 +43,9 @@ Sources: `.github/workflows/ci.yaml` (`aiter-test`, `sglang-test` and `vllm-test
   the clamp), `protocol` (its digest, with the timer's sources: results under another protocol are
   not comparable), `bars` (Entry, Retain), `evaluations` (what is written back, by schema path and
   the workload key's text, `M=4`: the workload with its `speedup`, `accuracy` and `microseconds`)
-  and `skipped_schemas` (by schema path, the `kernel.requires` this environment misses).
+  `skipped_schemas` (by schema path, the `kernel.requires` this environment misses) and
+  `unavailable_baselines` (by schema path, why the environment has nothing for the baseline to run: the
+  schema's Points are checked against the reference, `versus` `nothing`, and nothing is written back).
 - Each validator runs whatever the others report: a failed audit does not skip the bench, so one
   run can list both (`report.md`'s first line: `failed (audit), aborted (bench)`). Exit 1 when any
   validator failed, else 3 when any aborted, else 0. `skipped` means the run had no schema.
