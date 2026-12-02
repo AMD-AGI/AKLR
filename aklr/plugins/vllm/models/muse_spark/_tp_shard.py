@@ -83,8 +83,9 @@ def sharded(
     _VERDICTS[key] = agreed
     if not agreed:
         _LOGGER.warning(
-            "aklr Muse Spark pooler: the sharded projection of %d rows differs from vLLM's on some TP rank; these "
+            "aklr Muse Spark: the sharded %d x %d projection of %d rows differs from vLLM's on some TP rank; these "
             "rows stay on the whole projection",
+            *weight.shape,
             x.shape[0],
         )
         return theirs
