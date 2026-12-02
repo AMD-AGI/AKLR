@@ -223,7 +223,8 @@ jobs:
           SAFE_TIMEOUT_MINUTES: 1080
           # DeepSeek-V4.1-Flash keeps its 189 GiB engram table in host memory once per rank, past 512Gi;
           # Kimi-K3 on vLLM pins 8 x 224.875 GB (1.64 TiB) of KV offload in host memory.
-          SAFE_MEMORY: 1946Gi
+          # crusoe-hyperloom-cicd admits at most about 1945.6 GiB a node; 1946Gi is denied.
+          SAFE_MEMORY: 1900Gi
           PASS_ENV: >-
             GITHUB_RUN_ID GITHUB_SHA E2E_GROUP FRAMEWORK_ID E2E_AITER E2E_HF_HUB E2E_PLAN E2E_EXECUTION
         run: |
