@@ -233,6 +233,8 @@ class Shepherd:
             self.end(record, batch, "the batch ended")
             return bool(batch.get("deleted_at"))
         status, _ = self.safe.status(batch["name"])
+        # Shown in the progress comment: why a batch still waits is SaFE's to say.
+        batch["phase"] = clipped(" ".join(filter(None, [status["phase"], status.get("message")])), 200)
         deadline = datetime.fromisoformat(batch["submitted_at"]) + timedelta(
             minutes=batch["timeout_minutes"] + self.safe.queue_minutes + 15
         )
@@ -368,7 +370,12 @@ class Shepherd:
             self.save(record, bump=changed)
         due = [record for record in records if record["todo"]]
         self.write_inbox(main_sha, due)
-        return {"due": bool(due), "requests": {record["issue"]: record["todo"] for record in due}}
+        phases = {batch["name"]: batch.get("phase") for record in records for batch in self.live(record)}
+        return {
+            "due": bool(due),
+            "requests": {record["issue"]: record["todo"] for record in due},
+            "live": phases,
+        }
 
     def refresh(self, record):
         """The status the facts force; the rest of it is the agent's proposal or a breaker's."""
@@ -734,7 +741,11 @@ class Shepherd:
                 elif campaign.get("stage"):
                     state = f"returned ({campaign['stage']})"
                 else:
-                    state = "running" if batch.get("started_at") else "waiting for a node"
+                    state = (
+                        "running"
+                        if batch.get("started_at")
+                        else f"waiting for a node ({batch.get('phase', 'submitted')})"
+                    )
                 pull = ""
                 if campaign.get("pr"):
                     draft = ", draft" if campaign.get("pr_draft") else ""
