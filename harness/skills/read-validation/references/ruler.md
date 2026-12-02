@@ -42,10 +42,12 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   the stored `speedup` a Point needs to be served.
 - A schema is admitted when at least one Point is correct and its speedup over its opponent, to 3
   decimals, reaches Hard Entry (>=, as dispatch compares a stored one), even where its gate was Retain;
-  where nothing is timed, correctness is enough. A Point where the base holds this very kernel
-  admits from Soft Entry instead, so a kernel measured near Hard Entry does not fail
-  `no_qualifying_workload` in one run and pass in the next. Its speedup is written back as
-  measured: under 1.05 it stays in the repository and is not served.
+  where nothing is timed, correctness is enough. A Point the base holds with this very kernel, at
+  the same axes and scalars, admits from Soft Entry instead, so a kernel measured near Hard Entry
+  does not fail `no_qualifying_workload` in one run and pass in the next. A Point new to the file
+  admits from Hard Entry. Dispatch goes by the stored speedup, not this run's: one stored under
+  `AKLR_MIN_SPEEDUP` is not served on its own (an `any_size` sibling that qualifies serves their
+  shared key).
 - Soft Entry needs a base: without `--base` (CI's manual runs, and a push to main that was
   force-pushed, or whose previous run was cancelled or could not be looked up) every Point admits
   from Hard Entry.

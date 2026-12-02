@@ -105,9 +105,22 @@ class IncumbentPool:
             if self._served(base, workload) is not None
         )
 
+    @staticmethod
+    def _is_same_call(served: Workload, workload: Workload) -> bool:
+        is_same_key = WorkloadKey.from_workload(served) == WorkloadKey.from_workload(workload)
+        return is_same_key and served.scalars == workload.scalars
+
+    def holds(self, workload: Workload) -> bool:
+        for base in self.schemas.values():
+            served = self._served(base, workload)
+            if served is None or not self._is_same_call(served, workload):
+                continue
+            if base.kernel.same_kernel(self.schema.kernel) and self._runs_here(base):
+                return True
+        return False
+
     def incumbent(self, workload: Workload) -> IncumbentOpponent | None:
         own = self.schema.kernel.content_hash
-        key = WorkloadKey.from_workload(workload)
         ranked = []
         for path, base in self.schemas.items():
             served = self._served(base, workload)
@@ -117,8 +130,7 @@ class IncumbentPool:
                 continue
             if not (self._runs_here(base) and served.qualifies(self.min_speedup)):
                 continue
-            is_same_call = WorkloadKey.from_workload(served) == key and served.scalars == workload.scalars
-            speedup = served.speedup if is_same_call else None
+            speedup = served.speedup if self._is_same_call(served, workload) else None
             rank = (speedup or 0.0, base.kernel.content_hash, path)
             ranked.append((rank, IncumbentOpponent(self.baseline, path, base, speedup)))
         return max(ranked, key=lambda item: item[0], default=(None, None))[1]

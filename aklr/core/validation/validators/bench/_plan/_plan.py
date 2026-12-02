@@ -102,7 +102,7 @@ class SchemaPlan:
             threshold = (
                 Threshold.HARD_ENTRY if incumbent or (is_released and not defends) else Threshold.RETAIN
             )
-            admission = Threshold.SOFT_ENTRY if defends else Threshold.HARD_ENTRY
+            admission = Threshold.SOFT_ENTRY if pool.holds(workload) else Threshold.HARD_ENTRY
             key = WorkloadKey.from_workload(workload)
             workloads.append(
                 WorkloadPlan(key=key, opponent=opponent, threshold=threshold, admission=admission)

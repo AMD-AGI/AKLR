@@ -505,19 +505,30 @@ class TestVerdict:
         report = repo.run(_Tasks({1: _timed(1.04)}), base, path)
         assert _codes(report.findings) == ["no_qualifying_workload"]
 
+    def test_a_workload_the_change_measures_at_other_scalars_is_not_admitted_at_the_soft_entry(
+        self, repo: _Repo
+    ) -> None:
+        held = _norm_schema(1e-3, speedup=1.06)
+        path = repo.write(held, "2")
+        base = repo.commit()
+        path.write_text(_norm_schema(1e-4, speedup=1.06).schema_text(), encoding="utf-8")
+        size = next(iter(held.workloads[0].axes.values()))
+        report = repo.run(_Tasks({size: _timed(1.04)}), base, path)
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
     @pytest.mark.parametrize(
         ("outcomes", "listed", "line"),
         [
             pytest.param(
                 {1: _timed(1.04), 2: _timed(1.04)},
                 1,
-                ["1 schemas admitted at Soft Entry only: served only at a stored speedup of 1.05"],
+                ["1 schemas admitted at Soft Entry only: no workload reached Hard Entry (1.05)"],
                 id="soft",
             ),
             pytest.param(
                 {1: _timed(1.04), 2: "numeric_mismatch"},
                 1,
-                ["1 schemas admitted at Soft Entry only: served only at a stored speedup of 1.05"],
+                ["1 schemas admitted at Soft Entry only: no workload reached Hard Entry (1.05)"],
                 id="soft_and_a_demotion",
             ),
             pytest.param({1: _timed(1.04), 2: _timed(1.2)}, 0, [], id="soft_and_hard"),

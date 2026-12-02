@@ -65,7 +65,7 @@ class BenchReport(ValidatorReport, name="bench"):
         if self.soft_admissions:
             lines.append(
                 f"{len(self.soft_admissions)} schemas admitted at Soft Entry only:"
-                f" served only at a stored speedup of {self.bars[Threshold.HARD_ENTRY]}"
+                f" no workload reached Hard Entry ({self.bars[Threshold.HARD_ENTRY]})"
             )
         return lines
 
