@@ -193,8 +193,7 @@ read through the op's `contract.py`); a schema file's `inputs` and `outputs` ite
   required input such as a KV cache) lets the kernel write it in place; it is not required to, and the input shares
   no byte with another input. The outputs and the mutable inputs are the op's mutable tensors
   (`OpContract.mutable_tensors`): each is checked against the reference after a call, under its `error_bounds`;
-  every other input must be left unchanged. `shared` (only when `true`, on an input of a `ranks` contract) says every
-  rank of the group passes the same values.
+  every other input must be left unchanged.
 - `storage_shape` is the shape of the bytes the kernel receives: const axes are ints, var axes stay names or
   expressions such as `ceil_div(m, 256) * 256`. A 4-bit dtype packs two values into one stored element along the
   last dimension. For integers, call `storage_shape_of(tensor, point)` on the op's contract; from the json alone,

@@ -19,7 +19,7 @@ PLUGIN_SWITCHES = {"sglang": "AKLR_SGLANG_PLUGIN", "vllm": "AKLR_VLLM_PLUGIN"}
 # has the aiter.plugin through which AKLR serves AITER's ops.
 AITER_SOURCES = ("image", "stack")
 TP_FLAGS = ("--tp", "--tp-size", "--tensor-parallel-size", "-tp")
-WORKLOAD_INTS = ("isl", "osl", "num_prompts_per_conc")
+WORKLOAD_INTS = ("isl", "osl", "num_prompts_per_conc", "min_num_prompts")
 
 
 def positive_int(value) -> bool:
@@ -45,6 +45,8 @@ def check_workloads(workloads, path) -> None:
         ids.append(validate_id(workload.get("id"), "workload"))
         if not all(positive_int(workload.get(key)) for key in WORKLOAD_INTS):
             raise ConfigError(f"{path}: workload {ids[-1]} needs positive ints {', '.join(WORKLOAD_INTS)}")
+        if type(workload.get("seed")) is not int:
+            raise ConfigError(f"{path}: workload {ids[-1]} needs an int seed")
     if len(set(ids)) != len(ids):
         raise ConfigError(f"{path}: workload ids must be distinct")
 

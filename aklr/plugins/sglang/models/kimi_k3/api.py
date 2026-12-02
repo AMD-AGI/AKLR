@@ -8,6 +8,7 @@ import logging
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
+from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
     KIMI_K3_LATENT_MOE,
@@ -378,21 +379,24 @@ def _scale(device, value: float):
 
 @sglang_route(
     "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=_PACKED_QUERY_VERSIONS,
+    versions=("0.5.22", "0.5.23"),
 )
 def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
-    """The backend's DCP target verify on the asm cp round-robin kernel, for the query
-    _dcp_verify_core packed: float8_e4m3fn at the kernel's head count, so it goes to aiter's
-    kernel without the backend's cast and pad_heads, and the two scales are tensors made once.
-    Any other query is the backend's."""
+    """The backend's DCP target verify. The query _dcp_verify_core packed (float8_e4m3fn at the kernel's
+    head count, on the sglang of _PACKED_QUERY_VERSIONS) goes to aiter's asm cp round-robin kernel without
+    the backend's cast and pad_heads, the two scales tensors made once. Any other query is
+    mla_decode's dcp_target_verify: one op call, or the backend's where that declines."""
     import torch
+
+    if q.dtype != torch.float8_e4m3fn:
+        return dcp_target_verify(self, q, layer, k_descale, n_rows)
     from sglang.srt.layers.attention import aiter_backend
     from sglang.srt.runtime_context import get_parallel
 
     fm = self.forward_metadata
     heads = layer.tp_q_head_num
     kernel_heads = fm.cprr_kernel_heads or heads
-    if q.dtype != torch.float8_e4m3fn or tuple(q.shape) != (n_rows, kernel_heads, layer.qk_head_dim):
+    if tuple(q.shape) != (n_rows, kernel_heads, layer.qk_head_dim):
         return FallbackReason.OUT_OF_CONTRACT
     out = q.new_empty((n_rows, kernel_heads, layer.v_head_dim), dtype=self.input_dtype)
     _, lse = aiter_backend.mla_decode_fwd(

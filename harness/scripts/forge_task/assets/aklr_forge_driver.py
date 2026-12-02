@@ -296,7 +296,11 @@ def _measure_candidate(warmup: int, rounds: int) -> dict[str, float]:
     validate's bench times."""
     import torch
 
-    profile = _aklr_timer()  # imports the timer's module before the candidate's first GPU call
+    _aklr()
+    # Importing it loads AKLR's kernel tracer, which attributes graph replays only on queues created after it.
+    import aklr.core.utils.testing  # noqa: F401
+
+    profile = _aklr_timer()
     candidate = _load_candidate()
     times = {}
     for index, (case_id, call) in enumerate(_calls("cuda").items()):
