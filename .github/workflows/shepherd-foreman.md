@@ -49,14 +49,6 @@ engine:
 # .agents/skills links here; gh-aw's activation job snapshots .agents from a sparse checkout, which must hold the target.
 ambient-folders: [harness]
 
-# gh-aw's own steps call GitHub's gh, which the gate installed for the runner user; this host's /usr/bin/gh is
-# another program.
-pre-steps:
-  - name: Put GitHub's gh first on PATH
-    run: |
-      "$HOME/.local/bin/gh" --version | grep -q '^gh version'
-      echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
 permissions:
   contents: read
   issues: read
@@ -89,9 +81,6 @@ safe-outputs:
   # The detection calls the model too, which only this runner reaches.
   threat-detection:
     runs-on: aklr-claude
-    steps:
-      - name: Put GitHub's gh first on PATH
-        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
   create-pull-request:
     draft: true
     max: 8
@@ -135,10 +124,6 @@ jobs:
           mkdir -p "$bin" && export PATH="$venv/bin:$bin:$PATH"
           command -v jq > /dev/null ||
             { curl -fsSL -o "$bin/jq" https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64 && chmod +x "$bin/jq"; }
-          # Another program may be called gh (this host's /usr/bin/gh is not GitHub's).
-          gh --version 2> /dev/null | grep -q '^gh version' ||
-            curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz |
-              tar -xz -C "$bin" --strip-components=2 gh_2.63.2_linux_amd64/bin/gh
           # The helpers run `python3 -I`, which skips the user site: PyYAML goes to a venv first on PATH.
           python3 -I -c 'import yaml' 2> /dev/null || { python3 -m venv "$venv" && "$venv/bin/pip" install -q pyyaml; }
           { echo "$venv/bin"; echo "$bin"; } >> "$GITHUB_PATH"
