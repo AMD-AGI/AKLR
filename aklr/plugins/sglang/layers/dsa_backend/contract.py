@@ -13,12 +13,15 @@ from aklr.core.contract.semantics import (
     FiniteDistribution,
     IntRangeDistribution,
     PermutationDistribution,
+    SqnrBound,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
     CompareSpec,
     DeterminismLevel,
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -28,18 +31,25 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.layers.dsa_backend.baseline import (
+    DsaDcpDecodePrepBaseline,
+    DsaKvStoreFp8Baseline,
     DsaSparseMlaDecodeBaseline,
     DsaSparseMlaPrefillBaseline,
     DsaTopkTransformBaseline,
 )
 from aklr.plugins.sglang.layers.dsa_backend.reference import (
+    KV_ROW_BYTES,
     ROPE_DIM,
+    DsaDcpDecodePrepReference,
+    DsaKvStoreFp8Reference,
     DsaSparseMlaReference,
     DsaTopkTransformReference,
 )
 
 __all__ = [
     "CONTRACTS",
+    "DSA_DCP_DECODE_PREP",
+    "DSA_KV_STORE_FP8",
     "DSA_SPARSE_MLA_DECODE",
     "DSA_SPARSE_MLA_PREFILL",
     "DSA_TOPK_TRANSFORM",
@@ -235,4 +245,217 @@ DSA_TOPK_TRANSFORM = OpContract(
     baseline=DsaTopkTransformBaseline(),
 )
 
-CONTRACTS = (DSA_SPARSE_MLA_DECODE, DSA_SPARSE_MLA_PREFILL, DSA_TOPK_TRANSFORM)
+
+_BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
+
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
+
+_UINT8 = DTypeSpec(any_of=(DType.UINT8,))
+# MXFP8 q: a value one fp8 step off where the reference's log2 and the kernel's round a block's scale apart
+_DECODE_Q_BOUND = SqnrBound(min_sqnr_db=40.0)
+
+DSA_DCP_DECODE_PREP = OpContract(
+    contract_id="dsa_dcp_decode_prep@1.0",
+    description=(
+        "What a DSA sparse MLA decode or target verify under decode context parallelism runs before its attention "
+        "kernel on sglang 0.5.24's ROCm path (forward_triton_dcp_partial with sparse_mla_decode_gfx950), in one call "
+        "where sglang makes two: slots, the global top-k as KV slots (-1: none), to this rank's (slot >= 0, slot % "
+        "cp_world_size == rank) as local rows slot // cp_world_size at the front of local_slots in order, -1 after, "
+        "and lengths their count (dcp_localize_compact); q_nope to MXFP8 per 32 values, e = clamp(ceil(log2(max(amax, "
+        "1e-30) / 448)), -127, 127), q_scale e + 127, q_fp8 = fp8(x * 2^-e); q_rope repacked dense."
+    ),
+    op_type="dsa_backend",
+    axes={
+        "n_rows": axis("Query rows: tokens.", 1, 65536, is_var=True),
+        "n_heads": axis("Query heads every DCP rank attends.", 16, 128, multiple_of=16),
+        "n_queries": axis("Query heads of every row: the rows of q_nope and q_rope.", 16, 2**23, is_var=True),
+        "topk": axis("Slots per row, 2048: all the kernel takes.", 2048, 2048),
+    },
+    attrs={
+        "cp_world_size": attr(
+            "Ranks of the decode context parallel group the KV cache is sharded over by token.",
+            8,
+            1,
+            2,
+            4,
+            param_name="cp_world_size",
+            abbrev="cp",
+        ),
+    },
+    constraints=("n_queries == n_rows * n_heads",),
+    inputs={
+        "slots": TensorSpec(
+            description="Each row's global top-k as KV slots, -1 where a slot is not selected.",
+            shape=("n_rows", "topk"),
+            dtype=_INT32,
+            distribution=IntRangeDistribution(lo=-1, hi=2**24),
+        ),
+        "q_nope": TensorSpec(
+            description=(
+                "Each row's absorbed queries, 512 values a head, a head after a head: head h of row r at "
+                "r * n_heads + h (heads any distance apart: sglang's are the first columns of [nope | rope] heads)."
+            ),
+            shape=("n_queries", 1, 512),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "q_rope": TensorSpec(
+            description=f"Each row's RoPE queries, {ROPE_DIM} values a head, laid out as q_nope's.",
+            shape=("n_queries", 1, ROPE_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "rank": ScalarSpec(
+            description="This rank in the decode context parallel group.",
+            dtype=DType.INT32,
+            interval=(0, 7),
+            default=0,
+        ),
+    },
+    outputs={
+        "local_slots": TensorSpec(
+            description="This rank's slots as local rows at the front of each row, in order; -1 after.",
+            shape=("n_rows", "topk"),
+            dtype=_INT32,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        "lengths": TensorSpec(
+            description="This rank's slot count per row.",
+            shape=("n_rows",),
+            dtype=_INT32,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        "q_fp8": TensorSpec(
+            description="q_nope in fp8 at its MXFP8 block scales.",
+            shape=("n_rows", "n_heads", 512),
+            dtype=_FP8,
+            error_bounds=_DECODE_Q_BOUND,
+        ),
+        "q_scale": TensorSpec(
+            description="The MXFP8 block scales' exponents plus 127, 16 a head.",
+            shape=("n_rows", "n_heads", 16),
+            dtype=_UINT8,
+            error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
+        ),
+        "q_rope_out": TensorSpec(
+            description="q_rope packed dense.",
+            shape=("n_rows", "n_heads", ROPE_DIM),
+            dtype=_BF16,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang's: q_nope and q_rope the column halves of the absorbed [nope | rope] query heads
+            "strided_rows": LayoutVariant(
+                layouts={"q_nope": StridedRows(), "q_rope": StridedRows()},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DsaDcpDecodePrepReference(),
+    baseline=DsaDcpDecodePrepBaseline(),
+)
+
+_INT64 = DTypeSpec(any_of=(DType.INT64,))
+
+DSA_KV_STORE_FP8 = OpContract(
+    contract_id="dsa_kv_store_fp8@1.0",
+    description=(
+        "A DSA model's MLA KV-cache write in the fp8_ds_mla row format under decode context parallelism, in one call "
+        "where sglang 0.5.24 makes two (quantize_k_cache_separate, then the DCP-sharded set_mla_kv_buffer scatter): a "
+        "token's row is its k_nope per 128 values as fp8 at the scale 2^ceil(log2(max(amax / 448, 1e-4))) (Kimi-K3.1's "
+        "power-of-two tile scales), those four scales in float32, then its k_rope in bf16. A token's widened slot s is "
+        "rank s % cp_world_size's, at row s // cp_world_size of kv_buffer: this rank's tokens' rows are stored there; "
+        "slot 0 (sglang's graph padding) and the other ranks' tokens write nothing."
+    ),
+    op_type="dsa_backend",
+    axes={
+        "n_tokens": axis("Tokens in this call, padding rows included.", 1, 65536, is_var=True),
+        "n_slots": axis("Rows of this rank's KV buffer.", 1, 2**26, is_var=True, any_size=True),
+    },
+    attrs={
+        "cp_world_size": attr(
+            "Ranks of the decode context parallel group the KV cache is sharded over by token.",
+            8,
+            1,
+            2,
+            4,
+            param_name="cp_world_size",
+            abbrev="cp",
+        ),
+    },
+    inputs={
+        "k_nope": TensorSpec(
+            description="Each token's compressed key, 512 values (rows any distance apart; the 1 a heads dimension).",
+            shape=("n_tokens", 1, 512),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "k_rope": TensorSpec(
+            description=f"Each token's RoPE key, {ROPE_DIM} values (rows any distance apart).",
+            shape=("n_tokens", 1, ROPE_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "loc": TensorSpec(
+            description="Each token's widened slot; 0 is not written.",
+            shape=("n_tokens",),
+            dtype=_INT64,
+            distribution=IntRangeDistribution(lo=0, hi="cp_world_size * n_slots - 1", distinct=True),
+        ),
+        "kv_buffer": TensorSpec(
+            description=(
+                f"This rank's KV rows of the layer, {KV_ROW_BYTES} bytes each: 512 fp8 values, four float32 scales, "
+                f"{ROPE_DIM} bf16 values. The tokens' rows are stored into it."
+            ),
+            shape=("n_slots", KV_ROW_BYTES),
+            dtype=_UINT8,
+            distribution=_FINITE,
+            mutable=True,
+            # a value at a rounding tie may land on the next fp8 code of the reference's
+            error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
+        ),
+        "rank": ScalarSpec(
+            description="This rank in the decode context parallel group.",
+            dtype=DType.INT32,
+            interval=(0, 7),
+            default=0,
+        ),
+    },
+    outputs={
+        "no_values": TensorSpec(
+            description="No values: the op's one result is kv_buffer, and a contract declares an output.",
+            shape=(0,),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            error_bounds=SqnrBound(min_sqnr_db=0.0),
+        ),
+    },
+    constraints=("n_tokens <= cp_world_size * n_slots",),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang's: k_nope and k_rope column slices of the kv_a projection's output
+            "strided_rows": LayoutVariant(
+                layouts={"k_nope": StridedRows(), "k_rope": StridedRows()},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DsaKvStoreFp8Reference(),
+    baseline=DsaKvStoreFp8Baseline(),
+)
+
+CONTRACTS = (
+    DSA_SPARSE_MLA_DECODE,
+    DSA_SPARSE_MLA_PREFILL,
+    DSA_TOPK_TRANSFORM,
+    DSA_DCP_DECODE_PREP,
+    DSA_KV_STORE_FP8,
+)

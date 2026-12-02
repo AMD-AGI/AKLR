@@ -10,7 +10,10 @@ from aklr.core.contract.reference import OpReference
 from aklr.plugins.aiter.provider.topk.reference import AnyOrderInFullRowsReference
 
 __all__ = [
+    "KV_ROW_BYTES",
     "ROPE_DIM",
+    "DsaDcpDecodePrepReference",
+    "DsaKvStoreFp8Reference",
     "DsaSparseMlaReference",
     "DsaTopkTransformReference",
 ]
@@ -18,6 +21,8 @@ __all__ = [
 # The RoPE part of a query head and of a KV row: the DSA models' (sglang's kernel takes a
 # power of 2)
 ROPE_DIM = 64
+# an fp8_ds_mla KV row: 512 fp8 values, a float32 scale per 128 of them, the RoPE part in bf16
+KV_ROW_BYTES = 512 + 4 * 4 + 2 * ROPE_DIM
 # tokens a step: a chunk gathers [tokens, topk, kv_dim] rows
 _CHUNK_TOKENS = 16
 
@@ -66,3 +71,53 @@ class DsaTopkTransformReference(AnyOrderInFullRowsReference):
         ].long()
         out = torch.nn.functional.pad(torch.where(is_selected, slots, -1), (0, topk - width), value=-1)
         return {"out_page_indices": out.to(out_page_indices.dtype)}
+
+
+class DsaDcpDecodePrepReference(OpReference):
+    def reference(self, *, slots, q_nope, q_rope, rank=0, cp_world_size=8, **_):
+        """local_slots, lengths, q_fp8, q_scale and q_rope_out. Rounding points: each 32-value block of
+        q_nope to fp8 at 2^-e, e from the float32 amax."""
+        own = (slots >= 0) & (slots % cp_world_size == rank)
+        lengths = own.sum(dim=-1, dtype=torch.int32)
+        # owned slots first, in order (a stable sort of the not-owned flag), then -1
+        order = (~own).to(torch.int8).argsort(dim=-1, stable=True)
+        picked = slots.gather(-1, order)
+        kept = torch.arange(slots.shape[-1], device=slots.device) < lengths[:, None]
+        local = torch.where(kept, torch.div(picked, cp_world_size, rounding_mode="floor"), -1).to(torch.int32)
+        rows, d = slots.shape[0], q_nope.shape[-1]
+        heads = q_nope.shape[0] // rows
+        blocks = q_nope.float().reshape(rows, heads, d // 32, 32)
+        amax = blocks.abs().amax(dim=-1)
+        e = torch.ceil(torch.log2(amax.clamp(min=1e-30) / 448.0)).clamp(-127.0, 127.0)
+        q = (blocks * torch.exp2(-e)[..., None]).reshape(rows, heads, d).to(torch.float8_e4m3fn)
+        return {
+            "local_slots": local,
+            "lengths": lengths,
+            "q_fp8": q,
+            "q_scale": (e + 127.0).to(torch.uint8),
+            "q_rope_out": q_rope.reshape(rows, heads, -1).contiguous(),
+        }
+
+
+class DsaKvStoreFp8Reference(OpReference):
+    def reference(self, *, k_nope, k_rope, loc, kv_buffer, rank=0, cp_world_size=8, **_):
+        """Nothing, and kv_buffer with this rank's tokens' rows stored. Rounding points: each 128-value tile
+        of k_nope to fp8 at its power-of-two scale (the smallest at or above max(amax / 448, 1e-4))."""
+        n_tokens = k_nope.shape[0]
+        tiles = k_nope.reshape(n_tokens, -1, 128).float()
+        mantissa, exponent = torch.frexp((tiles.abs().amax(dim=-1) / 448.0).clamp(min=1e-4))
+        # frexp's mantissa is in [0.5, 1): a power of two is 0.5 * 2^exponent and stays put
+        scale = torch.ldexp(torch.ones_like(mantissa), torch.where(mantissa == 0.5, exponent - 1, exponent))
+        values = (tiles / scale[..., None]).clamp(-448.0, 448.0).reshape(n_tokens, -1).to(torch.float8_e4m3fn)
+        rows = torch.cat(
+            [
+                values.view(torch.uint8),
+                scale.float().contiguous().view(torch.uint8).reshape(n_tokens, -1),
+                k_rope.reshape(n_tokens, -1).contiguous().view(torch.uint8).reshape(n_tokens, -1),
+            ],
+            dim=-1,
+        )
+        stored = kv_buffer.clone()
+        own = (loc != 0) & (loc % cp_world_size == rank)
+        stored[torch.div(loc[own], cp_world_size, rounding_mode="floor")] = rows[own]
+        return {"no_values": torch.zeros(0, device=kv_buffer.device), "kv_buffer": stored}
