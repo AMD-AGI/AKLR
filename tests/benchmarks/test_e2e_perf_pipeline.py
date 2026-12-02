@@ -13,9 +13,7 @@ def test_pipeline_rejects_a_target_with_several_frameworks(tmp_path, capsys):
     hub = tmp_path / "hub"
     hub.mkdir()
     out = tmp_path / "run"
-    code = pipeline.main(
-        ["--model", "dsv41flash-fp4", "--commit", COMMIT, "--hub", str(hub), "--out", str(out)]
-    )
+    code = pipeline.main(["--model", "kimik3-fp4", "--commit", COMMIT, "--hub", str(hub), "--out", str(out)])
     assert code == 1
     assert "select exactly one framework" in capsys.readouterr().err
     assert not out.exists()

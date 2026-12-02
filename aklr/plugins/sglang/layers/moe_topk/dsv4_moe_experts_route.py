@@ -34,14 +34,33 @@ route declines there as the provider's selector and the model's other ops do.
 
 from __future__ import annotations
 
+import contextlib
+from contextvars import ContextVar
+
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.aiter.provider.fused_moe.api import fused_moe
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers import switch
 
-__all__ = ["ENV_MOE_EXPERTS"]
+__all__ = ["ENV_MOE_EXPERTS", "stand_aside"]
 
 ENV_MOE_EXPERTS = "AKLR_DSV4_MOE_EXPERTS"
+
+
+_aside: ContextVar[bool] = ContextVar("aklr_dsv4_moe_experts_aside", default=False)
+
+
+@contextlib.contextmanager
+def stand_aside():
+    """Leave every call of the block to SGLang, so that the kernels it runs are the ones compiled.
+    The monokernel's warm-up (``monokernels/deepseek_v41/spec.py``) asks for this: it runs SGLang's
+    own MoE once per row count so that no later step compiles those kernels, and a row count this
+    route served would leave SGLang's uncompiled for it."""
+    token = _aside.set(True)
+    try:
+        yield
+    finally:
+        _aside.reset(token)
 
 
 def _deterministic() -> bool:
@@ -123,7 +142,7 @@ def _aiter_runner_run(self, runner_input, quant_info, running_state, hooks=None)
     ``AiterRunnerOutput``; every other call of sglang's aiter runner stays on sglang."""
     from sglang.srt.layers.moe.moe_runner.aiter import AiterRunnerOutput
 
-    if switch(ENV_MOE_EXPERTS, "0", "1") == "0" or _deterministic():
+    if switch(ENV_MOE_EXPERTS, "0", "1") == "0" or _aside.get() or _deterministic():
         return FallbackReason.OUT_OF_CONTRACT
     if _falls_back(self, runner_input, quant_info, hooks):
         return FallbackReason.OUT_OF_CONTRACT
