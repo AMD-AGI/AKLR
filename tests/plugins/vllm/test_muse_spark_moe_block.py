@@ -280,8 +280,13 @@ def test_a_first_call_that_differs_from_vllm_keeps_the_rows_with_vllm(op):
 def test_the_check_allows_what_mxfp4_activations_allow():
     theirs = torch.randn(8, HIDDEN, generator=torch.Generator().manual_seed(0))
     assert api._agrees(theirs.clone(), theirs)
-    # 26 dB a row passes, a missing stage (a row of zeros) and a non-finite value do not
-    assert api._agrees(theirs + 0.05 * torch.randn(8, HIDDEN), theirs)
+    # a server's warm-up rows: zeros on both sides agree; zeros against values do not
+    assert api._agrees(torch.zeros(8, HIDDEN), torch.zeros(8, HIDDEN))
+    assert not api._agrees(theirs, torch.zeros(8, HIDDEN))
+    # 19 dB a row passes (two correct paths on MXFP4 activations), a missing stage (a row of zeros, or another
+    # row's values) and a non-finite value do not
+    assert api._agrees(theirs + 0.11 * torch.randn(8, HIDDEN), theirs)
+    assert not api._agrees(theirs.roll(1, 0), theirs)
     wrong = theirs.clone()
     wrong[3] = 0
     assert not api._agrees(wrong, theirs)

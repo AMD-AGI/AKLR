@@ -32,10 +32,12 @@ _WHAT = "Muse Spark MoE block"
 _ID = MUSE_SPARK_MOE_BLOCK.contract_id
 # the first eager call of each row count is checked against the path it replaces (``_agrees``)
 _CHECK = True
-# the check's bound: each row of the kernel's out against vLLM's, in dB. Both quantize the experts' activations to
-# MXFP4, and a pooled value the two round apart may take another fp4 code, so they differ by more than bf16
-# roundings (measured: see the op's PR); a missing or doubled stage is off by whole rows (0 dB)
-_MIN_ROW_SQNR_DB = 20.0
+# the check's bound: each row of the kernel's out against vLLM's, in dB, the op's own bound against its reference
+# (MOE_MXFP4_SNR). Both paths quantize the experts' activations to MXFP4 twice, and a pooled value the two round
+# apart (their poolers sum in another order) may take another fp4 code, which the second quantization spreads: on
+# the same rows two correct paths agree to about 19 dB a row, not to bf16 roundings. A missing or doubled stage is
+# off by whole rows (0 to 3 dB)
+_MIN_ROW_SQNR_DB = 10.0
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
@@ -202,14 +204,18 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
     ours = ranks.served(muse_spark_moe_block, args, kwargs, _WHAT, _ID)
     if _CHECK and not capturing and (device, n) not in _CHECKED:
         theirs = _vllm(moe, hidden_states)
-        agreed = ranks.all_ranks(_agrees(ours, theirs), group.cpu_group)
+        rows = _row_sqnr(ours, theirs)
+        _LOGGER.debug("aklr %s: first call of %d rows, dB a row against vLLM's: %s", _WHAT, n, rows)
+        agreed = ranks.all_ranks(min(rows) >= _MIN_ROW_SQNR_DB, group.cpu_group)
         _CHECKED[(device, n)] = agreed
         if not agreed:
             _LOGGER.warning(
-                "aklr %s: the kernel's out for %d rows differs from vLLM's on some TP rank; steps of %d rows stay "
-                "with vLLM",
+                "aklr %s: the kernel's out for %d rows differs from vLLM's on some TP rank (this rank's rows: %s dB, "
+                "the bound %.0f); steps of %d rows stay with vLLM",
                 _WHAT,
                 n,
+                rows,
+                _MIN_ROW_SQNR_DB,
                 n,
             )
             return theirs
@@ -224,12 +230,19 @@ def _vllm(moe, hidden_states) -> torch.Tensor:
     return out
 
 
+def _row_sqnr(ours: torch.Tensor, theirs: torch.Tensor) -> list[float]:
+    """Each row's SQNR of the kernel's out against vLLM's, in dB, to one decimal: inf for a row that is vLLM's bit
+    for bit (a server's warm-up rows may be all zeros on both sides), -inf where a value of the row is not finite."""
+    ours, theirs = ours.float(), theirs.float()
+    signal = theirs.square().sum(-1)
+    noise = (ours - theirs).square().sum(-1)
+    db = 10.0 * torch.log10(signal.clamp_min(1e-30) / noise.clamp_min(1e-30))
+    db = torch.where(noise == 0, float("inf"), db)
+    db = torch.where(torch.isfinite(ours).all(-1), db, float("-inf"))
+    return [round(float(x), 1) for x in db]
+
+
 def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
     """Whether the kernel's out is vLLM's up to what MXFP4 activations allow: every row within ``_MIN_ROW_SQNR_DB``
     of vLLM's."""
-    ours, theirs = ours.float(), theirs.float()
-    if not bool(torch.isfinite(ours).all()):
-        return False
-    signal = theirs.square().sum(-1)
-    noise = (ours - theirs).square().sum(-1)
-    return bool((noise * 10.0 ** (_MIN_ROW_SQNR_DB / 10.0) <= signal).all())
+    return min(_row_sqnr(ours, theirs)) >= _MIN_ROW_SQNR_DB
