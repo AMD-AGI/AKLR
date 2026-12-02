@@ -122,11 +122,11 @@ def test_the_pooler_of_tp8_is_sharded_from_72_rows():
     assert api.SHARDED_ROWS[4096, 8192] == 72
 
 
-def test_the_pooler_of_tp8_is_also_sharded_at_16_rows_with_vllms_skinny_gemm():
-    """Measured on MI355X x8: at 16 rows (c2's decode step) vLLM's skinny GEMM on a rank's 512 rows of the weight
-    and the all-gather take 12.1 us against 14.3 for the whole projection as AKLR serves it; from 24 rows the
-    whole projection is as fast or faster."""
-    assert list(api.SKINNY_ROWS[4096, 8192]) == [16]
+def test_the_pooler_of_tp8_is_also_sharded_at_16_to_32_rows_with_vllms_skinny_gemm():
+    """Measured on MI355X x8 at 16, 24 and 32 rows (the decode steps of two to four requests): vLLM's skinny GEMM
+    on a rank's 512 rows of the weight and the all-gather take 12.1 to 12.4 us against 14.2 to 15.7 for the whole
+    projection as AKLR serves it. vLLM's dispatch takes the shard up to 32 rows."""
+    assert list(api.SKINNY_ROWS[4096, 8192]) == list(range(16, 33))
 
 
 def test_from_the_served_row_count_each_rank_multiplies_its_eighth_and_the_ranks_gather_the_whole(ranks):

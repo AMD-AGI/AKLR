@@ -41,9 +41,10 @@ _TP_SIZE = 8
 SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8}
 # The rows under SHARDED_ROWS' at which a projection is sharded all the same, its shard through vLLM's skinny GEMM
 # (wvSplitKrc, the one AKLR's route on vLLM's dispatch replaced: that route hands the call to aiter, whose tuned
-# kernel for the shard is its split-K one, 8.9 us). The pooler at 16 rows: 6.5 us for the shard and 5.5 for the
-# all-gather against 14.3 for the whole projection.
-SKINNY_ROWS = {(4096, 8192): range(16, 17)}
+# kernel for the shard is its split-K one, 8.9 to 10.7 us). The pooler at 16, 24 and 32 rows: 6.5 to 6.6 us for the
+# shard and 5.4 to 5.6 for the all-gather against 14.2, 15.4 and 15.7 for the whole projection; from 33 rows vLLM's
+# dispatch does not take the shard.
+SKINNY_ROWS = {(4096, 8192): range(16, 33)}
 # (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
 # the sharded projection is vLLM's; absent until that call
 _VERDICTS: dict[tuple[int, int], bool] = {}
