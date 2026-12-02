@@ -50,10 +50,14 @@ the current ones, check, read-only:
 - the state directory is on local disk and `state.py show` reads it;
 - `safe_job.py status --name shepherd-readiness` prints `absent`: the SaFE API, its key and the
   workspace answer; `execution.image` is pinned by digest;
-- `forge_task` and KernelForge help commands resolve in the pinned runtime;
-- the model the campaigns call is reachable with the credentials the workflow left for them
-  (`<execution.work_dir>/../secrets/model.env`, never printed);
+- the model the campaigns call answers with the credentials the workflow left for them: the gate tried
+  it and wrote `model-check.json` in the state directory, whose `http_status` is `200` and whose `at` is
+  this run's. Never read `<execution.work_dir>/../secrets/model.env` yourself: it is only passed to
+  `safe_job.py submit --env-file`;
 - every `null` in `POLICY` that a paid action needs.
+
+Whether `forge_task` and KernelForge resolve in the pinned runtime is not a readiness check: only a
+workload has the image, so a worker's script checks it first and exits before any model call.
 
 Write what passed, what failed and the time to `readiness.md`. A failed or missing check blocks only the
 actions that need it; say so in the report as `NEEDS OWNER:`. A missing state directory is not yours to

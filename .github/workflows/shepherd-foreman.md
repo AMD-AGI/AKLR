@@ -199,10 +199,21 @@ jobs:
           KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           SAFE_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
+          MODEL: ${{ vars.SHEPHERD_LLM_MODEL }}
         run: |
           umask 077
           mkdir -p /var/tmp/shepherd/secrets
-          printf 'ANTHROPIC_API_KEY=%s\nANTHROPIC_BASE_URL=%s\n' "$KEY" "$BASE_URL" > /var/tmp/shepherd/secrets/model.env
+          # Claude Code in a workload calls the gateway itself: the key goes in the header the gateway reads.
+          printf 'ANTHROPIC_%s\n' "API_KEY=$KEY" "BASE_URL=$BASE_URL" "CUSTOM_HEADERS=Ocp-Apim-Subscription-Key: $KEY" \
+            "SMALL_FAST_MODEL=$MODEL" "DEFAULT_HAIKU_MODEL=$MODEL" > /var/tmp/shepherd/secrets/model.env
+          # The agent never reads that file: whether the model answers with it is checked here, for readiness.
+          code=$(curl -s -m 60 -o /dev/null -w '%{http_code}' -H "Ocp-Apim-Subscription-Key: $KEY" \
+            -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+            -d "{\"model\":\"$MODEL\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}]}" \
+            "$BASE_URL/v1/messages") || code=unreachable
+          if [[ -d /var/tmp/shepherd/state ]]; then
+            (umask 022; printf '{"http_status": "%s", "at": "%s"}\n' "$code" "$(date -u +%FT%TZ)" > /var/tmp/shepherd/state/model-check.json)
+          fi
           printf '%s\n' "$SAFE_KEY" > /var/tmp/shepherd/secrets/safe.key
       - name: Rewrite the requests' progress comments
         if: steps.actor.outputs.ok == 'true' && !inputs.init
