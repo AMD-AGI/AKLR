@@ -115,6 +115,23 @@ class _Built(k3._Built):
             raise
 
 
+def _dcp_reduce(model, ctx) -> None:
+    """aklr: the DSA layers' DCP reduce as one launch in every step of the server, routed or not
+    (``dcp_glue``): SGLang's is a pack, an NCCL all-to-all and a combine a layer."""
+    from aklr.plugins.sglang.monokernels.kimi_k31 import dcp_glue
+
+    # the MLA layers by the replica attribute they carry: SGLang gathers the replicas themselves after this build
+    heads = {
+        layer.self_attn.num_local_heads * layer.self_attn.dcp_size
+        for layer in k3._backbone(model).layers
+        if hasattr(layer.self_attn, "w_vc_qrep") and getattr(layer.self_attn, "dcp_size", 1) > 1
+    }
+    if len(heads) == 1:
+        dcp_glue.install(heads.pop(), ctx.deadline_s)
+    else:
+        dcp_glue.say(f"SGLang's reduce kept: the MLA layers' head counts under DCP are {sorted(heads)}")
+
+
 def _build(model, hf_config, ctx):
     """Kimi-K3's launches at the narrow widths, then the wide launches of every
     bucket, compiled by running each once (``warmup``) before graph capture."""
@@ -124,6 +141,7 @@ def _build(model, hf_config, ctx):
     narrow = k3.SPEC.build(
         model, hf_config, msgspec.structs.replace(ctx, widths=narrow_widths)
     )
+    _dcp_reduce(model, ctx)  # aklr:
     if not any(w > wide.NARROW for w in ctx.widths):
         return narrow
 

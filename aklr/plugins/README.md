@@ -76,7 +76,7 @@ A monokernel runs a model's whole decode step as a few launches per decoder laye
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
-- `kimi_k31/` (with `kimi_k3/`, the launches a step of one request runs): Kimi-K3.1 on gfx950 at TP8 on SGLang 0.5.24.dev809, a DFLASH or DSpark verify step of one request at 5, 6 or 8 draft tokens (steps of 2 to 48 requests too with `SGLANG_AMD_MONO_K31_WIDE=1`); layer 0, the DSA layers' attention, prefill and the draft model run SGLang's code, with AKLR's routes on it. Its launches are sgl-amd-mono's, vendored (below).
+- `kimi_k31/` (with `kimi_k3/`, the launches a step of one request runs): Kimi-K3.1 on gfx950 at TP8 on SGLang 0.5.24.dev809, a DFLASH or DSpark verify step of one request at 5, 6 or 8 draft tokens (steps of 2 to 48 requests too with `SGLANG_AMD_MONO_K31_WIDE=1`), and in every step the DSA layers' DCP reduce as one launch; layer 0, the rest of the DSA layers' attention, prefill and the draft model run SGLang's code, with AKLR's routes on it. Its launches are sgl-amd-mono's, vendored (below), the DCP reduce AKLR's.
 
 Rules:
 

@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""AKLR's, not sgl-amd-mono's (VENDORED.md): the decode context parallel reduce of a DSA layer as one launch.
+
+Every DCP rank holds the attention partials of all heads over its own KV shard, ``v`` [m, H, 128] bf16 with
+their LSE [m, H] f32, and owns H / TP heads of the result. SGLang's a2a reduce packs the partials, exchanges
+them in one NCCL all-to-all and combines each rank's heads by LSE weight: three launches a layer (27 us at 10
+rows, of which the all-to-all is 18). Its one-kernel form (``sglang.kernels.ops.attention.dcp_push_combine``
+over CustomAllReduceV2's push plane) is NVIDIA's; this is that kernel on ``coll``'s tagged hand-off.
+
+A reduce-scatter of ``coll`` with a weight: every rank puts the partials of the heads rank j owns, and their
+LSE, into rank j's region next to the launch tag; the owner polls the TP partials of each unit (4 elements)
+and the TP LSE of its head, and stores ``sum_r w_r v_r / max(sum_r w_r, 1)``, ``w_r = exp(lse_r - max lse)``,
+a NaN or +inf LSE (a shard with no key for the head) taken as -inf, in f32 in rank order: SGLang's
+``dcp_lse_combine_triton`` on what its all-to-all delivers.
+
+The layout is the widest step's (``mmax`` rows) and the row count a run-time argument, so one build serves
+every batch size; the regions are double-buffered by the launch parity as ``coll``'s are.
+"""
+
+import flydsl.compiler as flyc
+import flydsl.expr as fx
+from aiter.ops.flydsl.kernels import buffer_ops as bo
+from flydsl.expr import const_expr, range_constexpr
+from flydsl.expr.typing import Int32, Int64, T
+
+from aklr.plugins.sglang.monokernels.common import guard
+from aklr.plugins.sglang.monokernels.common.epoch import epoch_begin, epoch_end
+from aklr.plugins.sglang.monokernels.common.kept import kept
+from aklr.plugins.sglang.monokernels.common.ops import (
+    bf2_f32,
+    bf16_pair,
+    hw_exp,
+    hw_exp2,
+    hw_rcp,
+    ld_i32,
+    load_ptr64,
+    rsrc,
+    uniform,
+)
+from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, THREADS, kernel_sources, key_tuple
+from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages import coll
+
+SOURCES = kernel_sources(__name__)
+
+TP = coll.TP
+HEAD_DIM = 128
+_NEG_INF = float("-inf")
+_POS_INF = float("inf")
+
+
+def layout(mmax, heads):
+    """Byte offsets of one parity half, {"rs", "ls"}, and the half's size: the tagged partials
+    [source][row][heads / TP * 128] (4 B and its tag an element pair) and the tagged LSE
+    [source][row][heads / TP]."""
+    hpr = heads // TP
+    rs = TP * mmax * hpr * HEAD_DIM * 4
+    ls = TP * mmax * hpr * 8
+    half = (rs + ls + 255) // 256 * 256
+    return {"rs": 0, "ls": rs}, half
+
+
+def peer_bytes(mmax, heads):
+    """The peer buffer of the reduce: two halves and the guard's flags."""
+    return 2 * layout(mmax, heads)[1] + guard.FLAG_BYTES
+
+
+def _lse(word):
+    """An LSE word as f32, a NaN or +inf (no key on the shard) as -inf."""
+    x = fx.Int32(word).bitcast(fx.Float32)
+    return ((x != x) | (x == fx.Float32(_POS_INF))).select(fx.Float32(_NEG_INF), x)
+
+
+_BUILDS: dict = {}
+
+
+def standalone(mmax, heads, launches, base_e=True, advance=False):
+    """The launch for steps of up to ``mmax`` rows, ``launches`` of it a step (slot 0 ..): ``v`` and ``lse``
+    by their byte strides a row and a head, ``out`` [m, heads / TP * 128] bf16 dense. ``advance``: the launch
+    moves the epoch on itself (``common/epoch``: every CTA marks the epoch it read, CTA 0 bumps it once all
+    have), for a caller with no step to bump it in: ``launches`` 1, slot 0, an epoch buffer of
+    ``guard.GUARD_WORDS + BLOCKS`` words."""
+    keyed = key_tuple(locals(), SOURCES)
+    key = (mmax, heads, launches, base_e, advance)
+    assert not advance or launches == 1
+    if key in _BUILDS:
+        return _BUILDS[key]
+    assert heads % TP == 0
+    hpr = heads // TP
+    sl = hpr * HEAD_DIM
+    q4 = sl // 4
+    offs, half = layout(mmax, heads)
+    fo = 2 * half
+    grp = BLOCKS // TP
+
+    name = f"k31_dcp_combine_m{mmax}_h{heads}_l{launches}_e{int(base_e)}_a{int(advance)}"
+
+    @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
+    def combine_kernel(
+        v: Int64,
+        lse: Int64,
+        out: Int64,
+        peers: Int64,
+        rank: Int32,
+        epoch: Int64,
+        slot: Int32,
+        m: Int32,
+        v_row: Int32,
+        v_head: Int32,
+        lse_row: Int32,
+        lse_head: Int32,
+    ):
+        own = load_ptr64(peers, rank)
+        with guard.scope(guard.Guard(epoch, own=own, peers=peers, rank=rank, npes=TP, flags_offset=fo)):
+            tid, bid = fx.thread_idx.x, fx.block_idx.x
+            c = coll.region_context(peers, rank, epoch, slot, offs, half, tid, bid, launches, "launch")
+            if const_expr(advance):
+                # after the context has read the epoch for its tag and parity: CTA 0 moves it on only once
+                # every CTA has marked this one
+                ep = uniform(ld_i32(epoch, 0))
+                epoch_begin(c, epoch, ep)
+            # CTA group j (BLOCKS / TP CTAs) puts to rank j, so a wave's destination is uniform
+            j = bid // grp
+            gw = (bid % grp) * THREADS + tid
+            dst_rs, dst_ls = c["rs_of"](j), c["ls_of"](j)
+            r_v = rsrc(v)
+            for it in range(gw, mmax * q4, grp * THREADS):
+                row, q = it // q4, it % q4
+                if fx.Int32(row) < m:
+                    head = j * hpr + (4 * q) // HEAD_DIM
+                    at = row * v_row + head * v_head + ((4 * q) % HEAD_DIM) * 2
+                    w = fx.Vector(bo.buffer_load(r_v, at // 4, vec_width=2, dtype=T.i32))
+                    c["put_words"](dst_rs, (rank * mmax * sl + row * sl + 4 * q) // 2, [w[0], w[1]])
+            for it in range(gw, mmax * hpr, grp * THREADS):
+                row, hl = it // hpr, it % hpr
+                if fx.Int32(row) < m:
+                    at = row * lse_row + (j * hpr + hl) * lse_head
+                    c["put_words"](dst_ls, rank * mmax * hpr + row * hpr + hl, [ld_i32(lse, at // 4)])
+            # the owner: each unit's TP partials and its head's TP LSE, in rank order
+            r_out = rsrc(out)
+            for it in range(bid * THREADS + tid, mmax * q4, BLOCKS * THREADS):
+                row, q = it // q4, it % q4
+                if fx.Int32(row) < m:
+                    hl = (4 * q) // HEAD_DIM
+                    got_l = c["poll"](
+                        [(c["ls_own"], src * mmax * hpr + row * hpr + hl, 1) for src in range(TP)]
+                    )
+                    got_v = c["poll"](
+                        [(c["rs_own"], (src * mmax * sl + row * sl + 4 * q) // 2, 2) for src in range(TP)]
+                    )
+                    ls = [_lse(got_l[src][0]) for src in range_constexpr(TP)]
+                    top = ls[0]
+                    for src in range_constexpr(1, TP):
+                        top = fx.max(top, ls[src])
+                    top = (top == fx.Float32(_NEG_INF)).select(fx.Float32(0.0), top)
+                    acc = [fx.Float32(0.0)] * 4
+                    total = fx.Float32(0.0)
+                    for src in range_constexpr(TP):
+                        if const_expr(base_e):
+                            weight = hw_exp(ls[src] - top)
+                        else:
+                            weight = hw_exp2(ls[src] - top)
+                        total = total + weight
+                        vals = [x for word in got_v[src] for x in bf2_f32(word)]
+                        acc = [a + x * weight for a, x in zip(acc, vals)]
+                    inv = hw_rcp(fx.max(total, fx.Float32(1.0)))
+                    words = [
+                        bf16_pair(acc[0] * inv, acc[1] * inv).bitcast(fx.Int32),
+                        bf16_pair(acc[2] * inv, acc[3] * inv).bitcast(fx.Int32),
+                    ]
+                    bo.buffer_store(fx.Vector.from_elements(words, fx.Int32), r_out, (row * sl + 4 * q) // 2)
+            if const_expr(advance):
+                epoch_end(c, epoch, ep)
+
+    @flyc.jit
+    def launch(
+        v: Int64,
+        lse: Int64,
+        out: Int64,
+        peers: Int64,
+        rank: Int32,
+        epoch: Int64,
+        slot: Int32,
+        m: Int32,
+        v_row: Int32,
+        v_head: Int32,
+        lse_row: Int32,
+        lse_head: Int32,
+        stream: fx.Stream = fx.Stream(None),
+    ):  # noqa: B008
+        _ = keyed
+        combine_kernel(v, lse, out, peers, rank, epoch, slot, m, v_row, v_head, lse_row, lse_head).launch(
+            grid=(BLOCKS,), block=(THREADS,), stream=stream
+        )
+
+    launch = kept(launch)
+    _BUILDS[key] = launch
+    return launch
