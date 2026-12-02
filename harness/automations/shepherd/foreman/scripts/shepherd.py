@@ -607,7 +607,14 @@ class Shepherd:
                 batch.update(ended_at=stamp(), deleted_at=stamp())
                 for campaign in batch["campaigns"]:
                     campaign.update(outcome="infra-failed", summary="the batch was not submitted")
-                raise ValueError(f"SaFE did not take the batch: {clipped(str(error), 300)}") from None
+                why = f"SaFE did not take the batch: {clipped(str(error), 600)}"
+                # Another submit would be refused alike: the owner fixes the cause, then labels again.
+                record["status"] = "needs-owner"
+                record["alert"] = (
+                    f"Batch `{name}` was not submitted. {why}\n\nNothing more is submitted until a member "
+                    "labels the issue `shepherd` again."
+                )
+                raise ValueError(why) from None
         return name
 
     def answer(self, record, outbox, main_sha):

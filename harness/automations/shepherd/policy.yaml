@@ -13,6 +13,7 @@ execution:
   safe:  # A batch is one Primus-SaFE workload, as AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py). Its key is the secret SHEPHERD_SAFE_API_KEY.
     url: https://global.primus-safe.amd.com
     workspace: crusoe-primus-turbo-dev  # Not the workspace of AKLR's GPU CI: a batch there waits behind CI under the same per-user quota.
+    kind: PyTorchJob  # Or Deployment (an Infer workload, as CI's): this workspace ends an Infer workload at 3 hours.
     resources: {gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # Per batch: CI's, a whole node. One campaign per card.
     queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
     ca_urls:  # SaFE's certificate is signed by AMD's own CA.
