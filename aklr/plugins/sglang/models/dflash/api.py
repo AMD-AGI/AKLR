@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+from __future__ import annotations
+
+import sys
+
+import torch
+
+from aklr.core.runtime.dispatch import FallbackReason, api
+from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.models.dflash.contract import MLA_QK_ROPE_CAT
+from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
+
+__all__ = ["mla_qk_rope_cat"]
+
+_ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
+_MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
+_VERSIONS = ("0.5.24.dev809",)
+
+
+@api(MLA_QK_ROPE_CAT)
+def mla_qk_rope_cat(
+    q_nope,
+    q_rope,
+    k_nope,
+    k_rope,
+    positions,
+    cos_cache,
+    sin_cache,
+    storage="row_major",
+    q=None,
+    k=None,
+    k_nope_fp8=None,
+    k_rope_fp8=None,
+): ...
+
+
+# A DFLASH MLA draft's block under decode context parallelism (a target-verify forward of the draft, on the
+# triton draft backend): forward_absorb_rocm_prepare rotates q_pe and k_pe in place (aiter's RoPE, a launch
+# of 20 us at these sizes), and forward_absorb_rocm_core concatenates q and the key window (a launch each)
+# around the KV write. The two routes below make that one op call: the first has prepare leave the rotation,
+# the second, around the core, packs q and the key with the rotation applied and runs the core's own steps
+# from there. Whatever the first leaves, the second rotates: with the op, or with sglang's rotary_emb before
+# sglang's core.
+@sglang_route(f"{_ATTN}._applies_rope_in_prepare", versions=_VERSIONS)
+def _applies_rope_in_prepare(self, forward_batch):
+    """False for the forward whose core the route below restates, which then owes the rotation."""
+    if not _core_is_restated(self, forward_batch):
+        return FallbackReason.OUT_OF_CONTRACT
+    self._aklr_rope_owed = forward_batch
+    return False
+
+
+@sglang_route(f"{_ATTN}.forward_absorb_rocm_core", versions=_VERSIONS, around=True)
+def _forward_absorb_rocm_core(
+    core,
+    self,
+    q_pe,
+    k_pe,
+    q_nope_out,
+    k_nope,
+    forward_batch,
+    zero_allocator,
+    positions,
+    topk_indices,
+    llama_4_scaling,
+    q_nope_unabsorbed=None,
+):
+    """forward_absorb_rocm_core's aiter DCP decode branch with q and the key window packed by the op: the KV
+    write, the rank-local attention, the projected partials' LSE reduce and o_proj are sglang's calls, as
+    that branch makes them."""
+    owed, self._aklr_rope_owed = getattr(self, "_aklr_rope_owed", None), None
+    rest = (forward_batch, zero_allocator, positions, topk_indices, llama_4_scaling, q_nope_unabsorbed)
+    if owed is not forward_batch:
+        return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
+    packed = None
+    if topk_indices is None and llama_4_scaling is None:
+        packed = _packed(self, q_pe, k_pe, q_nope_out, k_nope, positions)
+    if packed is None:
+        q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
+        return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
+    q, k, k_nope_fp8, k_rope_fp8 = packed
+    module = sys.modules[_MODULE]
+    kv_layer = module.get_kv_layers().layer(self.attn_mqa.layer_id)
+    # the key as the pool would cast it itself (two launches), or as sglang hands it
+    stored = (k_nope_fp8, k_rope_fp8) if _casts_to_fp8(kv_layer) else (k_nope, k[..., NOPE_DIM:])
+    kv_layer.store_mla(self.attn_mqa, module.KVWriteLoc.for_batch(forward_batch), *stored)
+    attn_output, lse = self.attn_mqa_for_dcp_decode(q, k, k_nope, forward_batch, save_kv_cache=False)
+    attn_output = attn_output.view(-1, self.num_local_heads * self.dcp_size, self.kv_lora_rank)
+    parallel = module.get_parallel()
+    reduced = module.dcp_a2a_lse_reduce(
+        self._dcp_project_partials(attn_output),
+        lse.contiguous(),
+        parallel.dcp_group,
+        is_lse_base_on_e=module.is_mla_dcp_lse_base_on_e(self.current_attention_backend),
+        comm_backend=parallel.dcp_comm_backend,
+    )
+    return self.o_proj(reduced.flatten(1, 2))[0]
+
+
+def _core_is_restated(attn, forward_batch) -> bool:
+    """Whether forward_absorb_rocm_core takes its aiter DCP decode branch for this forward (a target verify,
+    a backend that takes q whole) and ends on the project-before-merge reduce with nothing to hand the next
+    layer, with interleaved RoPE of this op's sizes from bf16 tables."""
+    module = sys.modules[_MODULE]
+    rotary = attn.rotary_emb
+    return bool(
+        module._use_aiter
+        and attn.dcp_size > 1
+        and forward_batch.forward_mode.is_target_verify()
+        and attn.current_attention_backend not in module.FORWARD_ABSORB_CORE_ATTENTION_BACKENDS
+        and rotary is not None
+        and not rotary.is_neox_style
+        and all(_table(getattr(rotary, name, None)) is not None for name in ("cos_cache", "sin_cache"))
+        and (attn.kv_lora_rank, attn.qk_rope_head_dim) == (NOPE_DIM, ROPE_DIM)
+        and attn._dcp_project_before_merge()
+        and attn.next_skip_topk is None
+        and not module.get_in_autotune_dummy_run()
+    )
+
+
+def _casts_to_fp8(kv_layer) -> bool:
+    """Whether the layer's KV pool stores a bf16 key by casting it to float8_e4m3fn and scattering the cast
+    (MLATokenToKVPool._write_mla_kv_buffer's last branch): no DSA quantization, no cast inside its scatter."""
+    pool = getattr(kv_layer, "view", None)
+    return (
+        getattr(pool, "dtype", None) == torch.float8_e4m3fn
+        and getattr(pool, "use_dsa", None) is False
+        and getattr(pool, "dsa_kv_cache_store_fp8", None) is False
+        and getattr(pool, "fp8_cast_on_write", None) is False
+    )
+
+
+def _packed(attn, q_pe, k_pe, q_nope_out, k_nope, positions):
+    """(q, k, the key's two parts in FP8) from the op, or None where it takes none of this call: other shapes,
+    or no kernel serving."""
+    if not (isinstance(q_nope_out, torch.Tensor) and q_nope_out.dim() == 3 and q_pe.dim() == 3):
+        return None
+    tokens = q_pe.shape[0]
+    rotary = attn.rotary_emb
+    operands = {
+        "q_nope": _rows(q_nope_out, NOPE_DIM),
+        "q_rope": _rows(q_pe, ROPE_DIM),
+        "k_nope": _rows(k_nope, NOPE_DIM, tokens),
+        "k_rope": _rows(k_pe, ROPE_DIM, tokens),
+    }
+    if (
+        any(t is None for t in operands.values())
+        or q_nope_out.shape[:2] != q_pe.shape[:2]
+        or positions.numel() != tokens
+        or positions.dtype != torch.int64
+    ):
+        return None
+    packed = mla_qk_rope_cat(
+        **operands,
+        # the heads where sglang's projections left them
+        storage="strided_rows",
+        positions=positions.reshape(tokens),
+        cos_cache=_table(rotary.cos_cache),
+        sin_cache=_table(rotary.sin_cache),
+        q=q_pe.new_empty((tokens, q_pe.shape[1], NOPE_DIM + ROPE_DIM)),
+        k=q_pe.new_empty((tokens, 1, NOPE_DIM + ROPE_DIM)),
+    )
+    return None if isinstance(packed, FallbackReason) else packed
+
+
+def _table(cache):
+    """aiter's rotary table [positions, 1, 1, pairs] as [positions, pairs]; None for another table."""
+    if not (
+        isinstance(cache, torch.Tensor)
+        and cache.dtype == torch.bfloat16
+        and cache.is_contiguous()
+        and cache.numel() == cache.shape[0] * (ROPE_DIM // 2)
+    ):
+        return None
+    return cache.view(-1, ROPE_DIM // 2)
+
+
+def _rows(t, width, tokens=None):
+    """t's heads as [heads of every token, 1, width], a view whose rows are evenly apart: [tokens, heads,
+    width] bf16 heads that are the columns of dense wider ones (or dense), or, with ``tokens``, one row a
+    token as [tokens, width] or [tokens, 1, width]. None for anything else."""
+    if (
+        not isinstance(t, torch.Tensor)
+        or t.dtype != torch.bfloat16
+        or t.shape[-1] != width
+        or t.stride(-1) != 1
+    ):
+        return None
+    if tokens is not None:
+        if t.dim() == 3 and t.shape[:2] == (tokens, 1):
+            t = t[:, 0]
+        if t.dim() != 2 or t.shape[0] != tokens:
+            return None
+        t = t.unsqueeze(1)
+    if t.dim() != 3:
+        return None
+    n, heads, _ = t.shape
+    if heads > 1 and n > 1 and t.stride(0) != heads * t.stride(1):
+        return None
+    step = t.stride(1) if heads > 1 else t.stride(0)
+    if n * heads > 1 and step < width:
+        return None
+    return t.as_strided((n * heads, 1, width), (max(step, width), width, 1), t.storage_offset())

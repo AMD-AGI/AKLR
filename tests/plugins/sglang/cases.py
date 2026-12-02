@@ -929,6 +929,27 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a DFLASH MLA draft's block shrunk: three query heads a token (96 under DCP 8), the inputs column
+    # slices of sglang's projections
+    PointSpec(
+        contract_id="mla_qk_rope_cat@1.0",
+        axes={"n_tokens": 5, "n_heads": 3, "n_queries": 15, "n_positions": 64},
+        dtypes={
+            "q_nope": "bfloat16",
+            "q_rope": "bfloat16",
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "positions": "int64",
+            "cos_cache": "bfloat16",
+            "sin_cache": "bfloat16",
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "k_nope_fp8": "float8_e4m3fn",
+            "k_rope_fp8": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

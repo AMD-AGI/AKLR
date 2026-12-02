@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23."""
+"""What the model routes leave to sglang before asking an op, on stand-ins of sglang 0.5.23 (the DFLASH MLA
+draft's: 0.5.24)."""
 
 import sys
 from types import ModuleType, SimpleNamespace
@@ -12,6 +13,7 @@ import torch
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
+from aklr.plugins.sglang.models.dflash import api as dflash
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
 from aklr.plugins.sglang.models.qwen3_next import api as qwen3_next
@@ -19,6 +21,8 @@ from aklr.plugins.sglang.models.qwen3_next import api as qwen3_next
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
+DRAFT_ROPE_IN_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention._applies_rope_in_prepare"]
+DRAFT_CORE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_core"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -83,3 +87,217 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
     """sglang 0.5.23 relabels a decode batch a one-token extend under DP attention."""
     batch = SimpleNamespace(forward_mode="extend", logical_forward_mode="decode")
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+def draft_layer(monkeypatch, tokens=5, heads=3, pool=None, **changes):
+    """A DFLASH MLA draft layer of sglang 0.5.24 under decode context parallelism (a head a rank, ``heads``
+    ranks) about to run its core on a target-verify block of ``tokens``: interleaved RoPE from bf16 tables,
+    the triton draft backend, the project-before-merge reduce, ``changes`` over that. The layer, the batch,
+    the core's tensors (q_pe and k_pe column slices of wider projections, as sglang's are) and what sglang's
+    functions were called with. ``pool`` is the layer's KV pool (None: one this route knows nothing of)."""
+    calls = {}
+
+    def recorded(name, result=None):
+        def call(*args, **kwargs):
+            calls[name] = (args, kwargs)
+            return result
+
+        return call
+
+    partials, lse = torch.zeros(tokens, heads, 512), torch.zeros(tokens, heads)
+    reduced = torch.ones(tokens, 2, 8, dtype=torch.bfloat16)
+    module = SimpleNamespace(
+        _use_aiter=True,
+        FORWARD_ABSORB_CORE_ATTENTION_BACKENDS=["dsa"],
+        KVWriteLoc=SimpleNamespace(for_batch=lambda batch: ("loc", batch)),
+        get_in_autotune_dummy_run=lambda: False,
+        get_kv_layers=lambda: SimpleNamespace(
+            layer=lambda layer_id: SimpleNamespace(store_mla=recorded("store"), view=pool)
+        ),
+        get_parallel=lambda: SimpleNamespace(dcp_group="group", dcp_comm_backend="a2a"),
+        is_mla_dcp_lse_base_on_e=lambda backend: backend == "triton",
+        dcp_a2a_lse_reduce=recorded("reduce", reduced),
+    )
+    monkeypatch.setitem(
+        sys.modules, "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm", module
+    )
+
+    def rotary_emb(positions, q_pe, k_pe):
+        calls["rotary_emb"] = (positions, q_pe, k_pe)
+        return q_pe + 1, k_pe + 1
+
+    rotary_emb.is_neox_style = False
+    rotary_emb.cos_cache = torch.ones(64, 1, 1, 32, dtype=torch.bfloat16)
+    rotary_emb.sin_cache = torch.zeros(64, 1, 1, 32, dtype=torch.bfloat16)
+    state = dict(
+        dcp_size=heads,
+        current_attention_backend="triton",
+        rotary_emb=rotary_emb,
+        kv_lora_rank=512,
+        qk_rope_head_dim=64,
+        num_local_heads=1,
+        next_skip_topk=None,
+        attn_mqa=SimpleNamespace(layer_id=2),
+        attn_mqa_for_dcp_decode=recorded("attention", (partials, lse)),
+        _dcp_project_before_merge=lambda: True,
+        _dcp_project_partials=lambda attn_output: ("projected", attn_output),
+        o_proj=lambda x: (("o_proj", x), None),
+    )
+    layer = SimpleNamespace(**(state | changes))
+    batch = SimpleNamespace(forward_mode=SimpleNamespace(is_target_verify=lambda: True))
+    q = torch.arange(tokens * heads * 192, dtype=torch.float32).reshape(tokens, heads, 192).to(torch.bfloat16)
+    latent = torch.zeros(tokens, 576 + 16, dtype=torch.bfloat16)
+    tensors = dict(
+        q_pe=q[..., 128:],
+        k_pe=latent[:, 512 : 512 + 64].unsqueeze(1),
+        q_nope_out=torch.zeros(tokens, heads, 512, dtype=torch.bfloat16),
+        k_nope=torch.zeros(tokens, 512, dtype=torch.bfloat16).unsqueeze(1),
+        positions=torch.arange(tokens),
+    )
+    return layer, batch, tensors, calls
+
+
+def draft_core(layer, batch, tensors, core, **changes):
+    """DRAFT_CORE as sglang's forward_core calls forward_absorb_rocm_core on prepare's state."""
+    t = tensors | changes
+    return DRAFT_CORE(
+        core, layer, t["q_pe"], t["k_pe"], t["q_nope_out"], t["k_nope"], batch, None, t["positions"], None,
+        t.get("llama_4_scaling"),
+    )  # fmt: skip
+
+
+def test_a_dflash_mla_draft_block_is_rotated_and_packed_by_one_op_call(monkeypatch):
+    """Prepare leaves the rotation; the core's KV write, attention, reduce and o_proj take the op's q and
+    key, as sglang's DCP decode branch calls them."""
+    layer, batch, tensors, calls = draft_layer(monkeypatch)
+    asked = []
+
+    def op(**operands):
+        # the outputs are the caller's: the query heads' count is theirs alone
+        asked.append(operands)
+        return operands["q"].fill_(2.0), operands["k"].fill_(3.0), "k_nope in FP8", "k_rope in FP8"
+
+    monkeypatch.setattr(dflash, "mla_qk_rope_cat", op)
+    assert DRAFT_ROPE_IN_PREPARE(layer, batch) is False
+    out = draft_core(layer, batch, tensors, lambda *_: pytest.fail("sglang's core ran"))
+    (operands,) = asked
+    assert operands["storage"] == "strided_rows"
+    assert {n: tuple(operands[n].shape) for n in ("q_nope", "q_rope", "k_nope", "k_rope")} == {
+        "q_nope": (15, 1, 512),
+        "q_rope": (15, 1, 64),
+        "k_nope": (5, 1, 512),
+        "k_rope": (5, 1, 64),
+    }
+    assert torch.equal(operands["q_rope"].reshape(5, 3, 64), tensors["q_pe"])
+    assert operands["q_rope"].stride() == (192, 64, 1) and operands["k_rope"].stride() == (592, 64, 1)
+    assert operands["cos_cache"].shape == operands["sin_cache"].shape == (64, 32)
+    q, k = operands["q"], operands["k"]
+    assert (q.shape, k.shape, q.dtype, k.dtype) == ((5, 3, 576), (5, 1, 576), torch.bfloat16, torch.bfloat16)
+    assert "rotary_emb" not in calls
+    (attn_mqa, loc, k_nope, k_rope), _ = calls["store"]
+    assert attn_mqa is layer.attn_mqa and loc == ("loc", batch) and k_nope is tensors["k_nope"]
+    assert k_rope.shape == (5, 1, 64) and bool((k_rope == 3.0).all())
+    args, kwargs = calls["attention"]
+    assert args[0] is q and args[1] is k and args[2] is tensors["k_nope"] and args[3] is batch
+    assert kwargs == {"save_kv_cache": False}
+    (projected, lse, group), kwargs = calls["reduce"]
+    assert projected[0] == "projected" and projected[1].shape == (5, 3, 512) and group == "group"
+    assert kwargs == {"is_lse_base_on_e": True, "comm_backend": "a2a"}
+    assert out[0] == "o_proj" and out[1].shape == (5, 16)
+
+
+@pytest.mark.parametrize(
+    ("pool", "fp8"),
+    [
+        (dict(), True),
+        (dict(dtype=torch.bfloat16), False),
+        (dict(use_dsa=True), False),
+        (dict(dsa_kv_cache_store_fp8=True), False),
+        (dict(fp8_cast_on_write=True), False),
+    ],
+    ids=["fp8_pool", "bf16_pool", "dsa_pool", "dsa_fp8_rows", "cast_in_the_scatter"],
+)
+def test_a_dflash_mla_draft_key_goes_to_an_fp8_pool_already_cast(monkeypatch, pool, fp8):
+    """A pool that would cast the bf16 key itself before its scatter is handed the op's FP8 parts; any other,
+    the key as sglang hands it."""
+    state = dict(
+        dtype=torch.float8_e4m3fn, use_dsa=False, dsa_kv_cache_store_fp8=False, fp8_cast_on_write=False
+    )
+    layer, batch, tensors, calls = draft_layer(monkeypatch, pool=SimpleNamespace(**(state | pool)))
+    monkeypatch.setattr(
+        dflash, "mla_qk_rope_cat", lambda **o: (o["q"], o["k"].fill_(3.0), "k_nope in FP8", "k_rope in FP8")
+    )
+    assert DRAFT_ROPE_IN_PREPARE(layer, batch) is False
+    draft_core(layer, batch, tensors, lambda *_: pytest.fail("sglang's core ran"))
+    (_, _, k_nope, k_rope), _ = calls["store"]
+    if fp8:
+        assert (k_nope, k_rope) == ("k_nope in FP8", "k_rope in FP8")
+    else:
+        assert k_nope is tensors["k_nope"] and k_rope.shape == (5, 1, 64)
+
+
+@pytest.mark.parametrize(
+    "declined",
+    [dict(op=FallbackReason.NO_WORKLOAD), dict(llama_4_scaling=torch.ones(1))],
+    ids=["op", "scaled_q"],
+)
+def test_a_dflash_mla_draft_block_the_op_does_not_take_is_rotated_by_sglang_before_its_core(
+    monkeypatch, declined
+):
+    """The rotation prepare left is sglang's rotary_emb then, and the core sglang's own."""
+    layer, batch, tensors, calls = draft_layer(monkeypatch)
+    op = declined.pop("op", None)
+    monkeypatch.setattr(dflash, "mla_qk_rope_cat", lambda **_: op if op is not None else pytest.fail("asked"))
+    assert DRAFT_ROPE_IN_PREPARE(layer, batch) is False
+    seen = []
+    assert (
+        draft_core(layer, batch, tensors, lambda *args: seen.append(args) or "sglang's", **declined)
+        == "sglang's"
+    )
+    (args,) = seen
+    assert (
+        args[0] is layer
+        and torch.equal(args[1], tensors["q_pe"] + 1)
+        and torch.equal(args[2], tensors["k_pe"] + 1)
+    )
+    assert args[3] is tensors["q_nope_out"] and args[5] is batch
+    assert not {"store", "attention", "reduce"} & set(calls)
+    # owed once: the next core call is sglang's as it comes
+    seen.clear()
+    draft_core(layer, batch, tensors, lambda *args: seen.append(args))
+    assert seen[0][1] is tensors["q_pe"] and "rotary_emb" in calls and len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        dict(dcp_size=1),
+        dict(current_attention_backend="dsa"),
+        dict(rotary_emb=None),
+        dict(kv_lora_rank=256),
+        dict(next_skip_topk=False),
+        dict(_dcp_project_before_merge=lambda: False),
+    ],
+    ids=["no_dcp", "a_core_backend", "no_rope", "another_latent", "topk_handed_on", "merge_before_project"],
+)
+def test_a_dflash_mla_draft_forward_the_core_route_does_not_restate_stays_on_sglang(monkeypatch, changes):
+    layer, batch, tensors, calls = draft_layer(monkeypatch, **changes)
+    monkeypatch.setattr(dflash, "mla_qk_rope_cat", lambda **_: pytest.fail("an op was asked"))
+    assert DRAFT_ROPE_IN_PREPARE(layer, batch) is FallbackReason.OUT_OF_CONTRACT
+    assert draft_core(layer, batch, tensors, lambda *args: args[1]) is tensors["q_pe"]
+    assert not calls
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda layer, batch: setattr(batch.forward_mode, "is_target_verify", lambda: False),
+        lambda layer, batch: setattr(layer.rotary_emb, "is_neox_style", True),
+        lambda layer, batch: setattr(layer.rotary_emb, "cos_cache", layer.rotary_emb.cos_cache.float()),
+    ],
+    ids=["not_a_target_verify", "neox_rope", "fp32_tables"],
+)
+def test_a_dflash_mla_draft_forward_of_another_kind_keeps_sglangs_rotation(monkeypatch, change):
+    layer, batch, tensors, calls = draft_layer(monkeypatch)
+    change(layer, batch)
+    assert DRAFT_ROPE_IN_PREPARE(layer, batch) is FallbackReason.OUT_OF_CONTRACT
