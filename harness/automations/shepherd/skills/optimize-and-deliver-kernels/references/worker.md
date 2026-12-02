@@ -69,6 +69,9 @@ campaign as a background job of its own, with its own clone of AKLR, its own `HO
    python is itself a venv, so `--system-site-packages` would hide torch, and a plain path line would
    skip the image's editable installs such as sglang), with the baseline AITER from AKLR CI's
    `AKLR_BASELINE_AITER`.
+   Never install FlyDSL, whatever that README pins: the baseline AITER refuses a FlyDSL older than
+   the one it was built for, so the script keeps the version the image and the AITER install leave (as
+   GPU CI does), fails setup if any later install changed it, and prints it.
 3. Follows `harness/skills/forge-loop-campaign/SKILL.md` for every command, as its "Called by an
    automation" section says: no timers, one card (`HIP_VISIBLE_DEVICES`, set once to the campaign's
    card, and no KernelForge GPU flags), the loop in the foreground under its own `timeout`, then finalize, and distill for a
