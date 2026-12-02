@@ -238,6 +238,37 @@ jobs:
           due=$(python3 -I "$SCRIPTS/state.py" due --config "$POLICY" ${seen:+--observation "$seen"} $NOW)
           echo "$due"
           jq -e '.due' <<< "$due" > /dev/null && echo due=true >> "$GITHUB_OUTPUT" || true
+  progress:
+    # The gate rewrote the comments before the agent ran: what this run admitted or delivered shows now.
+    needs: [gate, agent]
+    if: always() && needs.gate.outputs.due == 'true'
+    runs-on: aklr-claude
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      SCRIPTS: harness/automations/shepherd/skills/optimize-and-deliver-kernels/scripts
+      POLICY: harness/automations/shepherd/policy.yaml
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.SHEPHERD_APP_ID }}
+          private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rewrite the requests' progress comments
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          root=$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["execution"]["state_dir"])' "$POLICY")
+          python3 -I "$SCRIPTS/state.py" --root "$root" show > "$RUNNER_TEMP/ledger.json"
+          python3 -I "$SCRIPTS/request.py" progress --config "$POLICY" --ledger "$RUNNER_TEMP/ledger.json"
 ---
 
 # Shepherd foreman
