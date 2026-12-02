@@ -62,10 +62,11 @@ def _noise(seeds, round_idx, positions, tokens):
 
 
 def _transformed(biased, multiplier, soft_cap):
-    """The draft's output transform of bf16 logits, each step in float32."""
+    """The draft's output transform of bf16 logits: each step in float32, the result rounded to the logits'
+    dtype (vLLM samples from, and keeps, the transformed logits as its draft-to-target buffer holds them)."""
     multiplier = torch.tensor(multiplier, dtype=torch.float32, device=biased.device)
     cap = torch.tensor(soft_cap, dtype=torch.float32, device=biased.device)
-    return cap * torch.tanh(biased.float() * multiplier * (1.0 / cap))
+    return (cap * torch.tanh(biased.float() * multiplier * (1.0 / cap))).to(biased.dtype).float()
 
 
 def _token_of(candidates, vocab):

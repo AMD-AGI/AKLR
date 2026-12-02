@@ -2,7 +2,7 @@
   "schema_version": 5,
   "name": "muse_spark_draft_markov_finish_n_rounds7_vocab202048_n_cand16",
   "contract_id": "muse_spark_draft_markov_finish@1.0",
-  "description": "After the last Markov round: out[r] is picked[r], the tokens of the rounds before, with the token of candidates[r] in its last column; and a request with a slot s = slots[r] >= 0 stores, for every round i, cache[s, i] = x of biased[r, i], the rounds' biased logits on the whole vocabulary: x = soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap)), every step in float32.",
+  "description": "After the last Markov round: out[r] is picked[r], the tokens of the rounds before, with the token of candidates[r] in its last column; and a request with a slot s = slots[r] >= 0 stores, for every round i, cache[s, i] = x of biased[r, i], the rounds' biased logits on the whole vocabulary: x = bf16(soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap))), every step in float32 and the result rounded to the logits' dtype.",
   "op_type": "draft_markov",
   "axes": {
     "n_reqs": {

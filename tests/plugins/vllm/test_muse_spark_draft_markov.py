@@ -136,8 +136,10 @@ def speculator(tp, **changed):
         acceptance_estimator=None,
         draft_watermarker=None,
         _anchor_idx=torch.arange(SLOTS) * ROUNDS,
-        _d2t_scatter_index=None,
+        # Muse Spark's released draft: every draft token mapped to the same target token
+        _d2t_scatter_index=torch.arange(VOCAB),
         _draft_topk=None,
+        vocab_size=VOCAB,
     )
     vars(spec).update(changed)
     KEPT.append(spec)
@@ -241,7 +243,9 @@ def test_where_an_op_declines_at_the_first_call_no_rank_launches_and_vllms_loop_
     ops.reason, ranks.vllms = FallbackReason.NOT_MEASURED, torch.ones(REQS, ROUNDS, dtype=torch.int64)
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
     assert ops.rounds == [] and ranks.gathered == [] and ranks.own == [REQS]
-    assert isinstance(SAMPLE_SEQUENTIAL(spec, REQS, hidden()), FallbackReason)
+    # the request count stays vLLM's, for the reason the dispatcher gave
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.NOT_MEASURED
+    assert ops.rounds == [] and ranks.own == [REQS]
 
 
 def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
@@ -265,7 +269,9 @@ def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
                 values=torch.zeros(1, ROUNDS, VOCAB), row_mapping=torch.zeros(SLOTS)
             )
         },
-        {"_d2t_scatter_index": torch.zeros(VOCAB, dtype=torch.int64)},
+        {"_d2t_scatter_index": None},
+        {"_d2t_scatter_index": torch.arange(VOCAB) + 1},
+        {"_d2t_scatter_index": torch.arange(VOCAB // 2)},
         {"_draft_topk": 4},
     ],
     ids=[
@@ -275,6 +281,8 @@ def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
         "watermark",
         "greedy_drafts_keep_no_logits",
         "batch_sharded_cache",
+        "no_map_so_vllm_samples_from_float32_logits",
+        "draft_tokens_mapped_to_other_target_tokens",
         "reduced_draft_vocabulary",
         "top_k_markov_sampling",
     ],
@@ -282,6 +290,15 @@ def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
 def test_what_no_contract_states_goes_back_to_vllm(ops, ranks, changed):
     spec = speculator(ranks, **changed)
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []
+
+
+def test_a_draft_to_target_map_first_met_inside_a_graph_capture_is_vllms(ops, ranks, monkeypatch):
+    """Whether the map is the identity is read from the device once, which a capture must not record."""
+    spec = speculator(ranks)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.NOT_WARMED
     assert ops.rounds == [] and ranks.own == []
 
 

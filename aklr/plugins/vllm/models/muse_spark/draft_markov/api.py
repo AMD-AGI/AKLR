@@ -18,9 +18,11 @@ from aklr.plugins.vllm.models.muse_spark.draft_markov.reference import near_tie
 
 __all__ = ["muse_spark_draft_markov_finish", "muse_spark_draft_markov_round"]
 
-# (the speculator's id, requests) -> whether the ranks agreed, at that request count's first call,
-# that the sharded rounds are vLLM's loop; absent until that call
-_VERDICTS: dict[tuple[int, int], bool] = {}
+# (the speculator's id, requests) -> None where the ranks agreed, at that request count's first call,
+# that the sharded rounds are vLLM's loop, else why the request count stays vLLM's; absent until that call
+_VERDICTS: dict[tuple[int, int], FallbackReason | None] = {}
+# a speculator's id -> whether its draft-to-target map sends every token to itself
+_SAME_VOCABULARY: dict[int, bool] = {}
 
 
 @api(MUSE_SPARK_DRAFT_MARKOV_ROUND)
@@ -76,22 +78,46 @@ def _sample_sequential(self, num_reqs, head_hidden):
     rank's dispatcher, runs both the sharded rounds and vLLM's own loop, and the ranks exchange
     whether the draft tokens agreed. Where any rank's did not, the request count stays on vLLM's
     loop on every rank."""
-    draft = _sharded_draft(self)
+    same_vocabulary = _same_vocabulary(self)
+    if same_vocabulary is None:
+        # read from the device once, which a capture must not record
+        return FallbackReason.NOT_WARMED
+    draft = _sharded_draft(self) if same_vocabulary else None
     if draft is None:
         return FallbackReason.OUT_OF_CONTRACT
     key = (id(self), num_reqs)
-    verdict = _VERDICTS.get(key)
-    if verdict is None:
+    if key not in _VERDICTS:
         if torch.cuda.is_current_stream_capturing():
             # the first call is checked against vLLM's, which a capture must not record
             return FallbackReason.NOT_WARMED
         _VERDICTS[key] = _first_call(self, num_reqs, head_hidden, draft)
         # vLLM's loop ran last: its tokens and logits stand
         return None
-    if not verdict:
-        return FallbackReason.INACCURATE
+    declined = _VERDICTS[key]
+    if declined is not None:
+        return declined
     _rounds(self, num_reqs, head_hidden, draft)
     return None
+
+
+def _same_vocabulary(speculator) -> bool | None:
+    """Whether the draft samples as the rounds state it: through a draft-to-target map that sends every token
+    of the target's vocabulary to itself. Muse Spark's released draft carries such a map (all zeros): vLLM then
+    scatters a round's transformed logits into a buffer of the cache's dtype and samples from that, which is
+    the rounding the round op states. Without a map vLLM samples from the float32 logits, and a reduced or
+    permuted draft vocabulary is another op: both are vLLM's. None where the map is still to be read from the
+    device while a graph is being captured."""
+    index = speculator._d2t_scatter_index
+    if index is None:
+        return False
+    same = _SAME_VOCABULARY.get(id(speculator))
+    if same is None:
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        tokens = torch.arange(index.numel(), device=index.device, dtype=index.dtype)
+        same = index.numel() == speculator.vocab_size and torch.equal(index, tokens)
+        _SAME_VOCABULARY[id(speculator)] = same
+    return same
 
 
 def _sharded_draft(speculator) -> SimpleNamespace | None:
@@ -112,8 +138,6 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         or speculator.acceptance_estimator is not None
         or speculator.draft_watermarker is not None
         or speculator.use_fp64_gumbel
-        # a reduced draft vocabulary is scattered into the target's before sampling
-        or speculator._d2t_scatter_index is not None
         # greedy drafts keep no logits; a batch-sharded cache maps its rows
         or cache is None
         or cache.row_mapping is not None
@@ -217,26 +241,28 @@ def _served(result):
     return result
 
 
-def _first_call(speculator, num_reqs, head_hidden, draft) -> bool:
-    """Whether every rank's dispatcher serves the rounds and the finish at this request count
-    and, having run them and then vLLM's own loop on the same step, agrees on the draft tokens."""
+def _first_call(speculator, num_reqs, head_hidden, draft) -> FallbackReason | None:
+    """Why this request count stays vLLM's, or None where every rank's dispatcher serves the rounds and the
+    finish and, having run them and then vLLM's own loop on the same step, agrees on the draft tokens."""
     tp = draft.tp
     x = _operands(speculator, num_reqs, head_hidden, draft)
-    ok = _all_ranks(_dispatched(speculator, num_reqs, draft, x), tp.cpu_group)
-    if ok:
+    declined = _first_reason(_declined(speculator, num_reqs, draft, x), tp.cpu_group)
+    if declined is None:
         gathered, _ = _rounds(speculator, num_reqs, head_hidden, draft, x)
         ours = speculator.draft_tokens[:num_reqs].clone()
     original(_sample_sequential)(speculator, num_reqs, head_hidden)
-    if ok:
+    if declined is None:
         theirs = speculator.draft_tokens[:num_reqs]
         agrees = _agrees(ours, theirs, gathered, x, speculator, draft)
-        ok = _all_ranks(agrees, tp.cpu_group)
-    return ok
+        if not _all_ranks(agrees, tp.cpu_group):
+            declined = FallbackReason.INACCURATE
+    return declined
 
 
-def _dispatched(speculator, num_reqs, draft, x) -> bool:
-    """Whether this rank's dispatcher takes a round without candidates, one with, and the finish:
-    asked before any rank launches, with the shapes and dtypes alone of what the rounds produce."""
+def _declined(speculator, num_reqs, draft, x) -> FallbackReason | None:
+    """Why this rank's dispatcher declines a round without candidates, one with, or the finish, or None where
+    it takes all three: asked before any rank launches, with the shapes and dtypes alone of what the rounds
+    produce."""
     world, rounds = draft.tp.world_size, speculator.num_speculative_steps
     candidates = x.logits.new_empty((num_reqs, 2 * world, 2), dtype=torch.float32)
     gathered = x.logits.new_empty((num_reqs, rounds, draft.n_cols * world))
@@ -268,7 +294,7 @@ def _dispatched(speculator, num_reqs, draft, x) -> bool:
             **draft.scalars,
         ),
     )
-    return all(reason is None for reason in reasons)
+    return next((reason for reason in reasons if reason is not None), None)
 
 
 def _agrees(ours, theirs, gathered, x, speculator, draft) -> bool:
@@ -308,6 +334,16 @@ def _all_gather(tp, shard):
         if out is not None:
             return out
     return tp.all_gather(shard, -1)
+
+
+def _first_reason(declined: FallbackReason | None, cpu_group) -> FallbackReason | None:
+    """The lowest rank's reason among the ranks of ``cpu_group`` (None: this rank alone) that declined, the
+    same on every rank, or None where none did; every rank calls it at the same point."""
+    if cpu_group is None:
+        return declined
+    reasons = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(reasons, None if declined is None else declined.value, group=cpu_group)
+    return next((FallbackReason(reason) for reason in reasons if reason is not None), None)
 
 
 def _all_ranks(ok: bool, cpu_group) -> bool:

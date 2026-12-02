@@ -24,16 +24,30 @@ def _input_norm(stream, dtype, pre_weight, pre_eps, pre_gain):
 
 
 def _other_neighbour(value, rounded):
-    """The value of ``rounded``'s dtype on the other side of float32 ``value`` from ``rounded``, as a float32:
-    a step of ``rounded``'s exponent away (a half step too far just below a power of two, which the caller's
-    tie test never lets through)."""
-    step = torch.exp2(torch.floor(torch.log2(rounded.float().abs().clamp_min(torch.finfo(torch.float32).tiny))) - 7.0)
-    return rounded.float() + torch.where(value >= rounded.float(), step, -step)
+    """The value of ``rounded``'s 16-bit float dtype next to ``rounded`` on float32 ``value``'s side, as a
+    float32: one unit of its bit pattern further from zero or nearer to it (the pattern is sign and magnitude)."""
+    magnitude_up = value.abs() >= rounded.float().abs()
+    bits = rounded.view(torch.int16).to(torch.int32)
+    # nothing lies nearer to zero than zero
+    step = torch.where(magnitude_up, 1, torch.where(rounded == 0, 0, -1))
+    return (bits + step).to(torch.int16).view(rounded.dtype).float()
 
 
 class MuseSparkDraftBoundaryReference(OpReference):
     def reference(
-        self, *, branch, stream, alpha, beta, pre_weight, post_eps, post_gain, pre_eps, pre_gain, post_weight=None, **_
+        self,
+        *,
+        branch,
+        stream,
+        alpha,
+        beta,
+        pre_weight,
+        post_eps,
+        post_gain,
+        pre_eps,
+        pre_gain,
+        post_weight=None,
+        **_,
     ):
         """out and the stream as the call leaves it; and what the check reads of the call."""
         dtype = branch.dtype
@@ -61,7 +75,9 @@ class MuseSparkDraftBoundaryReference(OpReference):
         the value is that close to their middle. The output is then judged against the input norm of the
         stream the kernel itself wrote, which is rounded once and so has one right answer."""
         produced_stream, produced_out = outputs["stream"], outputs["out"]
-        failures = super().check({**outputs, "stream": expected["stream"], "out": expected["out"]}, expected, schema)
+        failures = super().check(
+            {**outputs, "stream": expected["stream"], "out": expected["out"]}, expected, schema
+        )
         tensors = schema.tensors()
         dtype = produced_out.dtype
         normed, beta, scaled_stream = expected["normed"], expected["beta"], expected["scaled_stream"]

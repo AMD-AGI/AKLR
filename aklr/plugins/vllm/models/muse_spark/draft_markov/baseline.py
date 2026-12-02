@@ -7,7 +7,7 @@ A round: ``DSparkSpeculator._sample_markov_chain`` itself, cut to one round on t
 columns, on a speculator and a draft model that hold only what the method reads: vLLM's
 embedding lookup, its unquantized GEMM for the bias (``rocm_unquantized_gemm``, as the Markov
 head's ``ParallelLMHead`` applies it), the bf16 add, ``MuseSparkDSparkForCausalLM``'s output
-transform and ``gumbel_sample``. vLLM samples a round's token from the whole vocabulary on every
+transform, the scatter into the draft-to-target buffer and ``gumbel_sample``. vLLM samples a round's token from the whole vocabulary on every
 rank and so needs no candidates: after the first round the baseline reads a token off the first
 candidate, the least it can do to have one.
 
@@ -36,6 +36,18 @@ def _no_hidden(rows, device):
     """The backbone's rows of the sampled positions, which the loop slices and a head without a
     recurrent state never reads."""
     return torch.zeros((rows, 1), dtype=torch.bfloat16, device=device)
+
+
+@functools.cache
+def _columns(n_cols, device):
+    """DSparkSpeculator._d2t_scatter_index of a draft whose tokens are the target's."""
+    return torch.arange(n_cols, device=device)
+
+
+@functools.cache
+def _scatter_buffer(n_reqs, n_cols, dtype, device):
+    """DSparkSpeculator._draft_scatter_buf: allocated once, overwritten by every round."""
+    return torch.full((n_reqs, n_cols), float("-inf"), dtype=dtype, device=device)
 
 
 class _Draft:
@@ -99,7 +111,10 @@ class MuseSparkDraftMarkovRoundBaseline(OpBaseline):
             seeds=seeds,
             use_fp64_gumbel=False,
             _fuse_markov_bias=False,
-            _d2t_scatter_index=None,
+            # the released draft's map of every token to itself: vLLM scatters the round's transformed
+            # logits into a buffer of the cache's dtype and samples from that
+            _d2t_scatter_index=_columns(logits.shape[-1], logits.device),
+            _draft_scatter_buf=_scatter_buffer(n_reqs, logits.shape[-1], logits.dtype, logits.device),
             _step_cols=_step_cols(n_rounds, logits.device)[round_idx : round_idx + 1],
         )
         for method in ("_markov_step", "_sample_logits", "_maybe_predict_acceptance"):
