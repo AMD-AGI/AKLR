@@ -21,8 +21,11 @@ class FakeSafe:
 
     def __init__(self, config):
         self.jobs, self.submitted, self.deleted = {}, {}, []
+        self.refuses = None
 
     def submit(self, name, script, minutes, env, inputs):
+        if self.refuses:
+            raise RuntimeError(self.refuses)
         self.submitted[name] = {
             "minutes": minutes,
             "env": env,
@@ -236,6 +239,22 @@ def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shep
     assert shepherd.inbox()["requests"][0]["why"] == ["resumed"]
     shepherd.batch(SCHEMA)
     assert list(shepherd.safe.submitted) == ["shp-5-b1", "shp-5-b2"]
+
+
+def test_a_batch_safe_refuses_asks_the_owner_with_safes_reason(shepherd):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    shepherd.safe.refuses = "SaFE answered 403 to POST : timeout 7h is above the limit of 3h"
+    shepherd.batch(SCHEMA)
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "above the limit of 3h" in record["alert"]
+    assert "shp-5-b1" in record["alert"] and "did not take" in record["refused"][0]
+    # The member labels it again once the cause is fixed: the refused batch cost neither a batch nor an attempt.
+    shepherd.safe.refuses = None
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    shepherd.batch(SCHEMA)
+    assert list(shepherd.safe.submitted) == ["shp-5-b2"]
 
 
 def test_results_go_to_the_agent_and_a_pull_request_is_recorded_by_its_marker(shepherd):
