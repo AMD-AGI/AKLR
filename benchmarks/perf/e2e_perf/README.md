@@ -201,6 +201,7 @@ workloads:
     osl: 1024
     random_range_ratio: 1.0
     num_prompts_per_conc: 10
+    min_num_prompts: 300
     warmups_per_conc: 2
     seed: 0
 models:
@@ -227,9 +228,10 @@ models:
 | `workloads[].id` | Workload ID, distinct, with the same rules as model IDs |
 | `workloads[].isl` / `osl` | Random input and output lengths in tokens; positive integers |
 | `workloads[].random_range_ratio` | Passed to the client's `--random-range-ratio` |
-| `workloads[].num_prompts_per_conc` | Prompts per point = this × concurrency; a positive integer |
+| `workloads[].num_prompts_per_conc` | Prompts per point = max(this × concurrency, `min_num_prompts`); a positive integer |
+| `workloads[].min_num_prompts` | Floor on prompts per point, a positive integer, so low-concurrency points are not too noisy |
 | `workloads[].warmups_per_conc` | Warm-up requests per point = this × concurrency |
-| `workloads[].seed` | Client random seed |
+| `workloads[].seed` | Client random seed, an int; each point sends `seed + concurrency`, the same in both AKLR modes, so points with the same prompt count do not repeat prompts a prefix cache would serve |
 | `models.<id>` | Model identity for CLI selection, directories and results; 1–64 lowercase letters, digits, `_` or `-`, starting with a letter or digit |
 | `display_name` | Required name shown in reports |
 | `family` | Required model series; its recipes live in `recipes/<family>/` |
