@@ -39,9 +39,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]  # harness/automations/shepherd
 sys.path.insert(0, str(HERE))  # -I imports no sibling module otherwise
 from safe_job import Safe  # noqa: E402
-from spur_job import Spur  # noqa: E402
-
-EXECUTORS = {"safe": Safe, "spur": Spur}
 
 SCHEMA_PATH = re.compile(r"aklr(?:/[A-Za-z0-9_-]+)+/impls(?:/[A-Za-z0-9_-]+){2}/[A-Za-z0-9_-]+\.json")
 MARKER = re.compile(r"shepherd-campaign:\s*(\d+-b\d+-c\d+)")
@@ -110,7 +107,7 @@ class Shepherd:
     @property
     def safe(self):
         if self._safe is None:
-            self._safe = EXECUTORS[self.config["execution"]["executor"]](self.config)
+            self._safe = Safe(self.config)
         return self._safe
 
     # A request's text.
@@ -610,7 +607,7 @@ class Shepherd:
                 batch.update(ended_at=stamp(), deleted_at=stamp())
                 for campaign in batch["campaigns"]:
                     campaign.update(outcome="infra-failed", summary="the batch was not submitted")
-                why = f"The scheduler did not take the batch: {clipped(str(error), 600)}"
+                why = f"SaFE did not take the batch: {clipped(str(error), 600)}"
                 # Another submit would be refused alike: the owner fixes the cause, then labels again.
                 record["status"] = "needs-owner"
                 record["alert"] = (

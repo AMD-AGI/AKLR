@@ -77,7 +77,6 @@ def safe(tmp_path):
                     "safe": {
                         "url": f"http://127.0.0.1:{server.server_port}",
                         "workspace": "ws",
-                        "kind": "PyTorchJob",
                         "resources": {"gpu": "8", "cpu": "96", "memory": "512Gi"},
                     },
                 }
@@ -133,7 +132,7 @@ def submit(safe, tmp_path, *more, code=0):
     )
 
 
-def test_submit_posts_one_workload_of_the_policys_kind_and_resources(safe, tmp_path):
+def test_submit_posts_one_deployment_with_the_policys_resources(safe, tmp_path):
     (tmp_path / "model.env").write_text(
         "ANTHROPIC_API_KEY=model-secret\n# comment\nANTHROPIC_BASE_URL=https://g\n"
     )
@@ -145,7 +144,7 @@ def test_submit_posts_one_workload_of_the_policys_kind_and_resources(safe, tmp_p
     assert json.loads(out) == {"name": "c1-worker"}
     payload = FakeSafe.workloads["c1-worker"]
     assert payload["workspaceId"] == "ws"
-    assert payload["groupVersionKind"] == {"kind": "PyTorchJob", "version": "v1"}
+    assert payload["groupVersionKind"] == {"kind": "Deployment", "version": "v1"}
     # As a PR's GPU CI: below the runs of main, which take the published measurements.
     assert payload["priority"] == 1
     assert payload["images"] == ["registry/image@sha256:abc"]
@@ -253,7 +252,6 @@ def test_the_committed_policy_names_what_a_submit_reads():
     policy = yaml.safe_load((SCRIPT.parents[2] / "policy.yaml").read_text())
     safe = policy["execution"]["safe"]
     assert safe["url"].startswith("https://") and safe["workspace"] and "key_file" not in safe
-    assert safe["kind"] in ("Deployment", "PyTorchJob")
     assert {"gpu", "cpu", "memory", "sharedMemory", "ephemeralStorage"} <= set(safe["resources"])
     assert all(isinstance(value, str) for value in safe["resources"].values())
     assert all(url.startswith("https://") for url in safe["ca_urls"])

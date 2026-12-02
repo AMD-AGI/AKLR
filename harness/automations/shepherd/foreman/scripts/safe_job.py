@@ -1,6 +1,6 @@
 """A shell script as one Primus-SaFE workload, the way AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py).
 
-A step is a shell script. `submit` creates a workload of the policy's kind in its workspace whose pod runs it in
+A step is a shell script. `submit` creates a Deployment in the policy's workspace whose pod runs it in
 `execution.image`; nothing can be sent to or fetched from the pod afterwards, so what the step needs rides in
 the workload (`--input`, a small directory, at `$INPUT`) and what it returns rides the pod's log (the files it
 leaves in `$OUTPUT`). Keep both small: the node rotates the log at 10 MiB, so a step writes its bulk to files
@@ -54,30 +54,24 @@ class Pod:
     @classmethod
     def run(cls, once):
         try:
-            # The workload restarts a container that died: the step would run again from its start.
+            # A Deployment restarts a container that died: the step would run again from its start.
             if not once:
                 if cls.STARTED.exists():
                     raise RuntimeError("the container restarted during the step")
                 cls.STARTED.touch()
             work = Path(tempfile.mkdtemp())
             inputs, output = work / "input", work / "output"
+            inputs.mkdir()
             output.mkdir()
-            if os.environ.get("SHEPHERD_DIR"):
-                # A spur job (spur_job.py): the script and the input are files the job mounts.
-                source = Path(os.environ["SHEPHERD_DIR"])
-                shutil.copytree(source / "input", inputs)
-                shutil.copy(source / "step.sh", work / "step.sh")
-            else:
-                inputs.mkdir()
-                carried = base64.b64decode(os.environ.get("SHEPHERD_INPUT", ""))
-                if carried:
-                    with tarfile.open(fileobj=io.BytesIO(carried)) as archive:
-                        # `submit` packed regular files only, by relative path.
-                        for member in archive.getmembers():
-                            target = inputs / member.name
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            target.write_bytes(archive.extractfile(member).read())
-                (work / "step.sh").write_bytes(base64.b64decode(os.environ["SHEPHERD_SCRIPT"]))
+            carried = base64.b64decode(os.environ.get("SHEPHERD_INPUT", ""))
+            if carried:
+                with tarfile.open(fileobj=io.BytesIO(carried)) as archive:
+                    # `submit` packed regular files only, by relative path.
+                    for member in archive.getmembers():
+                        target = inputs / member.name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(archive.extractfile(member).read())
+            (work / "step.sh").write_bytes(base64.b64decode(os.environ["SHEPHERD_SCRIPT"]))
             step = subprocess.Popen(
                 # timeout leads a process group: what the step left in it would hold the output open.
                 '{ timeout -k 60s "${TIMEOUT_MINUTES}m" bash "$STEP" & wait $!; code=$?; '
@@ -111,10 +105,6 @@ class Safe:
         settings = execution["safe"]
         self.url = settings["url"].rstrip("/") + "/api/v1/workloads"
         self.workspace = settings["workspace"]
-        # Deployment is an Infer workload, PyTorchJob a Train one: a workspace limits each scope's runtime apart.
-        self.kind = settings["kind"]
-        if self.kind not in ("Deployment", "PyTorchJob"):
-            raise ValueError("execution.safe.kind is Deployment or PyTorchJob")
         self.resources = dict(settings["resources"])
         self.queue_minutes = int(settings.get("queue_minutes", 60))
         # From the job's environment, never from a file: nothing an agent's sandbox mounts holds it.
@@ -169,7 +159,7 @@ class Safe:
                 workloadId=name,
                 displayName=name,
                 workspaceId=self.workspace,
-                groupVersionKind={"kind": self.kind, "version": "v1"},
+                groupVersionKind={"kind": "Deployment", "version": "v1"},
                 resources=[dict(self.resources, replica=1)],
                 images=[self.image],
                 useWorkspaceStorage=False,
@@ -205,10 +195,6 @@ class Safe:
                 archive.add(path, arcname=path.relative_to(directory).as_posix(), recursive=False)
         return packed.getvalue()
 
-    def state(self, name):
-        """The workload as the scheduler has it: its `phase`, a `message`; None when it has none."""
-        return self.api("GET", "/" + name)
-
     def log(self, name, state, lines=4000):
         pods = state.get("pods") or []
         if not pods:
@@ -220,7 +206,7 @@ class Safe:
             return []
 
     def status(self, name, lines=4000):
-        state = self.state(name)
+        state = self.api("GET", "/" + name)
         if state is None:
             return {"name": name, "phase": "absent"}, []
         status = {"name": name, "phase": state["phase"]}
