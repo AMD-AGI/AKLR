@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 
 import torch
@@ -17,6 +18,8 @@ from aklr.plugins.vllm.models.muse_spark.draft_markov.contract import (
 from aklr.plugins.vllm.models.muse_spark.draft_markov.reference import near_tie
 
 __all__ = ["muse_spark_draft_markov_finish", "muse_spark_draft_markov_round"]
+
+_LOGGER = logging.getLogger(__name__)
 
 # (the speculator's id, requests) -> None where the ranks agreed, at that request count's first call,
 # that the sharded rounds are vLLM's loop, else why the request count stays vLLM's; absent until that call
@@ -90,7 +93,12 @@ def _sample_sequential(self, num_reqs, head_hidden):
         if torch.cuda.is_current_stream_capturing():
             # the first call is checked against vLLM's, which a capture must not record
             return FallbackReason.NOT_WARMED
-        _VERDICTS[key] = _first_call(self, num_reqs, head_hidden, draft)
+        declined = _VERDICTS[key] = _first_call(self, num_reqs, head_hidden, draft)
+        if declined is not None and draft.tp.rank_in_group == 0:
+            # once a request count: the reason is the same on every rank
+            _LOGGER.warning(
+                "aklr Muse Spark draft rounds stay vLLM's at %d requests: %s", num_reqs, declined.value
+            )
         # vLLM's loop ran last: its tokens and logits stand
         return None
     declined = _VERDICTS[key]
