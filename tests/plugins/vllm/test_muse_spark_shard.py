@@ -86,10 +86,11 @@ def whole_weights(tp):
     return all(b.shape == (OUT, IN) for b in tp.gemms)
 
 
-def test_the_pooler_of_tp8_is_sharded_from_a_c48_decode_steps_rows():
-    """Measured on MI355X x8: at 384 rows (c48's decode step) and above the shard and the all-gather beat the whole
-    projection; at 128 rows (c16) and below they do not."""
-    assert 128 < api.SHARDED_ROWS[4096, 8192] <= 384
+def test_the_pooler_of_tp8_is_sharded_from_72_rows():
+    """Measured on MI355X x8 at every multiple of 8 rows from 64 to 136: from 72 rows the shard and the all-gather
+    beat every whole kernel; at 64 rows (c8's decode step) AKLR's whole kernel is faster, and at 8 and 16 rows
+    (c1, c2) the whole projection is."""
+    assert api.SHARDED_ROWS[4096, 8192] == 72
 
 
 def test_from_the_served_row_count_each_rank_multiplies_its_eighth_and_the_ranks_gather_the_whole(ranks):

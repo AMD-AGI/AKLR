@@ -33,8 +33,9 @@ _LOGGER = logging.getLogger(__name__)
 ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
 _TP_SIZE = 8
 # (output columns, input columns) of a replicated projection -> the rows from which it is sharded: below, the
-# collective costs more than the smaller multiply saves (MI355X x8, vLLM 0.34.0)
-SHARDED_ROWS = {(4096, 8192): 256}
+# collective (5 to 6 us) costs more than the smaller multiply saves over the fastest whole kernel (MI355X x8,
+# vLLM 0.34.0, measured at every multiple of 8 rows from 64 to 136 and up to 8192)
+SHARDED_ROWS = {(4096, 8192): 72}
 # (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
 # the sharded projection is vLLM's; absent until that call
 _VERDICTS: dict[tuple[int, int], bool] = {}
