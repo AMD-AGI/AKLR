@@ -141,6 +141,34 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
+## Muse Spark's sharded pooler on vLLM, a route with no op behind it
+
+`vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
+vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
+projection. From 72 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view; aiter's
+GEMM, which AKLR's provider answers) and the TP group's all-gather along the columns hands every rank the whole
+projection. It changes which of aiter's GEMMs and of vLLM's collectives run, not what they compute, so it has no
+contract and no `aklr validate`: it is checked against vLLM's own projection in its tests
+(`tests/plugins/vllm/test_muse_spark_shard.py`), at each layer's first call (below) and by running the model.
+
+- Measured on MI355X x8 across the eight ranks, in captured graphs of 62 distinct weights, the slowest rank, us
+  per call, the whole projection as AKLR serves it today against the sharded one: 72 rows 19.5 against 16.4,
+  128 rows 21.5 against 18.2, 384 rows 41.1 against 27.1, 8192 rows (eager) 371 against 242. The all-gather alone
+  is 5.4 us at 8 rows and 11.9 us at 384. Below 72 rows the collective costs more than the smaller multiply saves:
+  at 64 rows AKLR's whole kernel takes 16.9 us against 17.8 sharded, at 8 rows 12.2 against 14.7. Those steps
+  are unchanged.
+- The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
+  shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
+- Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's
+  shape, whether a graph is being captured) and from a verdict they agree on over the TP group: a layer's first
+  call of a row bucket (the rows' bit length) runs vLLM's own projection beside the sharded one, within 2^-7 of
+  each value plus 2^-5 of its row's rms. Where any rank's differs (ranks that do not hold the same rows, as under
+  sequence parallelism) the bucket stays on the whole projection on every rank; so does a call first reached
+  inside a graph capture.
+- The sharded projection is bitwise the same on every rank, and one bf16 rounding from F.linear's (0.03% of the
+  outputs differ by one step).
+- `AKLR_MUSE_TP_SHARD=0` turns it off.
+
 ## Validation and tests
 
 Validation (`python -m aklr validate`) checks each kernel with two validators, each run on its own:
