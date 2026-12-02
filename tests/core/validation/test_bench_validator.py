@@ -490,6 +490,32 @@ class TestVerdict:
         assert _codes(report.findings) == ["no_qualifying_workload"]
 
     @pytest.mark.parametrize(
+        ("stored", "codes"),
+        [
+            pytest.param(1.06, [], id="stored_at_hard_entry"),
+            pytest.param(1.03, [], id="stored_at_soft_entry"),
+            pytest.param(1.029, ["no_qualifying_workload"], id="stored_below_soft_entry"),
+            pytest.param(None, ["no_qualifying_workload"], id="unmeasured"),
+        ],
+    )
+    def test_without_a_base_a_workload_stored_at_the_soft_entry_is_admitted_there(
+        self, repo: _Repo, stored: float | None, codes: list[str]
+    ) -> None:
+        """A run of everything, as main's after a cancelled run, has no base to say what was held: the
+        file's own stored measurement says it."""
+        report = repo.run(_Tasks({1: _timed(1.04)}), None, repo.write(_schema(speedup=stored), "2"))
+        assert _codes(report.findings) == codes
+        assert len(report.soft_admissions) == (0 if codes else 1)
+
+    def test_with_a_base_a_stored_speedup_does_not_admit_a_new_kernel_at_the_soft_entry(
+        self, repo: _Repo
+    ) -> None:
+        repo.write(_schema(), "1", name="another_schema")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(speedup=1.06), "2"))
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    @pytest.mark.parametrize(
         "changed",
         [
             pytest.param({"requires": ">=1"}, id="requires"),

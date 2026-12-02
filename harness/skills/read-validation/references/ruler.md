@@ -48,9 +48,12 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   admits from Hard Entry. Dispatch goes by the stored speedup, not this run's: one stored under
   `AKLR_MIN_SPEEDUP` is not served on its own (an `any_size` sibling that qualifies serves their
   shared key).
-- Soft Entry needs a base: without `--base` (CI's manual runs, and a push to main that was
-  force-pushed, or whose previous run was cancelled or could not be looked up) every Point admits
-  from Hard Entry.
+- Without `--base` (CI's manual runs, and a push to main that was force-pushed, or whose previous
+  run was cancelled or could not be looked up) there is no base to say what was held, so the
+  file's own stored measurement says it: a Point stored as passed at 1.03 or more admits from
+  Soft Entry, any other from Hard Entry. A PR's CI always has a base, and there a stored speedup
+  earns nothing; a local run without `--base` is looser than CI for a kernel whose file already
+  carries a speedup.
 - A schema admitted with no Point at Hard Entry is listed under `Admitted at Soft Entry only`
   (`soft_admissions` in `report.json`, and a line of the console summary). On main the bot writes a
   measured speedup back when it differs from the stored one by more than 2%, so such a kernel can

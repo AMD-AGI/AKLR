@@ -18,7 +18,8 @@ Your kernel PR or plugin PR must meet these criteria:
   the same kernel, axes and scalars, is correct and 3% or more faster (Soft Entry, 1.03). A workload new
   to the file still needs 5%. A speedup measured near 5% moves across it from run to run, and this keeps
   such a kernel from failing the CI of PRs that do not touch it.
-  Soft Entry applies only when validation has a base to compare with (`--base`); the report lists the
+  When validation has no base to compare with (no `--base`, as a run of everything on main), a workload
+  the file itself stores as correct at 1.03 or more counts as held. The report lists the
   files that passed this way under `Admitted at Soft Entry only`. Run time goes by the speedup stored in
   the file, as the next two items say: main writes a measurement back when it differs from the stored one
   by more than 2%, and a workload stored under `AKLR_MIN_SPEEDUP` is not served on its own.

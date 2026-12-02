@@ -14,7 +14,7 @@
 - CI 会测量每个 workload，并将相对 baseline 的加速比写入 kernel 文件。
 - 每个 kernel 文件至少须有一个 workload 同时满足结果正确且加速 ≥ 5%，方可合入；否则 validation 会报 `no_qualifying_workload` 并失败。
 - base 分支上已有的 kernel 文件，只要至少一个 base 上已有的 workload（kernel、轴和 scalars 都相同）结果正确且加速 ≥ 3%（Soft Entry，1.03）即可保留；文件里新增的 workload 仍须达到 5%。实测加速比在 5% 附近时会随每次运行上下波动，软阈值避免这类 kernel 让未改动它的 PR 的 CI 失败。
-  软阈值只在 validation 有 base 可比（`--base`）时生效；报告会把这样通过的文件列在 `Admitted at Soft Entry only` 下。运行时看的是文件里存储的加速比（见下面两条）：main 只在实测值与存储值相差超过 2% 时回写，存储值低于 `AKLR_MIN_SPEEDUP` 的 workload 自身不会被启用。
+  validation 没有 base 可比时（不带 `--base`，例如 main 上的全量运行），文件自身存储为结果正确且加速 ≥ 1.03 的 workload 视为已有。报告会把这样通过的文件列在 `Admitted at Soft Entry only` 下。运行时看的是文件里存储的加速比（见下面两条）：main 只在实测值与存储值相差超过 2% 时回写，存储值低于 `AKLR_MIN_SPEEDUP` 的 workload 自身不会被启用。
 - 运行时，精确 workload key 须达到 `AKLR_MIN_SPEEDUP`（默认 1.05）方可启用该 kernel。
 - 仅在 `any_size` 轴上不同的 workload 共用一个 key：只要其中至少一个达到门槛，且没有记录为精度失败的 workload，该 schema 即可服务此 key 覆盖的所有合法轴值，包括已测但低于速度门槛的兄弟 workload。其他兄弟 workload 没有独立的速度底线。
 - baseline 定义在算子的 `baseline.py` 中：`aklr/plugins/aiter/` 下的算子通常以 AITER 算子为 baseline，插件算子则以 SGLang 或 vLLM 的原有实现为 baseline。

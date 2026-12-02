@@ -17,6 +17,7 @@ from aklr.core.contract.spec import WorkloadSpec as Workload
 from aklr.core.platform.device import DeviceTarget
 from aklr.core.platform.toolchain import unmet_requirement
 from aklr.core.validation.validators.bench._plan._opponent import IncumbentOpponent
+from aklr.core.validation.validators.bench._plan._threshold import Threshold
 from aklr.core.validation.validators.report._finding import FindingCode, FindingRaised
 from aklr.core.validation.validators.validation_scope import ValidationScope
 from aklr.core.validation.validators.workload_key import WorkloadKey
@@ -32,6 +33,7 @@ class IncumbentPool:
     min_speedup: float
     baseline: str
     kept_kernels: frozenset[str]
+    has_base: bool = True
 
     @classmethod
     def read(
@@ -74,7 +76,9 @@ class IncumbentPool:
                 kept.add(registry.parse_schema(kept_file.read_bytes(), kept_path).kernel.content_hash)
             except ValueError:
                 continue
-        return cls(schema, schemas, target, min_speedup, baseline, frozenset(kept))
+        return cls(
+            schema, schemas, target, min_speedup, baseline, frozenset(kept), scope.base_sha is not None
+        )
 
     def _served(self, base: Schema, workload: Workload) -> Workload | None:
         if not base.kernel.sources:
@@ -111,6 +115,8 @@ class IncumbentPool:
         return is_same_key and served.scalars == workload.scalars
 
     def holds(self, workload: Workload) -> bool:
+        if not self.has_base:
+            return workload.qualifies(Threshold.SOFT_ENTRY.bar)
         for base in self.schemas.values():
             served = self._served(base, workload)
             if served is None or not self._is_same_call(served, workload):
