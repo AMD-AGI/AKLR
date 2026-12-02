@@ -70,11 +70,34 @@ class AxisSpec(FrozenModel):
     # a var axis the kernel does not depend on (a KV cache's rows): a schema serving one
     # value serves them all, its workloads' values only what bench runs
     any_size: bool = False
+    # an open top: a size in (open_above, open_top] is served by the kernel measured at
+    # open_top, provided its schema also qualifies at open_above; sizes up to open_above
+    # and past open_top stay exact
+    open_above: int | None = None
+    open_top: int | None = None
 
     @model_validator(mode="after")
     def _check(self) -> AxisSpec:
         if self.any_size and not self.is_var:
             raise ValueError("an any_size axis is a var axis")
+        if (self.open_above is None) != (self.open_top is None):
+            raise ValueError("an open top declares both open_above and open_top")
+        if self.open_above is not None:
+            if not self.is_var:
+                raise ValueError("an open top is on a var axis")
+            if self.any_size:
+                raise ValueError("an any_size axis has no open top")
+            if self.open_above >= self.open_top:
+                raise ValueError("an open top needs open_above < open_top")
+            if not (
+                self.lo is not None
+                and self.hi is not None
+                and self.lo <= self.open_above
+                and self.open_top <= self.hi
+            ):
+                raise ValueError("an open top lies within the axis's lo and hi")
+            if self.open_above % self.multiple_of or self.open_top % self.multiple_of:
+                raise ValueError("an open top's open_above and open_top are multiples of multiple_of")
         if self.kind == "derived":
             if self.expr is None or self.lo is not None or self.hi is not None:
                 raise ValueError("a derived axis has expr and no lo/hi")
@@ -139,6 +162,8 @@ def axis(
     multiple_of: int = 1,
     is_var: bool = False,
     any_size: bool = False,
+    open_above: int | None = None,
+    open_top: int | None = None,
 ) -> AxisSpec:
     return AxisSpec(
         kind="int",
@@ -148,6 +173,8 @@ def axis(
         multiple_of=multiple_of,
         is_var=is_var,
         any_size=any_size,
+        open_above=open_above,
+        open_top=open_top,
     )
 
 

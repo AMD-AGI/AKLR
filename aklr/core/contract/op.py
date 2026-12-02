@@ -586,6 +586,7 @@ class OpContract(FrozenModel):
             elif a.kind == "int":
                 value = a.lo if name in absent else point.axes[name]
                 update = {"lo": value, "hi": value, "is_var": False, "any_size": False}
+                update |= {"open_above": None, "open_top": None}
                 axes[name] = a.model_copy(update=update)
             else:
                 axes[name] = a.model_copy(update={"expr": symbols[name]})
@@ -921,6 +922,8 @@ class OpContract(FrozenModel):
         if (repeated := next((i for i in items if items.count(i) > 1), None)) is not None:
             errors.append(f"{path}: workload {{{axes_text(dict(repeated))}}} repeats")
 
+        errors += self._open_range_errors(path, [w for _, w, _ in in_domain])  # E10
+
         measured = [w.accuracy is not None for w in workloads]  # E9
         if any(measured):
             if not all(measured):
@@ -928,6 +931,36 @@ class OpContract(FrozenModel):
             targets = schema.kernel.targets
             if len(targets) != 1 or not targets[0].is_complete:
                 errors.append(f"{path}: measurements need one kernel target with arch and hardware")
+        return errors
+
+    def _open_range_errors(self, path: Path, workloads: list[WorkloadSpec]) -> list[str]:
+        """A workload in an open top's (open_above, open_top] needs workloads at
+        open_above and at open_top, the other axes alike but any_size ones."""
+        errors = []
+        any_size = {n for n, a in self.axes.items() if a.any_size}
+        for name, a in self.axes.items():
+            if a.open_above is None:
+                continue
+            present = {
+                tuple(sorted((k, v) for k, v in w.axes.items() if k not in any_size)) for w in workloads
+            }
+            for w in workloads:
+                value = w.axes.get(name)
+                if value is None or not a.open_above < value <= a.open_top:
+                    continue
+                missing = [
+                    edge
+                    for edge in (a.open_above, a.open_top)
+                    if tuple(
+                        sorted((k, edge if k == name else v) for k, v in w.axes.items() if k not in any_size)
+                    )
+                    not in present
+                ]
+                if missing:
+                    errors.append(
+                        f"{path}: workload {{{axes_text(w.axes)}}} is in the open range ({a.open_above}, "
+                        f"{a.open_top}] of {name} without a workload at {name}={'/'.join(map(str, missing))}"
+                    )
         return errors
 
     def _dtype_assignments(

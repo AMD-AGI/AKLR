@@ -32,6 +32,29 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         },
         layout_variant_name="shuffled_16x16",
     ),
+    # the same on sglang 0.5.23, which routes by a bf16 copy of GLM's fp32 correction bias
+    PointSpec(
+        contract_id="deepseek_v2_mxfp4_moe@1.0",
+        axes={"n_tokens": 4, "model_dim": 256, "n_routed": 8, "inter_dim": 256},
+        dtypes={
+            "hidden_states": "bfloat16",
+            "router_weight": "bfloat16",
+            "correction_bias": "bfloat16",
+            "w1": "float4_e2m1",
+            "w1_scale": "float8_e8m0",
+            "w2": "float4_e2m1",
+            "w2_scale": "float8_e8m0",
+            "out": "bfloat16",
+        },
+        attrs={
+            "topk": 8,
+            "num_expert_group": 1,
+            "topk_group": 1,
+            "renormalize": True,
+            "scoring_func": "sigmoid",
+        },
+        layout_variant_name="shuffled_16x16",
+    ),
     # DeepSeek-R1-FP8's DeepseekV2MoE shrunk: its 8 expert groups of 4 experts, the shared
     # expert fused last, the experts fp8 and shuffled as sglang holds them for aiter
     PointSpec(

@@ -50,8 +50,10 @@ _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _INT32 = DTypeSpec(any_of=(DType.INT32,))
 _FINITE = FiniteDistribution()
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
-# The KV pool's bytes that 32-bit buffer offsets address: rows past them stay on sglang.
-_POOL_BYTES = 2**31 - 2
+# The KV pool bytes the kernels address: the decode's FlyDSL kernels' buffer descriptors hold the
+# pool's size and its offsets as unsigned 32-bit values, so 4 GiB; the decode's and the prefill's
+# Triton kernels take 64-bit offsets past 2 GiB.
+_POOL_BYTES = 2**32 - 1
 # The DSA models' context, 2^20 tokens, and room for the draft tokens sglang's tables add past it
 _CONTEXT_LIMIT = 2**20 + 4096
 # GLM-5's softmax scale, 1 / sqrt(nope_dim + rope_dim): the default bench's inputs take
@@ -81,7 +83,10 @@ DSA_SPARSE_MLA_DECODE = OpContract(
     ),
     op_type="dsa_backend",
     axes={
-        "n_tokens": axis("Tokens in this call, one query each.", 1, 65536, is_var=True),
+        # a CUDA-graph batch in (256, 512] runs the kernel measured at 512 and 256
+        "n_tokens": axis(
+            "Tokens in this call, one query each.", 1, 65536, is_var=True, open_above=256, open_top=512
+        ),
         "n_heads": axis("Query heads on this rank.", 1, 128),
         "kv_dim": axis("A query head and a KV row: the latent, then 64 RoPE values.", 192, 576),
         "topk": axis("Top-k entries per token.", 1, 65536),
@@ -155,7 +160,10 @@ DSA_SPARSE_MLA_PREFILL = OpContract(
         "as a new sequence's tokens: token i names min(i + 1, topk) slots, then -1."
     ),
     op_type="dsa_backend",
-    axes=DSA_SPARSE_MLA_DECODE.axes,
+    axes={
+        **DSA_SPARSE_MLA_DECODE.axes,
+        "n_tokens": axis("Tokens in this call, one query each.", 1, 65536, is_var=True),
+    },
     attrs=_NATIVE,
     constraints=DSA_SPARSE_MLA_DECODE.constraints,
     inputs={
