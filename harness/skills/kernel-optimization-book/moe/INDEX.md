@@ -5,56 +5,90 @@ ops: [moe, fused_moe, grouped_gemm]
 dtypes: [mxfp4, bf16, fp8]
 gens: [gfx950]
 flydsl: 0.3.2
-basis: measured N=1
+basis: "measured N=3 (the statements whose evidence lines end with a check: kernel time of CUDA-graph replays with the cache flushed, output SNR against references of each activation precision, every check run again on a second GPU); the activation dtypes aiter picks are read from its source; the rows without a check rest on single records, their N under Evidence"
+sources:
+  - ROCm/aiter@285579b62:aiter/fused_moe.py (activation dtype per activation, gate mode and token count)
+  - cases/fused_moe_interleave_swiglu.md
+  - cases/fused_moe_interleave_swiglu_hidden7168.md
+  - cases/fused_moe_shuffled_16x16.md
+  - cases/fused_moe_shuffled_16x16_few_tokens.md
+  - cases/mxfp4_moe_gluon_dim6144.md
 ---
 
 # MoE — package map: fused MoE and the expert grouped GEMM
 
-Where to start on a fused MoE kernel for AKLR (its FlyDSL side: `../flydsl/moe.md`): what the op computes, what
-bounds it at each token count, which cards to read, which kernels to start from, and the AKLR files that govern
-it. The expert GEMMs are grouped GEMMs in the NT layout: `grouped_sorted_tokens.md` covers the sorted-token form
-AKLR's kernels use, and the other grouped-GEMM cards apply to the same GEMMs through the NT layout; § Techniques
-that apply routes each problem, at any token count, to the card section that covers it. "m" is a Point's
-`n_tokens`; a route is one (token, expert) pair.
+Where to start on a fused MoE kernel (its FlyDSL side: `../flydsl/moe.md`): what the op computes, what
+bounds it at each token count, which cards to read and which kernels to start from. The expert GEMMs are grouped
+GEMMs in the NT layout: `grouped_sorted_tokens.md` covers the sorted-token form
+the measured kernels use, and the other grouped-GEMM cards apply to the same GEMMs through the NT layout; § Techniques
+that apply routes each problem, at any token count, to the card section that covers it. "m" is the number of
+tokens in a call; a route is one (token, expert) pair.
 
 Unless a sentence names another language or a vendor library, the measured numbers (`*(field, E<n>)*`) come from
 FlyDSL kernels; each evidence line names its toolchain. The mechanisms, stated in ISA and LLVM terms or by the
 FlyDSL, aiter or Turbo source they cite, should carry over to Triton or HIP; the numbers have not been checked there.
+The rulers the evidence lines name (per-kernel CUDA-graph timer, lower-bound speedup, bench harness, ablation
+ladder) are defined once, in `../gemm/measurement.md` §1.
 
 ## What it computes
 
-`fused_moe@1.0` (`aklr/plugins/aiter/provider/fused_moe/contract.py`, reference in `reference.py`): for each token and each of its top-k
+Fused MoE: for each token and each of its top-k
 experts e (`topk_ids`), stage 1 computes act(x · W1_gate,eᵀ, x · W1_up,eᵀ), stage 2 projects that row with W2_e, and
 the output row is the sum over the token's k routes of `topk_weights` × that projection.
 
 - `act` is SiLU(gate) · up (`activation` silu), its clamped form with `swiglu_limit` (`gate_mode` interleave), GELU,
   SiTUv2 with `beta` and `linear_beta`, or gpt-oss's gate · sigmoid(1.702 · gate) · (up + 1) (`activation` swiglu),
-  which `swiglu_limit` also clamps. Under expert parallelism (`has_expert_mask`) the ids are global and only the
+  which `swiglu_limit` also clamps. Under expert parallelism the ids are global and only the
   experts set in `expert_mask` contribute.
 - Weights are fp4 e2m1 with one E8M0 scale per 1 × 32: `w1` (experts, 2 · inter, model_dim), `w2` (experts,
-  model_dim, inter). Layout variants: `row_major`, `shuffled_16x16` (aiter's 16×16 preshuffle, shuffled scales) and
-  `gate_up_interleaved` (gate and up rows interleaved, 2-D scales). `act_quant` 4 quantizes the activations to MXFP4,
-  8 to fp8 (SiTUv2 only); gate mode interleave keeps bf16 activations, and so does swiglu below 256 tokens.
-- The var axis is `n_tokens`; model dim, experts, top-k and inter dim are fixed per schema name.
-- Compare: `determinism: bounded`, and one whole-output SQNR bound against the
-  reference in the output dtype: 20 dB with MXFP8 activations (`act_quant` 8), 10 dB
-  with MXFP4 (`out`'s `error_bounds` in `aklr/plugins/aiter/provider/fused_moe/contract.py`). Atomic accumulation passes
+  model_dim, inter). Three weight layouts: row-major, aiter's 16×16 preshuffle with shuffled scales, and gate and up
+  rows interleaved with 2-D scales. The activation precision is the kernel's choice, and the output's SNR against
+  references computed with bf16, MXFP8 and MXFP4 activations on the same inputs shows which one it made *(field, E15)*:
+  - SiLU, gate and up separated, preshuffled weights: MXFP4. aiter and the FlyDSL kernel read 26.5 dB against the
+    MXFP4 reference and 13.3 against bf16 (model dim 4096, inter 256, 64 tokens).
+  - SiTUv2: fp8 e4m3 with one E8M0 scale per 1 × 32. The FlyDSL kernels read 36.2 / 36.6 dB against the MXFP8
+    reference at 16 / 64 tokens (model dim 3584, 896 experts, inter 384); aiter's output reads −3.0 dB against every
+    reference there, so check a SiTUv2 kernel against the reference, not against aiter's output.
+  - Gate mode interleave: fp8 at every token count measured (1–256), in aiter run with `AITER_BF16_FP8_MOE_BOUND=0`
+    and in both FlyDSL interleave kernels: aiter 48.0 dB against MXFP8 and 26.6 against bf16 (model dim 4096, inter
+    512, 16 and 256 tokens), 35.5–36.5 against MXFP8 (model dim 7168, inter 384, 1 and 64 tokens); the FlyDSL kernels
+    35.6–36.0 (hidden 4096) and 55.2–66.2 (hidden 7168) against MXFP8, 26.2–26.6 against bf16. The same fp8 format
+    rounds differently per kernel. aiter keeps bf16 activations below the token count that variable names (256 when
+    it is unset) and fp8 from it (S1).
+  - gpt-oss SwiGLU (`activation` swiglu, separated): bf16 below 256 tokens, MXFP4 from 256 exactly. aiter reads
+    49.2 dB against bf16 at 128 and 248 tokens, 15.4 against MXFP4 and 11.9–12.0 against bf16 at 256 and 512 (model
+    dim 6144, inter 768); the FlyDSL kernel built for fewer than 256 tokens reads 82 dB against bf16 and refuses 256.
+    aiter's switch is `GPTOSS_SWIGLU_MXFP4_BF16_BOUND`, 256 when unset (S2).
+- The token count varies from call to call; model dim, experts, top-k and inter dim are fixed per kernel.
+- Accuracy: bounded, not bitwise. One whole-output SQNR bound against the
+  reference in the output dtype: 20 dB with MXFP8 activations (8 bits an element), 10 dB
+  with MXFP4. Atomic accumulation passes
   the SQNR bound, and so do fp8 partial rows and bf16 truncation
   ([fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md), Counter-signals).
-- Every AKLR kernel computes it in two GEMM stages. How the routes reach their expert's rows is the main choice at a
+- Every kernel measured here computes it in two GEMM stages. How the routes reach their expert's rows is the main choice at a
   few tokens per call (m 1–64 below): a separate sort kernel, a workgroup set per route with no sort, or a sort
   folded into stage 1.
 
 ## Bottleneck by regime
 
+A lead at one or two tokens does not carry to eight on the same kernel. The 257-expert, inter-256 kernel built for
+m 1–4096 read aiter / FlyDSL time 2.47 at m 1, 1.94 at m 2 and 0.928 at m 8 (aiter 7% faster there); the 33- and
+65-expert inter-2048 kernels read 1.24 / 1.29 at m 1 and 1.06 / 1.07 at m 2 *(field, E13)*. Time such a kernel again
+at m 8 before reusing it there. The reading at m 8 is of that build, which runs four launches there against two at
+m 1–2, not a limit of its per-route structure (`few_tokens.md`, Counter-signals). A read-only stream of the touched
+weights is a weak floor for a call under about 20 µs: a
+Triton stream read 10–45 MB at 2.2–5.4 TB/s and 168–321 MB at 6.2–6.7 TB/s *(field, E13)*, so price a small call
+against a stream of the same bytes, not against the peak rate.
+
 | Regime | What bounds the time | Read |
 |---|---|---|
-| m 1–2 (6–18 routes) | With 257 experts at inter 256 there is little work per call and the fixed costs weigh: streaming the 23–45 MB of touched weights is 33–46% of the call; with 33 or 65 experts at inter 2048, streaming the 180–321 MB of touched weights is 67–75% of it *(field, E7)*. At m 1 every AKLR kernel runs two launches, no sort and a workgroup set per route, and in the predecessor repository's CI (2026-10) all four were served, at 1.26–3.36× *(field, E1)*; at m 2 the 33-expert kernel is served with four launches | the two cases |
+| m 1–2 (6–18 routes) | With 257 experts at inter 256 there is little work per call and the fixed costs weigh: streaming the 23–45 MB of touched weights is 33–46% of the call; with 33 or 65 experts at inter 2048, streaming the 180–321 MB of touched weights is 67–75% of it *(field, E7)*. At m 1 every kernel measured here runs two launches, no sort and a workgroup set per route, and all four kernel families read 1.26–3.36× over aiter in one run of 2026-10, its ruler not stated in the record *(field, E1)*; at m 2 the 33-expert kernel runs four launches | the two cases |
 | m 8–64 with 257 experts | 72–576 routes over 257 experts, so most hit experts are read for one or two routes (estimated); each graph node adds a fixed cost (`few_tokens.md` §1). Folding the sort into stage 1 saved 3.5–6.4 µs of 39–102 µs *(field, E2)* | `few_tokens.md` §1–§2 |
+| m 8–128 with 257 experts at inter 256, top-9 (0.3–4.5 routes per expert, estimated) | Bandwidth, then launches: one pass over the touched experts' weights plus a fixed cost per graph node. The folded kernel's times at 8–128 tokens (`few_tokens.md` §2, the table) lie within 6% of touched bytes / 6.5 TB/s + 2 nodes × 4.2 µs, and its three-node build's within 6% of the same with 3 nodes (estimated: touched experts = E · (1 − (1 − k/E)^m) for E experts, top-k and uniform distinct routing, 64–254 of 257 here, at 2.51 MB an expert; 6.5 TB/s is about what the read-only streams of 168 MB and more read in this section, 6.2–6.7; the node cost is that of `few_tokens.md` §1). By that estimate a change that keeps the bytes and the node count, a tile change among them, has only the last few percent to win: time one before working through tiles. With sorted expert blocks the node count follows from the stage-2 form: atomics need no further node, a fixed-order sum of a token's routes is a launch of its own (`grouped_sorted_tokens.md` §6). The estimate does not hold outside that range: the same kernel takes 1.4–1.6× it at 2 tokens and 16–19% more at 256 (9 routes per expert) (estimated); the sort, the rows computed and the output writes are not in it | `few_tokens.md` §1–§2; `grouped_sorted_tokens.md` §6–§7; `../patterns/memory_bound.md` |
 | m 10–60 with 64 local experts | Expected bandwidth, as in the next row | `grouped_sorted_tokens.md` §3–§5 |
-| Kimi-K3 SiTUv2, fp8 × MXFP4, m 8–112: 896 experts (TP) or 112 of 896 local (EP8), top-16 | Bandwidth: the weights of the experts the routes touch, 2.19 MB each at inter 384 and 17.5 MB at inter 3072 (estimated from the layout); count the touched experts from AKLR's own inputs (`../patterns/memory_bound.md`, Rule out first). From 32–40 tokens up the delivered kernels read them at 6.1–6.5 TB/s and aiter at 4.9–5.9, against 6.9 TB/s from a Triton read-only stream at its best configuration (6.5 with uint8 loads), so 6–11% is left *(field, E8)*; at 8–24 tokens the per-launch costs around the GEMMs weigh, and EP8 measured 1.28–1.59 there *(field, E5)* | `../patterns/memory_bound.md`; `grouped_sorted_tokens.md` §2, §7; `few_tokens.md` |
-| Kimi-K3 SiTUv2 at m 893–16384 | Every expert is touched. From ~9k tokens the GEMMs are at neither roof: their least traffic (touched weights, activations read once, output written once) moves at 31–48% of a Triton read-only stream's rate (70–89% at 2732 tokens), and the MFMAs at 32–44% of the 4.9 PF/s a HIP microbenchmark measured for the fp8 × MXFP4 MFMA *(field, E9)*. At 16384 tokens the delivered kernels ran stage 1 at 2100–2170 (TP) and 2140 (EP8) TF/s of useful FLOPs (padding rows not counted) and stage 2 at 1680–1700 and 1830, where aiter ran 1370/1410 and 920/1235; TP's reduce kernel took 100–105 of 1260–1290 µs *(field, E10)* | `grouped_sorted_tokens.md` §2, §6; `../gemm/mainloop.md` §7 |
-| m 64–4096 with 33 local experts | Rows repeat per expert: tile-M 32–128, from m 512 several row tiles of one expert per weight sweep (`GROUP_M` 2–9), activations staged through LDS. In the predecessor repository's CI (2026-10) it was served at 1.030–1.609 over aiter at every m from 64 *(field, E4)* | [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) |
+| Kimi-K3 SiTUv2, fp8 × MXFP4, model dim 3584, top-16, m 8–112: 896 experts at inter 384 (TP) or 112 of 896 local at inter 3072 (EP8) | Bandwidth: the weights of the experts the routes touch, 2.19 MB each at inter 384 and 17.5 MB at inter 3072 (estimated from the layout); count the touched experts from the inputs the kernel is measured on (`../patterns/memory_bound.md`, Rule out first): 121 and 520 of 896 at 8 and 48 tokens, 18, 53 and 90 of 112 at 8, 40 and 112. From 40 tokens up the FlyDSL kernels read them at 6.27–6.52 TB/s, aiter at 5.47–5.93 and a read-only stream of the same bytes at 6.54–6.64 (a 2 GiB Triton stream, int32 loads: 6.73), so 1–6% is left *(field, E11)*. At 8 tokens that stream is 79–81% of the FlyDSL call: the fixed costs around the GEMMs weigh. aiter / FlyDSL time 1.065 at 8 tokens and 1.088 at 48 (TP), 3.20 at 8, 1.134 at 40 and 1.106 at 112 (EP8, where aiter reads the touched 316 MB at 1.66 TB/s at 8 tokens) *(field, E11)*. With 896 experts aiter's output reads −2.9 to −3.1 dB against the FlyDSL TP kernel's at 8, 16 and 48 tokens while two builds of that kernel agree at 43.7 dB *(field, E11, E12)*, and the TP kernel matches the MXFP8 reference where aiter does not *(field, E15)*: check the output against the reference before reading a TP ratio | `../patterns/memory_bound.md`; `grouped_sorted_tokens.md` §2, §7; `few_tokens.md` |
+| Kimi-K3 SiTUv2 at m 16384 | Every expert is touched (estimated: 16 routes a token). The FlyDSL call took 1430 µs with 896 experts (aiter 2038 µs, aiter / FlyDSL 1.417) and 1089 µs with 112 of 896 local (aiter 1506 µs, 1.375) *(field, E11)*: 1513 TF/s of useful FLOPs (2 · routes · N · K per GEMM, padding rows not counted; aiter 1062) with 896 experts and about 1990 with 112 local (routes taken as one eighth, estimated). The test case timed the whole call; time stage 1, stage 2 and TP's reduce apart with a per-kernel timer before tuning one of them | `grouped_sorted_tokens.md` §2, §6; `../gemm/mainloop.md` §7 |
+| m 64–4096 with 33 local experts (model dim 6144, top-9, inter 2048) | Rows repeat per expert: m · 9 / 33 routes per expert, 17 at m 64 and 1117 at m 4096 (estimated). Tile-M 32–128; from m 512 several row tiles of one expert per weight sweep (2–9 of them), activations staged through LDS. aiter / FlyDSL time 1.181 at m 128, 1.160 at 256, 1.317 at 512, 1.670 at 1024, 1.068 at 2048 and 1.112 at 4096 *(field, E13, E14)*; at m 64 1.045 *(field, E13)*, a gain this small that can differ by GPU and is to be timed at the reader's own shape before it is relied on. Both kernels change structure with the token count, so the lead does not follow m: time a new token count or expert count against aiter | [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) |
 
 ## Techniques that apply
 
@@ -81,8 +115,8 @@ tokens per call. Reuse the mechanism and re-derive the number.
 | Per-size configuration | Tile-M against the sort unit; halving a 256-row tile paid only while its grid fit one dispatch round | `grouped_sorted_tokens.md` §5, `grouped_tile_pricing.md` §3 |
 | Per-size configuration | Split K over the waves of one workgroup (few tokens per expert) | `../gemm/small_m.md` §5, `grouped_sorted_tokens.md` §3 |
 | Per-size configuration | Cache policy of the weight loads: one block per expert against repeated blocks | `grouped_sorted_tokens.md` §4, §8 |
-| Per-size configuration | A configuration per token count: race offline on balanced and skewed routing at every token count it covers; where one compile serves many token counts, key on the static shape | `grouped_host_autotune.md` §3, §5; § In AKLR below |
-| Tile and occupancy | Tile size and waves per SIMD for the NT layout; the register wall at 256×256 | `grouped_tile_pricing.md` §1–§2 |
+| Per-size configuration | A configuration per token count: race offline on balanced and skewed routing at every token count it covers; where one compile serves many token counts, key on the static shape | `grouped_host_autotune.md` §3, §5; § Callers that compile per token count and capture the call below |
+| Tile and occupancy | Tile size and waves per SIMD for the NT layout; the register wall at 256×256 (measured on another project's grouped GEMMs; the Kimi-K3 FlyDSL MoE kernels use tiles of at most 128×256 with 4 waves, short of it: read the VGPR count from the ISA before applying §1) | `grouped_tile_pricing.md` §1–§2 |
 | Tile and occupancy | N (2 · inter dim, or model dim) not a multiple of tile-N: the half-tile body at the N edge | `grouped_tile_pricing.md` §4 |
 | Tile and occupancy | An expert's rows not a multiple of tile-M: tail bodies and their hit rate under skew; skip the padding rows' MFMAs | `grouped_tile_pricing.md` §5, `grouped_sorted_tokens.md` §5 |
 | Tile and occupancy | Few K iterations per tile (a short K, as stage 2 has at a small inter dim): the per-tile fixed cost, not the main loop | `grouped_tile_pricing.md` §6, `grouped_workflow.md` §5 |
@@ -106,64 +140,46 @@ tokens per call. Reuse the mechanism and re-derive the number.
 | Correctness | Gate inputs: skewed routing, experts with no route, many experts (64-bit offsets), row counts off the tile grid | `grouped_correctness.md` §1–§4 |
 | Correctness | The SNR band per dtype; a reference that can see the error; prove a ragged body ran | `grouped_correctness.md` §6–§7 |
 | Correctness | Deleting a barrier or a wait; a graded `vmcnt` | `grouped_correctness.md` §8 |
+| Correctness | A kernel that passes alone and differs on a CU-limited stream or beside a second call: which condition points at which cause | `grouped_correctness.md` §11 |
 | Measurement | A few tokens per call: cold weights, graph replay, the per-node floor, drift between batches | `grouped_sorted_tokens.md` §8, `../gemm/small_m.md` §1 |
 | Measurement | The operating point: local experts per GPU, tokens per expert per call, the routing histogram, graph or eager | `grouped_measurement.md` §1–§2 |
 | Measurement | A model trace: per-call sizes, FLOPs from tokens × top-k per layer, contention | `grouped_measurement.md` §3 |
 | Measurement | Noise per cell under skewed routing; arm order | `grouped_measurement.md` §5 |
-| Host path | No device→host reads, graph capture, caches, ragged dims handled in the kernel instead of per-call padding | `grouped_host_autotune.md` §1–§4; § In AKLR below |
+| Host path | No device→host reads, graph capture, caches, ragged dims handled in the kernel instead of per-call padding | `grouped_host_autotune.md` §1–§4; § Callers that compile per token count and capture the call below |
 | K varying per group | A grouped GEMM that contracts over each group's tokens (a per-expert weight gradient; not part of `fused_moe`): run-time K loop, K tails, split-K over deep groups, beta = 1 | `grouped_variable_k.md` |
 | Working order | Where to start on a grouped kernel, and what is usually dead | `grouped_workflow.md` |
 | Between GPUs | EP or TP for the MoE layer at a few tokens per GPU (1–96 measured); the dispatch and combine | `../communication/ep_dispatch_combine.md` |
 
 ## Kernels to start from
 
-- **AKLR's own.** `../flydsl/kernels/flydsl_kernel_library.md` § AKLR's own FlyDSL MoE kernels describes several of
-  AKLR's FlyDSL MoE kernels and what to read each for. Which Points each file serves, and how it gets there:
-  [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) (257, 65 and 33 experts),
-  [fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md) (clamped SwiGLU, hidden 4096) and
+- **The book's case pages.** What each FlyDSL fused MoE kernel runs at each token count and how, with code
+  excerpts, is in § Mechanism of each page, and what it measured in § Result:
+  [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) (16×16-shuffled weights, hidden 6144, top-9:
+  257 experts at inter 256 and 512, 65 and 33 experts at inter 2048; the code of its 257-expert, inter-256 kernel
+  for 8–64 tokens, with the sort folded into stage 1, is in
+  [fused_moe_shuffled_16x16_few_tokens.md](../cases/fused_moe_shuffled_16x16_few_tokens.md)),
+  [fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md) (clamped SwiGLU, hidden 4096, top-6) and
   [fused_moe_interleave_swiglu_hidden7168.md](../cases/fused_moe_interleave_swiglu_hidden7168.md) (clamped SwiGLU,
-  hidden 7168). Where the library's items run on main:
-  - `f13fecf1…`: the tile descriptors written by the slot-`% BM` route run at m 32–256 and the loop-carried
-    prefetch at m 128, 256, 2048, Points the file does not serve; at its served m 1, 2 the `ds_bpermute` gather runs.
-  - `fa7e6f02…`: `_route_block` runs at no Point (routing is `_quantize_route_fused` at m 2–32, `_route_expert` at
-    m ≥ 64, none at m 1); several row tiles per expert (`GROUP_M` > 1) only at m ≥ 512; fp8 rows at m 16, 32, 64 and
-    m ≥ 128.
-  - `d0d05b32…`: `_make_small_route` runs at m 4–128, none served; `FUSE_SPLIT_QUANT` (m 1) and `FULL_STAGE_A`
-    (m ≥ 256) run at served Points.
-  - `5d5b47d0…`: one stage-2 binary serves all four token counts; stage 1 compiles per count.
+  hidden 7168, top-6). A § Result holds at the shapes and token counts it lists, on its build and ruler. Timed again
+  against aiter, the 257-expert kernel read 2.00× at m 2, as its page gives, and the two interleave kernels read
+  less than their pages give: 1.57× (hidden 4096, 256 experts, inter 256, m 4) and 2.13× (hidden 7168, 384 experts,
+  inter 384, m 4) *(field, E16)*. Time a kernel against aiter at your own shape before building on its speedup.
+  What to read each kernel for, row by row with its case section:
+  `../flydsl/kernels/flydsl_kernel_library.md` § FlyDSL MoE kernels described in the case pages.
 - **aiter's FlyDSL MoE families** and their knobs: `../flydsl/kernels/flydsl_kernel_library.md` § Other
-  FlyDSL families in the baseline aiter (MoE). aiter is the baseline; price it through `FusedMoeBaseline`, which
-  calls `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8).
+  FlyDSL families in the baseline aiter (MoE). aiter is the baseline; price it by calling
+  `aiter.fused_moe.fused_moe` (`grouped_sorted_tokens.md` §8) with the environment the task's baseline sets: for
+  gate mode interleave `AITER_BF16_FP8_MOE_BOUND=0`, fp8 activations at every row count. With 16, below 16 rows
+  aiter runs its bf16-activation kernels, another family than the one a task is judged against.
 - **FlyDSL v0.3.2's `kernels/moe/`** and how aiter's copies differ: `../flydsl/moe.md` § grouped_sorted_tokens
   §1.
 - **Primus-Turbo's FlyDSL grouped GEMMs** (group offsets over contiguous rows; NT, NN and K varying per group):
   `../flydsl/moe.md` § INDEX Kernel map, and § Expert GEMM (grouped GEMM) below.
 
-## In AKLR
-
-- The contract and its compare: `aklr/plugins/aiter/provider/fused_moe/contract.py`. The api:
-  `aklr/plugins/aiter/provider/fused_moe/api.py`. The baseline call and its environment (`AITER_BF16_FP8_MOE_BOUND=16` for gate mode
-  interleave, sglang's DeepSeek-V4 setting): `aklr/plugins/aiter/provider/fused_moe/baseline.py`.
-- Kernel form, scratch and compile function: `aklr/plugins/aiter/README.md` § The kernel section and ABI (`../SKILL.md`, Stop
-  table). Workflow and CI: § Workflow. The serving threshold: § Environment variables. Kernel-less files (a
-  definition: loaded and audited, not served): § Schema fields.
-- `AKLR_DISABLE=fused_moe@1.0` stops serving every MoE schema.
-- Kernel-less `fused_moe` files on main at e525989, counted from `aklr/plugins/aiter/provider/fused_moe/impls/flydsl/`: 14 of the 46
-  files, 89 Points, none served (S1). By schema name, after `fused_moe_`:
-
-| Name | Points |
-|---|---|
-| `shuffled_16x16_model_dim6144_n_experts257_topk9_inter_dim512` | 13, m 1–4096 |
-| `interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts384_topk6_inter_dim384` / `…_inter_dim768` | 9 and 6, m 1–256 |
-| `interleave_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts385_topk7_inter_dim384` | 27, m 7–16384 |
-| `interleave_has_expert_mask_has_swiglu_limit_gate_up_interleaved_model_dim7168_n_experts48_…` / `…_n_experts96_…` (inter 3072, 384 global) | 6 and 4, m 1–128 |
-| the four `…_has_num_local_tokens_…` names (hidden 4096 or 7168) | 1 each, m 1024 or 2048 |
-| the kernel-less siblings of the four clamped-SwiGLU kernel files (kernel files for these names also list m 16–256 and are served once CI records ≥ 1.05: [fused_moe_interleave_swiglu.md](../cases/fused_moe_interleave_swiglu.md)) | 5 each, m 16–256 |
-
 ## Expert GEMM (grouped GEMM)
 
-The grouped-GEMM package, folded in from its own folder: AKLR has no grouped-GEMM op, and its MoE ops run
-these GEMMs. Pinned sources: AMD-AGI/Primus-Turbo@ca1fdd67 (primus_turbo/flydsl/{grouped_gemm,utils}); ROCm/FlyDSL@dd8373349 (v0.3.2; kernels/moe).
+The grouped-GEMM package: the expert GEMMs of a MoE layer are grouped GEMMs, and these cards
+cover them. Pinned sources: AMD-AGI/Primus-Turbo@ca1fdd67 (primus_turbo/flydsl/{grouped_gemm,utils}); ROCm/FlyDSL@dd8373349 (v0.3.2; kernels/moe).
 
 How to write and optimize a grouped GEMM on gfx950 (MI350/MI355X; the FlyDSL side: `../flydsl/moe.md`): one launch
 that runs G independent GEMMs whose sizes differ per group, as in a mixture-of-experts layer. The cards cover three
@@ -200,39 +216,47 @@ path, and the gates and rulers that a skewed distribution needs.
 - Constants in the Turbo and FlyDSL kernels the cards cite (tile tables, band widths, group-count limits, adoption
   margins) were tuned on specific shapes and distributions. Reuse the mechanism and re-derive the number.
 - Signed percentages of wall time, throughput or a score are speed changes (+ = faster) unless the sentence says
-  faster or slower; a sign next to a named quantity (cycles, sclk, a counter, bytes, registers) is the change of
-  that quantity.
+  faster or slower; a sign next to a named quantity (time, cycles, sclk, a counter, bytes, registers) is the change
+  of that quantity. Not every evidence line of the cards follows this: `grouped_measurement.md` E2 (the training
+  step), `grouped_workflow.md` E9 (the upper-bound grid) and E12 print changes of time, + = slower. Where an
+  evidence line gives the numbers before and after, read the direction from them, not from the sign.
 - Occupancy is stated as waves per SIMD or workgroups per CU, explicitly.
 
 In FlyDSL: `../flydsl/moe.md` § INDEX Expert GEMM (grouped GEMM).
 
-### In AKLR
+### Callers that compile per token count and capture the call
 
-AKLR has no grouped-GEMM op. Its MoE ops are `fused_moe` and `mega_moe` (expert-parallel, the exchange between the
-group's GPUs inside the call), and the sglang plugin's MoE ops take a whole MoE block: start
+For a fused MoE, whose call takes a whole MoE block, start
 at § Techniques that apply above, which routes each problem at any token count to its card section (at a few tokens
-first `few_tokens.md`, then `grouped_sorted_tokens.md`); AKLR's own FlyDSL MoE kernels are listed
-in `../flydsl/kernels/flydsl_kernel_library.md` § AKLR's own FlyDSL MoE kernels. Where a card disagrees with
-`aklr/plugins/aiter/README.md` (§ The kernel section and ABI), the README wins
-(`../SKILL.md` § In AKLR). What it changes here:
-- **Cache keys.** A compile function caches by the Point's full shape, M included: one compile per Point. The rule
+first `few_tokens.md`, then `grouped_sorted_tokens.md`). Several grouped cards assume a caller that compiles once
+for many token counts and owns its weights. Under a caller that compiles one kernel per token count, may capture any
+later call into a CUDA graph, overwrites its weights in place and checks the whole output, read them as follows:
+- **Cache keys.** A compile function caches by the full shape, M included: one compile per token count. The rule
   against keying on `M_total` (`grouped_host_autotune.md` §3) is for callers that compile once for many token
   counts, whose token count changes from call to call. Bound a cache with `@functools.lru_cache(maxsize=...)`, not
   with module-level state such as MX4's `_bound_caches`.
-- **No tuner in launch code.** A Point compiles on its first, uncaptured call, every `beta` variant included, and
+- **No tuner in launch code.** A size compiles on its first, uncaptured call, every `beta` variant included, and
   later calls may run inside a graph capture. The capture-time tuner of `grouped_host_autotune.md` §2, the
   races on a call's own data of §5 and the beta ranking of §6 become a configuration chosen from the shape in the
-  compile function, raced offline; §8's logged build errors stay in that offline script (sources may not `print`
-  or do I/O).
+  compile function, raced offline; §8's logged build errors stay in that offline script.
 - **Nothing derived from an argument survives a call.** The `(id(weight), weight._version)` cache of
   `grouped_host_autotune.md` §3 and quantizing weights once per weight update (`grouped_lowprec.md`
-  §1) are not available: repack on every call. The harness overwrites weights with `.data.copy_()`, which keeps
+  §1) are not available: repack on every call. A caller that overwrites weights with `.data.copy_()` keeps
   both the address and `_version`. Handle ragged dimensions in the kernel (`grouped_host_autotune.md` §4).
-- **Scratch.** Per-shape scratch must be "rewritten whole by every call before it is read" (README). The persistent
-  split-K bands of `grouped_variable_k.md` §9, sized for the deepest geometry, do not meet that as written:
-  allocate them per call, or have every call write every band the kernel can read.
-- **Every output element is checked.** Write all of the output, zeros for empty groups included; the "fingerprint
-  only the region the contract writes" workaround of `grouped_correctness.md` §3 does not apply.
+- **Scratch.** Scratch kept per shape, or captured at a fixed address in a CUDA graph, holds what an earlier call
+  left: every scratch element a call reads must have been written by that call. The persistent split-K bands of
+  `grouped_variable_k.md` §9, sized for the deepest geometry, meet that when the fold reads band s of a tile only
+  where this call's own group offsets cut piece s (the piece count derived on the device from the offsets the GEMM
+  used), and fail when the fold sums every band the deepest geometry has. On a torch emulation of a split-K grouped
+  weight-gradient GEMM (8 groups, 1024 × 512, 8192 tokens in 1024-token pieces, 112 MiB of fp32 bands), a deep call
+  then a balanced one left a relative max error of 2.48 in the second output with the fold over every band (1.54
+  heavy then balanced, 1.09 deep then heavy), eager and under graph replay alike, against 2.0–2.5e-6 with the fold
+  over this call's cut, with every band written by every call, or with the bands zeroed per call *(field, E17)*. To
+  tell which fold a kernel has, run a deep geometry, then a shallow one, and compare with a fresh-scratch reference.
+  Zeroing the 112 MiB of bands took 16.5 µs a call *(field, E17)* (about 7 TB/s, estimated): price it by the band
+  bytes against the GEMM's time.
+- **Every output element is checked.** Write all of the output, zeros for empty groups included; the workaround of
+  `grouped_correctness.md` §3, a fingerprint of only the region the kernel is specified to write, does not apply.
 
 ### Start here
 
@@ -272,12 +296,15 @@ In FlyDSL: `../flydsl/moe.md` § INDEX Kernel map.
 
 ## Evidence
 
-- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the predecessor repository's CI, 2026-10; the files' current values differ] speedup over aiter at m 1: 2.472 (257 experts, f13fecf15dbe0a9d), 1.258 (33 experts, fa7e6f02d24a4982), 1.353 (65 experts, d0d05b32522e5cb2), 3.015–3.359 (clamped SwiGLU, four files; 7f829107afe8cf06 3.089, 8e1a32b04ba2889d 3.015)
-- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, bench_cudagraph: graph replay, 1 GiB flush per call, Kineto kernel time, median; one run per arm] 39.09–102.04 µs per call with a separate sort node, 34.38–95.67 µs with it folded into stage 1, at m 8–64 (257 experts, inter 256)
-- E4 [2026-10, gfx950, FlyDSL 0.3.2, N=1, the predecessor repository's CI, 2026-10; the file's current values differ] speedup over aiter at m 64–4096: 1.030, 1.147, 1.109, 1.257, 1.609, 1.081, 1.070 (fused_moe_shuffled_16x16_model_dim6144_n_experts33_topk9_inter_dim2048, file fa7e6f02d24a4982)
-- E5 [2026-10, gfx950, FlyDSL ?, N=1, `python -m aklr validate --base origin/main`, not CI, on one MI355X: graph replay, 1 GiB flush per call, one-sided lower bound against aiter; touched experts counted from the same inputs] speedup over aiter at m 8–112: TP 1.373, 1.287, 1.243, 1.194, 1.168, 1.084, 1.069, 1.061, 1.058, 1.054, 1.043, 1.039, 1.038; EP8 1.592, 1.427, 1.347, 1.281, 1.220, 1.278, 1.282, 1.276, 1.262, 1.253, 1.245, 1.229, 1.240; weight bytes of the touched experts over the median candidate time 6.04–6.20 TB/s (TP, m 40–112) and 6.20–6.45 TB/s (EP8, m 32–112), aiter 5.0–5.97 TB/s; read roof 6.5 TB/s from a read-only kernel (the eight K3 kernel files)
-- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, Triton 3.8.0, aiter dbd8bf5, N=5, graph wall clock, 1 GiB flush per call, flush-only graph subtracted] share of a call's time that a Triton read-only stream of the touched experts' weight bytes takes, less one 1.52 µs empty launch, at m 1 / 2: f13fecf15dbe0a9d 33.1% / 46.3% (22.6 / 45.1 MB); fa7e6f02d24a4982 and d0d05b32522e5cb2 66.9–75.1% (180.5–320.9 MB)
-- E8 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, Triton 3.8.0, aiter dbd8bf5, N=5, AKLR bench_cudagraph or graph wall clock, 1 GiB flush per call] touched experts' weight bytes over the call time: delivered kernels 6.09–6.31 TB/s (TP, m 40–112) and 6.22–6.48 (EP8, m 32–112); aiter 4.91–5.89; a 2 GiB Triton read-only stream 6.87 TB/s at its best configuration, 6.53 with uint8 loads; left 8.2–11.3% (TP) and 5.6–9.4% (EP8) (TP e0678268dac4bef6; EP8 b4c655c5220c02de and a22cc342a6677a10)
-- E9 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, Triton 3.8.0, aiter dbd8bf5, N=5, eager, torch.profiler kernel times after a 1 GiB flush] at 9397 and 16384 tokens, stage 1 and stage 2 useful TF/s over 4921 TF/s (a HIP microbenchmark's fp8 × MXFP4 MFMA rate) 0.32–0.44; touched weights, activations read once and output written once over the stage time, against a 6.66 TB/s Triton read-only stream, 0.31–0.48, and 0.70–0.89 at 2732 tokens (TP ae24d42e524edf7d, EP8 84181fb6b00938c6; eea13e61bb2a6241 and 6dba52d6b5e138ae at 2732)
-- E10 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, aiter dbd8bf5, N=6 rounds (TP measured twice), eager, torch.profiler kernel times after a 1 GiB flush; useful FLOPs 2 · routes · N · K per GEMM] at 16384 tokens, delivered against aiter: TP stage 1 2168 / 2099 TF/s (aiter 1369), stage 2 1703 / 1679 (922), reduce 105.0 / 99.6 µs of 1260.7 / 1290.0 µs for all kernels; EP8 stage 1 2140 (1409), stage 2 1834 (1235) (TP ae24d42e524edf7d, EP8 84181fb6b00938c6)
-- S1 aklr/plugins/aiter/README.md:174 a schema file with empty `sources` is a definition: loaded and audited, not served or benched
+- E1 [2026-10, gfx950, FlyDSL 0.3.2, N=1, one run of 2026-10 on the kernels as they were then, ruler not stated in the record; later builds of the kernels read differently] speedup over aiter at m 1: 2.472 (257 experts, inter 256), 1.258 (33 experts, inter 2048), 1.353 (65 experts, inter 2048), 3.015–3.359 (clamped SwiGLU, four kernels; hidden 4096 with 256 experts, top-6: inter 512 3.089, inter 256 3.015)
+- E2 [2026-10, gfx950, FlyDSL 0.3.2, N=1, per-kernel CUDA-graph timer (Kineto); one run per arm] 39.09–102.04 µs per call with a separate sort node, 34.38–95.67 µs with it folded into stage 1, at m 8–64 (257 experts, inter 256)
+- E7 [2026-11, gfx950 (MI355X), FlyDSL 0.3.2, Triton 3.8.0, aiter dbd8bf5, N=5, graph wall clock, 1 GiB flush per call, flush-only graph subtracted] share of a call's time that a Triton read-only stream of the touched experts' weight bytes takes, less one 1.52 µs empty launch, at m 1 / 2: 257 experts at inter 256 33.1% / 46.3% (22.6 / 45.1 MB); 33 and 65 experts at inter 2048 66.9–75.1% (180.5–320.9 MB)
+- E11 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter a6c759b, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] aiter / FlyDSL time 1.065 at 8 tokens, 1.088 at 48 (896 experts, inter 384), 3.20 at 8, 1.134 at 40, 1.106 at 112 (112 of 896 local, inter 3072), 1.417 (896 experts) and 1.375 (112 local) at 16384; touched weight bytes over the call time: FlyDSL 5.41 / 6.51 TB/s at 8 / 48 tokens (896 experts; 121 / 520 touched, 267.1 / 1148.0 MB), 5.33 / 6.27 / 6.52 TB/s at 8 / 40 / 112 (112 local; 18 / 53 / 90 touched, 315.9 / 930.0 / 1579.3 MB); aiter 5.10 / 5.93 and 1.66 / 5.47 / 5.78 TB/s; a read-only stream of the same bytes 6.54–6.71 TB/s, 0.79–0.81 of the FlyDSL call at 8 tokens and 0.94–0.995 from 40; a 2 GiB Triton read-only stream (int32 loads, 8 warps) 6.73 TB/s; the whole call at 16384 tokens 1430 µs (aiter 2038) with 896 experts, 1089 µs (aiter 1506) with 112 local; output SNR against aiter's −3.07 / −2.94 dB at 8 / 48 tokens and 28.5 dB at 16384 (896 experts), 46.1–54.6 dB (112 local); same-arm control 1.0003 (FlyDSL fused MoE against aiter's fused_moe, Kimi-K3 SiTUv2, fp8 activations × MXFP4 weights, model dim 3584, top-16, beta 4, linear beta 25) check: checks/moe__INDEX__01_bottleneck_by_regime/check_2.py
+- E12 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter a6c759b, N=3, whole-output SNR on the same inputs, run again on a second GPU] two builds of the TP kernel against each other 43.7 dB at 8 and 16 tokens, a build against its own repeat 44.3–45.2 dB, each build against aiter −3.07 dB at 8 tokens and −2.96 at 16 (FlyDSL fused MoE, Kimi-K3 SiTUv2, fp8 × MXFP4, model dim 3584, 896 experts, top-16, inter 384) check: checks/moe__INDEX__01_bottleneck_by_regime/check_6.py
+- E13 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, Triton 3.8.0, aiter a6c759b, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] aiter / FlyDSL time at m 1 / 2 / 8: 2.47 / 1.94 / 0.928 (257 experts, inter 256); at m 1 / 2: 1.243 / 1.058 (33 experts, inter 2048), 1.288 / 1.071 (65 experts, inter 2048); at m 1, clamped SwiGLU, model dim 4096, 256 experts, top-6: 3.30 (inter 512), 2.25 (inter 256); at m 64 / 512 / 4096 with 33 experts: 1.045 / 1.317 / 1.112; a Triton read-only stream of the touched weight bytes: 2.24 TB/s for 10.0 MB, 4.12 for 20.1, 4.35 for 22.6, 5.44 for 45.1, 6.50 for 168.0, 6.23–6.36 for 180.5, 6.65 for 300.8, 6.59 for 320.9 MB; same-arm control 1.0000 (FlyDSL fused MoE against aiter's fused_moe, MXFP4 weights in aiter's 16×16 preshuffle, model dim 6144, top-9) check: checks/moe__INDEX__01_bottleneck_by_regime/check_1.py
+- E14 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter a6c759b, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] aiter / FlyDSL time 1.181 / 1.160 / 1.670 / 1.068 at m 128 / 256 / 1024 / 2048; same-arm control 1.0001 (FlyDSL fused MoE against aiter's fused_moe, MXFP4 weights in aiter's 16×16 preshuffle, model dim 6144, 33 experts, top-9, inter 2048) check: checks/moe__INDEX__01_bottleneck_by_regime/check_7.py
+- E15 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter a6c759b, N=3, whole-output SNR against references computed with bf16, MXFP8 and MXFP4 activations on the same inputs, run again on a second GPU] SiLU, gate and up separated, preshuffled weights, model dim 4096, inter 256, 64 tokens: aiter and the FlyDSL kernel 26.47 dB against MXFP4, 13.34 against bf16; SiTUv2, model dim 3584, 896 experts, inter 384: the FlyDSL kernels 36.17 / 36.57 dB against MXFP8 at 16 / 64 tokens, aiter −2.99 / −2.96 dB; clamped SiLU, gate mode interleave, aiter run with AITER_BF16_FP8_MOE_BOUND=0: aiter 48.02 / 48.06 dB against MXFP8 and 26.55 / 26.61 against bf16 (model dim 4096, inter 512, 16 / 256 tokens), 36.52 / 35.48 against MXFP8 and 25.94 / 26.44 against bf16 (model dim 7168, inter 384, 1 / 64 tokens); the FlyDSL kernels 35.61 / 35.97 (hidden 4096) and 66.17 / 55.22 (hidden 7168) against MXFP8, 26.15–26.64 against bf16; gpt-oss SwiGLU, separated, model dim 6144, inter 768: aiter 49.19 / 49.23 dB against bf16 and 12.47 / 12.48 against MXFP4 at 128 / 248 tokens, 11.91 / 11.99 against bf16 and 15.44 / 15.39 against MXFP4 at 256 / 512; the FlyDSL kernel built for fewer than 256 tokens 81.77 / 82.64 dB against bf16 at 128 / 248; same-kernel timing control 1.0002 (aiter's fused_moe and FlyDSL fused MoE kernels, MXFP4 weights) check: checks/moe__INDEX__00_what_it_computes/check_1.py
+- E16 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, aiter a6c759b, N=3, kernel time of CUDA-graph replays with the cache flushed before each call, 16 paired rounds per process, run again on a second GPU] aiter / FlyDSL time: 1.998 (14.89 against 29.73 µs; 16×16-shuffled weights, hidden 6144, 257 experts, top-9, inter 256, m 2); 1.574 (13.66 against 21.48 µs; clamped SwiGLU, gate and up interleaved, hidden 4096, 256 experts, top-6, inter 256, one workgroup per route, m 4); 2.126 (20.23 against 42.92 µs; the same at hidden 7168, 384 experts, inter 384, m 4); same-arm control 1.0002 (the case pages' FlyDSL fused MoE kernels against aiter's fused_moe) check: checks/moe__INDEX__03_kernels_to_start_from/check_1.py
+- E17 [2026-11, gfx950 (MI355X), torch 2.11 (a torch emulation, no FlyDSL kernel), N=3, relative max error of the second call's output against a fresh-scratch reference, eager and CUDA-graph replay; the band zeroing as kernel time of CUDA-graph replays, 16 paired rounds per process; run again on a second GPU] second call with persistent bands and a fold over every band: 2.484 (deep then balanced), 1.542 (heavy then balanced), 1.087 (deep then heavy), eager and graph alike; fold over this call's cut, every band written by every call, or bands zeroed per call: 1.955e-6 / 2.514e-6; zeroing 112 MiB of fp32 bands 16.52 µs; same-arm control 1.0000 (split-K grouped weight-gradient GEMM emulated with bmm over gathered pieces, 8 groups, M 1024, N 512, 8192 tokens, 1024-token pieces) check: checks/moe__INDEX__05_callers_that_compile_per_token_count_and/check_1.py
+- S1 ROCm/aiter@285579b62:aiter/fused_moe.py:1071 gate mode interleave on gfx950 with interleaved weights: bf16 activations below `AITER_BF16_FP8_MOE_BOUND` tokens, fp8 from it; the bound is 256 when the variable is unset (:1040)
+- S2 ROCm/aiter@285579b62:aiter/fused_moe.py:1062 SwiGLU, gate and up separated: bf16 activations below `GPTOSS_SWIGLU_MXFP4_BF16_BOUND` tokens, MXFP4 from it; 256 when unset (:110)
