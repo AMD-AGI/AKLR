@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
-from aklr.plugins.vllm.models.muse_spark._tp_shard import ENV_TP_SHARD, SHARDED_ROWS, sharded
+from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
+from aklr.plugins.vllm.models.muse_spark._tp_shard import ENV_TP_SHARD, SHARDED_ROWS, SKINNY_ROWS, sharded
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "muse_spark_moe"]
+__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
@@ -55,11 +56,18 @@ def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
     accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more is this rank's eighth of
-    that GEMM and vLLM's TP all-gather (_tp_shard)."""
+    that GEMM and vLLM's TP all-gather, and of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM
+    (_tp_shard)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     out = sharded(
-        x, layer.weight, bias, gemm_a16w16, lambda rows: original(_torch_linear)(self, layer, rows, bias)
+        x,
+        layer.weight,
+        bias,
+        gemm_a16w16,
+        lambda rows: original(_torch_linear)(self, layer, rows, bias),
+        # vLLM's own skinny GEMM, not the route that hands it to aiter
+        skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
     )
     return gemm_a16w16(x, layer.weight, bias) if out is None else out
 

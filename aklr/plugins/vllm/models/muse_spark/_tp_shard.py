@@ -29,7 +29,7 @@ from collections.abc import Callable
 import torch
 import torch.distributed as dist
 
-__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "sharded"]
+__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
 ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
@@ -39,24 +39,41 @@ _TP_SIZE = 8
 # fastest whole kernel (measured at every multiple of 8 rows from 64 to 136 and up to 8192). The DSpark draft's fc:
 # 640 MiB of weight whole, 80 MiB sharded; measured from 8 rows up.
 SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8}
+# The rows under SHARDED_ROWS' at which a projection is sharded all the same, its shard through vLLM's skinny GEMM
+# (wvSplitKrc, the one AKLR's route on vLLM's dispatch replaced: that route hands the call to aiter, whose tuned
+# kernel for the shard is its split-K one, 8.9 us). The pooler at 16 rows: 6.5 us for the shard and 5.5 for the
+# all-gather against 14.3 for the whole projection.
+SKINNY_ROWS = {(4096, 8192): range(16, 17)}
 # (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
 # the sharded projection is vLLM's; absent until that call
 _VERDICTS: dict[tuple[int, int], bool] = {}
 
 
 def sharded(
-    x: torch.Tensor, weight: torch.Tensor, bias, gemm: Callable, own: Callable
+    x: torch.Tensor,
+    weight: torch.Tensor,
+    bias,
+    gemm: Callable,
+    own: Callable,
+    skinny: Callable | None = None,
 ) -> torch.Tensor | None:
     """``x @ weight.T`` as this rank's shard (``gemm(x, its rows of weight, None)``) and vLLM's TP all-gather, or None
     where every rank multiplies the whole weight; ``own(x)`` is vLLM's own projection, which a first call is checked
-    against."""
+    against. ``skinny`` is vLLM's skinny GEMM (``wvSplitKrc(x, weight, cu_count, bias)``), which takes the shard at
+    SKINNY_ROWS' rows."""
     first_rows = SHARDED_ROWS.get(tuple(weight.shape))
     if first_rows is None or not _switched_on():
         return None
-    if bias is not None or x.dim() != 2 or x.shape[0] < first_rows:
+    if bias is not None or x.dim() != 2:
         return None
     if x.dtype != torch.bfloat16 or weight.dtype != x.dtype:
         return None
+    if x.shape[0] < first_rows:
+        if x.shape[0] not in SKINNY_ROWS.get(tuple(weight.shape), ()):
+            return None
+        gemm = _vllms_skinny_gemm(skinny, x.shape[0], weight.shape[0] // _TP_SIZE, weight.shape[1])
+        if gemm is None:
+            return None
     from vllm.distributed import get_tp_group
 
     tp = get_tp_group()
@@ -72,6 +89,11 @@ def sharded(
         return _all_gather(tp, gemm(x, shard, None))
     if torch.cuda.is_current_stream_capturing():
         # the first call is checked against vLLM's, which a capture must not record
+        _LOGGER.debug(
+            "aklr Muse Spark: %d rows of the %d x %d projection first met inside a graph capture: whole",
+            x.shape[0],
+            *weight.shape,
+        )
         return None
     ours, theirs = _all_gather(tp, gemm(x, shard, None)), own(x)
     ok = _agrees(ours, theirs)
@@ -89,7 +111,31 @@ def sharded(
             x.shape[0],
         )
         return theirs
+    _LOGGER.debug(
+        "aklr Muse Spark: the %d x %d projection is sharded at %d rows (and the rows of its bucket)",
+        *weight.shape,
+        x.shape[0],
+    )
     return ours
+
+
+def _vllms_skinny_gemm(skinny: Callable | None, rows: int, n: int, k: int) -> Callable | None:
+    """``skinny`` for ``rows`` rows of a k-wide input and an n x k shard, where vLLM's own dispatch
+    (rocm_unquantized_gemm_impl) picks its skinny GEMM for that shape; None where it would not."""
+    if skinny is None:
+        return None
+    from vllm import envs
+    from vllm.model_executor.layers.utils import num_compute_units, wvsplitkrc_dispatch
+    from vllm.platforms.rocm import on_gfx950
+
+    if not (envs.VLLM_ROCM_USE_SKINNY_GEMM and on_gfx950()):
+        return None
+    if not (10 <= rows <= 128 and k % 8 == 0 and k > 512 and n % 16 == 0):
+        return None
+    cu_count = num_compute_units()
+    if not wvsplitkrc_dispatch(rows, k, n, cu_count)[1]:
+        return None
+    return lambda x, shard, bias: skinny(x.contiguous(), shard, cu_count, bias)
 
 
 def _all_gather(tp, shard: torch.Tensor) -> torch.Tensor:

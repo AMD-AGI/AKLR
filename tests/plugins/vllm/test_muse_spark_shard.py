@@ -17,13 +17,17 @@ import pytest
 import torch
 
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.layers.utils import api as utils_api
 from aklr.plugins.vllm.models.muse_spark import api
 
 CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 (LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
 
-# a small projection of the pooler's kind (fewer output columns than input), sharded from 16 rows for these tests
-TP, OUT, IN, FIRST_ROWS = 8, 64, 128, 16
+# a small projection of the pooler's kind (fewer output columns than input; a shard vLLM's skinny GEMM takes: 16
+# rows of the weight, over 512 wide), sharded from 16 rows for these tests, and at 10 to 12 rows with the skinny GEMM
+TP, OUT, IN, FIRST_ROWS = 8, 128, 1024, 16
+SKINNY_ROWS = range(10, 13)
+CU_COUNT = 256
 SHARD = OUT // TP
 BF16 = torch.bfloat16
 WEIGHTS = []
@@ -36,7 +40,7 @@ def project(a, b, bias=None):
 
 
 def pooler(dtype=BF16):
-    """A pooler of its own: row j of the weight holds (j + 1) / 64, so a column tells which row made it."""
+    """A pooler of its own: row j of the weight holds (j + 1) / 128, so a column tells which row made it."""
     column = torch.arange(1, OUT + 1, dtype=torch.float32)[:, None] / OUT
     WEIGHTS.append(column.expand(OUT, IN).to(dtype).contiguous())
     return SimpleNamespace(weight=WEIGHTS[-1])
@@ -52,9 +56,21 @@ def ranks(monkeypatch):
     hands back the other ranks' columns (``others``: the whole projection, which a test sets) around the shard it
     was given, and keeps that shard by rank (``shards``). No graph is being captured. aiter's GEMM and vLLM's own
     projection are ``project``; ``gemms`` keeps the weight each aiter call was handed, ``own`` the rows of vLLM's
-    calls."""
+    calls. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project`` too: ``skinny`` keeps the weight
+    and the compute units of each call,
+    ``fits`` is what vLLM's dispatch says of a shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch."""
     tp = SimpleNamespace(
-        rank_in_group=0, world_size=TP, cpu_group=None, shards={}, gemms=[], own=[], others=None
+        rank_in_group=0,
+        world_size=TP,
+        cpu_group=None,
+        shards={},
+        gemms=[],
+        own=[],
+        others=None,
+        skinny=[],
+        asked=[],
+        fits=True,
+        skinny_on=True,
     )
 
     def all_gather(x, dim=-1):
@@ -69,6 +85,16 @@ def ranks(monkeypatch):
     distributed.get_tp_group = lambda: tp
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+    envs, utils, rocm = (
+        types.ModuleType(name)
+        for name in ("vllm.envs", "vllm.model_executor.layers.utils", "vllm.platforms.rocm")
+    )
+    envs.__getattr__ = lambda name: {"VLLM_ROCM_USE_SKINNY_GEMM": tp.skinny_on}[name]
+    utils.num_compute_units = lambda: CU_COUNT
+    utils.wvsplitkrc_dispatch = lambda n, k, m, cu_count: tp.asked.append((n, k, m, cu_count)) or (1, tp.fits)
+    rocm.on_gfx950 = lambda: True
+    for module in (envs, utils, rocm):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
     aiter, tuned_gemm = types.ModuleType("aiter"), types.ModuleType("aiter.tuned_gemm")
     aiter.__path__ = []
     tuned_gemm.gemm_a16w16 = lambda a, b, bias: tp.gemms.append(b) or project(a, b, bias)
@@ -76,8 +102,12 @@ def ranks(monkeypatch):
     monkeypatch.setitem(sys.modules, "aiter.tuned_gemm", tuned_gemm)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     vllms_own = lambda self, layer, x, bias=None: tp.own.append(x) or project(x, layer.weight, bias)  # noqa: E731
-    monkeypatch.setattr(api, "original", lambda route: vllms_own)
+    vllms_skinny = lambda a, b, cu_count, bias=None: tp.skinny.append((b, cu_count)) or project(a, b, bias)  # noqa: E731
+    monkeypatch.setattr(
+        api, "original", lambda route: vllms_skinny if route is utils_api._wv_split_krc else vllms_own
+    )
     monkeypatch.setitem(api.SHARDED_ROWS, (OUT, IN), FIRST_ROWS)
+    monkeypatch.setitem(api.SKINNY_ROWS, (OUT, IN), SKINNY_ROWS)
     return tp
 
 
@@ -88,9 +118,16 @@ def whole_weights(tp):
 
 def test_the_pooler_of_tp8_is_sharded_from_72_rows():
     """Measured on MI355X x8 at every multiple of 8 rows from 64 to 136: from 72 rows the shard and the all-gather
-    beat every whole kernel; at 64 rows (c8's decode step) AKLR's whole kernel is faster, and at 8 and 16 rows
-    (c1, c2) the whole projection is."""
+    beat every whole kernel; at 64 rows (c8's decode step) AKLR's whole kernel is faster, and at 8 rows (c1) the
+    whole projection is."""
     assert api.SHARDED_ROWS[4096, 8192] == 72
+
+
+def test_the_pooler_of_tp8_is_also_sharded_at_16_rows_with_vllms_skinny_gemm():
+    """Measured on MI355X x8: at 16 rows (c2's decode step) vLLM's skinny GEMM on a rank's 512 rows of the weight
+    and the all-gather take 12.1 us against 14.3 for the whole projection as AKLR serves it; from 24 rows the
+    whole projection is as fast or faster."""
+    assert list(api.SKINNY_ROWS[4096, 8192]) == [16]
 
 
 def test_from_the_served_row_count_each_rank_multiplies_its_eighth_and_the_ranks_gather_the_whole(ranks):
@@ -109,6 +146,50 @@ def test_below_the_served_row_count_every_rank_multiplies_the_whole_weight(ranks
     layer, x = pooler(), rows(FIRST_ROWS - 1)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards
+
+
+@pytest.mark.parametrize("n", [SKINNY_ROWS[0], SKINNY_ROWS[-1]])
+def test_at_the_skinny_row_counts_each_rank_multiplies_its_eighth_with_vllms_skinny_gemm(ranks, n):
+    """AKLR's route on vLLM's dispatch hands a skinny GEMM to aiter, whose kernel for the shard is the split-K one:
+    the shard is handed to vLLM's skinny GEMM itself, where vLLM's dispatch says it takes the shape."""
+    layer, x = pooler(), rows(n)
+    ranks.others = project(x, layer.weight)
+    for rank in range(TP):
+        ranks.rank_in_group = rank
+        ranks.skinny.clear()
+        assert torch.equal(LINEAR(None, layer, x), ranks.others)
+        ((shard, cu_count),) = ranks.skinny
+        assert torch.equal(shard, layer.weight[rank * SHARD : (rank + 1) * SHARD]) and cu_count == CU_COUNT
+        assert torch.equal(ranks.shards[rank], ranks.others[:, rank * SHARD : (rank + 1) * SHARD])
+    assert not ranks.gemms and set(ranks.asked) == {(n, IN, SHARD, CU_COUNT)}
+
+
+@pytest.mark.parametrize("n", [SKINNY_ROWS[0] - 1, SKINNY_ROWS[-1] + 1])
+def test_between_the_skinny_and_the_served_row_counts_every_rank_multiplies_the_whole_weight(ranks, n):
+    layer, x = pooler(), rows(n)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and len(ranks.gemms) == 1 and not ranks.shards and not ranks.skinny
+
+
+@pytest.mark.parametrize("case", ["does_not_fit", "vllms_switch", "not_gfx950"])
+def test_a_shard_vllms_skinny_gemm_does_not_take_is_not_cut(ranks, monkeypatch, case):
+    """Without vLLM's skinny GEMM the shard would run aiter's split-K kernel, slower than the whole projection."""
+    if case == "does_not_fit":
+        ranks.fits = False
+    elif case == "vllms_switch":
+        ranks.skinny_on = False
+    else:
+        monkeypatch.setattr(sys.modules["vllm.platforms.rocm"], "on_gfx950", lambda: False)
+    layer, x = pooler(), rows(SKINNY_ROWS[0])
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and len(ranks.gemms) == 1 and not ranks.shards and not ranks.skinny
+
+
+def test_the_switch_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, monkeypatch):
+    monkeypatch.setenv(api.ENV_TP_SHARD, "0")
+    layer, x = pooler(), rows(SKINNY_ROWS[0])
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards and not ranks.skinny
 
 
 def test_a_layers_first_call_of_a_row_bucket_is_checked_against_vllms_projection_once(ranks):

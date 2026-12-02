@@ -156,7 +156,11 @@ contract and no `aklr validate`: it is checked against vLLM's own projection in 
   128 rows 21.5 against 18.2, 384 rows 41.1 against 27.1, 8192 rows (eager) 371 against 242. The all-gather alone
   is 5.4 us at 8 rows and 11.9 us at 384. Below 72 rows the collective costs more than the smaller multiply saves:
   at 64 rows AKLR's whole kernel takes 16.9 us against 17.8 sharded, at 8 rows 12.2 against 14.7. Those steps
-  are unchanged.
+  are unchanged, but for 16 rows (below).
+- At 16 rows (the decode step of two requests) the pooler is sharded too, its shard through vLLM's own skinny GEMM
+  (`wvSplitKrc`, taken where vLLM's dispatch would take it): 14.3 us whole against 12.1 sharded. AKLR's route on
+  that dispatch hands a skinny GEMM to aiter, whose tuned kernel for the shard is its split-K one (8.9 us against
+  6.5), so the shard calls the function that route replaced.
 - The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
   shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
 - Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's
