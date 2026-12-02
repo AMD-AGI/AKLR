@@ -1,13 +1,21 @@
-"""A candidate schema of a shepherd round, at `<op_dir>/impls/<language>/<name>/<file>.json`.
+"""A candidate schema of shepherd, at `<op_dir>/impls/<language>/<name>/<file>.json`.
 
 Run at the repository root.
 
-`candidate.py list --config .shepherd/configuration.yaml --commit <main SHA> --ledger <file>` prints the
-candidates at that commit, by strategy order with the configuration's filters, as {path, op, backend,
-input_sha256, strategy, contract_key} sorted by path, then the skipped ones with their reason. The ledger
+`candidate.py list --config harness/automations/shepherd/policy.yaml --commit <main SHA> --ledger <file>`
+prints the candidates at that commit as {path, op, backend, input_sha256, strategy, contract_key}, then the
+skipped ones with their reason. What is listed is what each open issue request (request.py) asks for, the
+lowest issue first and each with its `issue`: the schemas it names (strategy `issue`) and what its
+selection's strategies find, within the policy's filters and the selection's own. A schema an earlier
+request listed stays that request's. The policy's own `strategies`, when it has any, come before every
+request and carry no issue. Within one request or the policy, the candidates are sorted by path, then the
+`roofline` ones (each with its `gap_us`), the most `gap_us` first. `kernel-less` takes the schemas without a
+kernel; `roofline` the ones with a kernel: `gap_us` is the microseconds their workloads' published times, or
+the baseline's where faster, are over the roofline's (roofline.py), each times the target models' calls of
+that workload (model_calls.py), summed over the workloads at least `min_gap_us` over per call. The ledger
 (a file holding `state.py show`'s output) skips what a campaign still works on, delivered, cools down or
 found blocked; when that campaign had a regime, only that regime is closed, listed in the candidate's
-`skip_regimes`. Competing PRs, the AKLR-baseline check and the GEMM regime split stay with the round.
+`skip_regimes`. Competing PRs, the AKLR-baseline check and the GEMM regime split stay with the foreman.
 Exit 2: error.
 
 `candidate.py freshness --schema <path> --base <validation base> --main <main>` prints the changes between
@@ -18,11 +26,18 @@ changes, or the base is no longer an ancestor of main); 2: error, treat as unkno
 import argparse
 import hashlib
 import json
+import math
+import os
+import pwd
 import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I imports no sibling module otherwise
+from model_calls import ModelCalls  # noqa: E402
+from roofline import Roofline  # noqa: E402
 
 OPS = PurePosixPath("aklr/plugins/aiter/provider")
 
@@ -60,29 +75,49 @@ class Candidate:
         return self.op_dir.name if self.op_dir.parent == OPS else None
 
     @classmethod
-    def listed(cls, commit, config, state):
-        """The policy's candidates at the commit and the skipped ones, each with its strategy."""
+    def listed(cls, commit, config, state, request=None):
+        """The candidates at the commit of the policy's strategies, or of a request, and the skipped ones."""
         policy = config["policy"]
         allowed, backends = policy["allowed_ops"], policy["backends"]
+        target_models = set(policy.get("target_models") or ["all"])
+        strategies, asked = policy.get("strategies") or [], {}
+        if request is not None:
+            # A request narrows the policy's filters with its own and never widens them.
+            asked = request.get("selection") or {}
+            strategies = [{"type": "manual", "schemas": request["schemas"]}, *(asked.get("strategies") or [])]
+        asked_ops = asked.get("allowed_ops") or ["all"]
+        asked_models = set(asked.get("target_models") or ["all"])
+        model_calls, roofline = ModelCalls.load(commit), Roofline()
         # What lifts a blocked contract when it changes: the op's code (see `contract_key` below), this
         # checkout's forge_task and the runtime.
         forge_task = git("rev-parse", "HEAD:harness/scripts/forge_task", check=False).stdout.decode().strip()
         runtime = (config.get("execution") or {}).get("runtime_revision")
         now, op_trees = datetime.now(timezone.utc), {}
         listed = {}  # path -> strategy; manual wins wherever it stands, as it names the schema.
-        for strategy in policy["strategies"]:
+        scanning = {}  # type -> strategy, of those that take what they find under aklr/ops
+        for strategy in strategies:
             if strategy["type"] == "manual":
                 listed.update(dict.fromkeys(strategy.get("schemas") or [], "manual"))
-            elif strategy["type"] == "kernel-less":
-                tree = git("ls-tree", "-r", "--name-only", commit, "--", str(OPS)).stdout.decode()
-                for path in tree.splitlines():
-                    try:
-                        cls.of(path)
-                    except ValueError:
-                        continue
-                    listed.setdefault(path, "kernel-less")
+            elif strategy["type"] in ("kernel-less", "roofline"):
+                min_gap_us = strategy.get("min_gap_us")
+                if strategy["type"] == "roofline" and not (
+                    isinstance(min_gap_us, int | float) and min_gap_us > 0
+                ):
+                    raise ValueError(
+                        f"a roofline strategy's min_gap_us is a positive number, not {min_gap_us!r}"
+                    )
+                scanning[strategy["type"]] = strategy
             else:
                 raise ValueError(f"unknown strategy {strategy['type']!r}")
+        if scanning:
+            tree = git("ls-tree", "-r", "--name-only", commit, "--", str(OPS)).stdout.decode()
+            for path in tree.splitlines():
+                try:
+                    cls.of(path)
+                except ValueError:
+                    continue
+                # Until its file is read: a file with a kernel is roofline's, one without kernel-less's.
+                listed.setdefault(path, next(iter(scanning)))
         paths = sorted(listed)
         # Contents of each path at the commit, None when it is missing there.
         batch = git("cat-file", "--batch", stdin="".join(f"{commit}:{p}\n" for p in paths).encode()).stdout
@@ -119,27 +154,64 @@ class Candidate:
                 skipped.append({**entry, "reason": str(exc)})
                 continue
             try:
-                kernel = json.loads(blob).get("kernel") or {}
+                schema = json.loads(blob)
+                kernel = schema.get("kernel") or {}
                 backend = kernel.get("language") or candidate.path.parts[-3]
             except (ValueError, AttributeError):
                 # One unreadable file on main must not hide every other candidate.
                 skipped.append({**entry, "reason": "not a schema: a JSON object whose kernel is an object"})
                 continue
+            if strategy != "manual":
+                strategy = entry["strategy"] = "roofline" if kernel.get("sources") else "kernel-less"
+                if strategy not in scanning:
+                    continue  # No strategy takes it: nothing to report.
             entry.update(op=candidate.op, backend=backend, input_sha256=hashlib.sha256(blob).hexdigest())
             if strategy == "kernel-less":
-                workloads = {cls.workload_key(w) for w in json.loads(blob).get("workloads") or []}
-                # Has a kernel, or every workload is served by a kernel of a sibling schema: not
-                # kernel-less, nothing to report. One unserved workload keeps the whole schema.
-                if kernel.get("sources") or (
-                    workloads and workloads <= served.get(candidate.path.parent, set())
-                ):
+                workloads = {cls.workload_key(w) for w in schema.get("workloads") or []}
+                # Every workload is served by a kernel of a sibling schema: not kernel-less, nothing to
+                # report. One unserved workload keeps the whole schema.
+                if workloads and workloads <= served.get(candidate.path.parent, set()):
                     continue
             if "all" not in allowed and candidate.op not in allowed:
                 skipped.append({**entry, "reason": "op not in policy.allowed_ops"})
                 continue
+            if "all" not in asked_ops and candidate.op not in asked_ops:
+                skipped.append({**entry, "reason": "op not in the request's allowed_ops"})
+                continue
             if backend not in backends:
                 skipped.append({**entry, "reason": "language not in policy.backends"})
                 continue
+            targets = model_calls.callers(candidate.name)
+            if "all" not in target_models:
+                targets = [model for model in targets if model in target_models]
+                if not targets:
+                    skipped.append({**entry, "reason": "no model in policy.target_models calls it"})
+                    continue
+            if "all" not in asked_models:
+                targets = [model for model in targets if model in asked_models]
+                if not targets:
+                    skipped.append({**entry, "reason": "no model in the request's target_models calls it"})
+                    continue
+            if strategy == "roofline":
+                try:
+                    gaps = roofline.gaps_us(schema)
+                except (ValueError, KeyError, TypeError) as exc:
+                    skipped.append({**entry, "reason": f"roofline: {exc}"})
+                    continue
+                # A few microseconds over a short call are not worth a campaign, whatever their ratio.
+                counted = [
+                    gap * calls
+                    for axes, gap in gaps
+                    if gap >= scanning["roofline"]["min_gap_us"]
+                    and (calls := model_calls.calls(targets, candidate.name, axes))
+                ]
+                if not counted:
+                    reason = (
+                        "no workload a target model calls is min_gap_us over" if gaps else "no published time"
+                    )
+                    skipped.append({**entry, "reason": f"roofline: {reason}"})
+                    continue
+                entry["gap_us"] = round(sum(counted), 1)
             op_dir = candidate.op_dir
             if op_dir not in op_trees:
                 # The op directory without `impls/`, whose measurement updates are expected.
@@ -193,8 +265,34 @@ class Candidate:
                 skipped.append({**entry, "reason": reason})
             else:
                 candidates.append({**entry, **({"skip_regimes": regimes} if regimes else {})})
-        candidates.sort(key=lambda entry: entry["path"])
+        candidates.sort(key=lambda entry: (-entry.get("gap_us", math.inf), entry["path"]))
+        if request is not None:
+            for entry in (*candidates, *skipped):
+                entry["issue"] = request["issue"]
+                if entry["strategy"] == "manual":
+                    entry["strategy"] = "issue"
         return {"commit": commit, "candidates": candidates, "skipped": skipped}
+
+    @classmethod
+    def requested(cls, commit, config, state):
+        """The policy's candidates, then each open request's, a schema staying with the first that lists it."""
+        listed = cls.listed(commit, config, state)
+        state_dir = (config.get("execution") or {}).get("state_dir")
+        if not state_dir:
+            return listed
+        if "USER" not in os.environ:
+            os.environ["USER"] = pwd.getpwuid(os.getuid()).pw_name
+        files = Path(os.path.expandvars(state_dir)).expanduser().glob("requests/*.json")
+        requests = [json.loads(file.read_text()) for file in files]
+        taken = {entry["path"] for entry in listed["candidates"]}
+        for request in sorted(requests, key=lambda request: request["issue"]):
+            if request.get("stopped_at") or request.get("closed_at"):
+                continue
+            more = cls.listed(commit, config, state, request)
+            listed["candidates"] += [entry for entry in more["candidates"] if entry["path"] not in taken]
+            listed["skipped"] += [entry for entry in more["skipped"] if entry["path"] not in taken]
+            taken |= {entry["path"] for entry in more["candidates"]}
+        return listed
 
     def is_relevant(self, path, gitlink):
         """Relevant unless the path is known not to reach what validation reads for this candidate."""
@@ -235,7 +333,7 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    listing = sub.add_parser("list", help="list the round's candidates at a commit")
+    listing = sub.add_parser("list", help="list the candidates at a commit")
     listing.add_argument("--config", required=True)
     listing.add_argument("--commit", required=True)
     listing.add_argument("--ledger", required=True, help="file holding `state.py show`'s output")
@@ -252,7 +350,7 @@ def main():
                 config = yaml.safe_load(stream)
             with open(args.ledger) as stream:
                 state = json.load(stream)["state"]
-            listed = Candidate.listed(args.commit, config, state)
+            listed = Candidate.requested(args.commit, config, state)
         except (ImportError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
             print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}), file=sys.stderr)
             return 2

@@ -1,4 +1,7 @@
-"""Shepherd's round ledger, owned by one leased round at a time and changed by atomic, checked patches.
+"""Shepherd's ledger, changed by atomic, checked patches, and the check of whether a run is due.
+
+The workflow runs one agent at a time (its concurrency group); the revision every save names keeps a
+run that was replaced from writing over a later one.
 
 Every save is held to the configured caps (cumulative budget, GPUs in use, per-campaign model USD) and
 to the campaign phase order. It is not a security boundary: the provider's spend limit and Slurm time
@@ -12,12 +15,10 @@ import json
 import os
 import pwd
 import re
-import secrets
 import stat
 import sys
 import tempfile
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -66,9 +67,9 @@ PHASES = (
     "ready_to_deliver",
     "pr_open",
 )
-# Phases whose campaign may still have containers on its GPU.
+# Phases whose campaign may still have a workload in its slot (`gpu`).
 HOLDS_GPU = PHASES[: PHASES.index("ready_to_deliver")]
-# Version of the ledger's layout. `begin` migrates an older ledger; a newer one is refused.
+# Version of the ledger's layout. `due` migrates an older ledger; a newer one is refused.
 SCHEMA = 2
 # What stays in the ledger once an entry is finished (a campaign ended, a pool settled): what deduplication,
 # cooldown and the committed budget read. The whole entry moves to `runs/<id>/`.
@@ -107,59 +108,6 @@ def load_config(path):
     return value
 
 
-@dataclass(frozen=True)
-class Round:
-    """One round's lease on the ledger.
-
-    The lease is a fencing token, not a liveness check: once it expires, the round's saves are refused,
-    so a round that overran cannot record (and so, by the save-intent-first rule, cannot start) any new
-    side effect, and the next trigger takes over and reconciles its saved intents.
-    """
-
-    id: str
-    started: str
-    lease_until: str
-    config_path: str
-    config_sha256: str
-    # The round's exit code once it ended; None while it runs, or when it never called `end`.
-    exit_code: int | None = None
-    # What `observation.py` printed before the round began: the only value it may save as `idle_observation`.
-    observation: str | None = None
-
-    @classmethod
-    def begin(cls, config_path, now, observation):
-        config = load_config(config_path)
-        hours = (config.get("execution") or {}).get("round_hours", 2)
-        if not isinstance(hours, (int, float)) or not 0 < hours <= 24:
-            raise StateError("execution.round_hours must be a number of hours in (0, 24]")
-        return cls(
-            id=secrets.token_hex(12),
-            started=now.isoformat(),
-            lease_until=(now + timedelta(hours=hours)).isoformat(),
-            config_path=str(Path(config_path).resolve()),
-            config_sha256=hashlib.sha256(Path(config_path).read_bytes()).hexdigest(),
-            observation=observation or None,
-        )
-
-    @classmethod
-    def recorded(cls, path):
-        if not path.exists():
-            return None
-        value = read_json(path)
-        try:
-            return cls(**value)
-        except TypeError as exc:
-            # Schema 1 identified a round by its process. Its record carries over with a lease long expired:
-            # the helper that could tell whether it still runs is gone, so the next round reconciles it.
-            if isinstance(value, dict) and {"id", "pid", "config_sha256"} <= value.keys():
-                epoch = datetime.fromtimestamp(0, timezone.utc).isoformat()
-                return cls(value["id"], epoch, epoch, "", value["config_sha256"], value.get("exit_code"))
-            raise StateError(f"invalid round record {path}; investigate, do not delete it") from exc
-
-    def holds_lease(self, now):
-        return now < datetime.fromisoformat(self.lease_until)
-
-
 class Ledger:
     """Rules every saved state must keep, checked against the previous state and the configuration."""
 
@@ -173,7 +121,7 @@ class Ledger:
         for entry in state.get(kind, []):
             if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] in entries:
                 raise StateError(f"every entry of {kind} needs a unique string id")
-            # The id names the entry's directory under `runs/` and its `remote-gpu bg --name` tasks.
+            # The id names the entry's directory under `runs/` and starts its workloads' names.
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", entry["id"]):
                 raise StateError(f"{kind} id {entry['id']!r} must be letters, digits, '_' or '-'")
             entries[entry["id"]] = entry
@@ -217,8 +165,8 @@ class Ledger:
                     raise StateError(f"{kind} entry {id_} is not an object; entries are never removed")
                 entries[id_] = {**self.merged(entries.get(id_), change), "id": id_}
             kinds[kind] = list(entries.values())
-        # When to wake, and an idle round's skip, hold only until the next change: every save drops them
-        # unless it sets them, so a round that sets no `wake_at` leaves none behind.
+        # When to wake, and an idle run's skip, hold only until the next change: every save drops them
+        # unless it sets them, so a run that sets no `wake_at` leaves none behind.
         dropped = (*KEPT, "wake_at", "idle_observation")
         rest = {key: item for key, item in self.previous.items() if key not in dropped}
         return {**self.merged(rest, {key: item for key, item in patch.items() if key not in KEPT}), **kinds}
@@ -311,7 +259,7 @@ class Ledger:
             raise StateError(f"campaign {id_} is settled once; its settled_model_usd cannot change")
         if before == "ended" and phase != "ended":
             raise StateError(f"campaign {id_} has ended and cannot move again")
-        # A campaign leaves its GPU after confirmed cleanup, or by ending before any container started.
+        # A campaign leaves its GPU after confirmed cleanup, or by ending before any workload started.
         if (
             before in HOLDS_GPU
             and not holds
@@ -366,7 +314,7 @@ class Ledger:
     def check_budget(self, campaigns, pools, kept):
         # Only a save that adds an entry is held to the caps: bounds never change and an entry is settled
         # once, so nothing else raises the commitment but settling a pool at what it really used, and
-        # neither that nor a lowered cap may block the rounds that settle what is already committed.
+        # neither that nor a lowered cap may block the runs that settle what is already committed.
         for kind, now, settled, bound, cap in (
             ("campaigns", campaigns, "settled_model_usd", "model_usd", "total_model_usd"),
             ("pools", pools, "settled_node_hours", "node_hours", "total_node_hours"),
@@ -377,7 +325,7 @@ class Ledger:
 
 
 class StateDir:
-    """The ledger's directory: its snapshot, the round that owns it, and the commands that change them."""
+    """The ledger's directory: its snapshot, what the last due run began with, and the commands that change them."""
 
     def __init__(self, root):
         # Config keeps `$USER`-style values so it never records a username or home path; a scheduler's
@@ -388,8 +336,7 @@ class StateDir:
         if not self.root.is_absolute():
             raise StateError("--root must be an absolute persistent directory")
         self.check_private()
-        self.owner_path = self.root / "owner.json"
-        self.last_path = self.root / "last_round.json"
+        self.run_path = self.root / "run.json"
 
     def check_private(self):
         """Refuse a path another user could pre-create or swap, e.g. `/var/tmp/$USER` made by someone else."""
@@ -410,7 +357,7 @@ class StateDir:
 
     @contextmanager
     def guarded(self):
-        """The snapshot and its owner under the ledger's lock."""
+        """The snapshot, and what the last due run began with, under the ledger's lock."""
         # Never create a missing ledger as a side effect of a normal operation.
         if not self.root.is_dir():
             raise StateError("state directory missing; investigate or initialize during setup")
@@ -426,7 +373,7 @@ class StateDir:
                 raise StateError("invalid state envelope; restore and reconcile, do not reinitialize")
             if value.get("schema", 1) > SCHEMA:
                 raise StateError("the ledger was written by a newer state helper; update this checkout")
-            yield value, Round.recorded(self.owner_path)
+            yield value, read_json(self.run_path) if self.run_path.exists() else None
 
     def init(self):
         # A fresh host has no `/var/tmp/$USER/shepherd` yet. Every directory made here is private,
@@ -443,8 +390,8 @@ class StateDir:
         return value
 
     def show(self):
-        with self.guarded() as (value, owner):
-            return {**value, "owner": asdict(owner) if owner else None}
+        with self.guarded() as (value, run):
+            return {**value, "run": run}
 
     def archived(self, state):
         """The state with each finished entry written whole under `runs/<id>/` and cut down to `KEPT`."""
@@ -506,116 +453,91 @@ class StateDir:
         atomic_json(self.root / "state.json", value)
         return value
 
-    def begin(self, config_path, now, force, observation):
-        with self.guarded() as (value, owner):
-            last = Round.recorded(self.last_path)
-            # `end` records the round, then releases the ledger; a crash between the two leaves a round
-            # that did end, with its exit code, as the owner.
-            if owner is not None and last is not None and last.id == owner.id:
-                owner = None
-            if owner and owner.holds_lease(now):
-                return {"busy": owner.id}
-            # After the busy check: a running round's next save needs the revision it read.
+    def due(self, config_path, now, force, observation):
+        """Whether a run starts now. One that does begins with the observation and without the earlier wake."""
+        with self.guarded() as (value, run):
             value = self.migrated(value, load_config(config_path))
-            here = Round.begin(config_path, now, observation)
-            # A round that overran its lease, failed or never ended is recovered at once: its saved intents
-            # need reconciling, whatever wake_at says.
-            if owner is None and last is not None and last.exit_code != 0:
-                owner = last
-            if owner is None and not force and last is not None and last.config_sha256 == here.config_sha256:
-                wake_at = value["state"].get("wake_at")
+            config_sha256 = hashlib.sha256(Path(config_path).read_bytes()).hexdigest()
+            state = value["state"]
+            if not force and isinstance(run, dict) and run.get("config_sha256") == config_sha256:
+                wake_at = state.get("wake_at")
                 try:
                     wake = datetime.fromisoformat(wake_at) if isinstance(wake_at, str) else None
                 except ValueError:
                     wake = None
-                # A wrong wake_at can delay a round by at most two hours; a day when the last round was idle
-                # and what it waits on (the observation it saved) has not changed.
-                idle = observation and observation == value["state"].get("idle_observation")
+                # A wrong wake_at can delay a run by at most two hours; a day when the last run was idle and
+                # what it waits on (the observation it saved) has not changed.
+                idle = observation and observation == state.get("idle_observation")
                 limit = self.wake_limit(now, idle)
                 if wake is not None and wake.tzinfo is not None and now < wake <= limit:
                     return {"waiting_until": wake_at}
-            if owner is not None and owner.exit_code is None:
-                # Its lease expired without `end`: keep its record for the report, as `end` would have.
-                atomic_json(self.last_path, asdict(owner))
-            atomic_json(self.owner_path, asdict(here))
-            return {
-                "round": here.id,
-                "lease_until": here.lease_until,
-                "recovered_from": owner.id if owner else None,
+            # The wake belongs to the run that saved it last. A run cut off before its own last save leaves
+            # none, so the trigger after it starts a run that reconciles what it left.
+            if "wake_at" in state or "idle_observation" in state:
+                state = {k: v for k, v in state.items() if k not in ("wake_at", "idle_observation")}
+                value = {"schema": SCHEMA, "revision": value["revision"] + 1, "state": state}
+                atomic_json(self.root / "state.json", value)
+            began = {
+                "at": now.isoformat(),
+                "config_sha256": config_sha256,
+                "observation": observation or None,
             }
+            atomic_json(self.run_path, began)
+            return {"due": True, "revision": value["revision"]}
 
-    def save(self, round_id, revision, patch_path, now):
-        with self.guarded() as (value, owner):
-            self.check_owner(owner, round_id)
-            if not owner.holds_lease(now):
-                raise StateError("this round's lease expired; record nothing more and end the round")
+    def save(self, config_path, revision, patch_path, now):
+        with self.guarded() as (value, run):
             if revision != value["revision"]:
                 raise StateError(f"stale revision: expected {value['revision']}")
             if value.get("schema", 1) != SCHEMA:
-                raise StateError("the ledger has an older layout; only the next begin migrates it")
-            config = load_config(owner.config_path)
+                raise StateError("the ledger has an older layout; only the next due check migrates it")
+            config = load_config(config_path)
             if config.get("mode") not in ("run", "drain"):
-                raise StateError("only a round in mode run or drain saves; observe reports its proposals")
+                raise StateError("only mode run or drain saves; observe reports its proposals")
             ledger = Ledger(value["state"], config)
             state = ledger.patched(read_json(Path(patch_path)))
             ledger.check(state)
-            # The round looked at GitHub after it began, so only what it began with is known to be covered.
-            if state.get("idle_observation") not in (None, owner.observation):
-                raise StateError("idle_observation must be the observation this round began with")
-            # `begin` ignores a wake_at beyond its limit, so a longer wait is kept as the limit: the round
-            # that wakes then sets it again.
+            # The run looked at GitHub after it began, so only what it began with is known to be covered.
+            if state.get("idle_observation") not in (None, (run or {}).get("observation")):
+                raise StateError("idle_observation must be the observation this run began with")
+            # `due` ignores a wake_at beyond its limit, so a longer wait is kept as the limit: the run that
+            # wakes then sets it again.
             limit = self.wake_limit(now, "idle_observation" in state)
             try:
                 if datetime.fromisoformat(state["wake_at"]) > limit:
                     state["wake_at"] = limit.isoformat()
             except (KeyError, TypeError, ValueError):
-                pass  # None set, or one `begin` will not read.
+                pass  # None set, or one `due` will not read.
             value = {"schema": SCHEMA, "revision": value["revision"] + 1, "state": self.archived(state)}
             atomic_json(self.root / "state.json", value)
             return {"revision": value["revision"]}
 
-    def end(self, round_id, exit_code):
-        with self.guarded() as (_, owner):
-            self.check_owner(owner, round_id)
-            atomic_json(self.last_path, asdict(replace(owner, exit_code=exit_code)))
-            self.owner_path.unlink()
-            sync_directory(self.root)
-            return {"ended": owner.id, "exit_code": exit_code}
-
     @staticmethod
     def wake_limit(now, idle):
-        """The latest wake_at `begin` waits for."""
+        """The latest wake_at `due` waits for."""
         return now + timedelta(hours=24 if idle else 2)
-
-    @staticmethod
-    def check_owner(owner, round_id):
-        if owner is None or owner.id != round_id:
-            raise StateError("only the round named in owner.json may save or end; a later round took over")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", help="the state directory; begin takes execution.state_dir without it")
+    parser.add_argument("--root", help="the state directory; due takes execution.state_dir without it")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
     sub.add_parser("show")
-    begin_ = sub.add_parser("begin", help="take the ledger for one round, or report busy / waiting_until")
-    begin_.add_argument("--config", required=True)
-    begin_.add_argument("--now", action="store_true", help="run even if the ledger's wake_at is ahead")
-    begin_.add_argument("--observation", help="fingerprint printed by observation.py, or empty")
+    due = sub.add_parser("due", help="whether a run starts now: due, or waiting_until")
+    due.add_argument("--config", required=True)
+    due.add_argument("--now", action="store_true", help="due even if the ledger's wake_at is ahead")
+    due.add_argument("--observation", help="fingerprint printed by observation.py, or empty")
     save = sub.add_parser("save")
-    save.add_argument("--round", required=True)
+    save.add_argument("--config", required=True)
     save.add_argument("--revision", required=True, type=int)
     save.add_argument("--patch", required=True, help="file holding a JSON merge patch of the state")
-    end = sub.add_parser("end", help="release the ledger; exit code 0 only when the round finished cleanly")
-    end.add_argument("--round", required=True)
-    end.add_argument("--exit-code", required=True, type=int)
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     try:
         root = args.root
         if root is None:
-            if args.command != "begin":
+            if args.command not in ("due", "save"):
                 raise StateError("--root is required")
             root = load_config(args.config)["execution"]["state_dir"]
         directory = StateDir(root)
@@ -623,12 +545,10 @@ def main():
             result = directory.init()
         elif args.command == "show":
             result = directory.show()
-        elif args.command == "begin":
-            result = directory.begin(args.config, now, args.now, args.observation)
-        elif args.command == "save":
-            result = directory.save(args.round, args.revision, args.patch, now)
+        elif args.command == "due":
+            result = directory.due(args.config, now, args.now, args.observation)
         else:
-            result = directory.end(args.round, args.exit_code)
+            result = directory.save(args.config, args.revision, args.patch, now)
     except (StateError, OSError, ValueError, KeyError, TypeError) as exc:
         print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}), file=sys.stderr)
         return 1
