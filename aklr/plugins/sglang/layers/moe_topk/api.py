@@ -11,10 +11,14 @@ from aklr.plugins.sglang.layers.moe_topk import (
 )
 from aklr.plugins.sglang.layers.moe_topk.contract import (
     DEEPSEEK_V4_ROUTER,
+    KIMI_K3_ROUTER,
 )
 from aklr.plugins.sglang.models import moe_blocks
 
-__all__ = ["deepseek_v4_router"]
+__all__ = ["deepseek_v4_router", "kimi_k3_router", "stage_kimi_k3_routing"]
+
+# Kimi-K3's experts per token, the router op's topk
+_TOPK = 16
 
 
 @api(DEEPSEEK_V4_ROUTER)
@@ -102,3 +106,75 @@ def _falls_back(sglang_topk, config, num_token_non_padded) -> bool:
         or sglang_topk.is_expert_remapping_enabled()
         or (num_token_non_padded is not None and sglang_topk._skip_hip_pad_mask)
     )
+
+
+@api(KIMI_K3_ROUTER)
+def kimi_k3_router(
+    router_logits,
+    correction_bias,
+    topk_weights,
+    topk_ids,
+    renormalize,
+    storage="row_major",
+    routed_scaling_factor=1.0,
+): ...
+
+
+@sglang_route("sglang.kernels.ops.moe.moe_route_radix4.route_radix4", versions=("0.5.24.dev809",))
+def _route_radix4(scores, bias, topk, renormalize, routed_scaling_factor):
+    """route_radix4 (Kimi-K3's router on ROCm below 1024 tokens, which biased_grouped_topk_gpu calls once
+    covered() holds) as the op, returned as sglang returns it: (weights, ids)."""
+    import torch
+
+    if not (
+        scores.dim() == 2
+        and scores.dtype == torch.float32
+        and bias.dtype == torch.float32
+        and scores.stride(1) == 1
+        and int(topk) == _TOPK
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = scores.shape[0]
+    staged = _take_staged(scores, bias)
+    if staged is not None:
+        return staged
+    arguments = {
+        # the router columns of the front output: rows any distance apart, a heads dimension of one
+        "router_logits": scores.unsqueeze(1),
+        "correction_bias": bias,
+        "renormalize": bool(renormalize),
+        "routed_scaling_factor": float(routed_scaling_factor),
+        "storage": "row_major" if scores.is_contiguous() else "strided_rows",
+    }
+    shape = (rows, int(topk))
+    out = kimi_k3_router(
+        topk_weights=torch.empty(shape, dtype=torch.float32, device=scores.device),
+        topk_ids=torch.empty(shape, dtype=torch.int32, device=scores.device),
+        **arguments,
+    )
+    return out
+
+
+# the one routing kimi_k3_moe_front_split computed for the route_radix4 call that follows it: (the router
+# columns' address, the bias's address, rows), (weights, ids)
+_STAGED: list = []
+
+
+def stage_kimi_k3_routing(router_logits, correction_bias, topk_weights, topk_ids) -> None:
+    """Hand the routing of router_logits by correction_bias to the next route_radix4 call: the layer's
+    kimi_k3_moe_front_split computed it in the launch of its SiTU."""
+    _STAGED[:] = [
+        (
+            (router_logits.data_ptr(), correction_bias.data_ptr(), router_logits.shape[0]),
+            (topk_weights, topk_ids),
+        )
+    ]
+
+
+def _take_staged(scores, bias):
+    """The staged routing when it is these scores' by this bias, else None; either way the stage is
+    emptied, so that a routing is never returned to a later call."""
+    staged, _STAGED[:] = _STAGED[:], []
+    if staged and staged[0][0] == (scores.data_ptr(), bias.data_ptr(), scores.shape[0]):
+        return staged[0][1]
+    return None

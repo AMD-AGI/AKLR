@@ -8,7 +8,10 @@ all-reduce, on one stream: the merged front GEMM (_k3_bf16_gemm), the shared exp
 SituAndMul and down GEMM into their slice, then TopK (aiter's biased_grouped_topk on the bf16
 logits and the bias cast to bf16, as select_experts hands them) and FusedMoE on aiter's runner
 (fused_moe at per_1x32, Situv2 with the gate and up rows apart, the activations in MXFP8 under
-AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment).
+AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment). With front_fp32, sglang 0.5.24's
+_forward_fused_hip (Kimi-K3.1's image) up to its all-reduce: the front GEMM to fp32, the SiTU on
+the fp32 gate and up (bf16 out), the top-k on the fp32 logits and bias, the latent input cast to
+bf16.
 
 kimi_k3_mla_vc_output_gate: rocm_absorb_v_bmm's bf16 torch.bmm into a (tokens, heads, dim)
 buffer, flattened, then the o_proj wrapper's fused mla_output_gate (x * sigmoid(gate) where it
@@ -16,7 +19,12 @@ does not cover the shapes).
 
 kimi_k3_mla_prefill_gate: forward_extend's extend_attention_fwd on a zero prefix, which casts
 Q, K and V to FP8 for Kimi-K3's shapes on gfx950 (SGLANG_TRITON_FP8_PREFILL_ATTN, on by
-default), then the fused output gate."""
+default), then the fused output gate.
+
+kimi_k3_moe_front_gemm: sglang 0.5.24.dev809's _k3_bf16_gemm on the fp32 MoE front: its ROCm routing
+(k3_bf16_gemm_hip: aiter's FlyDSL tile where aiter's bf16 GEMM table tunes the shape, which for Kimi-K3.1's
+6016 x 7168 front aiter's own table does; none at 129 to 512 rows), else torch.mm into the fp32 output it
+allocates (hipBLASLt on ROCm)."""
 
 import functools
 
@@ -29,6 +37,8 @@ __all__ = [
     "KimiK3MlaPrefillGateBaseline",
     "KimiK3MlaVcOutputGateBaseline",
     "KimiK3MlaVerifyQBaseline",
+    "KimiK3MoeFrontGemmBaseline",
+    "KimiK3MoeFrontSplitBaseline",
 ]
 
 
@@ -109,11 +119,15 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         w2_scale,
         shared_w2,
         topk=16,
+        front_fp32=False,
         latent=None,
         shared=None,
     ):
         """_forward_fused's single-collective branch (no alt stream, k3_ar_fusion off) before its
-        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
+        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed. With front_fp32,
+        sglang 0.5.24's _forward_fused_hip on aiter: the front GEMM to fp32, the SiTU on its fp32
+        gate and up to bf16, the router on the fp32 logits with the fp32 bias, the latent input cast
+        to bf16."""
         _check_aiter_path()
         from sglang.srt.layers.activation import SituAndMul
         from sglang.srt.layers.moe.topk import biased_grouped_topk_gpu
@@ -126,12 +140,16 @@ class KimiK3LatentMoeBaseline(OpBaseline):
             latent = hidden_states.new_empty((m, latent_dim))
         if shared is None:
             shared = hidden_states.new_empty((m, hidden_states.shape[1]))
-        front = kimi_k3._k3_bf16_gemm(hidden_states, front_weight)
+        front = kimi_k3._k3_bf16_gemm(
+            hidden_states, front_weight, out_dtype=torch.float32 if front_fp32 else None
+        )
         gate_up, logits, z = torch.split(front, (2 * shared_inter_dim, n_routed, latent_dim), dim=-1)
         if m > 1 and not kimi_k3._aiter_k3_opt:
             logits = logits.contiguous()
-        z = z.contiguous()
-        kimi_k3._k3_bf16_gemm(SituAndMul(beta=4.0, linear_beta=25.0)(gate_up), shared_w2, out=shared)
+        z = z.to(hidden_states.dtype).contiguous()
+        # sglang's SiTU writes bf16 off an fp32 gate and up
+        act = SituAndMul(beta=4.0, linear_beta=25.0)(gate_up).to(hidden_states.dtype)
+        kimi_k3._k3_bf16_gemm(act, shared_w2, out=shared)
         weights, ids = biased_grouped_topk_gpu(
             hidden_states,
             logits,
@@ -219,3 +237,96 @@ class KimiK3MlaVerifyQBaseline(OpBaseline):
         if kernel_heads != heads:
             result = result.repeat(1, -(-kernel_heads // heads), 1)[:, :kernel_heads, :].contiguous()
         return {"q": result}
+
+
+class KimiK3MoeFrontGemmBaseline(OpBaseline):
+    def baseline(self, *, x, weight, out_dtype=None, out=None):
+        """_k3_bf16_gemm off an fp32 front, into the fp32 output it allocates: k3_bf16_gemm_hip (aiter's FlyDSL
+        tile for the shape, by aiter's bf16 GEMM table), and where that declines
+        torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)."""
+        from sglang.srt.models import kimi_k3
+
+        if out is None:
+            out = torch.empty((x.shape[0], weight.shape[0]), dtype=torch.float32, device=x.device)
+        if not kimi_k3._is_hip or kimi_k3.k3_bf16_gemm_hip(x, weight, out) is None:
+            torch.mm(x, weight.t(), out=out, out_dtype=out.dtype)
+        return {"out": out}
+
+
+class KimiK3MoeFrontSplitBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_act,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+    ):
+        """What sglang 0.5.24's _forward_fused_hip runs on its fp32 front output in decode: situ_and_mul
+        on the gate and up columns with the latent's bf16 cast riding it (_forward_shared_casting_routed),
+        then route_radix4's kernel on the router columns (biased_grouped_topk_gpu), here writing the
+        caller's outputs."""
+        from sglang.kernels.ops.activation import situ_and_mul
+        from sglang.kernels.ops.moe import moe_route_radix4
+
+        si, latent_dim = shared_act.shape[-1], routed_input.shape[-1]
+        n_routed = correction_bias.shape[0]
+        gate_up, logits, latent = front.split((2 * si, n_routed, latent_dim), dim=-1)
+        situ_and_mul(gate_up, shared_act, float(beta), float(linear_beta), (latent, routed_input))
+        moe_route_radix4.build().run(
+            logits,
+            correction_bias,
+            topk_weights,
+            topk_ids,
+            topk_ids.shape[-1],
+            float(routed_scaling_factor),
+            bool(renormalize),
+        )
+        return {
+            "shared_act": shared_act,
+            "routed_input": routed_input,
+            "topk_weights": topk_weights,
+            "topk_ids": topk_ids,
+        }
+
+
+class KimiK3MoeFrontSharedBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        front,
+        correction_bias,
+        shared_w2,
+        shared_out,
+        routed_input,
+        topk_weights,
+        topk_ids,
+        renormalize,
+        beta=4.0,
+        linear_beta=25.0,
+        routed_scaling_factor=1.0,
+    ):
+        """kimi_k3_moe_front_split's baseline, then the shared experts' down projection as sglang 0.5.24's
+        _forward_shared_casting_routed runs it: _k3_bf16_gemm of the SiTU product into the caller's output."""
+        from sglang.srt.models import kimi_k3
+
+        split = KimiK3MoeFrontSplitBaseline().baseline(
+            front=front,
+            correction_bias=correction_bias,
+            shared_act=shared_w2.new_empty((front.shape[0], shared_w2.shape[1])),
+            routed_input=routed_input,
+            topk_weights=topk_weights,
+            topk_ids=topk_ids,
+            renormalize=renormalize,
+            beta=beta,
+            linear_beta=linear_beta,
+            routed_scaling_factor=routed_scaling_factor,
+        )
+        down = kimi_k3._k3_bf16_gemm(split.pop("shared_act"), shared_w2, out=shared_out)
+        return {"shared_out": down if shared_out is None else shared_out, **split}

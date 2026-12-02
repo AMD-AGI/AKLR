@@ -2,8 +2,8 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
 """Kimi-K3's layers on one rank of its TP group: the MoE from hidden_states to the two partial
-sums its fused front path all-reduces, and the MLA layers' value absorption and prefill
-attention, each with the output gate.
+sums its fused front path all-reduces, Kimi-K3.1's fp32 MoE front where sglang runs that GEMM on
+torch, and the MLA layers' value absorption and prefill attention, each with the output gate.
 
 A model is a scenario: Kimi-K3 at TP8 is model_dim 7168, latent_dim 3584, n_routed 896, topk
 16, inter_dim 384 and shared_inter_dim 768, and 12 MLA heads."""
@@ -14,6 +14,8 @@ from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     ATTENTION_FP8_SNR,
     DTYPE_TRAITS,
+    GEMM_BF16_SNR,
+    GEMM_FP16_SNR,
     MOE_MXFP8_SNR,
     BoundedCuSeqlensDistribution,
     DType,
@@ -44,12 +46,18 @@ from aklr.plugins.sglang.models.kimi_k3.baseline import (
     KimiK3MlaPrefillGateBaseline,
     KimiK3MlaVcOutputGateBaseline,
     KimiK3MlaVerifyQBaseline,
+    KimiK3MoeFrontGemmBaseline,
+    KimiK3MoeFrontSharedBaseline,
+    KimiK3MoeFrontSplitBaseline,
 )
 from aklr.plugins.sglang.models.kimi_k3.reference import (
     KimiK3LatentMoeReference,
     KimiK3MlaPrefillGateReference,
     KimiK3MlaVcOutputGateReference,
     KimiK3MlaVerifyQReference,
+    KimiK3MoeFrontGemmReference,
+    KimiK3MoeFrontSharedReference,
+    KimiK3MoeFrontSplitReference,
 )
 
 __all__ = [
@@ -58,6 +66,9 @@ __all__ = [
     "KIMI_K3_MLA_PREFILL_GATE",
     "KIMI_K3_MLA_VC_OUTPUT_GATE",
     "KIMI_K3_MLA_VERIFY_Q",
+    "KIMI_K3_MOE_FRONT_GEMM",
+    "KIMI_K3_MOE_FRONT_SHARED",
+    "KIMI_K3_MOE_FRONT_SPLIT",
 ]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
@@ -131,7 +142,20 @@ KIMI_K3_LATENT_MOE = OpContract(
         "latent_blocks": derived_axis("w1 scale columns.", "latent_dim // 32"),
         "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
     },
-    attrs={"topk": attr("Routed experts per token.", 16, param_name="topk")},
+    attrs={
+        "topk": attr("Routed experts per token.", 16, param_name="topk"),
+        # sglang 0.5.24's ROCm front on aiter (KimiK3MoE._front_fp32): the router picks experts from exact
+        # logits, which a bf16 front would round, and the shared experts' SiTU reads its fp32 gate and up
+        "front_fp32": attr(
+            "Whether the front stays fp32 but for the latent input: the router's logits and the shared "
+            "experts' gate and up unrounded, the latent input z rounded to bf16.",
+            False,
+            True,
+            default=False,
+            param_name="front_fp32",
+            optional=True,
+        ),
+    },
     constraints=("topk <= n_routed",),
     inputs={
         "hidden_states": TensorSpec(
@@ -212,6 +236,52 @@ KIMI_K3_LATENT_MOE = OpContract(
     compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
     reference=KimiK3LatentMoeReference(),
     baseline=KimiK3LatentMoeBaseline(),
+)
+
+# Kimi-K3.1's MoE front on sglang 0.5.24.dev809 (KimiK3MoE._fused_front off an fp32 front): _k3_bf16_gemm offers it
+# to aiter's FlyDSL tile first (k3_bf16_gemm_hip, by aiter's bf16 GEMM table), and where aiter declines (always at
+# 129-512 rows) runs torch.mm. Not gemm@1.0, whose baseline is aiter's gemm_a16w16: this op's baseline is that
+# function, the tile at some row counts and the torch call at others.
+KIMI_K3_MOE_FRONT_GEMM = OpContract(
+    contract_id="kimi_k3_moe_front_gemm@1.0",
+    description=(
+        "Kimi-K3's merged MoE front in fp32, sglang's _k3_bf16_gemm into an fp32 output: out = x @ weight.T, "
+        "weight the [shared gate_up | router | latent down] rows of bf16 values, as torch.mm(x, weight.t(), "
+        "out=out, out_dtype=torch.float32)"
+    ),
+    op_type="kimi_k3",
+    axes={
+        "m": axis("Tokens in this call.", 1, 65536, is_var=True),
+        "n": axis("Front columns: 2 shared_inter_dim + n_routed + latent_dim.", 16, 65536, multiple_of=16),
+        "k": axis("Hidden size.", 256, 16384, multiple_of=256),
+    },
+    inputs={
+        "x": TensorSpec(
+            description="hidden_states, one row a token.",
+            shape=("m", "k"),
+            dtype=_BF16,
+            distribution=FiniteDistribution(),
+        ),
+        "weight": TensorSpec(
+            description="The merged front weight (KimiK3MoE._front_w), one row an output column.",
+            shape=("n", "k"),
+            dtype=_BF16,
+            distribution=FiniteDistribution(),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "out": TensorSpec(
+            description="x @ weight.T in fp32: the shared experts' gate_up, the router's logits, the latent input.",
+            shape=("m", "n"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,), default=DType.FLOAT32, param_name="out_dtype"),
+            # gemm@1.0's bound for an output wider than bf16
+            error_bounds=GEMM_FP16_SNR,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=KimiK3MoeFrontGemmReference(),
+    baseline=KimiK3MoeFrontGemmBaseline(),
 )
 
 _POSITIVE_FLOAT32 = (2.0**-149, DTYPE_TRAITS["float32"].largest_finite_value)
@@ -424,4 +494,163 @@ KIMI_K3_MLA_VERIFY_Q = OpContract(
     baseline=KimiK3MlaVerifyQBaseline(),
 )
 
-CONTRACTS = (KIMI_K3_LATENT_MOE, KIMI_K3_MLA_VC_OUTPUT_GATE, KIMI_K3_MLA_PREFILL_GATE, KIMI_K3_MLA_VERIFY_Q)
+_FP32 = DTypeSpec(any_of=(DType.FLOAT32,))
+_FLOAT32_LARGEST = DTYPE_TRAITS["float32"].largest_finite_value
+
+KIMI_K3_MOE_FRONT_SPLIT = OpContract(
+    contract_id="kimi_k3_moe_front_split@1.0",
+    description=(
+        "What Kimi-K3's MoE does with its float32 front output between the front GEMM and the experts on sglang "
+        "0.5.24's ROCm decode path, in one call where sglang makes two (situ_and_mul with the routed input's cast "
+        "riding it, then route_radix4): front's row is [gate | up | router logits | latent], gate and up "
+        "shared_inter_dim wide. shared_act = bf16(beta tanh(g / beta) sigmoid(g) * linear_beta tanh(u / "
+        "linear_beta)); routed_input = bf16(latent); topk_ids the 16 experts of highest sigmoid(logit) + "
+        "correction_bias, highest first (equal values in aiter's wave64 traversal order, a NaN below every "
+        "number), topk_weights their sigmoids times routed_scaling_factor, divided by their sum when renormalize."
+    ),
+    op_type="kimi_k3",
+    axes={
+        "n_tokens": axis("Tokens in this call.", 1, 1024, is_var=True),
+        "shared_inter_dim": axis("The shared experts' intermediate width on this rank.", 8, 8192),
+        "n_routed": axis("Routed experts: Kimi-K3's 896.", 896, 896),
+        "latent_dim": axis("The routed experts' input width.", 8, 16384),
+        "front_cols": derived_axis(
+            "The front output's columns: gate, up, router logits, latent.",
+            "2 * shared_inter_dim + n_routed + latent_dim",
+        ),
+        "topk": axis("Experts per token: Kimi-K3's 16.", 16, 16),
+    },
+    attrs={
+        "renormalize": attr(
+            "Whether the weights are divided by their sum.",
+            True,
+            False,
+            param_name="renormalize",
+            abbrev="renorm",
+        ),
+    },
+    inputs={
+        "front": TensorSpec(
+            description="The front GEMM's float32 output: each token's gate, up, router logits and latent input.",
+            shape=("n_tokens", "front_cols"),
+            dtype=_FP32,
+            # with the biases' spread over octaves, ranking values a row far apart: the reference's sigmoid and
+            # the kernel's (a ulp apart) rank alike
+            distribution=FiniteDistribution(),
+        ),
+        "correction_bias": TensorSpec(
+            description="Per-expert bias added to the sigmoids for ranking only.",
+            shape=("n_routed",),
+            dtype=_FP32,
+            distribution=LogUniformDistribution(log2_lo=1, log2_hi=10),
+            lifetime="weight",
+        ),
+        "beta": ScalarSpec(
+            description="The gate's soft cap.", dtype=DType.FLOAT32, interval=(1e-3, 1e6), default=4.0
+        ),
+        "linear_beta": ScalarSpec(
+            description="The up projection's soft cap.",
+            dtype=DType.FLOAT32,
+            interval=(1e-3, 1e6),
+            default=25.0,
+        ),
+        "routed_scaling_factor": ScalarSpec(
+            description="Multiplies every weight.",
+            dtype=DType.FLOAT32,
+            interval=(-_FLOAT32_LARGEST, _FLOAT32_LARGEST),
+            default=1.0,
+        ),
+    },
+    outputs={
+        "shared_act": TensorSpec(
+            description="The shared experts' SiTU product per token.",
+            shape=("n_tokens", "shared_inter_dim"),
+            dtype=_BF16,
+            # tanh and sigmoid approximations a few float32 ulps apart: a bf16 ulp at most
+            error_bounds=ToleranceBound(absolute_tolerance=1e-6, relative_tolerance=2**-7),
+        ),
+        "routed_input": TensorSpec(
+            description="The latent input rounded to bf16 (nearest even).",
+            shape=("n_tokens", "latent_dim"),
+            dtype=_BF16,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        "topk_weights": TensorSpec(
+            description="Per token: the winners' sigmoids, renormalized and scaled, highest ranking first.",
+            shape=("n_tokens", "topk"),
+            dtype=_FP32,
+            error_bounds=ToleranceBound(absolute_tolerance=1e-6, relative_tolerance=1e-5),
+        ),
+        "topk_ids": TensorSpec(
+            description="Per token: the 16 experts of highest ranking value, highest first.",
+            shape=("n_tokens", "topk"),
+            dtype=DTypeSpec(any_of=(DType.INT32,)),
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=KimiK3MoeFrontSplitReference(),
+    baseline=KimiK3MoeFrontSplitBaseline(),
+)
+
+_SPLIT = KIMI_K3_MOE_FRONT_SPLIT
+
+KIMI_K3_MOE_FRONT_SHARED = OpContract(
+    contract_id="kimi_k3_moe_front_shared@1.0",
+    description=(
+        "kimi_k3_moe_front_split with the shared experts' down projection in the same call, where sglang 0.5.24's "
+        "ROCm decode path makes three (situ_and_mul with the routed input's cast, route_radix4, and the bf16 GEMM "
+        "of the SiTU product): front's row is [gate | up | router logits | latent], gate and up shared_inter_dim "
+        "wide. shared_out = bf16(act @ shared_w2.T), act = bf16(beta tanh(g / beta) sigmoid(g) * linear_beta "
+        "tanh(u / linear_beta)) summed in float32; routed_input, topk_ids and topk_weights as "
+        "kimi_k3_moe_front_split's."
+    ),
+    op_type="kimi_k3",
+    axes={
+        # the kernel holds every token's SiTU product in one block's LDS; past these rows sglang's GEMM
+        # streams the weight as fast and the split alone is served
+        "n_tokens": axis("Tokens in this call.", 1, 32, is_var=True),
+        **{
+            name: _SPLIT.axes[name]
+            for name in ("shared_inter_dim", "n_routed", "latent_dim", "front_cols", "topk")
+        },
+        "model_dim": axis("The down projection's outputs: the hidden size.", 16, 65536, multiple_of=16),
+    },
+    attrs=dict(_SPLIT.attrs),
+    inputs={
+        "front": _SPLIT.inputs["front"],
+        "correction_bias": _SPLIT.inputs["correction_bias"],
+        "shared_w2": TensorSpec(
+            description="The shared experts' down projection on this rank, one row an output column.",
+            shape=("model_dim", "shared_inter_dim"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="shared_inter_dim"),
+            lifetime="weight",
+        ),
+        **{name: _SPLIT.inputs[name] for name in ("beta", "linear_beta", "routed_scaling_factor")},
+    },
+    outputs={
+        "shared_out": TensorSpec(
+            description="The shared experts' output on this rank per token, before the group's sum.",
+            shape=("n_tokens", "model_dim"),
+            dtype=_BF16,
+            error_bounds=GEMM_BF16_SNR,
+        ),
+        **{name: _SPLIT.outputs[name] for name in ("routed_input", "topk_weights", "topk_ids")},
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=KimiK3MoeFrontSharedReference(),
+    baseline=KimiK3MoeFrontSharedBaseline(),
+)
+
+CONTRACTS = (
+    KIMI_K3_LATENT_MOE,
+    KIMI_K3_MOE_FRONT_GEMM,
+    KIMI_K3_MLA_VC_OUTPUT_GATE,
+    KIMI_K3_MLA_PREFILL_GATE,
+    KIMI_K3_MLA_VERIFY_Q,
+    KIMI_K3_MOE_FRONT_SPLIT,
+    KIMI_K3_MOE_FRONT_SHARED,
+)

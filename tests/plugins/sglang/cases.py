@@ -306,8 +306,16 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "latent": "bfloat16",
             "shared": "bfloat16",
         },
-        attrs={"topk": 16},
+        attrs={"topk": 16, "front_fp32": False},
         layout_variant_name="gate_up_interleaved",
+    ),
+    # Kimi-K3.1's fp32 MoE front where sglang runs it on torch, shrunk to 64 front columns over a 256-wide hidden
+    PointSpec(
+        contract_id="kimi_k3_moe_front_gemm@1.0",
+        axes={"m": 4, "n": 64, "k": 256},
+        dtypes={"x": "bfloat16", "weight": "bfloat16", "out": "float32"},
+        attrs={},
+        layout_variant_name="row_major",
     ),
     # absorbed MLA decode: two heads over a small latent cache
     PointSpec(
@@ -946,6 +954,57 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             layout_variant_name="row_major",
         )
         for padded in (False, True)
+    ),
+    # Kimi-K3's router at its own size (route_radix4 takes nothing else): the router columns of the front output
+    PointSpec(
+        contract_id="kimi_k3_router@1.0",
+        axes={"n_tokens": 5, "n_experts": 896, "topk": 16},
+        dtypes={
+            "router_logits": "float32",
+            "correction_bias": "float32",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3.1 TP8's MoE front split at its own size (the kernel's)
+    PointSpec(
+        contract_id="kimi_k3_moe_front_split@1.0",
+        axes={"n_tokens": 5, "shared_inter_dim": 768, "n_routed": 896, "latent_dim": 3584, "topk": 16},
+        dtypes={
+            "front": "float32",
+            "correction_bias": "float32",
+            "shared_act": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
+    ),
+    # the same with the shared down projection in the call, at the kernel's size
+    PointSpec(
+        contract_id="kimi_k3_moe_front_shared@1.0",
+        axes={
+            "n_tokens": 5,
+            "shared_inter_dim": 768,
+            "n_routed": 896,
+            "latent_dim": 3584,
+            "topk": 16,
+            "model_dim": 7168,
+        },
+        dtypes={
+            "front": "float32",
+            "correction_bias": "float32",
+            "shared_w2": "bfloat16",
+            "shared_out": "bfloat16",
+            "routed_input": "bfloat16",
+            "topk_weights": "float32",
+            "topk_ids": "int32",
+        },
+        attrs={"renormalize": True},
+        layout_variant_name="row_major",
     ),
     # Kimi-K3's KDA prefill on sglang's Triton backend shrunk to two heads: two sequences in sglang's state pool,
     # beta a column slice of the [f_a | b] projection
