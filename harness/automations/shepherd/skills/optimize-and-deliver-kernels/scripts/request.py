@@ -111,10 +111,17 @@ class Request:
         return value
 
     def report(self, campaigns, skipped):
-        """The comment: the frozen request and each schema's campaigns, read from the ledger."""
+        """The comment: the frozen request and its campaigns, read from the ledger.
+
+        The schemas the issue names come first, then the ones its selection admitted.
+        """
+        campaigns = [c for c in campaigns if c.get("issue") == self.issue]
+        selected = dict.fromkeys(
+            c["schema_path"] for c in campaigns if c.get("schema_path") not in self.schemas
+        )
         rows = []
-        for schema in self.schemas:
-            mine = [c for c in campaigns if c.get("issue") == self.issue and c.get("schema_path") == schema]
+        for schema in (*self.schemas, *selected):
+            mine = [c for c in campaigns if c.get("schema_path") == schema]
             for campaign in mine:
                 regime = campaign.get("regime")
                 regime = regime.get("name", "") if isinstance(regime, dict) else regime or ""

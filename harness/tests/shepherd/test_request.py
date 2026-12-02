@@ -165,6 +165,8 @@ def test_progress_and_the_final_report_come_from_the_ledger(run, tmp_path):
         {"id": "c1", "issue": 5, "schema_path": A, "phase": "pr_open", "pr_url": "https://x/pull/9"},
         {"id": "c2", "phase": "ended", "archive": "runs/c2/campaign.json", "summary": "1.00x"},
         {"id": "zzz", "issue": 6, "schema_path": B, "phase": "optimizing"},
+        # Admitted by the selection, not named in the issue: still this request's.
+        {"id": "c3", "issue": 5, "schema_path": C, "phase": "preparing"},
     ]
     (tmp_path / "ledger.json").write_text(json.dumps({"state": {"campaigns": campaigns}}))
     (tmp_path / "listed.json").write_text(json.dumps({"skipped": [{"path": B, "reason": "op not allowed"}]}))
@@ -174,6 +176,7 @@ def test_progress_and_the_final_report_come_from_the_ledger(run, tmp_path):
     table = update[-1]
     assert "| c1 | pr_open | https://x/pull/9 |" in table and "| c2 | no gain |  | 1.00x |" in table
     assert "small" in table and "zzz" not in table and "no campaign" in table
+    assert f"| `{C}`  | c3 | preparing |" in table
     # Only a stopped request closes: an open one keeps admitting until a member closes its issue.
     run("close", "--issue", "5", "--ledger", "ledger.json", code=2)
     run("stop", "--event", *event(tmp_path, "edited"))
