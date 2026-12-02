@@ -17,7 +17,7 @@ whether it is `queued`, `running`, `idle`, `done`, or waits for its owner (`need
 | [`foreman/SKILL.md`](foreman/SKILL.md) | The agent's entry: reads the inbox, routes each request, runs its playbook, writes the outbox. |
 | [`foreman/PLAYBOOKS.md`](foreman/PLAYBOOKS.md), [`playbooks.yaml`](foreman/playbooks.yaml) | What a playbook is, the inbox and outbox formats, and the registry. |
 | [`foreman/scripts/shepherd.py`](foreman/scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, batches, limits, the progress comment, labels, pull request records. |
-| [`foreman/scripts/safe_job.py`](foreman/scripts/safe_job.py) | A shell script as one Primus-SaFE workload. |
+| [`foreman/scripts/spur_job.py`](foreman/scripts/spur_job.py), [`safe_job.py`](foreman/scripts/safe_job.py) | A shell script as one spur job on a whole node, or as one Primus-SaFE workload: `execution.executor` in the policy chooses. |
 | [`playbooks/optimize-and-deliver-kernels`](playbooks/optimize-and-deliver-kernels/SKILL.md) | The first playbook: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. |
 | [`policy.yaml`](policy.yaml) | Where batches run, the guards, and the ranges a request chooses within. |
 | [`models/`](models) | Which schemas each model's serving calls, and how often. |
@@ -30,12 +30,12 @@ The runtime is [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-
 
 | Job | Calls a model | Holds | Does |
 |---|---|---|---|
-| gate | no | the App token, the SaFE key | Checks the member, freezes or stops the request, collects and deletes ended batches, records pull requests, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
+| gate | no | the App token, the executor's key | Checks the member, freezes or stops the request, collects and deletes ended batches, records pull requests, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
 | agent | yes | nothing that spends | The foreman and the request's playbook: what the text asks for, the next batch's specs, what to do with results. Writes the outbox; asks for draft pull requests through safe outputs. |
-| dispatch | no | the SaFE key, the model key | Checks the outbox against the request and `policy.yaml`, records it, submits the batch: the playbook's registered worker, with the specs as data. |
+| dispatch | no | the executor's key, the model key | Checks the outbox against the request and `policy.yaml`, records it, submits the batch: the playbook's registered worker, with the specs as data. |
 | progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact. |
 
-The agent's sandbox mounts only `/var/tmp/shepherd/work` and cannot reach SaFE. The request records
+The agent's sandbox mounts only `/var/tmp/shepherd/work` and cannot reach the executor. The request records
 (`/var/tmp/shepherd/state/requests/<issue>.json`) are written by `shepherd.py` alone.
 
 A batch is one whole node, one campaign per card. Inside it
@@ -69,12 +69,18 @@ request's GPU CI is the independent check.
 ## Enable it
 
 Give the repository: the `aklr-claude` self-hosted runner (below); the secrets `SHEPHERD_LLM_API_KEY`
-(the model gateway's subscription key; batches get it in their environment), `SHEPHERD_SAFE_API_KEY`
-(a Primus-SaFE key for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`; the variables
+(the model gateway's subscription key; batches get it in their environment), `SHEPHERD_APP_PRIVATE_KEY`
+and the executor's (below); the variables
 `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed on the repository with issues, pull requests and
 contents write), `SHEPHERD_ALLOWED_USERS` (a JSON list such as `["alice", "bob"]`),
 `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the
 schedule, which is what collects a batch when it ends).
+
+The executor's, for `execution.executor: spur`: the secret `SHEPHERD_SPUR_SSH_KEY` (a private key the
+login node accepts for the user batches run as; make one for this alone) and the variables
+`SHEPHERD_SPUR_LOGIN` (`user@host` of the login node) and `SHEPHERD_SPUR_KNOWN_HOSTS` (its host keys, as
+`ssh-keyscan` prints them). For `safe`: the secret `SHEPHERD_SAFE_API_KEY`, a Primus-SaFE key for
+`execution.safe.workspace`.
 
 `mode: observe` in `policy.yaml` plans and reports without submitting anything.
 
@@ -94,7 +100,7 @@ docker run -d --name aklr-claude-runner --privileged --restart unless-stopped \
 
 The container registers itself once, as a runner with the one label `aklr-claude`. The `aklr-claude-shepherd`
 volume is `/var/tmp/shepherd`, the request records and the batches' returns: keep it when the container is replaced. The host needs
-local disk for Docker and a route to GitHub, SaFE and the model gateway. Stop the container with `docker stop`,
+local disk for Docker and a route to GitHub, the executor (the spur login node, or SaFE) and the model gateway. Stop the container with `docker stop`,
 not `docker rm -f`, or GitHub holds the runner's session for a while and the next one waits for it.
 
 ## Model call tables
