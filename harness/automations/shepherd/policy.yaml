@@ -1,52 +1,37 @@
-# What shepherd may do in this repository: where it runs, and its caps. Who may ask is the repository
-# variable SHEPHERD_ALLOWED_USERS. Issue requests choose
-# what is optimized within it and change nothing here; a change to this file is reviewed by its code owners.
+# What shepherd may do in this repository: where batches run, and the ranges a request chooses within.
+# Who may ask is the repository variable SHEPHERD_ALLOWED_USERS. A request never changes this file; a change
+# to it is reviewed by its code owners. foreman/scripts/shepherd.py enforces all of it.
 # Never write host names, usernames or credentials; credentials stay in the repository's secrets.
 
-mode: run  # run: observe, optimize and open draft PRs; observe: inspect only; drain: finish existing work
+mode: run  # run: submit batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested.
 repository: AMD-AGI/AKLR
 base_branch: main
 execution:
-  state_dir: /var/tmp/shepherd/state  # On the runner's local disk, surviving reboots (not NFS or /tmp); the workflow mounts /var/tmp/shepherd.
-  work_dir: /var/tmp/shepherd/work  # On the runner: each campaign's step scripts, inputs and what its workloads returned.
+  state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them; the agent's sandbox does not mount it.
+  work_dir: /var/tmp/shepherd/work  # The inbox, the outbox and what batches returned: all the agent's sandbox mounts.
   image: lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5  # ROCm image pinned by digest, e.g. AKLR CI's tag (.github/workflows/ci.yaml) resolved to it.
-  safe:  # Campaign steps run as Primus-SaFE workloads, as AKLR's GPU CI does (.github/scripts/safe_gpu_job.py).
+  safe:  # A batch is one Primus-SaFE workload, as AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py). Its key is the secret SHEPHERD_SAFE_API_KEY.
     url: https://global.primus-safe.amd.com
     workspace: crusoe-hyperloom-cicd
-    key_file: /var/tmp/shepherd/secrets/safe.key  # The workflow writes the secret SHEPHERD_SAFE_API_KEY here, mode 600.
-    resources: {gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # Per workload: CI's, a whole node. Its cards are a pool's slots: one campaign each.
-    queue_minutes: 60  # A workload's wait for a node, on top of its step's time limit.
+    resources: {gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # Per batch: CI's, a whole node. One campaign per card.
+    queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
     ca_urls:  # SaFE's certificate is signed by AMD's own CA.
       - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt
       - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt
-  pool_hours: 7  # How long a pool (one node) lasts, and its node-hour bound; longer than campaign.total_node_hours.
-  runtime_revision: Hyperloom AKLR@7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd, claude-code 2.1.317  # KernelForge (Hyperloom AKLR branch) commit and Claude Code version a worker installs. FlyDSL is not pinned here: it is the one the image and the baseline AITER leave, as in GPU CI.
-policy:
-  strategies: []  # Standing strategies, applied before every request. Empty: only issue requests admit.
-  batch_size: 10
-  allowed_ops: [all]  # Op names, or all. A request narrows it.
-  target_models: [all]  # Models one of which must call a schema (models/), or all. A request narrows it.
-  backends: [flydsl, triton]  # Schema languages forge_task can drive (flydsl, triton, gluon).
-  max_parallel_campaigns: 8  # Campaigns at once over all pools. On probation: one node of 8 cards.
-  max_open_prs: 8
-  cooldown_hours: 72
-campaign:  # Per campaign.
-  model: claude-opus-5-5  # Model KernelForge runs with.
-  reasoning_effort: high
-  loop_hours: 2
-  total_node_hours: 6  # Wall hours from admission to its deadline: setup, loop, finalize, stress, validation.
-  max_model_usd: 100  # Includes finalize and distill.
-  model_usd_per_hour: 30  # Highest hourly model spend of a KernelForge step; its timeouts keep max_model_usd.
-  max_auto_resumes: 0  # A workload keeps nothing once it is gone: a campaign whose worker died is not resumed.
-budget:  # Cumulative: model USD over all campaigns, node hours over all pools. On probation: one pool.
-  authorization: "zhenhuang12, 2026-12-02: one pool of 8 campaigns at 100 USD each, 8 node hours"  # Recorded spending authorization (who, when, how much), not a credential.
-  total_model_usd: 800
-  total_node_hours: 8  # Workload hours, each workload counted as one node.
-  model_hard_limit_ref: null  # Name of the provider-side hard spending limit (API key or gateway cap). null: none is checked, and only the time limits bound model spend.
+  runtime:  # What a batch installs. The baseline AITER is stack.json's at the batch's main commit; FlyDSL is what the image and that AITER leave.
+    hyperloom_sha: 7d51b4af18a34e012e5192b9e4c32a60ff9cf1cd  # KernelForge: Hyperloom's AKLR branch.
+    claude_version: 2.1.317
+    effort: high  # The reasoning effort of KernelForge's agents.
+limits:  # Physical guards, checked when a batch is submitted. There is no money budget: a request states its own, if any.
+  campaigns_per_batch: 8
+  batch_hours: 7  # The longest a batch runs.
+  max_running_batches: 4  # Over all requests; a request runs one at a time.
+  max_open_prs: 32  # Open shepherd pull requests over all requests.
+  attempts_per_target: 2  # Per request: campaigns on one target that ran their loop.
+request:  # What a request may choose, and what it gets when it does not say.
+  loop_hours: {default: 2, max: 6}
+  max_batches: {default: 1, keep_going: 3, max: 20}  # keep_going: for "keep optimizing" with no count; then the owner is asked.
+  models: [claude-opus-5-5]  # The first is the default.
+  backends: [flydsl, triton]  # Schema languages forge_task can drive.
 publication:
-  allow_draft_pr: true
-  allow_pr_comments: false
-  allow_ci_gpu_label: true  # GPU CI spending needs separate authorization.
-  ci_gpu_label: ci:gpu  # ci:gpu-direct runs the PR's GPU CI on the aklr-gpu runner.
-  attention_issue: null  # Issue number that gets a comment when a run needs the owner. None: the request's issue and the report say so.
-  branch_prefix: shepherd/
+  ci_gpu_label: ci:gpu  # Put on each pull request shepherd opens, to run its GPU CI. null: none.

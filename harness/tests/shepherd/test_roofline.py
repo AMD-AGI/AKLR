@@ -9,7 +9,7 @@ sys.path.insert(
     0,
     str(
         Path(__file__).resolve().parents[2]
-        / "automations/shepherd/skills/optimize-and-deliver-kernels/scripts"
+        / "automations/shepherd/playbooks/optimize-and-deliver-kernels/scripts"
     ),
 )
 from roofline import Cost, Roofline  # noqa: E402
