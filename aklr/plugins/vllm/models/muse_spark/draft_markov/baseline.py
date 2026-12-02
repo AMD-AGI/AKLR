@@ -134,10 +134,11 @@ class MuseSparkDraftMarkovFinishBaseline(OpBaseline):
         out=None,
     ):
         """vLLM's output transform of each round's biased logits (as its loop applies it, a round
-        at a time), stored in the cache's rows, and the last token off the first candidate."""
+        at a time), rounded into the cache's rows as its sampling kernel's store rounds it, and
+        the last token off the first candidate."""
         draft = _Draft(None, None, multiplier, soft_cap)
         for round_idx in range(biased.shape[1]):
-            cache[slots, round_idx] = draft.apply_output_logit_transform(biased[:, round_idx])
+            cache[slots, round_idx] = draft.apply_output_logit_transform(biased[:, round_idx]).to(cache.dtype)
         tokens = picked.clone()
         tokens[:, -1] = candidates[:, 0, 1].abs().long()
         return {"out": tokens}

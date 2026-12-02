@@ -227,5 +227,5 @@ class MuseSparkDraftMarkovFinishReference(OpReference):
         for start in range(0, biased.shape[0], _CHUNK_REQS):
             reqs = torch.arange(start, min(start + _CHUNK_REQS, biased.shape[0]), device=biased.device)
             reqs = reqs[has_slot[reqs]]
-            written[slots[reqs]] = _transformed(biased[reqs], multiplier, soft_cap)
+            written[slots[reqs]] = _transformed(biased[reqs], multiplier, soft_cap).to(written.dtype)
         return {"out": out, "cache": written}
