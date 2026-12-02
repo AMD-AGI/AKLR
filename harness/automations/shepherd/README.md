@@ -56,9 +56,10 @@ disk says where each one stands. The schedule brings the next run.
 1. Fill the `null`s of `policy.yaml` by pull request, with `mode: observe`.
 2. Give the repository what the workflow reads: the `aklr-gpu` self-hosted runner with Docker and
    `/var/tmp/shepherd` on local disk; the secrets `ANTHROPIC_API_KEY` (the model gateway's key) and
-   `AKLR_CLAUDE_APP_ID` / `AKLR_CLAUDE_APP_PRIVATE_KEY` (a GitHub App installed on the organization that
-   may read its members and write issues); the variables `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and
-   `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the schedule).
+   `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
+   on the repository: it reads the organization's members, and writes issues, pull requests and
+   contents); the variables `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED`
+   (`true` starts the schedule).
 3. A team member dispatches the workflow once with `init` to create the state directory.
 4. Label an issue and read the run: in `observe` it lists candidates and writes a report, and changes
    nothing. Then switch to `mode: run` on probation (one campaign's budget, `max_parallel_campaigns: 1`,
