@@ -190,6 +190,9 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SPUR_LOGIN: ${{ vars.SHEPHERD_SPUR_LOGIN }}
+          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
+          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
         run: |
           main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           seen=$(python3 -I "$SHEPHERD" observe --config "$POLICY" --main-sha "$main_sha")
@@ -230,6 +233,9 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SHEPHERD_SAFE_API_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
+          SHEPHERD_SPUR_LOGIN: ${{ vars.SHEPHERD_SPUR_LOGIN }}
+          SHEPHERD_SPUR_KNOWN_HOSTS: ${{ vars.SHEPHERD_SPUR_KNOWN_HOSTS }}
+          SHEPHERD_SPUR_SSH_KEY: ${{ secrets.SHEPHERD_SPUR_SSH_KEY }}
           # A batch calls the model itself, with this key in its environment.
           SHEPHERD_LLM_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           SHEPHERD_LLM_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}

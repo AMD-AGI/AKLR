@@ -61,17 +61,23 @@ class Pod:
                 cls.STARTED.touch()
             work = Path(tempfile.mkdtemp())
             inputs, output = work / "input", work / "output"
-            inputs.mkdir()
             output.mkdir()
-            carried = base64.b64decode(os.environ.get("SHEPHERD_INPUT", ""))
-            if carried:
-                with tarfile.open(fileobj=io.BytesIO(carried)) as archive:
-                    # `submit` packed regular files only, by relative path.
-                    for member in archive.getmembers():
-                        target = inputs / member.name
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_bytes(archive.extractfile(member).read())
-            (work / "step.sh").write_bytes(base64.b64decode(os.environ["SHEPHERD_SCRIPT"]))
+            if os.environ.get("SHEPHERD_DIR"):
+                # A spur job (spur_job.py): the script and the input are files the job mounts.
+                source = Path(os.environ["SHEPHERD_DIR"])
+                shutil.copytree(source / "input", inputs)
+                shutil.copy(source / "step.sh", work / "step.sh")
+            else:
+                inputs.mkdir()
+                carried = base64.b64decode(os.environ.get("SHEPHERD_INPUT", ""))
+                if carried:
+                    with tarfile.open(fileobj=io.BytesIO(carried)) as archive:
+                        # `submit` packed regular files only, by relative path.
+                        for member in archive.getmembers():
+                            target = inputs / member.name
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_bytes(archive.extractfile(member).read())
+                (work / "step.sh").write_bytes(base64.b64decode(os.environ["SHEPHERD_SCRIPT"]))
             step = subprocess.Popen(
                 # timeout leads a process group: what the step left in it would hold the output open.
                 '{ timeout -k 60s "${TIMEOUT_MINUTES}m" bash "$STEP" & wait $!; code=$?; '
@@ -199,6 +205,10 @@ class Safe:
                 archive.add(path, arcname=path.relative_to(directory).as_posix(), recursive=False)
         return packed.getvalue()
 
+    def state(self, name):
+        """The workload as the scheduler has it: its `phase`, a `message`; None when it has none."""
+        return self.api("GET", "/" + name)
+
     def log(self, name, state, lines=4000):
         pods = state.get("pods") or []
         if not pods:
@@ -210,7 +220,7 @@ class Safe:
             return []
 
     def status(self, name, lines=4000):
-        state = self.api("GET", "/" + name)
+        state = self.state(name)
         if state is None:
             return {"name": name, "phase": "absent"}, []
         status = {"name": name, "phase": state["phase"]}
