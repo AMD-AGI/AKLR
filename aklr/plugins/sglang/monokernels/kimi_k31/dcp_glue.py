@@ -19,10 +19,21 @@ rows. The first reduce of a process outside a graph capture also runs SGLang's o
 two disagree: every rank makes that call, so the all-to-all it needs is whole.
 
 A Kimi-K3.1 layer multiplies the reduce's result by its output gate in the next launch (the wrapper of its
-o_proj: ``kimi_k3_mla_output_gate`` on g_proj of the layer's input). ``install`` is given those layers and notes,
-at each one's ``_dcp_project_partials`` (the argument of the reduce call), whose reduce comes next; ``reduce``
-then has the layer compute its pending gate as the wrapper would, multiplies by it in the same launch and
-leaves the wrapper none to apply. ``SGLANG_AMD_MONO_K31_DCP_GATE=0`` leaves the gate to SGLang's launch.
+o_proj: ``kimi_k3_mla_output_gate`` on g_proj of the layer's input). ``install`` is given those layers and
+notes, at each one's ``_dcp_project_partials`` (the argument of the reduce call), whose reduce comes next;
+``reduce`` then has the layer compute its pending gate as the wrapper would, multiplies by it in the same
+launch and leaves the wrapper none to apply. ``SGLANG_AMD_MONO_K31_DCP_GATE=0`` leaves the gate to SGLang's
+launch.
+
+The partials themselves are a bmm of the layer's latent partials with its value rows
+(``_dcp_project_partials``, the reduce call's argument), a launch whose result is only put to the heads'
+owners. The noted ``_dcp_project_partials`` hands the latents on unprojected where the reduce can take them
+(``dcp_combine``'s ``project``: a dense bf16 [rows, heads, 512] and the layer's value rows, a copy with a
+value's 512 contiguous made at its first call outside a capture) and the reduce's launch projects them;
+where it cannot, the reduce runs the layer's own projection first. It does so from
+``SGLANG_AMD_MONO_K31_DCP_PROJECT_ROWS`` rows on (36): below, the projection inside the launch delays the
+puts by as long as the projection's own launch takes (11.8 against 7.4 + 4.7 us at 10 rows; 20.8 against
+18.2 + 9.8 at 80). ``SGLANG_AMD_MONO_K31_DCP_PROJECT=0`` leaves the projection to SGLang's launch.
 
 ``SGLANG_AMD_MONO_K31_DCP_COMBINE=0`` leaves SGLang's reduce in place; ``SGLANG_AMD_MONO_K31_DCP_ROWS`` is the
 widest step served (384 rows; a wider one is SGLang's).
@@ -37,6 +48,7 @@ SGLANG_READS = {
     "srt/models/deepseek_common/attention_forward_methods/forward_mla_rocm.py": (
         "dcp_a2a_lse_reduce",
         "_dcp_project_partials",
+        "w_vc_qrep",
     ),
     "srt/models/kimi_k3.py": ("_gate_hidden_states", "_gate_pending_stream", "_compute_output_gate"),
     "srt/runtime_context.py": ("get_parallel",),
@@ -46,6 +58,8 @@ ENV = "SGLANG_AMD_MONO_K31_DCP_COMBINE"
 ROWS_ENV = "SGLANG_AMD_MONO_K31_DCP_ROWS"
 ADVANCE_ENV = "SGLANG_AMD_MONO_K31_DCP_ADVANCE"
 GATE_ENV = "SGLANG_AMD_MONO_K31_DCP_GATE"
+PROJECT_ENV = "SGLANG_AMD_MONO_K31_DCP_PROJECT"
+PROJECT_ROWS_ENV = "SGLANG_AMD_MONO_K31_DCP_PROJECT_ROWS"
 # the worst head's relative L2 distance to SGLang's reduce at the first call: both round to bf16 once, from
 # f32 sums in rank order
 CHECK_REL = 0.01
@@ -58,14 +72,20 @@ def say(msg):
         print(f"[k31 dcp] {msg}", flush=True)
 
 
-def _note(attn, pending) -> None:
+def _note(attn, pending, takes_latents) -> None:
     """Have ``attn``'s ``_dcp_project_partials`` leave the layer in ``pending`` before it projects: SGLang calls
-    it as the argument of the layer's reduce."""
+    it as the argument of the layer's reduce. Where ``takes_latents`` says the reduce's launch can project
+    them, the latents go on as they are, with the layer's own projection for a reduce that cannot after all."""
     project = attn._dcp_project_partials
 
     def noted(attn_output):
         pending[0] = attn
-        return project(attn_output)
+        pending[1] = None
+        wv = takes_latents(attn, attn_output)
+        if wv is None:
+            return project(attn_output)
+        pending[1] = (attn_output, wv, project)
+        return attn_output
 
     attn._dcp_project_partials = noted
 
@@ -139,11 +159,40 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
     step = epoch[:1]
     local = heads // dcp_combine.TP
     checked = []
-    # the layer whose _dcp_project_partials ran last: its reduce is the next call
-    pending = [None]
-    if os.environ.get(GATE_ENV, "1") == "1":
+    # the layer whose _dcp_project_partials ran last (its reduce is the next call), and the latents it handed
+    # on unprojected with their value rows and the layer's own projection
+    pending = [None, None]
+    gate_on = os.environ.get(GATE_ENV, "1") == "1"
+    project_on = os.environ.get(PROJECT_ENV, "1") == "1"
+    project_rows = int(os.environ.get(PROJECT_ROWS_ENV, "36"))
+    value_rows = {}  # layer -> (its replica, the replica with a value's latent contiguous)
+
+    def takes_latents(attn, latents):
+        """The value rows the launch multiplies ``latents`` by, None where it does not project them."""
+        replica = getattr(attn, "w_vc_qrep", None)
+        if (
+            not project_on
+            or replica is None
+            or latents.dim() != 3
+            or tuple(latents.shape[1:]) != (heads, dcp_combine.LATENT)
+            or not project_rows <= latents.shape[0] <= mmax
+            or latents.dtype != torch.bfloat16
+            or latents.stride(2) != 1
+            or replica.dtype != torch.bfloat16
+            or tuple(replica.shape) != (heads, dcp_combine.LATENT, dcp_combine.HEAD_DIM)
+        ):
+            return None
+        kept = value_rows.get(attn)
+        if kept is None or kept[0] is not replica:
+            if torch.cuda.is_current_stream_capturing():
+                return None
+            kept = value_rows[attn] = (replica, replica.transpose(1, 2).contiguous())
+            torch.cuda.current_stream(replica.device).synchronize()
+        return kept[1]
+
+    if gate_on or project_on:
         for attn in layers:
-            _note(attn, pending)
+            _note(attn, pending, takes_latents)
 
     def serves(partials, lse, cp_group, comm_backend):
         return (
@@ -163,7 +212,20 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
         cp_attn_out, cp_attn_lse, cp_group, is_lse_base_on_e=True, cuda_graph_buffers=None, comm_backend="a2a"
     ):
         attn, pending[0] = pending[0], None
-        if not serves(cp_attn_out, cp_attn_lse, cp_group, comm_backend):
+        held, pending[1] = pending[1], None
+        wv = None
+        if held is not None and held[0] is cp_attn_out:
+            # latents, handed on unprojected: the launch's to project, else the layer's own projection first
+            if (
+                comm_backend == "a2a"
+                and cp_group is group
+                and cp_attn_lse.dtype == torch.float32
+                and tuple(cp_attn_lse.shape) == tuple(cp_attn_out.shape[:2])
+            ):
+                wv = held[1]
+            else:
+                cp_attn_out = held[2](cp_attn_out)
+        if wv is None and not serves(cp_attn_out, cp_attn_lse, cp_group, comm_backend):
             return sglang_reduce(
                 cp_attn_out,
                 cp_attn_lse,
@@ -174,10 +236,12 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
             )
         rows = cp_attn_out.shape[0]
         out = cp_attn_out.new_empty((rows, local, dcp_combine.HEAD_DIM))
-        gate = None if attn is None else _pending_gate(attn, rows, local * dcp_combine.HEAD_DIM)
+        gate = None if attn is None or not gate_on else _pending_gate(attn, rows, local * dcp_combine.HEAD_DIM)
         if not advance:
             step.add_(1)
-        dcp_combine.standalone(mmax, heads, 1, bool(is_lse_base_on_e), advance, gate is not None)(
+        dcp_combine.standalone(
+            mmax, heads, 1, bool(is_lse_base_on_e), advance, gate is not None, wv is not None
+        )(
             cp_attn_out.data_ptr(),
             cp_attn_lse.data_ptr(),
             out.data_ptr(),
@@ -191,12 +255,13 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
             cp_attn_lse.stride(0) * 4,
             cp_attn_lse.stride(1) * 4,
             0 if gate is None else gate.data_ptr(),
+            0 if wv is None else wv.data_ptr(),
             stream=torch.cuda.current_stream(),
         )
         if not checked and not torch.cuda.is_current_stream_capturing():
             checked.append(True)
             theirs = sglang_reduce(
-                cp_attn_out,
+                cp_attn_out if wv is None else held[2](cp_attn_out),
                 cp_attn_lse,
                 cp_group,
                 is_lse_base_on_e=is_lse_base_on_e,
@@ -209,7 +274,8 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
             theirs, mine = theirs.float(), out.float()
             rel = ((mine - theirs).norm(dim=-1) / theirs.norm(dim=-1).clamp(min=1e-6)).max().item()
             say(
-                f"first reduce: {rows} rows{', the output gate in the launch' if gate is not None else ''}, "
+                f"first reduce: {rows} rows{', the value projection in the launch' if wv is not None else ''}"
+                f"{', the output gate in the launch' if gate is not None else ''}, "
                 f"worst head rel_l2 to SGLang's {rel:.2e}"
             )
             if not rel < CHECK_REL:
@@ -223,10 +289,12 @@ def install(heads: int, deadline_s: float, layers=()) -> bool:
     reduce._k31_keep = (peers, epoch)
     forward.dcp_a2a_lse_reduce = reduce
     size = peers.bytes.numel() >> 20
-    gated = len(layers) if os.environ.get(GATE_ENV, "1") == "1" else 0
+    gated = len(layers) if gate_on else 0
+    projected = len(layers) if project_on else 0
     say(
         f"the DSA layers' DCP reduce is one launch up to {mmax} rows ({heads} heads, peer buffer {size} MiB, "
         f"the epoch bumped by {'the launch' if advance else 'the host'}"
+        f"{f', the value projection of {projected} layers in it from {project_rows} rows' if projected else ''}"
         f"{f', the output gate of {gated} layers in it' if gated else ''})"
     )
     return True

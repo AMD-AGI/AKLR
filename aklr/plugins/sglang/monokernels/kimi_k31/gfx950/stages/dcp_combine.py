@@ -18,6 +18,12 @@ a NaN or +inf LSE (a shard with no key for the head) taken as -inf, in f32 in ra
 The layout is the widest step's (``mmax`` rows) and the row count a run-time argument, so one build serves
 every batch size; the regions are double-buffered by the launch parity as ``coll``'s are.
 
+``project``: the launch also makes the partials it puts. SGLang's project-before-merge runs a bmm before the
+reduce (every head's 512 latent values times its 128 value rows, ``_dcp_project_partials``) whose result is
+only put to the heads' owners; here a CTA holds up to 96 rows of one head's latent partials in LDS, each of its
+eight waves multiplies them by 16 of the head's value rows (weights [heads, 128, 512], a value's 512 contiguous)
+and a lane puts its 4 values to the owner as it would have put the loaded ones.
+
 ``gated``: the owner multiplies its result by the layer's output gate before the store, as SGLang's
 ``kimi_k3_mla_output_gate`` does on the reduce's output (the launch after it in a Kimi-K3.1 DSA layer):
 ``bf16(bf16(reduced) * bf16(sigmoid(gate)))``, ``gate`` [m, heads / TP * 128] bf16 dense.
@@ -26,7 +32,7 @@ every batch size; the regions are double-buffered by the launch parity as ``coll
 import flydsl.compiler as flyc
 import flydsl.expr as fx
 from aiter.ops.flydsl.kernels import buffer_ops as bo
-from flydsl.expr import const_expr, range_constexpr
+from flydsl.expr import const_expr, gpu, range_constexpr
 from flydsl.expr.typing import Int32, Int64, T
 
 from aklr.plugins.sglang.monokernels.common import guard
@@ -41,10 +47,11 @@ from aklr.plugins.sglang.monokernels.common.ops import (
     hw_rcp,
     ld_i32,
     load_ptr64,
+    mfma_bf16,
     rsrc,
     uniform,
 )
-from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, THREADS, kernel_sources, key_tuple
+from aklr.plugins.sglang.monokernels.common.plan import BLOCKS, THREADS, WAVES, kernel_sources, key_tuple
 from aklr.plugins.sglang.monokernels.kimi_k31.gfx950.stages import coll
 
 SOURCES = kernel_sources(__name__)
@@ -54,6 +61,8 @@ HEAD_DIM = 128
 _NEG_INF = float("-inf")
 _POS_INF = float("inf")
 _LOG2E = 1.4426950408889634
+LATENT = 512  # the latent width ``project`` multiplies by the value rows
+CHUNK = 96  # rows of a head's latent partials a CTA holds in LDS (98,304 B)
 
 
 def layout(mmax, heads):
@@ -81,15 +90,16 @@ def _lse(word):
 _BUILDS: dict = {}
 
 
-def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
+def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False, project=False):
     """The launch for steps of up to ``mmax`` rows, ``launches`` of it a step (slot 0 ..): ``v`` and ``lse``
     by their byte strides a row and a head, ``out`` [m, heads / TP * 128] bf16 dense. ``advance``: the launch
     moves the epoch on itself (``common/epoch``: every CTA marks the epoch it read, CTA 0 bumps it once all
     have), for a caller with no step to bump it in: ``launches`` 1, slot 0, an epoch buffer of
     ``guard.GUARD_WORDS + BLOCKS`` words. ``gated``: ``out`` is the result times the sigmoid of ``gate`` (the
-    launch's last argument, as dense as ``out``; unread otherwise)."""
+    launch's ``gate``, as dense as ``out``; unread otherwise). ``project``: ``v`` is the latent partials
+    [m, heads, 512] (its strides) and ``wv`` the value rows [heads, 128, 512] bf16 dense (unread otherwise)."""
     keyed = key_tuple(locals(), SOURCES)
-    key = (mmax, heads, launches, base_e, advance, gated)
+    key = (mmax, heads, launches, base_e, advance, gated, project)
     assert not advance or launches == 1
     if key in _BUILDS:
         return _BUILDS[key]
@@ -100,8 +110,17 @@ def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
     offs, half = layout(mmax, heads)
     fo = 2 * half
     grp = BLOCKS // TP
+    assert not project or (WAVES * 16 == HEAD_DIM and LATENT % 32 == 0)
+    quads = CHUNK * LATENT // 8  # 16 B loads of a chunk
 
-    name = f"k31_dcp_combine_m{mmax}_h{heads}_l{launches}_e{int(base_e)}_a{int(advance)}_g{int(gated)}"
+    @fx.struct
+    class Smem:
+        rows: fx.Array[fx.Int32, CHUNK * LATENT // 2, 16]
+
+    name = (
+        f"k31_dcp_combine_m{mmax}_h{heads}_l{launches}_e{int(base_e)}_a{int(advance)}_g{int(gated)}"
+        f"_p{int(project)}"
+    )
 
     @flyc.kernel(name=name, known_block_size=[THREADS, 1, 1])
     def combine_kernel(
@@ -118,6 +137,7 @@ def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
         lse_row: Int32,
         lse_head: Int32,
         gate: Int64,
+        wv: Int64,
     ):
         own = load_ptr64(peers, rank)
         with guard.scope(guard.Guard(epoch, own=own, peers=peers, rank=rank, npes=TP, flags_offset=fo)):
@@ -133,13 +153,63 @@ def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
             gw = (bid % grp) * THREADS + tid
             dst_rs, dst_ls = c["rs_of"](j), c["ls_of"](j)
             r_v = rsrc(v)
-            for it in range(gw, mmax * q4, grp * THREADS):
-                row, q = it // q4, it % q4
-                if fx.Int32(row) < m:
-                    head = j * hpr + (4 * q) // HEAD_DIM
-                    at = row * v_row + head * v_head + ((4 * q) % HEAD_DIM) * 2
-                    w = fx.Vector(bo.buffer_load(r_v, at // 4, vec_width=2, dtype=T.i32))
-                    c["put_words"](dst_rs, (rank * mmax * sl + row * sl + 4 * q) // 2, [w[0], w[1]])
+            if const_expr(project):
+                lds = fx.SharedAllocator().allocate(Smem).peek().rows.ptr
+                lane, wave = tid % 64, tid // 64
+                r_wv = rsrc(wv)
+                # a task: one of rank j's heads, CHUNK of its rows; a CTA of the group every grp-th task
+                for ptask in range(bid % grp, hpr * ((mmax + CHUNK - 1) // CHUNK), grp):
+                    phl, prow0 = ptask % hpr, (ptask // hpr) * CHUNK
+                    if fx.Int32(prow0) < m:
+                        ph = j * hpr + phl
+                        # the head's latent rows prow0 .. into LDS, a lane 8 values (a row past m: the last's)
+                        for pi in range_constexpr(quads // THREADS):
+                            pe = tid + THREADS * pi
+                            plr = fx.min(fx.Int32(prow0 + pe // (LATENT // 8)), m - 1)
+                            pat = plr * v_row + ph * v_head + (pe % (LATENT // 8)) * 16
+                            pquad = fx.Vector(bo.buffer_load(r_v, pat // 4, vec_width=4, dtype=T.i32))
+                            fx.ptr_store(pquad, lds + pe * 4)
+                        gpu.barrier()
+                        # this wave's 16 value rows of the head over the latent: 16 units of 32 (issued after
+                        # the rows: ahead of them, and with only the needed rounds loaded, both measured slower)
+                        pvrow = (ph * HEAD_DIM + wave * 16 + lane % 16) * LATENT + (lane // 16) * 8
+                        pops = [
+                            fx.Vector(bo.buffer_load(r_wv, (pvrow + 32 * pu) // 2, vec_width=4, dtype=T.i32))
+                            for pu in range_constexpr(LATENT // 32)
+                        ]
+                        for pt in range_constexpr(CHUNK // 16):
+                            if fx.Int32(prow0 + 16 * pt) < m:
+                                pacc = fx.Vector.filled(4, 0.0, fx.Float32)
+                                for pu in range_constexpr(LATENT // 32):
+                                    px = fx.ptr_load(
+                                        lds
+                                        + ((pt * 16 + lane % 16) * LATENT + 32 * pu + (lane // 16) * 8) // 2,
+                                        result_type=fx.Vector.make_type(4, fx.Int32),
+                                    )
+                                    pacc = mfma_bf16(
+                                        pops[pu].bitcast(fx.BFloat16), fx.Vector(px).bitcast(fx.BFloat16), pacc
+                                    )
+                                # a lane: row prow0 + 16 pt + lane % 16, 4 of the head's values from 16 wave on
+                                prow = prow0 + 16 * pt + lane % 16
+                                pcol = phl * HEAD_DIM + wave * 16 + 4 * (lane // 16)
+                                if fx.Int32(prow) < m:
+                                    c["put_words"](
+                                        dst_rs,
+                                        (rank * mmax * sl + prow * sl + pcol) // 2,
+                                        [
+                                            bf16_pair(pacc[0], pacc[1]).bitcast(fx.Int32),
+                                            bf16_pair(pacc[2], pacc[3]).bitcast(fx.Int32),
+                                        ],
+                                    )
+                        gpu.barrier()
+            else:
+                for it in range(gw, mmax * q4, grp * THREADS):
+                    row, q = it // q4, it % q4
+                    if fx.Int32(row) < m:
+                        head = j * hpr + (4 * q) // HEAD_DIM
+                        at = row * v_row + head * v_head + ((4 * q) % HEAD_DIM) * 2
+                        w = fx.Vector(bo.buffer_load(r_v, at // 4, vec_width=2, dtype=T.i32))
+                        c["put_words"](dst_rs, (rank * mmax * sl + row * sl + 4 * q) // 2, [w[0], w[1]])
             for it in range(gw, mmax * hpr, grp * THREADS):
                 row, hl = it // hpr, it % hpr
                 if fx.Int32(row) < m:
@@ -209,12 +279,13 @@ def standalone(mmax, heads, launches, base_e=True, advance=False, gated=False):
         lse_row: Int32,
         lse_head: Int32,
         gate: Int64,
+        wv: Int64,
         stream: fx.Stream = fx.Stream(None),
     ):  # noqa: B008
         _ = keyed
-        combine_kernel(v, lse, out, peers, rank, epoch, slot, m, v_row, v_head, lse_row, lse_head, gate).launch(
-            grid=(BLOCKS,), block=(THREADS,), stream=stream
-        )
+        combine_kernel(
+            v, lse, out, peers, rank, epoch, slot, m, v_row, v_head, lse_row, lse_head, gate, wv
+        ).launch(grid=(BLOCKS,), block=(THREADS,), stream=stream)
 
     launch = kept(launch)
     _BUILDS[key] = launch
