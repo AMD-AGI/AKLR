@@ -1,20 +1,26 @@
 # Pools
 
 Campaign steps run as Primus-SaFE workloads ([worker](worker.md)), and nothing is allocated ahead of
-them. A pool is the ledger's bound on that use: a window of `execution.pool_hours` with
-`policy.max_parallel_campaigns` slots. A campaign's `gpu` is its slot, an index below that count, and a
-slot runs one workload at a time. Each workload takes `execution.safe.resources`, a whole node, and
-counts as one node.
+them. A pool is one node's worth of that use: a window of `execution.pool_hours` whose slots are the
+node's cards (`execution.safe.resources.gpu` of them). A campaign's `gpu` is its slot and its card. The
+pool's campaigns share its workloads: one `<pool>-worker` runs all of them, each on its own card, and one
+`<pool>-validate` validates them, one workload at a time. Each workload takes `execution.safe.resources`,
+a whole node, and counts as one node. At most `policy.max_parallel_campaigns` campaigns hold a slot over
+all pools.
 
 ## Creating
 
-Save a new pool with `bounds.node_hours` (`execution.pool_hours` times the slots) and its `end` (now plus
+Save a new pool with `bounds.node_hours` (`execution.pool_hours`: one node) and its `end` (now plus
 `pool_hours`) in one save. It has no allocation operation: its use is its campaigns' workloads.
 
 ## Placing campaigns
 
-Admit a campaign only onto a pool with a free slot whose end is after the campaign's deadline; make a
-new pool only when no pool can take the next candidate. Never put two campaigns in one slot.
+Nothing can be sent to a workload once it runs, so a pool takes campaigns only until its worker is
+submitted: fill a new pool's cards in the run that makes it, as far as the candidates, the caps and the
+budget allow, then submit its worker once. A node with idle cards is waste: make a pool for fewer
+campaigns than cards only when no more can be admitted. Admit a campaign only onto a pool whose end is
+after the campaign's deadline, and never put two campaigns on one card. A pool whose worker was submitted
+gets no further campaign; the next candidates go to a new pool.
 
 A full cluster leaves a workload `Pending`. It keeps its place: observe it again in later runs and never
 delete and resubmit it. The time it waits counts against the campaign's deadline, and SaFE ends it

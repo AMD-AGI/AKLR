@@ -14,8 +14,9 @@ judge relevance by hand. A summary never replaces the reports.
 
 ## Validating
 
-In the campaign's slot, as a workload of its own, `<campaign>-validate` ([worker](worker.md#workloads)).
-Start it only after the worker's workload is observed `absent`. Its `$INPUT` is the frozen commit's Git
+As one workload for the pool, `<pool>-validate` ([worker](worker.md#workloads)), which validates every
+campaign of the pool that returned a frozen commit, each in a clone of its own on its card, at the same
+time. Start it only after the worker's workload is observed `absent`. Per campaign: Its `$INPUT` is the frozen commit's Git
 bundle, the hash-matched schema, the reviewed knowledge patch and this checkout's `forge_task`, and it
 gets no model access. Its script makes a fresh validator clone at the pinned revision, checks its hash,
 and checks the frozen commit out of the bundle by hash. Allow only the new implementation, the
@@ -36,4 +37,4 @@ ledger; delivery uses only that copy. Any failure means no PR and no automatic r
 
 Before cleanup, while the slot is still held, fetch main and run freshness from the validation base. If it
 is stale, validate again against the new main, as a new operation and a new workload
-(`<campaign>-validate-2`) within the campaign's deadline; when those run out, hand the candidate to the owner.
+(`<pool>-validate-2`, for the campaigns that are stale) within the campaign's deadline; when those run out, hand the candidate to the owner.
