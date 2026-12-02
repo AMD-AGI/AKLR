@@ -12,19 +12,25 @@ A rank that sharded while another did not would wait in the collective, so every
 have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
 layer's first call of a row bucket runs both the sharded projection and vLLM's own and the ranks exchange whether
 theirs agreed. Where any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or
-the collective is not one over the output columns) the bucket stays on the whole projection on every rank."""
+the collective is not one over the output columns) the bucket stays on the whole projection on every rank.
+
+This is a route with no op behind it: it changes which of aiter's GEMMs and of vLLM's collectives run, not what they
+compute, so it has no contract and no ``aklr validate``; it is checked against vLLM's own projection at each
+layer's first call and in its tests. ``AKLR_MUSE_TP_SHARD=0`` turns it off."""
 
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 
 import torch
 import torch.distributed as dist
 
-__all__ = ["SHARDED_ROWS", "sharded"]
+__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
+ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
 _TP_SIZE = 8
 # (output columns, input columns) of a replicated projection -> the rows from which it is sharded: below, the
 # collective costs more than the smaller multiply saves (MI355X x8, vLLM 0.34.0)
@@ -41,7 +47,9 @@ def sharded(
     where every rank multiplies the whole weight; ``own(x)`` is vLLM's own projection, which a first call is checked
     against."""
     first_rows = SHARDED_ROWS.get(tuple(weight.shape))
-    if first_rows is None or bias is not None or x.dim() != 2 or x.shape[0] < first_rows:
+    if first_rows is None or not _switched_on():
+        return None
+    if bias is not None or x.dim() != 2 or x.shape[0] < first_rows:
         return None
     if x.dtype != torch.bfloat16 or weight.dtype != x.dtype:
         return None
@@ -72,6 +80,14 @@ def sharded(
         )
         return theirs
     return ours
+
+
+def _switched_on() -> bool:
+    """The switch's value, checked against the two it documents: a typo must not read as on or off."""
+    value = os.environ.get(ENV_TP_SHARD) or "1"
+    if value not in ("0", "1"):
+        raise ValueError(f"{ENV_TP_SHARD}={value!r}: expected '0' or '1'")
+    return value == "1"
 
 
 def _all_ranks(ok: bool, cpu_group) -> bool:

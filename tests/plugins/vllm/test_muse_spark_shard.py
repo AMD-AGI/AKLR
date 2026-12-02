@@ -165,3 +165,16 @@ def test_what_is_not_the_measured_pooler_call_multiplies_the_whole_weight(ranks,
         layer.weight = layer.weight[: OUT // 2]
     LINEAR(None, layer, x, bias)
     assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own
+
+
+def test_the_switch_keeps_every_rank_on_the_whole_weight(ranks, monkeypatch):
+    monkeypatch.setenv(api.ENV_TP_SHARD, "0")
+    layer, x = pooler(), rows(FIRST_ROWS)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards and not ranks.own
+
+
+def test_a_value_the_switch_does_not_document_is_an_error(ranks, monkeypatch):
+    monkeypatch.setenv(api.ENV_TP_SHARD, "off")
+    with pytest.raises(ValueError, match=api.ENV_TP_SHARD):
+        LINEAR(None, pooler(), rows(FIRST_ROWS))
