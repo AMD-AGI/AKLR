@@ -7,6 +7,14 @@ and the gfx950 K1 / K2 / K2i launches with their host runner) are sgl-amd-mono's
 (the glue of sgl-amd-mono#95); each file names its origin in its header. Its tests, its other models and
 the runtime modules DeepSeek-V4.1 does not import (`common/code_addr.py`, `common/rocm_codegen.py`) are not copied.
 
+`kimi_k31/` (the Kimi-K3.1 spec and its wide layer launch, for verify steps of two requests and more) and
+`kimi_k3/` (the gfx950 K1, MLA projection front and layer launch with their host runner, which a Kimi-K3.1 step of
+one request runs) are sgl-amd-mono's at `aee3f3a1668285f66291498169cfea9baa53c127` (2026-11-10): the commit SGLang's
+`dev-kimi-k31-pro-mi35x` image ships, written for that image's SGLang (0.5.24.dev809). Upstream's later commits to
+the two packages follow a newer SGLang (the wide launch's exit reads `NextAttnRead.max_tokens`, which this one
+lacks) and add FP8 attention weights for Kimi-K3. `common/` stays at `48b650ef`, which only adds to
+`aee3f3a`'s. Kimi-K3's own spec (`kimi_k3/spec.py`) is not registered.
+
 SGLang's `v0.5.23-rocm10-mi35x` image ships sgl-amd-mono at `05e0bb0` (2026-10-23). Since then its main gained,
 for DeepSeek-V4.1: the token-parallel K1 / K2 and the MoE down pipeline, the index query and the DSpark
 captures inside K1, Engram staging, preshuffled MXFP8 attention weights, and sgl-amd-mono#95's glue
@@ -22,8 +30,9 @@ build, or whose first eager call disagrees with SGLang's, keeps SGLang's code an
 (`DSV4.1 glue <piece>: ...`); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's, and each piece has a
 switch of its own (the module's `ENV`).
 
-The files are kept as upstream formats them (ruff skips both directories, `pyproject.toml`), so
-`diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41} .` shows AKLR's changes, each marked `aklr:`:
+The files are kept as upstream formats them (ruff skips the vendored directories, `pyproject.toml`), so
+`diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41,kimi_k3,kimi_k31} .` (each at its commit) shows AKLR's
+changes, each marked `aklr:`:
 
 | file | change |
 |---|---|
@@ -35,3 +44,7 @@ The files are kept as upstream formats them (ruff skips both directories, `pypro
 | `deepseek_v41/glue/accept.py` `_sample_len` | SGLang 0.5.23's `sample_simulated_acc_len` takes no generator (upstream follows a later SGLang, and fails on the call at the first simulated step): its two methods are drawn here on the seeded stream every rank shares |
 | `deepseek_v41/draft_sampler.py` `disagrees` | the loop keeps its first disagreement instead of returning on it: `draft_markov_block` enters the shard group's collectives, so every rank runs the same batch sizes and `_factory`'s `agree()` settles the verdict for the group |
 | `deepseek_v41/draft_sampler.py` `_shard_logits`, `disagrees`, `SGLANG_READS` | SGLang 0.5.23 keeps a draft step's logits whole and has no `sharded_accept`, so upstream's Markov kernels, which write the rank's shard, would stay off. The kernels write the shards of AKLR's step-logits routes (`speculative/dspark_step_logits.py` `megakernel_shards`), which gather them before a sampled accept; the start-up comparison with SGLang's block reads this rank's columns of SGLang's whole logits |
+| `kimi_k31/spec.py` `SPEC` | the spec's name (`kimi_k31_aklr`), and `Feature.KV_OFFLOAD` among its features: upstream's spec refuses `--enable-hierarchical-cache`, which InferenceX's Kimi-K3.1 recipe serves with. The launches run verify steps, on the KV and KDA state SGLang holds on the device for the step |
+| `kimi_k31/wide.py` `SUPPORTED_L`, `FRONT_ROWS`, `INP_ROWS`, `UP_ROWS` | 5 draft tokens a request beside upstream's 6 and 8 (the recipe: DFLASH at 5). A 5-token bucket takes the launch configurations of the 8-token bucket of the same requests, as a 6-token one does, except at 80, 160 and 240 rows (16, 32 and 48 requests), where `FRONT_ROWS`, `INP_ROWS` and `UP_ROWS` have entries raced with upstream's `test/kernels/kimi_k31/layer_bench.py` (a layer launch 137.5 -> 132.5, 220.9 -> 193.8 and 258.4 -> 246.5 us). `wide_widths` keeps a width only where every listed token count reads it as at most 48 requests, so with 5 listed a 6-token step of 45 requests (270 rows) and 8-token steps of 35 and 40 requests (280, 320 rows) are SGLang's own again |
+| `common/kept.py` (AKLR's file) and each launch builder of `kimi_k3/gfx950/` and `kimi_k31/gfx950/` (`launch = kept(launch)`) | a launch is traced once. FlyDSL 0.5, which the Kimi-K3.1 image has, traces a `@flyc.jit` function at every call, where 0.4 kept each specialization: a verify graph's capture took about 8 minutes a batch size (the recipe captures 48). `kept` runs the first call through `flyc.compile` and gives the later ones to the specialization it returns; before 0.5 it returns the launch as it is |
+| `kimi_k31/wide.py` `wide_widths` | no wide width unless `SGLANG_AMD_MONO_K31_WIDE=1`: a step of two requests and more is SGLang's forward with AKLR's routes on it, which measured ahead of the wide launch from two requests on (the function's comment has the figures), and the spec serves one request's steps |
