@@ -78,7 +78,7 @@ def shepherd(tmp_path, monkeypatch):
 
     safe = FakeSafe(None)
     monkeypatch.setattr(module, "gh", gh)
-    monkeypatch.setattr(module, "EXECUTORS", {config["execution"]["executor"]: lambda config: safe})
+    monkeypatch.setattr(module, "Safe", lambda config: safe)
     monkeypatch.setenv("SHEPHERD_LLM_API_KEY", "model-key")
     monkeypatch.setenv("SHEPHERD_LLM_BASE_URL", "https://gateway/Anthropic")
     clock = [module.now()]

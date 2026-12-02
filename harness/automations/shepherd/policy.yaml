@@ -10,18 +10,9 @@ execution:
   state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them; the agent's sandbox does not mount it.
   work_dir: /var/tmp/shepherd/work  # The inbox, the outbox and what batches returned: all the agent's sandbox mounts.
   image: lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5  # ROCm image pinned by digest, e.g. AKLR CI's tag (.github/workflows/ci.yaml) resolved to it.
-  executor: spur  # What a batch is: spur, a spur job (foreman/scripts/spur_job.py); safe, a Primus-SaFE workload (safe_job.py). Only its section below is read.
-  spur:  # One whole node per batch, through the login node: the variables SHEPHERD_SPUR_LOGIN and SHEPHERD_SPUR_KNOWN_HOSTS, the secret SHEPHERD_SPUR_SSH_KEY.
-    partition: amd-spur-v2
-    account: amd-hyperloom
-    qos: amd-hyperloom-qos  # One job per user: limits.max_running_batches is 1 with it.
-    gpus_per_node: 8
-    root: /shared_nfs/$USER/shepherd  # On the filesystem the nodes share; $USER is the login's. A batch's directory holds its model key until the batch is deleted.
-    queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
-  safe:  # As AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py). Its key is the secret SHEPHERD_SAFE_API_KEY.
+  safe:  # A batch is one Primus-SaFE workload, as AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py). Its key is the secret SHEPHERD_SAFE_API_KEY.
     url: https://global.primus-safe.amd.com
-    workspace: crusoe-primus-turbo-dev  # Not the workspace of AKLR's GPU CI: a batch there waits behind CI under the same per-user quota.
-    kind: PyTorchJob  # Or Deployment (an Infer workload, as CI's): this workspace ends an Infer workload at 3 hours.
+    workspace: crusoe-hyperloom-cicd
     resources: {gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # Per batch: CI's, a whole node. One campaign per card.
     queue_minutes: 60  # A batch's wait for a node, on top of its own time limit.
     ca_urls:  # SaFE's certificate is signed by AMD's own CA.
@@ -34,7 +25,7 @@ execution:
 limits:  # Physical guards, checked when a batch is submitted. There is no money budget: a request states its own, if any.
   campaigns_per_batch: 8
   batch_hours: 7  # The longest a batch runs.
-  max_running_batches: 1  # Over all requests; a request runs one at a time. The spur QOS runs one job per user.
+  max_running_batches: 4  # Over all requests; a request runs one at a time.
   max_open_prs: 32  # Open shepherd pull requests over all requests.
   attempts_per_target: 2  # Per request: campaigns on one target that ran their loop.
 request:  # What a request may choose, and what it gets when it does not say.
