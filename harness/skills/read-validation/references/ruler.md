@@ -37,7 +37,8 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   bound: a ratio near a threshold can flip between runs. For the gate only, each trial's log ratio
   is clamped to ±ln 2: a report's `ratio` never shows more than 2.000. At either end, read the
   medians.
-- Thresholds: Hard Entry 1.05 (`DEFAULT_MIN_SPEEDUP`; `not_faster` at or below it), Soft Entry 1.03,
+- Thresholds: Hard Entry 1.05 (`DEFAULT_MIN_SPEEDUP`; `not_faster` at or below it), Soft Entry 1.03
+  (`DEFAULT_SOFT_MIN_SPEEDUP`; `AKLR_SOFT_MIN_SPEEDUP` sets another, at most Hard Entry),
   Retain 0.99 (`regressed` at or below it), and dispatch's `AKLR_MIN_SPEEDUP`, 1.05 by default,
   the stored `speedup` a Point needs to be served.
 - A schema is admitted when at least one Point is correct and its speedup over its opponent, to 3
@@ -50,7 +51,7 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   shared key).
 - Without `--base` (CI's manual runs, and a push to main that was force-pushed, or whose previous
   run was cancelled or could not be looked up) there is no base to say what was held, so the
-  file's own stored measurement says it: a Point stored as passed at 1.03 or more admits from
+  file's own stored measurement says it: a Point stored as passed at Soft Entry or more admits from
   Soft Entry, any other from Hard Entry. A PR's CI always has a base, and there a stored speedup
   earns nothing; a local run without `--base` is looser than CI for a kernel whose file already
   carries a speedup.

@@ -512,6 +512,7 @@ Read only by `RuntimeEnv()` in `aklr/core/platform/env.py`.
 |---|---|---|
 | `AKLR_DISABLE` | `1`, `0`, unset, `<contract_id>,...` | emergency stop: every contract, or the listed ones, falls back |
 | `AKLR_MIN_SPEEDUP` | a finite number | the least measured `speedup` over the baseline that a workload needs to be served, default `1.05`; `0` or less also serves unmeasured workloads, never a `failed` one |
+| `AKLR_SOFT_MIN_SPEEDUP` | a finite number, at most `1.05` | validation only: the least speedup over its opponent at which a kernel file the base already holds stays admitted (Soft Entry), default `1.03`; dispatch does not read it |
 | `AKLR_KERNEL_CACHE_DIR` | a path | where kernels are materialized; default `${XDG_CACHE_HOME:-$HOME/.cache}/aklr/kernels` |
 | `AKLR_EXPORT` | `1`, `0`, unset | record calls; any other value is an error |
 | `AKLR_EXPORT_DIR` | a path | the export directory, default `./aklr_export`; setting it alone records nothing |

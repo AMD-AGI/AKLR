@@ -7,28 +7,32 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 
-from aklr.core.platform.env import DEFAULT_MIN_SPEEDUP
+from aklr.core.platform.env import DEFAULT_MIN_SPEEDUP, RuntimeEnv
 from aklr.core.validation.validators.report._finding import FindingCode
 
 __all__ = ["Threshold"]
 
 
 class Threshold(StrEnum):
-    bar: float
     failing_code: FindingCode
 
-    def __new__(cls, value: str, bar: float, failing_code: FindingCode) -> Threshold:
+    def __new__(cls, value: str, read_bar: Callable[[], float], failing_code: FindingCode) -> Threshold:
         member = str.__new__(cls, value)
         member._value_ = value
-        member.bar = bar
+        member._read_bar = read_bar
         member.failing_code = failing_code
         return member
 
-    HARD_ENTRY = "hard_entry", DEFAULT_MIN_SPEEDUP, FindingCode.NOT_FASTER
-    SOFT_ENTRY = "soft_entry", 1.03, FindingCode.NO_QUALIFYING_WORKLOAD
-    RETAIN = "retain", 0.99, FindingCode.REGRESSED
+    HARD_ENTRY = "hard_entry", lambda: DEFAULT_MIN_SPEEDUP, FindingCode.NOT_FASTER
+    SOFT_ENTRY = "soft_entry", lambda: RuntimeEnv().soft_min_speedup, FindingCode.NO_QUALIFYING_WORKLOAD
+    RETAIN = "retain", lambda: 0.99, FindingCode.REGRESSED
+
+    @property
+    def bar(self) -> float:
+        return self._read_bar()
 
     def passes(self, ratio: float) -> bool:
         return ratio > self.bar

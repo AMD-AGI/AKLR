@@ -489,6 +489,30 @@ class TestVerdict:
         report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(), "2"))
         assert _codes(report.findings) == ["no_qualifying_workload"]
 
+    @pytest.mark.parametrize(("speedup", "codes"), [(1.009, ["no_qualifying_workload"]), (1.01, [])])
+    def test_the_soft_entry_is_the_environments(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch, speedup: float, codes: list[str]
+    ) -> None:
+        monkeypatch.setenv("AKLR_SOFT_MIN_SPEEDUP", "1.01")
+        path = repo.write(_schema(speedup=1.06), "2")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(speedup)}), base, path)
+        assert _codes(report.findings) == codes
+        assert report.bars == {"hard_entry": 1.05, "soft_entry": 1.01, "retain": 0.99}
+        assert [f.detail for f in report.findings] == [
+            "no workload passed accuracy and cleared Hard Entry (1.05),"
+            " or Soft Entry (1.01) where the base holds this kernel"
+        ] * len(codes)
+
+    def test_a_kernel_new_to_a_released_base_is_not_admitted_at_the_environments_soft_entry(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("AKLR_SOFT_MIN_SPEEDUP", "1.01")
+        repo.write(_schema(), "1", name="another_schema")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(), "2"))
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
     @pytest.mark.parametrize(
         ("stored", "codes"),
         [
