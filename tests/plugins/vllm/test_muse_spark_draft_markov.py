@@ -1,9 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Markov rounds of Muse Spark's DSpark draft on vLLM to AKLR's muse_spark_draft_markov: what the route takes
-and how it hands it over."""
+"""The sequential sampling of Muse Spark's DSpark draft on vLLM under TP (CPU): vLLM gathers the draft's base logits
+of the whole vocabulary on every rank and every rank runs every Markov round on all of it. The route keeps each
+rank on its own columns: a round is muse_spark_draft_markov_round on them and an all-gather of the ranks' bests,
+and after the last round an all-gather of the biased logits and muse_spark_draft_markov_finish. Any other draft,
+and a request count whose first call the ranks did not agree on, is vLLM's _sample_sequential.
 
+The route keeps, for the process, a speculator's verdict by its request count: every test here has a speculator
+of its own, kept alive, so that no test meets what another left."""
+
+import sys
+import types
 from types import SimpleNamespace
 
 import pytest
@@ -13,81 +21,235 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark.draft_markov import api
 
-CALLEE = "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_markov_chain"
-(MARKOV_CHAIN,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+CALLEE = "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sample_sequential"
+(SAMPLE_SEQUENTIAL,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
 
-REQS, ROUNDS, VOCAB, RANK, SLOTS = 3, 7, 32, 16, 8
+TP, REQS, ROUNDS, COLS, RANK, SLOTS, HIDDEN = 8, 2, 3, 16, 16, 8, 4
+VOCAB = TP * COLS
+BF16 = torch.bfloat16
+KEPT = []
 
 
-class Op:
-    """The op as the route sees it: dispatch's question (``reason``: None when it serves), then the call."""
+class Ops:
+    """The two ops as the route sees them: dispatch's question (``reason``: None when they serve) and the calls.
+    A round answers a best that names its round and its first column; the finish writes ``tokens`` to out."""
 
-    def __init__(self, reason=None):
-        self.reason, self.asked, self.calls = reason, [], []
+    def __init__(self):
+        self.reason, self.rounds, self.finishes, self.tokens, self.flat = None, [], [], None, False
 
     def fallback_reason(self, *args, **kwargs):
-        self.asked.append((args, kwargs))
         return self.reason
 
-    def __call__(self, *args, **kwargs):
-        self.calls.append((args, kwargs))
+    def round(self, *args, **kwargs):
+        if self.reason is not None:
+            return self.reason
+        self.rounds.append((args, kwargs))
+        # the round's biased logits: the column's index, or with ``flat`` the same in every column
+        args[8][:, kwargs["round_idx"]] = torch.arange(COLS) * (not self.flat)
+        best = torch.full((REQS, 2, 2), -torch.inf)
+        best[:, 0, 0] = kwargs["round_idx"]
+        best[:, 0, 1] = kwargs["first_token"]
+        return best
+
+    def finish(self, *args, **kwargs):
+        if self.reason is not None:
+            return self.reason
+        self.finishes.append((args, kwargs))
+        kwargs["out"].copy_(self.tokens)
         return kwargs["out"]
 
 
 @pytest.fixture
-def op(monkeypatch):
-    fake = Op()
-    monkeypatch.setattr(api, "muse_spark_draft_markov", fake)
+def ops(monkeypatch):
+    fake = Ops()
+    for name, call in (
+        ("muse_spark_draft_markov_round", fake.round),
+        ("muse_spark_draft_markov_finish", fake.finish),
+    ):
+        call = staticmethod(call)
+        entry = type(name, (), {"__call__": call, "fallback_reason": staticmethod(fake.fallback_reason)})()
+        monkeypatch.setattr(api, name, entry)
     return fake
 
 
-def speculator():
-    """vLLM's DSparkSpeculator with Muse Spark's draft, as the route reads it."""
-    head = SimpleNamespace(
-        markov_w1=SimpleNamespace(weight=torch.zeros(VOCAB, RANK, dtype=torch.bfloat16)),
-        markov_w2=SimpleNamespace(weight=torch.zeros(VOCAB, RANK, dtype=torch.bfloat16)),
-    )
-    return SimpleNamespace(
-        model=SimpleNamespace(
-            model=SimpleNamespace(markov_head=head), output_logit_transform_params=lambda: (0.25, 20.0)
+@pytest.fixture
+def ranks(monkeypatch):
+    """vLLM's TP group of 8 as the route reads it, this rank's index settable: its all-gather along the last dim
+    puts the shard it is given in every rank's place (``gathered`` keeps the shards). No graph is being captured,
+    the ranks' verdicts are this rank's. vLLM's own _sample_sequential writes ``vllms`` to the draft tokens
+    (``own`` counts its calls)."""
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, gathered=[], own=[], vllms=None)
+
+    def all_gather(x, dim=-1):
+        assert dim == -1
+        tp.gathered.append(x)
+        return x.repeat(1, TP)
+
+    tp.all_gather = all_gather
+    distributed = types.ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+
+    def vllms_own(self, num_reqs, head_hidden):
+        tp.own.append(num_reqs)
+        self.draft_tokens[:num_reqs] = tp.vllms
+
+    monkeypatch.setattr(api, "original", lambda route: vllms_own)
+    return tp
+
+
+def speculator(tp, **changed):
+    """vLLM's DSparkSpeculator with Muse Spark's draft, as the route reads it: REQS requests of ROUNDS draft
+    positions, the request r in slot 5 - r; the draft LM head gives this rank its COLS columns."""
+    markov = SimpleNamespace(
+        markov_w1=SimpleNamespace(weight=torch.zeros(VOCAB, RANK, dtype=BF16)),
+        markov_w2=SimpleNamespace(
+            weight=torch.arange(VOCAB, dtype=torch.float32)[:, None].expand(VOCAB, RANK).to(BF16)
         ),
+    )
+    lm_head = SimpleNamespace(
+        tp_size=TP,
+        num_embeddings_per_partition=COLS,
+        shard_indices=SimpleNamespace(org_vocab_start_index=tp.rank_in_group * COLS, num_org_elements=COLS),
+    )
+    model = SimpleNamespace(
+        model=SimpleNamespace(markov_head=markov),
+        lm_head=lm_head,
+        output_logit_transform_params=lambda: (0.25, 20.0),
+        compute_draft_logits_local=lambda hidden: hidden[:, :1].expand(hidden.shape[0], COLS).contiguous(),
+    )
+    spec = SimpleNamespace(
+        model=model,
+        num_speculative_steps=ROUNDS,
+        sample_indices=torch.arange(REQS * ROUNDS),
+        sample_idx_mapping=torch.tensor([5, 4]).repeat_interleave(ROUNDS),
+        sample_pos=torch.arange(REQS * ROUNDS) + 100,
+        input_buffers=SimpleNamespace(input_ids=torch.arange(REQS * ROUNDS, dtype=torch.int32)),
         draft_logits=SimpleNamespace(values=torch.zeros(SLOTS, ROUNDS, VOCAB), row_mapping=None),
-        temperature=torch.ones(SLOTS),
+        draft_tokens=torch.zeros(SLOTS, ROUNDS, dtype=torch.int64),
+        temperature=torch.zeros(SLOTS),
         seeds=torch.zeros(SLOTS, dtype=torch.int64),
         use_confidence_head=False,
         use_fp64_gumbel=False,
         acceptance_estimator=None,
         draft_watermarker=None,
+        _anchor_idx=torch.arange(SLOTS) * ROUNDS,
         _d2t_scatter_index=None,
+        _draft_topk=None,
     )
+    vars(spec).update(changed)
+    KEPT.append(spec)
+    return spec
 
 
-def operands():
-    """_sample_sequential's arguments: a request's rounds share its slot."""
-    slots = torch.tensor([5, 2, -1])
-    return dict(
-        base_logits=torch.zeros(REQS, ROUNDS, VOCAB, dtype=torch.bfloat16),
-        hidden=torch.zeros(REQS * ROUNDS, 4, dtype=torch.bfloat16),
-        prev=torch.zeros(REQS, dtype=torch.int32),
-        # a view of a wider buffer, as vLLM passes it
-        idx_map=slots.repeat_interleave(ROUNDS).view(REQS, ROUNDS),
-        sample_pos=torch.arange(REQS * ROUNDS).view(REQS, ROUNDS),
-        out_tokens=torch.zeros(REQS, ROUNDS, dtype=torch.int64),
-    )
+def hidden():
+    return torch.arange(REQS * ROUNDS, dtype=torch.float32)[:, None].expand(REQS * ROUNDS, HIDDEN).to(BF16)
 
 
-def test_a_supported_call_hands_every_operand_over(op):
-    spec, x = speculator(), operands()
-    assert MARKOV_CHAIN(spec, **x) is None
-    ((args, kwargs),) = op.calls
-    head = spec.model.model.markov_head
-    assert (
-        args[0] is x["base_logits"] and args[1] is head.markov_w1.weight and args[2] is head.markov_w2.weight
-    )
-    assert args[3] is x["prev"] and args[5] is x["sample_pos"]
-    assert args[4].tolist() == [5, 2, -1] and args[4].is_contiguous()
-    assert args[6] is spec.temperature and args[7] is spec.seeds and args[8] is spec.draft_logits.values
-    assert kwargs == dict(multiplier=0.25, soft_cap=20.0, out=x["out_tokens"])
+def agreed(tp, ops, spec):
+    """The first call of REQS requests, on which vLLM's own tokens are the ops'."""
+    ops.tokens = tp.vllms = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    ops.rounds.clear(), ops.finishes.clear(), tp.gathered.clear()
+
+
+@pytest.mark.parametrize("rank", [0, 3, 7])
+def test_a_rank_runs_every_round_on_its_columns_and_the_ranks_exchange_the_bests(ops, ranks, rank):
+    ranks.rank_in_group = rank
+    spec = speculator(ranks)
+    agreed(ranks, ops, spec)
+    ops.tokens = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS) + 7
+    x = hidden()
+    assert SAMPLE_SEQUENTIAL(spec, REQS, x) is None
+    assert ranks.own == [REQS]
+    assert torch.equal(spec.draft_tokens[:REQS], ops.tokens)
+    assert len(ops.rounds) == ROUNDS and len(ops.finishes) == 1
+    markov = spec.model.model.markov_head
+    for round_idx, (args, kwargs) in enumerate(ops.rounds):
+        logits, embed, proj, prev, slots, positions, temperature, seeds, biased, picked = args
+        assert logits.shape == (REQS, ROUNDS, COLS) and torch.equal(
+            logits[:, :, 0], x[:, 0].view(REQS, ROUNDS)
+        )
+        assert embed is markov.markov_w1.weight
+        # this rank's rows of the projection, a view of vLLM's weight
+        assert torch.equal(proj, markov.markov_w2.weight[rank * COLS : (rank + 1) * COLS])
+        assert proj.data_ptr() == markov.markov_w2.weight[rank * COLS].data_ptr()
+        assert prev.tolist() == [0, ROUNDS] and slots.tolist() == [5, 4] and slots.is_contiguous()
+        assert torch.equal(positions, spec.sample_pos.view(REQS, ROUNDS))
+        assert temperature is spec.temperature and seeds is spec.seeds
+        assert biased.shape == logits.shape and picked.shape == (REQS, ROUNDS)
+        assert kwargs["round_idx"] == round_idx and kwargs["first_token"] == rank * COLS
+        assert (kwargs["multiplier"], kwargs["soft_cap"]) == (0.25, 20.0)
+        if round_idx == 0:
+            assert kwargs["candidates"] is None
+        else:
+            # every rank's bests of the round before, side by side
+            assert kwargs["candidates"].shape == (REQS, 2 * TP, 2)
+            assert kwargs["candidates"][:, ::2, 0].eq(round_idx - 1).all()
+    ((args, kwargs),) = ops.finishes
+    gathered, slots, candidates, cache, picked = args
+    assert gathered.shape == (REQS, ROUNDS, VOCAB) and slots.tolist() == [5, 4]
+    assert candidates.shape == (REQS, 2 * TP, 2) and candidates[:, ::2, 0].eq(ROUNDS - 1).all()
+    assert cache is spec.draft_logits.values and picked is ops.rounds[0][0][9]
+    # a round's bests are gathered as whole 16-byte packs, the biased logits a row a draft position
+    assert [tuple(shard.shape) for shard in ranks.gathered] == [(REQS, 4)] * ROUNDS + [(REQS * ROUNDS, COLS)]
+
+
+def test_the_first_call_of_a_request_count_is_checked_against_vllms_loop_once(ops, ranks):
+    spec = speculator(ranks)
+    ops.tokens = ranks.vllms = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    for _ in range(3):
+        assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert ranks.own == [REQS] and len(ops.finishes) == 3
+
+
+def test_where_the_tokens_differ_from_vllms_the_request_count_stays_on_vllms_loop(ops, ranks):
+    spec = speculator(ranks)
+    ops.tokens = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    ranks.vllms = ops.tokens + 1
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    # vLLM's loop ran last: its tokens stand
+    assert torch.equal(spec.draft_tokens[:REQS], ranks.vllms)
+    ops.rounds.clear()
+    assert isinstance(SAMPLE_SEQUENTIAL(spec, REQS, hidden()), FallbackReason)
+    assert ops.rounds == []
+
+
+def test_tokens_that_differ_where_their_logits_tie_are_the_bias_sums_rounding(ops, ranks):
+    """Two float32 sums of one bias can round to neighbouring bf16 values: where two tokens' scores are that
+    close, the ranks' kernels and vLLM's GEMM may pick either."""
+    spec = speculator(ranks)
+    ops.flat = True
+    ops.tokens = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    ranks.vllms = ops.tokens + 1
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    ops.rounds.clear()
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert len(ops.rounds) == ROUNDS and ranks.own == [REQS]
+
+
+def test_a_first_call_inside_a_graph_capture_is_vllms(ops, ranks, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert SAMPLE_SEQUENTIAL(speculator(ranks), REQS, hidden()) is FallbackReason.NOT_WARMED
+    assert ops.rounds == [] and ranks.own == []
+
+
+def test_where_an_op_declines_at_the_first_call_no_rank_launches_and_vllms_loop_runs(ops, ranks):
+    spec = speculator(ranks)
+    ops.reason, ranks.vllms = FallbackReason.NOT_MEASURED, torch.ones(REQS, ROUNDS, dtype=torch.int64)
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert ops.rounds == [] and ranks.gathered == [] and ranks.own == [REQS]
+    assert isinstance(SAMPLE_SEQUENTIAL(spec, REQS, hidden()), FallbackReason)
+
+
+def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
+    spec = speculator(ranks)
+    agreed(ranks, ops, spec)
+    ops.reason = FallbackReason.NO_WORKLOAD
+    with pytest.raises(RuntimeError, match="cannot fall back alone"):
+        SAMPLE_SEQUENTIAL(spec, REQS, hidden())
 
 
 @pytest.mark.parametrize(
@@ -97,51 +259,61 @@ def test_a_supported_call_hands_every_operand_over(op):
         {"use_fp64_gumbel": True},
         {"acceptance_estimator": object()},
         {"draft_watermarker": object()},
-        {"_d2t_scatter_index": torch.zeros(VOCAB, dtype=torch.int64)},
         {"draft_logits": None},
         {
             "draft_logits": SimpleNamespace(
                 values=torch.zeros(1, ROUNDS, VOCAB), row_mapping=torch.zeros(SLOTS)
             )
         },
+        {"_d2t_scatter_index": torch.zeros(VOCAB, dtype=torch.int64)},
+        {"_draft_topk": 4},
     ],
     ids=[
         "confidence_head",
         "fp64_noise",
         "acceptance_estimator",
         "watermark",
-        "reduced_draft_vocabulary",
         "greedy_drafts_keep_no_logits",
         "batch_sharded_cache",
+        "reduced_draft_vocabulary",
+        "top_k_markov_sampling",
     ],
 )
-def test_what_no_contract_states_goes_back_to_vllm(op, changed):
-    spec = speculator()
-    vars(spec).update(changed)
-    assert MARKOV_CHAIN(spec, **operands()) is FallbackReason.OUT_OF_CONTRACT and op.calls == []
+def test_what_no_contract_states_goes_back_to_vllm(ops, ranks, changed):
+    spec = speculator(ranks, **changed)
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []
 
 
 @pytest.mark.parametrize(
-    "model",
-    [
-        SimpleNamespace(),
-        SimpleNamespace(output_logit_transform_params=lambda: (1.0, None)),
-        SimpleNamespace(output_logit_transform_params=lambda: (0.25, 20.0), has_recurrent_markov_head=True),
-    ],
-    ids=["a_draft_without_the_transform", "no_soft_cap", "recurrent_markov_head"],
+    "case",
+    ["no_transform", "no_soft_cap", "recurrent_head", "own_sequential", "no_local_logits", "padded_shard"],
 )
-def test_another_draft_model_goes_back_to_vllm(op, model):
-    spec = speculator()
-    spec.model = model
-    assert MARKOV_CHAIN(spec, **operands()) is FallbackReason.OUT_OF_CONTRACT and op.calls == []
+def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
+    spec = speculator(ranks)
+    model = spec.model
+    if case == "no_transform":
+        del model.output_logit_transform_params
+    elif case == "no_soft_cap":
+        model.output_logit_transform_params = lambda: (1.0, None)
+    elif case == "recurrent_head":
+        model.has_recurrent_markov_head = True
+    elif case == "own_sequential":
+        model.sample_sequential = lambda *args: True
+    elif case == "no_local_logits":
+        del model.compute_draft_logits_local
+    else:
+        model.lm_head.shard_indices.num_org_elements = COLS - 1
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []
 
 
-def test_where_the_op_declines_vllm_runs_its_loop_and_nothing_is_launched(monkeypatch):
-    declined = Op(FallbackReason.NO_WORKLOAD)
-    monkeypatch.setattr(api, "muse_spark_draft_markov", declined)
-    x = operands()
-    assert MARKOV_CHAIN(speculator(), **x) is FallbackReason.NO_WORKLOAD
-    assert declined.calls == []
-    # asked with the slots' shape and dtype alone: their column is not copied for a call that is not made
-    ((args, _),) = declined.asked
-    assert args[4].shape == (REQS,) and args[4].dtype == x["idx_map"].dtype
+@pytest.mark.parametrize("case", ["one_rank", "head_not_sharded"])
+def test_a_vocabulary_that_is_not_split_over_the_ranks_goes_back_to_vllm(ops, ranks, case):
+    if case == "one_rank":
+        ranks.world_size = 1
+    spec = speculator(ranks)
+    if case == "head_not_sharded":
+        spec.model.lm_head.tp_size = 1
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []

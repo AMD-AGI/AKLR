@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""What vLLM 0.34.0 runs on ROCm: ``DSparkSpeculator._sample_markov_chain`` itself, on a
-speculator and a draft model that hold only what the method reads. A round is vLLM's embedding
-lookup, its unquantized GEMM for the bias (``rocm_unquantized_gemm``, as the Markov head's
-``ParallelLMHead`` applies it), the bf16 add, ``MuseSparkDSparkForCausalLM``'s output transform
-and ``gumbel_sample`` with the draft-logits cache."""
+"""What vLLM 0.34.0 runs on ROCm for the same work, with its own functions.
+
+A round: ``DSparkSpeculator._sample_markov_chain`` itself, cut to one round on the call's
+columns, on a speculator and a draft model that hold only what the method reads: vLLM's
+embedding lookup, its unquantized GEMM for the bias (``rocm_unquantized_gemm``, as the Markov
+head's ``ParallelLMHead`` applies it), the bf16 add, ``MuseSparkDSparkForCausalLM``'s output
+transform and ``gumbel_sample``. vLLM samples a round's token from the whole vocabulary on every
+rank and so needs no candidates: after the first round the baseline reads a token off the first
+candidate, the least it can do to have one.
+
+The finish: vLLM keeps a round's logits inside its sampler's kernel, which a round's baseline
+already runs; what is left of its work is the output transform of every round's biased logits
+and their rows in the cache, here vLLM's transform and torch's indexed store."""
 
 import functools
 from types import SimpleNamespace
@@ -14,7 +22,7 @@ import torch
 
 from aklr.core.contract.baseline import OpBaseline
 
-__all__ = ["MuseSparkDraftMarkovBaseline"]
+__all__ = ["MuseSparkDraftMarkovFinishBaseline", "MuseSparkDraftMarkovRoundBaseline"]
 
 
 @functools.cache
@@ -53,53 +61,83 @@ class _Draft:
         return MuseSparkDSparkForCausalLM.apply_output_logit_transform(self, logits)
 
 
-class MuseSparkDraftMarkovBaseline(OpBaseline):
+class MuseSparkDraftMarkovRoundBaseline(OpBaseline):
     def baseline(
         self,
         *,
         logits,
         embed_weight,
         proj_weight,
-        prev,
         slots,
         positions,
         temperature,
         seeds,
-        cache,
+        biased,
+        picked,
+        prev,
         multiplier=0.17677669227123260498046875,
         soft_cap=20.0,
-        out=None,
+        round_idx=1,
+        first_token=25256,
+        candidates=None,
+        best=None,
     ):
-        """vLLM's loop; it writes ``cache`` for the requests with a slot."""
+        """vLLM's loop for this round on these columns. It samples one token of them a request,
+        from noise keyed by the column, and keeps neither the biased logits nor the spans' bests."""
         from vllm.v1.worker.gpu.spec_decode.dspark.speculator import DSparkSpeculator
 
         n_reqs, n_rounds, _ = logits.shape
         speculator = SimpleNamespace(
-            num_speculative_steps=n_rounds,
+            num_speculative_steps=1,
             model=_Draft(embed_weight, proj_weight, multiplier, soft_cap),
             use_confidence_head=False,
             acceptance_estimator=None,
             draft_watermarker=None,
-            draft_logits=SimpleNamespace(values=cache, row_mapping=None),
+            # the rounds' baseline keeps no logits: the finish's stores them
+            draft_logits=SimpleNamespace(values=None, row_mapping=None),
             temperature=temperature,
             seeds=seeds,
             use_fp64_gumbel=False,
             _fuse_markov_bias=False,
             _d2t_scatter_index=None,
-            _step_cols=_step_cols(n_rounds, logits.device),
+            _step_cols=_step_cols(n_rounds, logits.device)[round_idx : round_idx + 1],
         )
         for method in ("_markov_step", "_sample_logits", "_maybe_predict_acceptance"):
             setattr(speculator, method, getattr(DSparkSpeculator, method).__get__(speculator))
+        if candidates is not None:
+            prev = candidates[:, 0, 1].abs().long()
         # vLLM writes the tokens into the speculator's own buffer
-        tokens = torch.empty((n_reqs, n_rounds), dtype=torch.int64, device=logits.device)
+        sampled = torch.empty((n_reqs, 1), dtype=torch.int64, device=logits.device)
         DSparkSpeculator._sample_markov_chain(
             speculator,
-            logits,
-            _no_hidden(n_reqs * n_rounds, logits.device),
+            logits[:, round_idx : round_idx + 1],
+            _no_hidden(n_reqs, logits.device),
             prev,
-            # a request's rounds share its slot (sample_idx_mapping)
-            slots[:, None].expand(n_reqs, n_rounds),
-            positions,
-            tokens,
+            slots[:, None],
+            positions[:, round_idx : round_idx + 1],
+            sampled,
         )
+        return {}
+
+
+class MuseSparkDraftMarkovFinishBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        biased,
+        slots,
+        candidates,
+        cache,
+        picked,
+        multiplier=0.17677669227123260498046875,
+        soft_cap=20.0,
+        out=None,
+    ):
+        """vLLM's output transform of each round's biased logits (as its loop applies it, a round
+        at a time), stored in the cache's rows, and the last token off the first candidate."""
+        draft = _Draft(None, None, multiplier, soft_cap)
+        for round_idx in range(biased.shape[1]):
+            cache[slots, round_idx] = draft.apply_output_logit_transform(biased[:, round_idx])
+        tokens = picked.clone()
+        tokens[:, -1] = candidates[:, 0, 1].abs().long()
         return {"out": tokens}

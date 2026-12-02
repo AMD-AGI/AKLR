@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
-"""The Markov rounds from their math, in float32. The roundings are the bias's and the biased
-logit's, each to the base logits' dtype, as every engine holds them; the noise is restated from
-vLLM's sampler (``vllm/v1/worker/gpu/sample/gumbel.py``: ``murmur3_hash32``,
-``murmur3_uniform32``, ``gumbel_noised_argmax`` with its draft salt and ``spec_step_seed``)."""
+"""A Markov round on a span of the vocabulary and the rounds' finish, from their math, in float32.
+The roundings are the bias's and the biased logit's, each to the base logits' dtype, as every
+engine holds them; the noise is restated from vLLM's sampler
+(``vllm/v1/worker/gpu/sample/gumbel.py``: ``murmur3_hash32``, ``murmur3_uniform32``,
+``gumbel_noised_argmax`` with its draft salt and ``spec_step_seed``)."""
 
 import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["MuseSparkDraftMarkovReference"]
+__all__ = ["MuseSparkDraftMarkovFinishReference", "MuseSparkDraftMarkovRoundReference", "near_tie"]
 
 _MASK32 = 0xFFFFFFFF
 _DRAFT_SALT = 1 << 30
-# requests a chunk: float32 and int64 rows of the vocabulary
+# requests a chunk: float32 and int64 rows of the columns
 _CHUNK_REQS = 16
 
 
@@ -44,16 +45,15 @@ def _log1p_neg(u):
     return torch.where(u < 0.25, -u * polynomial, direct)
 
 
-def _noise(seeds, round_idx, positions, vocab):
-    """The draft Gumbel noise of every token, [requests, vocab] float32: 32 murmur3 bits a token
-    as a uniform in (0, 1) (the two 16-bit halves converted apart, then half a step), then
+def _noise(seeds, round_idx, positions, tokens):
+    """The draft Gumbel noise of ``tokens``, [requests, tokens] float32: 32 murmur3 bits a token as
+    a uniform in (0, 1) (the two 16-bit halves converted apart, then half a step), then
     -log(-log1p(-u))."""
     seed = seeds ^ (round_idx << 32)
     position = positions - 1 + _DRAFT_SALT
     h = torch.zeros_like(seed)
     for key in (seed & _MASK32, (seed >> 32) & _MASK32, position & _MASK32):
         h = _mix(h, key)
-    tokens = torch.arange(vocab, dtype=torch.int64, device=seeds.device)
     random32 = _fmix(_mix(h[:, None], tokens[None, :]) ^ 16)
     u = (random32 >> 16).float() * 1.52587890625e-05 + (
         (random32 & 0xFFFF).float() + 0.5
@@ -61,159 +61,171 @@ def _noise(seeds, round_idx, positions, vocab):
     return -torch.log(-_log1p_neg(u))
 
 
-def _scores(x, temperature, noise):
-    """What the largest of decides a token: x / temperature + noise, or x at temperature 0."""
-    sampled = (temperature != 0.0)[:, None]
-    return torch.where(sampled, x / torch.where(sampled, temperature[:, None], 1.0) + noise, x)
+def _transformed(biased, multiplier, soft_cap):
+    """The draft's output transform of bf16 logits, each step in float32."""
+    multiplier = torch.tensor(multiplier, dtype=torch.float32, device=biased.device)
+    cap = torch.tensor(soft_cap, dtype=torch.float32, device=biased.device)
+    return cap * torch.tanh(biased.float() * multiplier * (1.0 / cap))
 
 
-class MuseSparkDraftMarkovReference(OpReference):
+def _token_of(candidates, vocab):
+    """Each request's token of its first largest score, cut to an integer in [0, vocab - 1]."""
+    first = candidates[..., 0].argmax(dim=1, keepdim=True)
+    return candidates[..., 1].gather(1, first)[:, 0].clamp(0, vocab - 1).long()
+
+
+def _scores(biased, multiplier, soft_cap, slots, temperature, seeds, round_idx, positions, first_token):
+    """What the largest of decides a column: x / temperature + noise, or x at temperature 0 and
+    for a request without a slot. Also whether each request's are x alone."""
+    has_slot = slots >= 0
+    slot = slots.clamp_min(0)
+    slot_temperature = torch.where(has_slot, temperature[slot], 0.0)
+    slot_seed = torch.where(has_slot, seeds[slot], 0)
+    tokens = first_token + torch.arange(biased.shape[-1], dtype=torch.int64, device=biased.device)
+    x = _transformed(biased, multiplier, soft_cap)
+    sampled = (slot_temperature != 0.0)[:, None]
+    noise = _noise(slot_seed, round_idx, positions, tokens)
+    scores = torch.where(sampled, x / torch.where(sampled, slot_temperature[:, None], 1.0) + noise, x)
+    return scores, ~sampled[:, 0]
+
+
+def near_tie(biased, tokens, *, temperature, seed, round_idx, position, multiplier, soft_cap) -> bool:
+    """Whether two tokens' scores in one request's round are within what the rounding of a bias
+    sum can move them: ``biased`` is the round's biased logits of the vocabulary, ``tokens`` the
+    two tokens, ``temperature`` and ``seed`` the request's slot's (None without a slot),
+    ``position`` its draft position. A bias sum and the biased logit each round to bf16: a step
+    of the biased logit (2**-7 of it) each, or of a larger operand that cancelled (up to 8 here),
+    through the transform, whose slope is at most ``multiplier``, over the temperature."""
+    logits = biased[tokens]
+    scores = _transformed(logits, multiplier, soft_cap)
+    scale = 1.0
+    if temperature is not None and float(temperature) != 0.0:
+        noise = _noise(seed.reshape(1), round_idx, position.reshape(1), tokens)[0]
+        scores = scores / temperature + noise
+        scale = abs(float(temperature))
+    steps = (logits.float().abs() * 2.0**-6 + 2.0**-4) * (multiplier / scale)
+    return bool((scores[0] - scores[1]).abs() <= steps.sum() + 2.0**-20)
+
+
+class MuseSparkDraftMarkovRoundReference(OpReference):
     def reference(
         self,
         *,
         logits,
         embed_weight,
         proj_weight,
-        prev,
         slots,
         positions,
         temperature,
         seeds,
-        cache,
+        biased,
         multiplier,
         soft_cap,
+        round_idx,
+        first_token,
+        picked,
+        prev,
+        candidates=None,
         **_,
     ):
-        """out and cache as the call leaves them, and the call's inputs for the check."""
-        out, rows = self._rounds(
-            logits,
-            embed_weight,
-            proj_weight,
-            prev,
-            slots,
-            positions,
-            temperature,
-            seeds,
-            multiplier,
-            soft_cap,
-        )
-        written = cache.clone()
-        has_slot = slots >= 0
-        written[slots[has_slot]] = rows[has_slot]
-        return {
-            "out": out,
-            "cache": written,
-            "logits": logits,
-            "embed_weight": embed_weight,
-            "proj_weight": proj_weight,
-            "prev": prev,
+        """best, biased and picked as the call leaves them, and what the check reads of the call."""
+        n_reqs, _, n_cols = logits.shape
+        dtype = logits.dtype
+        token = prev.long() if candidates is None else _token_of(candidates, embed_weight.shape[0])
+        proj = proj_weight.float()
+        row = torch.empty((n_reqs, n_cols), dtype=dtype, device=logits.device)
+        for start in range(0, n_reqs, _CHUNK_REQS):
+            reqs = slice(start, start + _CHUNK_REQS)
+            bias = (embed_weight[token[reqs]].float() @ proj.mT).to(dtype)
+            row[reqs] = (logits[reqs, round_idx].float() + bias.float()).to(dtype)
+        written = biased.clone()
+        written[:, round_idx] = row
+        expected = {
+            "best": self._best(
+                row,
+                (multiplier, soft_cap, slots, temperature, seeds),
+                round_idx,
+                positions[:, round_idx],
+                first_token,
+            ),
+            "biased": written,
             "slots": slots,
-            "positions": positions,
+            "positions": positions[:, round_idx],
             "temperature": temperature,
             "seeds": seeds,
-            "multiplier": torch.tensor(multiplier, dtype=torch.float32),
-            "soft_cap": torch.tensor(soft_cap, dtype=torch.float32),
+            "scalars": torch.tensor([multiplier, soft_cap], dtype=torch.float32),
+            "ints": torch.tensor([round_idx, first_token], dtype=torch.int64),
         }
+        expected["picked"] = picked.clone()
+        if candidates is not None:
+            expected["picked"][:, round_idx - 1] = token
+        return expected
 
     def check(self, outputs, expected, schema):
-        """``OpReference.check`` along the kernel's own tokens. Two float32 sums of a bias can
-        round to neighbouring bf16 values, so two correct kernels can cache logits a bf16 step
-        apart and, where two tokens' scores are that close, sample different tokens; every
-        round after that then starts from another token. So each round is computed from the
-        token the kernel sampled before it: the cache is compared with that under its bound,
-        and each token must be a largest score of the kernel's own cached logits (of the
-        logits computed here for a request without a slot, within the cache's bound), the
-        lowest one at temperature 0."""
-        produced, slots, temperature = outputs["out"], expected["slots"], expected["temperature"]
-        logits, seeds = expected["logits"], expected["seeds"]
-        n_reqs, n_rounds, vocab = logits.shape
-        _, rows = self._rounds(
-            logits,
-            expected["embed_weight"],
-            expected["proj_weight"],
-            expected["prev"],
-            slots,
-            expected["positions"],
-            temperature,
-            seeds,
-            float(expected["multiplier"]),
-            float(expected["soft_cap"]),
-            forced=produced,
-        )
-        has_slot = slots >= 0
-        along = expected["cache"].clone()
-        along[slots[has_slot]] = rows[has_slot]
-        failures = super().check({**outputs, "out": expected["out"]}, {**expected, "cache": along}, schema)
-
-        bound = schema.tensors()["cache"].error_bounds[0][1]
-        slot = slots.clamp_min(0)
-        slot_temperature = torch.where(has_slot, temperature[slot], 0.0)
-        slot_seed = torch.where(has_slot, seeds[slot], 0)
+        """``OpReference.check``, with best judged by the kernel's own biased logits. Two float32
+        sums of a bias can round to neighbouring bf16 values, so two correct kernels can hold
+        biased logits a bf16 step apart (the bound of biased) and then find another best where
+        two columns' scores are that close. So a request's best must be a largest score of the
+        logits the kernel itself wrote, within a float32 step of the score (the transform's and
+        the noise's last bits are the engine's), on its lowest token where the request's scores
+        are its logits alone (temperature 0, no slot)."""
+        failures = super().check({**outputs, "best": expected["best"]}, expected, schema)
+        round_idx, first_token = (int(v) for v in expected["ints"])
+        multiplier, soft_cap = (float(v) for v in expected["scalars"])
+        call = (multiplier, soft_cap, expected["slots"], expected["temperature"], expected["seeds"])
+        produced = outputs["best"]
+        row = outputs["biased"][:, round_idx]
+        n_reqs, n_cols = row.shape
         wrong = 0
         for start in range(0, n_reqs, _CHUNK_REQS):
             reqs = slice(start, start + _CHUNK_REQS)
-            for i in range(n_rounds):
-                kept = outputs["cache"][slot[reqs], i]
-                x = torch.where(has_slot[reqs, None], kept, rows[reqs, i])
-                noise = _noise(slot_seed[reqs], i, expected["positions"][reqs, i], vocab)
-                scores = _scores(x, slot_temperature[reqs], noise)
-                best = scores.max(dim=-1).values
-                chosen = produced[reqs, i].clamp(0, vocab - 1)
-                taken = scores.gather(1, chosen[:, None])[:, 0]
-                # a float32 step of the score: the logarithm's last bit is the engine's
-                slack = best.abs() * 2.0**-21 + 2.0**-20
-                # a request without a slot keeps no logits: its own may be a bound away
-                unkept = bound.absolute_tolerance + bound.relative_tolerance * x.abs().amax(dim=-1)
-                slack = slack + torch.where(has_slot[reqs], 0.0, 2.0 * unkept)
-                is_largest = (produced[reqs, i] == chosen) & (taken >= best - slack)
-                greedy = has_slot[reqs] & (slot_temperature[reqs] == 0.0)
-                is_lowest = chosen == scores.argmax(dim=-1)
-                wrong += int((~torch.where(greedy, is_lowest, is_largest)).sum())
+            scores, plain = _scores(
+                row[reqs], call[0], call[1], call[2][reqs], call[3], call[4], round_idx,
+                expected["positions"][reqs], first_token,
+            )  # fmt: skip
+            largest, first = scores.max(dim=-1)
+            value, token = produced[reqs, 0, 0], produced[reqs, 0, 1]
+            column = (token - first_token).long()
+            in_columns = (column >= 0) & (column < n_cols) & (token == token.round())
+            taken = scores.gather(1, column.clamp(0, n_cols - 1)[:, None])[:, 0]
+            slack = largest.abs() * 2.0**-19 + 2.0**-19
+            is_largest = in_columns & ((taken - largest).abs() <= slack) & ((value - largest).abs() <= slack)
+            is_lowest = in_columns & (column == first) & ((value - largest).abs() <= slack)
+            never_wins = (produced[reqs, 1, 0] == -torch.inf) & (produced[reqs, 1, 1] == 0)
+            wrong += int((~(torch.where(plain, is_lowest, is_largest) & never_wins)).sum())
         if wrong:
-            failures["out"] = (
-                f"{wrong} of {n_reqs * n_rounds} tokens are not the largest score of their logits"
+            failures["best"] = (
+                f"{wrong} of {n_reqs} requests' bests are not a largest score of the round's biased logits"
             )
         return failures
 
     @staticmethod
-    def _rounds(
-        logits,
-        embed_weight,
-        proj_weight,
-        prev,
-        slots,
-        positions,
-        temperature,
-        seeds,
-        multiplier,
-        soft_cap,
-        forced=None,
-    ):
-        """The tokens [requests, rounds] and the transformed logits [requests, rounds, vocab] of
-        every round; with ``forced``, each round starts from ``forced``'s token of the round
-        before instead of its own."""
-        n_reqs, n_rounds, vocab = logits.shape
-        dtype = logits.dtype
-        has_slot = slots >= 0
-        slot = slots.clamp_min(0)
-        slot_temperature = torch.where(has_slot, temperature[slot], 0.0)
-        slot_seed = torch.where(has_slot, seeds[slot], 0)
-        proj = proj_weight.float()
-        multiplier = torch.tensor(multiplier, dtype=torch.float32, device=logits.device)
-        cap = torch.tensor(soft_cap, dtype=torch.float32, device=logits.device)
-        out = torch.empty((n_reqs, n_rounds), dtype=torch.int64, device=logits.device)
-        rows = torch.empty((n_reqs, n_rounds, vocab), dtype=torch.float32, device=logits.device)
-        for start in range(0, n_reqs, _CHUNK_REQS):
+    def _best(row, call, round_idx, positions, first_token):
+        """[requests, 2, 2]: the columns' largest score and its lowest token as a float, then (-inf, 0)."""
+        best = torch.empty((row.shape[0], 2, 2), dtype=torch.float32, device=row.device)
+        best[:, 1, 0] = -torch.inf
+        best[:, 1, 1] = 0.0
+        for start in range(0, row.shape[0], _CHUNK_REQS):
             reqs = slice(start, start + _CHUNK_REQS)
-            token = prev[reqs].long()
-            for i in range(n_rounds):
-                bias = (embed_weight[token].float() @ proj.mT).to(dtype)
-                biased = (logits[reqs, i].float() + bias.float()).to(dtype).float()
-                x = cap * torch.tanh(biased * multiplier * (1.0 / cap))
-                rows[reqs, i] = x
-                noise = _noise(slot_seed[reqs], i, positions[reqs, i], vocab)
-                token = _scores(x, slot_temperature[reqs], noise).argmax(dim=-1)
-                out[reqs, i] = token
-                if forced is not None:
-                    token = forced[reqs, i].clamp(0, vocab - 1)
-        return out, rows
+            scores, _ = _scores(
+                row[reqs], call[0], call[1], call[2][reqs], call[3], call[4], round_idx, positions[reqs],
+                first_token,
+            )  # fmt: skip
+            largest, first = scores.max(dim=-1)
+            best[reqs, 0, 0] = largest
+            best[reqs, 0, 1] = (first_token + first).float()
+        return best
+
+
+class MuseSparkDraftMarkovFinishReference(OpReference):
+    def reference(self, *, biased, slots, candidates, cache, picked, multiplier, soft_cap, **_):
+        """out and cache as the call leaves them."""
+        out = picked.clone()
+        out[:, -1] = _token_of(candidates, biased.shape[-1])
+        written = cache.clone()
+        has_slot = slots >= 0
+        for start in range(0, biased.shape[0], _CHUNK_REQS):
+            reqs = torch.arange(start, min(start + _CHUNK_REQS, biased.shape[0]), device=biased.device)
+            reqs = reqs[has_slot[reqs]]
+            written[slots[reqs]] = _transformed(biased[reqs], multiplier, soft_cap)
+        return {"out": out, "cache": written}
