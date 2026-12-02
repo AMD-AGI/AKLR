@@ -43,7 +43,7 @@ Scripts, inputs and collected outputs live under `<execution.work_dir>/<pool>/` 
 
 The worker gets the model only through `--env-file <execution.work_dir>/../secrets/model.env`, which the
 workflow's gate leaves there (mode 600, only `ANTHROPIC_*` variables); only the worker's workload gets
-it, never print it. SaFE stores a workload's environment, so whoever can read the workspace's workloads
+it. Never read or print it: its path is all a run needs. SaFE stores a workload's environment, so whoever can read the workspace's workloads
 can read that key: the provider-side limit named by `budget.model_hard_limit_ref` bounds it. No GitHub
 token, SaFE key or state ever goes into a workload.
 
@@ -59,7 +59,8 @@ campaign as a background job of its own, with its own clone of AKLR, its own `HO
 (`HIP_VISIBLE_DEVICES=<the campaign's gpu>`), and waits for them all. A campaign that fails writes
 `<campaign>.exit_code` and never stops the others; the script exits 0 once every campaign ended. Its script:
 
-1. Installs Claude Code at the version `execution.runtime_revision` records (the image has none).
+1. Installs Claude Code at the version `execution.runtime_revision` records (the image has none), and
+   checks that `claude -p "reply ok"` answers before anything else.
 2. Clones AKLR at the recorded main and Hyperloom at `execution.runtime_revision` from their public
    URLs, replaces the clone's `harness/scripts/forge_task` with this checkout's (carried in `$INPUT`,
    never fetched from main: the pack runs with the forge_task it was tested with; the validator does the
