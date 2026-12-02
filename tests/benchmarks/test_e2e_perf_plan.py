@@ -132,6 +132,13 @@ def test_kimi_k3_is_planned_on_the_stacks_aiter(tmp_path):
     assert "aiter" not in glm["recipe"]  # the image's own
 
 
+def test_muse_spark_is_planned_on_the_stacks_aiter(tmp_path):
+    """Muse's BF16 projections reach AKLR's kernels through aiter's provider, which the image's AITER lacks."""
+    run_plan(tmp_path, "--models", "musespark-fp4")
+    spec = read_json(tmp_path / "plan/models/musespark-fp4/targets/mi355x/frameworks/vllm/plan.json")
+    assert spec["recipe"]["aiter"] == "stack"
+
+
 def test_a_recipes_aiter_is_the_images_or_the_stacks(tmp_path):
     group = next(g for g in groups(load_config()) if g["model"]["id"] == "kimik3-fp4")
     recipe = read_json(recipe_path(group))
