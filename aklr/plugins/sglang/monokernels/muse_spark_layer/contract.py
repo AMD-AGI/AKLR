@@ -100,13 +100,15 @@ def _kv_cache(description: str) -> TensorSpec:
 
 
 def _next_kv_cache(description: str) -> TensorSpec:
+    # equal to what the reference's check expects: the rows the step leaves as they were, the rows it
+    # writes the launch's own next_k or next_v in fp8, which have their bound
     return TensorSpec(
         description=description,
         shape=("n_next_slots", "n_kv_heads", _HEAD_DIM),
         dtype=_FP8,
         distribution=_FINITE,
         mutable=True,
-        error_bounds=ToleranceBound(absolute_tolerance=2e-2, relative_tolerance=1 / 16),
+        error_bounds=ToleranceBound(absolute_tolerance=0.0, relative_tolerance=0.0),
     )
 
 

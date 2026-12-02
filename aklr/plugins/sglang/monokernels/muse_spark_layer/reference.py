@@ -155,16 +155,49 @@ def _rotate(x: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
     return _bf16(_bf16(x * cos) + _bf16(other * sin))
 
 
+def _written(cache: Tensor, rows: Tensor, values: Tensor) -> Tensor:
+    """``cache`` (fp8) with ``rows`` holding ``values`` in fp8, saturated at +-448, its other rows as they are."""
+    import torch
+
+    stored = values.float().clamp(-_FP8_MAX, _FP8_MAX).to(torch.float8_e4m3fn)
+    out = cache.clone()
+    out.view(torch.uint8)[rows] = stored.view(torch.uint8)
+    return out
+
+
 class MuseSparkLayerReference(DistOpReference):
     def reference(self, calls, rank):
         """The layer for ``rank``: next_input, next_k, next_v, then q, o_gate, residual,
-        next_k_cache and next_v_cache as the call leaves them. The dims come from the shapes:
-        the query heads of q, the KV heads of next_k_cache, the expert width of w2_scale (32 per
-        block)."""
+        next_k_cache and next_v_cache (fp8) as the call leaves them, and next_cache_rows, the
+        caches' rows the step writes, for the check. The dims come from the shapes: the query
+        heads of q, the KV heads of next_k_cache, the expert width of w2_scale (32 per block)."""
         args = calls[rank]
-        names = ("next_input", "next_k", "next_v", "q", "o_gate", "residual", "next_k_cache", "next_v_cache")
         dims = (args["q"].shape[1], args["next_k_cache"].shape[1], args["w2_scale"].shape[-1] * 32)
-        return dict(zip(names, _layer(calls, rank, *dims)))
+        next_input, k, v, q, o_gate, residual, rows = _layer(calls, rank, *dims)
+        return {
+            "next_input": next_input,
+            "next_k": k,
+            "next_v": v,
+            "q": q,
+            "o_gate": o_gate,
+            "residual": residual,
+            "next_k_cache": _written(args["next_k_cache"], rows, k),
+            "next_v_cache": _written(args["next_v_cache"], rows, v),
+            "next_cache_rows": rows,
+        }
+
+    def check(self, outputs, expected, schema):
+        """``OpReference.check``, but the next layer's caches against the launch's own next_k and
+        next_v: a row the step writes holds them in fp8, saturated at +-448, and every other row
+        what the cache held before the call, value for value. The caches are those rows' copies,
+        and the rows have their own bound: the same noise is neither judged twice nor, over a
+        cache's rows the step leaves, thinned out."""
+        rows = expected["next_cache_rows"]
+        own = {
+            cache: _written(expected[cache], rows, outputs[name])
+            for cache, name in (("next_k_cache", "next_k"), ("next_v_cache", "next_v"))
+        }
+        return super().check(outputs, {**expected, **own}, schema)
 
 
 def _layer(group_args, rank, n_heads, n_kv_heads, inter_dim):
@@ -176,7 +209,7 @@ def _layer(group_args, rank, n_heads, n_kv_heads, inter_dim):
     input and gated product in MXFP4, each expert output, it times its gain; the summed
     expert output; the unpooled row and it times post_ffn_weight; that normed; the next
     input; the next projection; q and k normed, q scaled; cos, sin and each RoPE product
-    and their sum; the caches' rows in fp8 at +-448.
+    and their sum. Returns the rows too, with the next layer's caches' rows they are written to.
     """
     import torch
 
@@ -223,8 +256,4 @@ def _layer(group_args, rank, n_heads, n_kv_heads, inter_dim):
     slots = args["slots"].long()
     if bool(args["next_sliding"]):
         slots = args["swa_map"].long()[slots]
-    k_cache = shared("next_k_cache", "float8_e4m3fn").clone()
-    v_cache = shared("next_v_cache", "float8_e4m3fn").clone()
-    k_cache[slots] = k.clamp(-_FP8_MAX, _FP8_MAX)
-    v_cache[slots] = v.clamp(-_FP8_MAX, _FP8_MAX)
-    return next_input, k, v, q, o_gate, residual, k_cache, v_cache
+    return next_input, k, v, q, o_gate, residual, slots
