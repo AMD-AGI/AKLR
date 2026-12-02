@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "48f723a8722bdd8d2ec69a97a55b658651274e51",
- "generated_at": "2026-12-02T07:39:08Z",
+ "commit": "b155b1d9b7deab1adf460d303d488c9612255994",
+ "generated_at": "2026-12-02T09:34:41Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -192843,99 +192843,6 @@
      "requires": {
       "triton": ">=3.8"
      },
-     "candidates": 1
-    }
-   ]
-  },
-  {
-   "contract_id": "muse_spark_layer@1.0",
-   "op_type": "muse_spark_layer",
-   "op_package": "aklr.plugins.sglang.monokernels.muse_spark_layer",
-   "baseline": "The layer's next_input, next_k and next_v, and the mutable inputs q, o_gate, residual, next_k_cache and next_v_cache as the launch leaves them",
-   "min_speedup": 1.05,
-   "kernels": 1,
-   "fixed": {
-    "n_slots": "*",
-    "n_next_slots": "*",
-    "n_map_slots": "*",
-    "max_blocks": "*",
-    "n_positions": "*",
-    "model_dim": "8192",
-    "n_heads": "16",
-    "n_kv_heads": "2",
-    "n_experts": "256",
-    "pooled_dim": "4096",
-    "inter_dim": "4096",
-    "q.dtype": "bfloat16",
-    "o_gate.dtype": "bfloat16",
-    "residual.dtype": "float32",
-    "k_cache.dtype": "float8_e4m3fn",
-    "v_cache.dtype": "float8_e4m3fn",
-    "page_table.dtype": "int32",
-    "context_lens.dtype": "int32",
-    "o_proj.dtype": "bfloat16",
-    "alpha.dtype": "float32",
-    "beta.dtype": "float32",
-    "pre_norm_weight.dtype": "bfloat16",
-    "router_hi.dtype": "bfloat16",
-    "router_lo.dtype": "bfloat16",
-    "router_bias.dtype": "float32",
-    "pooler.dtype": "bfloat16",
-    "pooled_norm_weight.dtype": "bfloat16",
-    "w13.dtype": "float4_e2m1",
-    "w13_scale.dtype": "float8_e8m0",
-    "w2.dtype": "float4_e2m1",
-    "w2_scale.dtype": "float8_e8m0",
-    "expert_norm_weight.dtype": "bfloat16",
-    "unpooler.dtype": "bfloat16",
-    "post_ffn_weight.dtype": "bfloat16",
-    "alpha2.dtype": "float32",
-    "beta2.dtype": "float32",
-    "next_norm_weight.dtype": "bfloat16",
-    "next_qkvg.dtype": "bfloat16",
-    "rotary.dtype": "float32",
-    "positions.dtype": "int64",
-    "slots.dtype": "int64",
-    "swa_map.dtype": "int64",
-    "next_k_cache.dtype": "float8_e4m3fn",
-    "next_v_cache.dtype": "float8_e4m3fn",
-    "next_input.dtype": "bfloat16",
-    "next_k.dtype": "bfloat16",
-    "next_v.dtype": "bfloat16",
-    "tp_size": "8"
-   },
-   "measured": null,
-   "group": "sglang.monokernels.muse_spark_layer",
-   "status": "not-measured",
-   "served": 0,
-   "geomean": null,
-   "points": [
-    {
-     "dims": {
-      "n_rows": "8",
-      "n_requests": "1"
-     },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
-     "candidates": 1
-    },
-    {
-     "dims": {
-      "n_rows": "16",
-      "n_requests": "2"
-     },
-     "reason": "not_measured",
-     "kernel": null,
-     "language": null,
-     "path": null,
-     "speedup": null,
-     "microseconds": null,
-     "requires": null,
      "candidates": 1
     }
    ]
