@@ -17,6 +17,7 @@ from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.models.muse_spark.moe_block import api
 from aklr.plugins.vllm.models.muse_spark.moe_block.contract import MUSE_SPARK_MOE_BLOCK
+from tests.op_case import OpCase
 
 DECLARED = {declared.callee: declared.route for declared in hook.routes()}
 SCOPE = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkMoE.forward"]
@@ -171,6 +172,25 @@ def test_the_contract_states_vllms_block():
     assert set(MUSE_SPARK_MOE_BLOCK.outputs) == {"out"}
     shared = {name for name, spec in MUSE_SPARK_MOE_BLOCK.inputs.items() if getattr(spec, "shared", False)}
     # what every rank holds alike; its experts and their mask are its own
+    assert shared == {
+        "x", "router_weight", "expert_bias", "pool_weight", "pre_norm_weight", "post_norm_weight", "up_weight"
+    }  # fmt: skip
+
+
+def test_the_ranks_draw_the_shared_inputs_alike():
+    """What every rank passes alike (the rows, the replicated weights) is drawn once for the group; a rank's
+    experts are its own draw (its mask too, which has one value at the small Point's single rank)."""
+    case = OpCase.of(MUSE_SPARK_MOE_BLOCK.contract_id)
+    first, second = case.inputs("numeric/0", rank=0), case.inputs("numeric/0", rank=1)
+    inputs = case.schema().model_dump(mode="json")["inputs"]
+    alike = {
+        name
+        for name in inputs
+        if torch.is_tensor(first.get(name))
+        and torch.equal(first[name].view(torch.uint8), second[name].view(torch.uint8))
+    }
+    shared = {name for name, declaration in inputs.items() if declaration.get("shared")}
+    assert shared <= alike and not alike & {"w1", "w1_scale", "w2", "w2_scale"}
     assert shared == {
         "x", "router_weight", "expert_bias", "pool_weight", "pre_norm_weight", "post_norm_weight", "up_weight"
     }  # fmt: skip
