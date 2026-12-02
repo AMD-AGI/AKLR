@@ -17,11 +17,12 @@ import pytest
 import torch
 
 from aklr.plugins.vllm import hook
-from aklr.plugins.vllm.layers.utils import api as utils_api
 from aklr.plugins.vllm.models.muse_spark import api
 
 CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 (LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+# AKLR's route on vLLM's skinny GEMM: what it replaced is vLLM's own, which the pooler's shard is handed to
+(SKINNY,) = (declared.route for declared in hook.routes() if declared.callee == "vllm._custom_ops.wvSplitKrc")
 
 # a small projection of the pooler's kind (fewer output columns than input; a shard vLLM's skinny GEMM takes: 16
 # rows of the weight, over 512 wide), sharded from 16 rows for these tests, and at 10 to 12 rows with the skinny GEMM
@@ -103,9 +104,7 @@ def ranks(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     vllms_own = lambda self, layer, x, bias=None: tp.own.append(x) or project(x, layer.weight, bias)  # noqa: E731
     vllms_skinny = lambda a, b, cu_count, bias=None: tp.skinny.append((b, cu_count)) or project(a, b, bias)  # noqa: E731
-    monkeypatch.setattr(
-        api, "original", lambda route: vllms_skinny if route is utils_api._wv_split_krc else vllms_own
-    )
+    monkeypatch.setattr(api, "original", lambda route: vllms_skinny if route is SKINNY else vllms_own)
     monkeypatch.setitem(api.SHARDED_ROWS, (OUT, IN), FIRST_ROWS)
     monkeypatch.setitem(api.SKINNY_ROWS, (OUT, IN), SKINNY_ROWS)
     return tp
