@@ -40,6 +40,8 @@ engine:
   model: ${{ vars.SHEPHERD_LLM_MODEL }}
   env:
     ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
+    # The gateway reads its key from this header; gh-aw's API proxy sends x-api-key unless told.
+    AWF_ANTHROPIC_AUTH_HEADER: Ocp-Apim-Subscription-Key
   # One agent at a time on the ledger. A queued run waits; a newer one replaces it, and loses nothing:
   # the gate has already frozen its request.
   concurrency:
