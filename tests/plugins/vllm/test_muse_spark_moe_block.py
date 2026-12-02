@@ -56,6 +56,7 @@ class Moe(SimpleNamespace):
 
     def _pool(self, hidden_states):
         self.ran.append("pool")
+        self.pooled.append(hidden_states)
         return torch.zeros(hidden_states.shape[0], POOLED, dtype=BF16)
 
 
@@ -94,6 +95,7 @@ def moe(**changes):
 
     layer = Moe(
         ran=[],
+        pooled=[],
         top_k=TOPK,
         is_sequence_parallel=False,
         _experts_take_expanded_input=True,
@@ -164,7 +166,7 @@ def op(monkeypatch):
 
 
 def rows(n=8):
-    return torch.zeros(n, HIDDEN, dtype=BF16)
+    return torch.ones(n, HIDDEN, dtype=BF16)
 
 
 def test_the_contract_states_vllms_block():
@@ -333,16 +335,61 @@ def test_the_first_call_allows_what_mxfp4_activations_allow(op, ours, served):
     assert (api.block(layer, rows()) is FallbackReason.INACCURATE) is not served
 
 
-def test_warm_up_rows_of_zeros_agree(op):
-    """Inside vLLM's graph capture context its all-reduce returns zeros, and a warm-up's rows may be zeros on both
-    sides: they agree; zeros against values do not."""
+def test_warm_up_rows_of_zeros_are_checked_on_rows_of_the_checks_own(op):
+    """A graph capture's warm-up hands rows of zeros, which every path maps to zeros: the check runs the op and
+    vLLM's path on rows of its own, none of them zeros, and the call returns the op's out for the call's rows."""
     layer = moe()
-    _vllm_out(layer, torch.zeros(8, HIDDEN))
+    zeros = torch.zeros(8, HIDDEN, dtype=BF16)
+    out = api.block(layer, zeros)
+    assert torch.equal(out, torch.ones(8, HIDDEN, dtype=BF16))
+    (first, _), (second, _) = op.calls
+    assert first[0] is zeros
+    own = second[0]
+    assert own.shape == zeros.shape and own.dtype == BF16 and bool(own.any(-1).all())
+    # the other operands are the call's, and vLLM's path ran on the same rows
+    assert all(a is b for a, b in zip(first[1:], second[1:]))
+    assert len(layer.pooled) == 1 and torch.equal(layer.pooled[0], own)
+    # checked once
+    api.block(layer, zeros)
+    assert len(op.calls) == 3 and len(layer.pooled) == 1
+
+
+def test_a_path_of_vllms_that_answers_zeros_for_rows_that_are_not_proves_nothing(op):
+    """A collective that only mimics its work answers zeros: zeros against zeros is no check, and the rows stay
+    with vLLM."""
+    layer, theirs = moe(), torch.zeros(8, HIDDEN)
+    _vllm_out(layer, theirs)
     op.out = torch.zeros(8, HIDDEN)
-    assert api.block(layer, rows()) is op.out
-    api.forget()
-    op.out = torch.ones(8, HIDDEN)
-    assert api.block(layer, rows()) is not op.out
+    assert api.block(layer, rows()) is theirs
+    assert api.block(layer, rows()) is FallbackReason.INACCURATE
+
+
+def test_vllms_all_reduce_reduces_for_the_check(op, monkeypatch):
+    """Inside a graph capture's warm-up vLLM's custom all-reduce answers zeros in place of the sum: its capturing
+    flag is down while the check calls vLLM's path, and up again after it."""
+    flag = "_IS_CAPTURING"
+    reducer = SimpleNamespace(**{flag: True})
+    tp = SimpleNamespace(
+        rank_in_group=0,
+        world_size=TP,
+        cpu_group=None,
+        device_communicator=SimpleNamespace(aiter_ar_comm=SimpleNamespace(_impl=reducer), ca_comm=None),
+    )
+    monkeypatch.setattr(sys.modules["vllm.distributed"], "get_tp_group", lambda: tp)
+    layer, flags = moe(), []
+    experts = layer.experts
+
+    def watched(hidden_states, router_logits):
+        flags.append(vars(reducer)[flag])
+        return experts(hidden_states=hidden_states, router_logits=router_logits)
+
+    watched.routed_experts, watched.routed_scaling_factor = (
+        experts.routed_experts,
+        experts.routed_scaling_factor,
+    )
+    layer.experts = watched
+    api.block(layer, rows())
+    assert flags == [False] and vars(reducer)[flag] is True
 
 
 def test_the_scope_asks_the_block_first(op, monkeypatch):
