@@ -89,6 +89,32 @@ models:
                 model-prefix: dsv41flash
                 framework: vllm
                 runner_pattern: mi355x
+  dsv4pro-fp4:
+    enabled: true
+    display_name: DeepSeek-V4-Pro
+    family: DeepSeek
+    precision: fp4
+    weights:
+      repo: deepseek-ai/DeepSeek-V4-Pro-0813
+      revision: 72e1d3230f6c080a530b0a1d46f8eb4602340597
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        runner_label: conductor-mi355x
+        frameworks:
+          sglang:
+            # Both modes on stack.json's AITER: AKLR serves DeepSeek-V4-Pro's fp8 GEMMs through its aiter.plugin.
+            aiter: stack
+            recipe_source:
+              # InferenceX has retired its DeepSeek-V4-Pro lanes: the cookbook's MI355X Pro Official low-latency
+              # command (TP8, DSpark), at the concurrency, admission, parsers and DSpark block size of InferenceX's
+              # last MI355X SGLang AgentX lane for it (1f87891d, override_tp8_c16).
+              kind: cookbook
+              framework: sglang
+              url: https://docs.sglang.io/cookbook/autoregressive/DeepSeek/DeepSeek-V4
   musespark-fp4:
     enabled: true
     display_name: Muse Spark Open MXFP4

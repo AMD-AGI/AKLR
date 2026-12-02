@@ -84,6 +84,20 @@ models:
           gpu_arch: gfx950
           gpu_count: 8
         frameworks: [sglang]
+  dsv4pro-fp4:
+    display_name: DeepSeek-V4-Pro
+    family: DeepSeek
+    weights:
+      repo: deepseek-ai/DeepSeek-V4-Pro-0813
+      revision: 72e1d3230f6c080a530b0a1d46f8eb4602340597
+    concurrency: [1, 16]
+    targets:
+      mi355x:
+        hardware:
+          gpu_name_pattern: '\bMI355X\b'
+          gpu_arch: gfx950
+          gpu_count: 8
+        frameworks: [sglang]
   kimik3-fp4:
     display_name: Kimi-K3 MXFP4
     family: Kimi
