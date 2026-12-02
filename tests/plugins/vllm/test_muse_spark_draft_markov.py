@@ -243,7 +243,9 @@ def test_where_an_op_declines_at_the_first_call_no_rank_launches_and_vllms_loop_
     ops.reason, ranks.vllms = FallbackReason.NOT_MEASURED, torch.ones(REQS, ROUNDS, dtype=torch.int64)
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
     assert ops.rounds == [] and ranks.gathered == [] and ranks.own == [REQS]
-    assert isinstance(SAMPLE_SEQUENTIAL(spec, REQS, hidden()), FallbackReason)
+    # the request count stays vLLM's, for the reason the dispatcher gave
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.NOT_MEASURED
+    assert ops.rounds == [] and ranks.own == [REQS]
 
 
 def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
