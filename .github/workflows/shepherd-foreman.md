@@ -121,7 +121,8 @@ jobs:
           mkdir -p "$bin" && export PATH="$venv/bin:$bin:$PATH"
           command -v jq > /dev/null ||
             { curl -fsSL -o "$bin/jq" https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64 && chmod +x "$bin/jq"; }
-          command -v gh > /dev/null ||
+          # Another program may be called gh (this host's /usr/bin/gh is not GitHub's).
+          gh --version 2> /dev/null | grep -q '^gh version' ||
             curl -fsSL https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_linux_amd64.tar.gz |
               tar -xz -C "$bin" --strip-components=2 gh_2.63.2_linux_amd64/bin/gh
           # The helpers run `python3 -I`, which skips the user site: PyYAML goes to a venv first on PATH.
