@@ -103,6 +103,38 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # a boundary of Muse Spark's DSpark draft backbone shrunk: three rows of 32, after the attention (a post-norm
+    # without a weight) and after the feed-forward (its weight scales the branch)
+    PointSpec(
+        contract_id="muse_spark_draft_boundary@1.0",
+        axes={"n_rows": 3, "width": 32},
+        dtypes={
+            "branch": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "pre_weight": "bfloat16",
+            "post_weight": None,
+            "out": "bfloat16",
+        },
+        attrs={"has_post_weight": False},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="muse_spark_draft_boundary@1.0",
+        axes={"n_rows": 3, "width": 32},
+        dtypes={
+            "branch": "bfloat16",
+            "stream": "float32",
+            "alpha": "float32",
+            "beta": "float32",
+            "pre_weight": "bfloat16",
+            "post_weight": "bfloat16",
+            "out": "bfloat16",
+        },
+        attrs={"has_post_weight": True},
+        layout_variant_name="row_major",
+    ),
     # the finish of the Markov rounds of Muse Spark's DSpark draft shrunk: three requests of three rounds on a
     # vocabulary of 64, two ranks' bests
     PointSpec(
