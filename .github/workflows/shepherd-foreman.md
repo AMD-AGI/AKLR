@@ -4,8 +4,8 @@ description: >-
   The shepherd foreman (harness/automations/shepherd): works on the kernel optimization requests frozen
   from `shepherd` issues, one pass per run, on the GPU runner.
 
-# issues and schedule events run the default branch's copy of this workflow. Who counts is the team in
-# harness/automations/shepherd/policy.yaml, checked by the gate job; `roles` only keeps outsiders' events
+# issues and schedule events run the default branch's copy of this workflow. Who counts is the logins in the
+# repository variable SHEPHERD_MEMBERS, checked by the gate job; `roles` only keeps outsiders' events
 # from starting a run at all.
 on:
   issues:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       issue:
-        description: An issue a team member wrote, taken as if labeled shepherd now; empty runs a plain pass.
+        description: An issue a member wrote, taken as if labeled shepherd now; empty runs a plain pass.
         type: string
       init:
         description: Create the state directory on the runner (once per host).
@@ -94,7 +94,7 @@ jobs:
       SCRIPTS: harness/automations/shepherd/skills/optimize-and-deliver-kernels/scripts
       POLICY: harness/automations/shepherd/policy.yaml
     steps:
-      # Reads the team's members and comments on issues; the job token has neither permission.
+      # Comments on issues as the shepherd's App.
       - id: app
         uses: actions/create-github-app-token@v2
         with:
@@ -102,7 +102,6 @@ jobs:
           private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
-          permission-members: read
           permission-issues: write
       - uses: actions/checkout@v4
         with:
@@ -120,17 +119,15 @@ jobs:
           # The helpers run `python3 -I`, which skips the user site: PyYAML goes to a venv first on PATH.
           python3 -I -c 'import yaml' 2> /dev/null || { python3 -m venv "$venv" && "$venv/bin/pip" install -q pyyaml; }
           { echo "$venv/bin"; echo "$bin"; } >> "$GITHUB_PATH"
-      - name: Read the team
-        # No members read, for any reason, is nobody allowed.
+      - name: Read the members
+        # Logins separated by commas or spaces. An empty variable is nobody allowed.
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          MEMBERS: ${{ vars.SHEPHERD_MEMBERS }}
         run: |
-          team=$(python3 -I -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["access"]["team"])' "$POLICY")
-          gh api "orgs/${team%%/*}/teams/${team##*/}/members" --paginate --jq '.[].login' |
-            jq -R . | jq -s . > "$RUNNER_TEMP/members.json"
+          jq -n --arg members "$MEMBERS" '[$members | splits("[, \n]+") | select(. != "")]' > "$RUNNER_TEMP/members.json"
           jq -e 'length > 0' "$RUNNER_TEMP/members.json" > /dev/null ||
-            { echo "::error::no member of $team could be read"; exit 1; }
-      - name: Hold whoever started this run to the team
+            { echo '::error::the variable SHEPHERD_MEMBERS names nobody'; exit 1; }
+      - name: Hold whoever started this run to the members
         # A scheduled run's first attempt is nobody's; a re-run, a dispatch and an issue event are someone's.
         id: actor
         env:
@@ -142,7 +139,7 @@ jobs:
           elif jq -e --arg actor "$GITHUB_TRIGGERING_ACTOR" 'index($actor)' "$RUNNER_TEMP/members.json" > /dev/null; then
             echo ok=true >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::$GITHUB_TRIGGERING_ACTOR is not in the team: nothing is read"
+            echo "::notice::$GITHUB_TRIGGERING_ACTOR is not a member: nothing is read"
           fi
       - name: Create the state directory
         if: steps.actor.outputs.ok == 'true' && inputs.init
@@ -175,7 +172,7 @@ jobs:
           code=0
           python3 -I "$SCRIPTS/request.py" "$ACTION" --config "$POLICY" --event "$EVENT" \
             --members "$RUNNER_TEMP/members.json" || code=$?
-          # 3: who caused the event or wrote the issue is not in the team. Nothing changed, nothing runs.
+          # 3: who caused the event or wrote the issue is not a member. Nothing changed, nothing runs.
           [[ $code == 0 ]] && echo ok=true >> "$GITHUB_OUTPUT"
           [[ $code == 0 || $code == 3 ]]
       - name: Leave the campaigns their model access

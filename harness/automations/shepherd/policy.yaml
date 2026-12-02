@@ -1,12 +1,11 @@
-# What shepherd may do in this repository: who may ask, where it runs, and its caps. Issue requests choose
+# What shepherd may do in this repository: where it runs, and its caps. Who may ask is the repository
+# variable SHEPHERD_MEMBERS. Issue requests choose
 # what is optimized within it and change nothing here; a change to this file is reviewed by its code owners.
 # Never write host names, usernames or credentials; credentials stay in the repository's secrets.
 
 mode: observe  # run: observe, optimize and open draft PRs; observe: inspect only; drain: finish existing work
 repository: AMD-AGI/AKLR
 base_branch: main
-access:
-  team: AMD-AGI/aklr-admins  # Only its members' labels, issues and closes are read; everyone else's are ignored.
 execution:
   state_dir: /var/tmp/shepherd/state  # On the runner's local disk, surviving reboots (not NFS or /tmp); the workflow mounts /var/tmp/shepherd.
   cluster: local  # `local`: the runner's own GPUs, without remote-gpu; or a remote-gpu cluster name.

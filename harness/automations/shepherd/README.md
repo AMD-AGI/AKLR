@@ -1,7 +1,7 @@
 # shepherd
 
-shepherd optimizes AKLR kernels unattended, on what its users ask for in GitHub issues. A member of the
-team in [`policy.yaml`](./policy.yaml) writes an issue that says what to optimize, in their own words
+shepherd optimizes AKLR kernels unattended, on what its users ask for in GitHub issues. A member
+(a login in the repository variable `SHEPHERD_MEMBERS`) writes an issue that says what to optimize, in their own words
 ("make Kimi-K3's GEMMs 20% faster", "write kernels for the fused MoE schemas that have none, and keep
 going"), and labels it `shepherd`. From then on every run of the workflow works on that request:
 it observes GitHub and the GPU jobs, advances each KernelForge campaign as far as confirmed results
@@ -26,7 +26,7 @@ They are not slash skills, and they reuse the optimization, GPU, validation, PR 
 
 A run of the workflow has two parts:
 
-1. **gate**, a plain job on the GPU runner, with no model. It reads the team's members, freezes the
+1. **gate**, a plain job on the GPU runner, with no model. It reads the members, freezes the
    request of a labeled issue or stops the request of a closed one
    ([requests](./skills/optimize-and-deliver-kernels/references/requests.md)), rewrites the requests'
    progress comments, and asks the ledger whether a run is due
@@ -40,7 +40,7 @@ disk says where each one stands. The schedule brings the next run.
 
 ## Who can ask, and what
 
-- Only members of `access.team` count. The issue must be written by a member, labeled `shepherd` by a
+- Only the logins in the repository variable `SHEPHERD_MEMBERS` count (a repository admin edits it). The issue must be written by a member, labeled `shepherd` by a
   member and closed by a member; a manual dispatch must be a member's. Anyone else's label, edit, close
   or comment is ignored.
 - The request is the issue's text as it read when the member labeled it. Editing the issue changes
@@ -57,10 +57,10 @@ disk says where each one stands. The schedule brings the next run.
 2. Give the repository what the workflow reads: the `aklr-gpu` self-hosted runner with Docker and
    `/var/tmp/shepherd` on local disk; the secrets `ANTHROPIC_API_KEY` (the model gateway's key) and
    `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
-   on the repository: it reads the organization's members, and writes issues, pull requests and
-   contents); the variables `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED`
-   (`true` starts the schedule).
-3. A team member dispatches the workflow once with `init` to create the state directory.
+   on the repository: it writes issues, pull requests and contents); the variables `SHEPHERD_MEMBERS`
+   (the logins that may ask, separated by commas), `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and
+   `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the schedule).
+3. A member dispatches the workflow once with `init` to create the state directory.
 4. Label an issue and read the run: in `observe` it lists candidates and writes a report, and changes
    nothing. Then switch to `mode: run` on probation (one campaign's budget, `max_parallel_campaigns: 1`,
    `max_open_prs: 1`) until a real campaign reaches a draft PR, and raise the caps after.

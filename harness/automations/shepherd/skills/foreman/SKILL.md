@@ -6,7 +6,8 @@ disable-model-invocation: true
 
 # Shepherd foreman
 
-A team member writes an issue that says what to optimize, in their own words, and labels it `shepherd`.
+A member (a login in the repository variable `SHEPHERD_MEMBERS`) writes an issue that says what to
+optimize, in their own words, and labels it `shepherd`.
 That issue is a standing request: until a member closes it, every run of the workflow works on it. You
 are one such run. The workflow's gate has already frozen or stopped the requests and checked that a run
 is due; you read the requests, decide what they select, and then do the pass of
@@ -56,7 +57,7 @@ the current ones, check, read-only:
 
 Write what passed, what failed and the time to `readiness.md`. A failed or missing check blocks only the
 actions that need it; say so in the report as `NEEDS OWNER:`. A missing state directory is not yours to
-create: a team member dispatches the workflow once with `init`.
+create: a member dispatches the workflow once with `init`.
 
 ## Read the requests
 
