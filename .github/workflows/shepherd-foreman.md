@@ -49,6 +49,14 @@ engine:
 # .agents/skills links here; gh-aw's activation job snapshots .agents from a sparse checkout, which must hold the target.
 ambient-folders: [harness]
 
+# gh-aw's own steps call GitHub's gh, which the gate installed for the runner user; this host's /usr/bin/gh is
+# another program.
+pre-steps:
+  - name: Put GitHub's gh first on PATH
+    run: |
+      "$HOME/.local/bin/gh" --version | grep -q '^gh version'
+      echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
 permissions:
   contents: read
   issues: read
@@ -78,6 +86,12 @@ safe-outputs:
   github-app:
     app-id: ${{ vars.SHEPHERD_APP_ID }}
     private-key: ${{ secrets.SHEPHERD_APP_PRIVATE_KEY }}
+  # The detection calls the model too, which only this runner reaches.
+  threat-detection:
+    runs-on: aklr-claude
+    steps:
+      - name: Put GitHub's gh first on PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
   create-pull-request:
     draft: true
     max: 8
