@@ -82,6 +82,7 @@ Muse Spark (`muse_spark_layer/`), on SGLang 1.0.0 (`lmsysorg/sglang:v1.0.0-rocm1
 
 - Runs: DFlash's verify steps (8 draft tokens a request) of one or two requests, TP8 with EP8, the aiter backend, an E4M3 cache of 16 keys a page. Each layer with MXFP4 experts that has a layer after it is one launch; the first and last layers (bf16 experts), prefill, the draft model and every other step run SGLang's code.
 - The kernel has no measurement yet, so AKLR serves it only with `AKLR_MIN_SPEEDUP=0`; without it start-up stops and says so.
+- Its baseline is sgl-amd-mono's whole-layer launch: the image's own copy when it has Muse Spark, else the copy vendored in `monokernels/muse_spark/` (`monokernels/VENDORED.md`), which no spec serves.
 - Each rank keeps its TP rows of every expert, about 0.85 GB a covered layer (51 GB a rank over the 60), taken at the first verify step from the memory outside `--mem-fraction-static`.
 
 Rules:

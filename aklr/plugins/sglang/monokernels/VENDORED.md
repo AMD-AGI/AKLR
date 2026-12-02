@@ -7,6 +7,14 @@ and the gfx950 K1 / K2 / K2i launches with their host runner) are sgl-amd-mono's
 (the glue of sgl-amd-mono#95); each file names its origin in its header. Its tests, its other models and
 the runtime modules DeepSeek-V4.1 does not import (`common/code_addr.py`, `common/rocm_codegen.py`) are not copied.
 
+`muse_spark/` is sgl-amd-mono's Muse Spark whole-layer launch at the same commit, for one use: it is
+`muse_spark_layer`'s baseline (`muse_spark_layer/baseline.py`) on an image whose own sgl-amd-mono is from before
+its Muse Spark, as the `v0.5.23-rocm10-mi35x` image's is; an image whose copy has Muse Spark is timed against its
+own. No spec serves it: AKLR's Muse Spark spec runs AKLR's layer op. Copied: the modules the launch imports
+(`__init__.py`, `weights.py`, and of `gfx950/` `compat.py`, `config.py`, `device.py`, `layout.py`, `layer.py`,
+`build_k2.py`, `build_k3.py` and `stages/`); not its spec, draft, host runner and quantizers. The one change is
+the package path in the imports.
+
 SGLang's `v0.5.23-rocm10-mi35x` image ships sgl-amd-mono at `05e0bb0` (2026-10-23). Since then its main gained,
 for DeepSeek-V4.1: the token-parallel K1 / K2 and the MoE down pipeline, the index query and the DSpark
 captures inside K1, Engram staging, preshuffled MXFP8 attention weights, and sgl-amd-mono#95's glue
@@ -22,8 +30,8 @@ build, or whose first eager call disagrees with SGLang's, keeps SGLang's code an
 (`DSV4.1 glue <piece>: ...`); `SGLANG_AMD_MONO_DSV41_GLUE=0` keeps all of SGLang's, and each piece has a
 switch of its own (the module's `ENV`).
 
-The files are kept as upstream formats them (ruff skips both directories, `pyproject.toml`), so
-`diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41} .` shows AKLR's changes, each marked `aklr:`:
+The files are kept as upstream formats them (ruff skips the three directories, `pyproject.toml`), so
+`diff -r <sgl-amd-mono>/sgl_amd_mono/{common,deepseek_v41,muse_spark} .` shows AKLR's changes, each marked `aklr:`:
 
 | file | change |
 |---|---|

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import functools
+import importlib
 import importlib.util
 import struct
 from pathlib import Path
@@ -14,6 +15,24 @@ __all__ = ["MuseSparkLayerBaseline"]
 
 _LAYER = 0  # the mailbox tags' layer slot: one slot serves every call, the epoch tells them apart
 _DEADLINE_S = 20.0  # every in-kernel wait's deadline
+_VENDORED = "aklr.plugins.sglang.monokernels"  # sgl-amd-mono's common and muse_spark (VENDORED.md)
+
+
+@functools.cache
+def _mono_package() -> str:
+    """The package whose Muse Spark launch is the baseline: the image's sgl-amd-mono when it has
+    Muse Spark, else AKLR's vendored copy of it (SGLang's v0.5.23 image ships sgl-amd-mono from
+    before its Muse Spark). The package's files tell: sgl-amd-mono's version is 0.1.0.dev0 with
+    and without Muse Spark."""
+    spec = importlib.util.find_spec("sgl_amd_mono")
+    roots = () if spec is None else spec.submodule_search_locations or ()
+    if any((Path(root) / "muse_spark" / "gfx950" / "layer.py").is_file() for root in roots):
+        return "sgl_amd_mono"
+    return _VENDORED
+
+
+def _mono(module: str):
+    return importlib.import_module(f"{_mono_package()}.{module}")
 
 
 @functools.cache
@@ -42,12 +61,13 @@ def _group_state(device):
     import mori.shmem as ms
     import torch
     from mori.shmem import mori_shmem_create_tensor
-    from sgl_amd_mono.common import guard
-    from sgl_amd_mono.common.plan import BLOCKS
-    from sgl_amd_mono.muse_spark.gfx950.config import HIDDEN, MAX_TOKENS, MOE_HIDDEN, Q_K, TOP_K
-    from sgl_amd_mono.muse_spark.gfx950.layout import k1_scratch_layout, kattn_scratch_layout, scratch_bytes
-    from sgl_amd_mono.muse_spark.gfx950.stages.ffn import k3_scratch_layout
-    from sgl_amd_mono.muse_spark.gfx950.stages.post_attn import k2_scratch_layout, sym_bytes
+
+    guard, config = _mono("common.guard"), _mono("muse_spark.gfx950.config")
+    layout, ffn = _mono("muse_spark.gfx950.layout"), _mono("muse_spark.gfx950.stages.ffn")
+    post_attn = _mono("muse_spark.gfx950.stages.post_attn")
+    BLOCKS = _mono("common.plan").BLOCKS
+    MAX_TOKENS, MOE_HIDDEN, Q_K, TOP_K = config.MAX_TOKENS, config.MOE_HIDDEN, config.Q_K, config.TOP_K
+    scratch_bytes, kattn_scratch_layout = layout.scratch_bytes, layout.kattn_scratch_layout
 
     rank, npes = ms.shmem_mype(), ms.shmem_npes()
     epoch = torch.zeros(guard.GUARD_WORDS + BLOCKS, dtype=torch.int32, device=device)
@@ -59,7 +79,7 @@ def _group_state(device):
     def zeros(n_bytes):
         return torch.zeros(n_bytes, dtype=torch.uint8, device=device)
 
-    peers = mori_shmem_create_tensor((sym_bytes(npes) + guard.FLAG_BYTES,), torch.uint8)
+    peers = mori_shmem_create_tensor((post_attn.sym_bytes(npes) + guard.FLAG_BYTES,), torch.uint8)
     peers.zero_()
     table = torch.tensor(
         [ms.shmem_ptr_p2p(peers.data_ptr(), rank, pe) for pe in range(npes)], dtype=torch.int64, device=device
@@ -71,10 +91,10 @@ def _group_state(device):
         "rank": rank,
         "npes": npes,
         "epoch": epoch,
-        "k1": zeros(scratch_bytes(k1_scratch_layout())),
+        "k1": zeros(scratch_bytes(layout.k1_scratch_layout())),
         "attn": zeros(max(scratch_bytes(kattn_scratch_layout(MAX_TOKENS, q)) for q in (1, 8))),
-        "k2": zeros(scratch_bytes(k2_scratch_layout())),
-        "k3": zeros(scratch_bytes(k3_scratch_layout())),
+        "k2": zeros(scratch_bytes(post_attn.k2_scratch_layout())),
+        "k3": zeros(scratch_bytes(ffn.k3_scratch_layout())),
         "peers": peers,
         "table": table,
         # the launch's intermediate rows: attention output, picks and their scores, the
@@ -83,19 +103,24 @@ def _group_state(device):
         "ids": torch.empty(MAX_TOKENS, TOP_K, dtype=torch.int32, device=device),
         "scores": torch.empty(MAX_TOKENS, TOP_K, dtype=torch.float32, device=device),
         "xin": torch.empty(MAX_TOKENS, MOE_HIDDEN, dtype=bf16, device=device),
-        "hidden": HIDDEN,
+        "hidden": config.HIDDEN,
         "pooled": MOE_HIDDEN,
     }
 
 
 @functools.cache
-def _launch(rows: int, npes: int):
+def _launch(rows: int, npes: int, sliding: bool):
     """sgl-amd-mono's whole-layer launch as its runner builds it by default: TP experts,
     the pre-quantized expert input, the dynamic gate-up queue, and the pooler sharded by
-    rows up to 16 rows."""
-    from sgl_amd_mono.muse_spark.gfx950.layer import LayerBuild, build_layer
-
-    key = LayerBuild(
+    rows up to 16 rows, and, where the copy has them, the layer kind's own build up to 7
+    requests (a sliding layer's or a full one's). Not the runner's code prefetch, whose table
+    of the next layer's kernel the runner fills, nor its head-major KV pools: the op's are
+    row-major."""
+    layer = _mono("muse_spark.gfx950.layer")
+    kind = {}
+    if "kind" in layer.LayerBuild.__struct_fields__ and rows // 8 <= 7:
+        kind = {"kind": "sliding" if sliding else "full"}
+    key = layer.LayerBuild(
         tokens=rows,
         q_len=8,
         npes=npes,
@@ -104,8 +129,9 @@ def _launch(rows: int, npes: int):
         xq_pre=True,
         ug_dyn=True,
         pshard=npes == 8 and rows <= 16,
+        **kind,
     )
-    return build_layer(key), key.pshard
+    return layer.build_layer(key), key.pshard
 
 
 def muse_spark_layer_baseline(
@@ -153,12 +179,12 @@ def muse_spark_layer_baseline(
 ):
     """sgl-amd-mono's Muse Spark whole-layer launch, which SGLang's ROCm images install as
     their monokernel plugin, on every rank of the group: its attention, K2, K3 and the next
-    layer's K1 in one launch. The image's own copy is the one timed; an image without it, or
-    whose copy has no Muse Spark, has no baseline (``MuseSparkLayerBaseline.unavailable``)."""
+    layer's K1 in one launch. The image's own copy is the one timed; where the image has none,
+    or one from before its Muse Spark, AKLR's vendored copy is (``_mono_package``)."""
     import torch
 
     _aiter_kernel_signature()
-    from sgl_amd_mono.muse_spark.gfx950 import config
+    config = _mono("muse_spark.gfx950.config")
 
     # the launch is built for Muse Spark's shapes at TP8 alone
     muse = (residual.shape[1], q.shape[1], k_cache.shape[1], w13.shape[0], pooler.shape[0], w2.shape[2] * 2)
@@ -180,7 +206,7 @@ def muse_spark_layer_baseline(
     if s["npes"] != tp_size:
         raise NotImplementedError(f"mori's group has {s['npes']} ranks, the call's tp_size is {tp_size}")
     rows = q.shape[0]
-    launch, pshard = _launch(rows, tp_size)
+    launch, pshard = _launch(rows, tp_size, bool(sliding_window))
     if next_input is None:
         next_input = torch.empty_like(residual, dtype=torch.bfloat16)
     if next_k is None:
@@ -215,16 +241,6 @@ def muse_spark_layer_baseline(
 
 
 class MuseSparkLayerBaseline(DistOpBaseline):
-    def unavailable(self):
-        """sgl-amd-mono's version is the same with and without Muse Spark: the package's files tell."""
-        spec = importlib.util.find_spec("sgl_amd_mono")
-        if spec is None:
-            return "sgl-amd-mono is not installed"
-        roots = spec.submodule_search_locations or ()
-        if not any((Path(root) / "muse_spark" / "gfx950").is_dir() for root in roots):
-            return "the installed sgl-amd-mono has no Muse Spark (sgl_amd_mono.muse_spark.gfx950)"
-        return None
-
     def setup(self):
         """mori's symmetric heap over the group: the kernels' and the baseline's peer buffers
         (the partial rows and flags each rank pushes to the others) live there."""
