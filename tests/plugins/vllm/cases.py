@@ -103,6 +103,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),
+    # the Markov rounds of Muse Spark's DSpark draft shrunk: three requests of three rounds
+    PointSpec(
+        contract_id="muse_spark_draft_markov@1.0",
+        axes={"n_reqs": 3, "n_slots": 8, "n_rounds": 3, "vocab": 64, "rank": 16},
+        dtypes={
+            "logits": "bfloat16",
+            "embed_weight": "bfloat16",
+            "proj_weight": "bfloat16",
+            "prev": "int32",
+            "slots": "int64",
+            "positions": "int64",
+            "temperature": "float32",
+            "seeds": "int64",
+            "cache": "float32",
+            "out": "int64",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # Muse Spark's MoE experts shrunk: half the routed experts on the rank, as vLLM holds
     # them for aiter
     PointSpec(
