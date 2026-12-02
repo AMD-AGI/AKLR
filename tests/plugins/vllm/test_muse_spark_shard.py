@@ -29,6 +29,8 @@ CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
 TP, OUT, IN, FIRST_ROWS = 8, 128, 1024, 16
 SKINNY_ROWS = range(10, 13)
 CU_COUNT = 256
+# and one of the unpooler's kind (more output columns than input), sharded from 16 to 24 rows for these tests
+UNPOOLED, POOLED, LAST_ROWS = 256, 64, 24
 SHARD = OUT // TP
 BF16 = torch.bfloat16
 WEIGHTS = []
@@ -40,15 +42,19 @@ def project(a, b, bias=None):
     return (a.reshape(-1, a.shape[-1])[:, :1].float() * b[:, 0].float()[None, :]).to(a.dtype)
 
 
-def pooler(dtype=BF16):
-    """A pooler of its own: row j of the weight holds (j + 1) / 128, so a column tells which row made it."""
-    column = torch.arange(1, OUT + 1, dtype=torch.float32)[:, None] / OUT
-    WEIGHTS.append(column.expand(OUT, IN).to(dtype).contiguous())
+def pooler(dtype=BF16, out=OUT, width=IN):
+    """A pooler of its own: row j of the weight holds (j + 1) / out, so a column tells which row made it."""
+    column = torch.arange(1, out + 1, dtype=torch.float32)[:, None] / out
+    WEIGHTS.append(column.expand(out, width).to(dtype).contiguous())
     return SimpleNamespace(weight=WEIGHTS[-1])
 
 
-def rows(n, dtype=BF16):
-    return (torch.arange(1, n + 1, dtype=torch.float32)[:, None] / n).expand(n, IN).to(dtype).contiguous()
+def unpooler():
+    return pooler(out=UNPOOLED, width=POOLED)
+
+
+def rows(n, dtype=BF16, width=IN):
+    return (torch.arange(1, n + 1, dtype=torch.float32)[:, None] / n).expand(n, width).to(dtype).contiguous()
 
 
 @pytest.fixture
@@ -57,7 +63,7 @@ def ranks(monkeypatch):
     hands back the other ranks' columns (``others``: the whole projection, which a test sets) around the shard it
     was given, and keeps that shard by rank (``shards``). No graph is being captured. aiter's GEMM and vLLM's own
     projection are ``project``; ``gemms`` keeps the weight each aiter call was handed, ``own`` the rows of vLLM's
-    calls. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project`` too: ``skinny`` keeps the weight
+    calls and ``own_weights`` their weights. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project`` too: ``skinny`` keeps the weight
     and the compute units of each call,
     ``fits`` is what vLLM's dispatch says of a shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch."""
     tp = SimpleNamespace(
@@ -67,6 +73,7 @@ def ranks(monkeypatch):
         shards={},
         gemms=[],
         own=[],
+        own_weights=[],
         others=None,
         skinny=[],
         asked=[],
@@ -102,11 +109,17 @@ def ranks(monkeypatch):
     monkeypatch.setitem(sys.modules, "aiter", aiter)
     monkeypatch.setitem(sys.modules, "aiter.tuned_gemm", tuned_gemm)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    vllms_own = lambda self, layer, x, bias=None: tp.own.append(x) or project(x, layer.weight, bias)  # noqa: E731
+
+    def vllms_own(self, layer, x, bias=None):
+        tp.own.append(x), tp.own_weights.append(layer.weight)
+        return project(x, layer.weight, bias)
+
     vllms_skinny = lambda a, b, cu_count, bias=None: tp.skinny.append((b, cu_count)) or project(a, b, bias)  # noqa: E731
     monkeypatch.setattr(api, "original", lambda route: vllms_skinny if route is SKINNY else vllms_own)
     monkeypatch.setitem(api.SHARDED_ROWS, (OUT, IN), FIRST_ROWS)
     monkeypatch.setitem(api.SKINNY_ROWS, (OUT, IN), SKINNY_ROWS)
+    monkeypatch.setitem(api.SHARDED_ROWS, (UNPOOLED, POOLED), FIRST_ROWS)
+    monkeypatch.setitem(api.LAST_ROWS, (UNPOOLED, POOLED), LAST_ROWS)
     return tp
 
 
@@ -189,6 +202,35 @@ def test_the_switch_keeps_the_skinny_row_counts_on_the_whole_weight_too(ranks, m
     layer, x = pooler(), rows(SKINNY_ROWS[0])
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards and not ranks.skinny
+
+
+def test_the_unpooler_of_tp8_is_sharded_from_192_to_416_rows():
+    """Measured on MI355X x8 at 20 captured row counts from 128 to 512: from 192 to 416 rows the unpooler's 1024
+    columns a rank through vLLM's own projection and the all-gather take 6 to 13% less than the whole unpooler as
+    AKLR serves it (384 rows, c48's decode step: 32.7 us against 37.7); at 128, 160 and from 432 rows under 5%."""
+    assert (api.SHARDED_ROWS[8192, 4096], api.LAST_ROWS[8192, 4096]) == (192, 416)
+
+
+@pytest.mark.parametrize("n", [FIRST_ROWS, LAST_ROWS])
+def test_in_its_row_window_the_unpooler_is_each_ranks_eighth_through_vllms_own_projection(ranks, n):
+    """aiter's tuned GEMM for the unpooler's shard is its split-K kernel at most row counts; vLLM's own is exact."""
+    layer, x = unpooler(), rows(n, width=POOLED)
+    ranks.others = project(x, layer.weight)
+    shard = UNPOOLED // TP
+    for rank in range(TP):
+        ranks.rank_in_group = rank
+        ranks.own_weights.clear()
+        assert torch.equal(LINEAR(None, layer, x), ranks.others)
+        assert any(torch.equal(w, layer.weight[rank * shard : (rank + 1) * shard]) for w in ranks.own_weights)
+        assert torch.equal(ranks.shards[rank], ranks.others[:, rank * shard : (rank + 1) * shard])
+    assert not ranks.gemms
+
+
+@pytest.mark.parametrize("n", [FIRST_ROWS - 1, LAST_ROWS + 1])
+def test_outside_its_row_window_every_rank_multiplies_the_whole_unpooler(ranks, n):
+    layer, x = unpooler(), rows(n, width=POOLED)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own
 
 
 def test_a_layers_first_call_of_a_row_bucket_is_checked_against_vllms_projection_once(ranks):

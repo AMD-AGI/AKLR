@@ -8,10 +8,16 @@ from types import SimpleNamespace
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
 from aklr.plugins.vllm.layers.utils.api import _wv_split_krc
-from aklr.plugins.vllm.models.muse_spark._tp_shard import ENV_TP_SHARD, SHARDED_ROWS, SKINNY_ROWS, sharded
+from aklr.plugins.vllm.models.muse_spark._tp_shard import (
+    ENV_TP_SHARD,
+    LAST_ROWS,
+    SHARDED_ROWS,
+    SKINNY_ROWS,
+    sharded,
+)
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
+__all__ = ["ENV_TP_SHARD", "LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "muse_spark_moe"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
@@ -56,16 +62,26 @@ def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
     accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more is this rank's eighth of
-    that GEMM and vLLM's TP all-gather, and of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM
-    (_tp_shard)."""
+    that GEMM and vLLM's TP all-gather, and of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM;
+    the unpooler from SHARDED_ROWS' to LAST_ROWS' rows is this rank's eighth through vLLM's own projection and
+    the all-gather (_tp_shard)."""
     from aiter.tuned_gemm import gemm_a16w16
 
+    def own(rows):
+        return original(_torch_linear)(self, layer, rows, bias)
+
+    def own_shard(rows, shard, bias):
+        # vLLM's projection reads only the layer's weight: the unpooler with this rank's rows of it
+        return original(_torch_linear)(self, SimpleNamespace(weight=shard), rows, bias)
+
+    # aiter's tuned GEMM for the unpooler's shard is its split-K kernel at most row counts: vLLM's own is exact
+    unpools = layer.weight.shape[0] > layer.weight.shape[1]
     out = sharded(
         x,
         layer.weight,
         bias,
-        gemm_a16w16,
-        lambda rows: original(_torch_linear)(self, layer, rows, bias),
+        own_shard if unpools else gemm_a16w16,
+        own,
         # vLLM's own skinny GEMM, not the route that hands it to aiter
         skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
     )

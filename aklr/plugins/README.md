@@ -141,7 +141,7 @@ and by running the model. Each has a switch.
   row count (bitwise, or the rounding of a bf16 output), and the 512-key layers and the DSpark draft at the row
   counts and split counts of `_splits_topk` (TP2 and TP4 head counts, to 384 rows; bf16-rounding-level differences).
 
-## Muse Spark's sharded pooler and draft fc on vLLM, routes with no op behind them
+## Muse Spark's sharded pooler, unpooler and draft fc on vLLM, routes with no op behind them
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
@@ -162,6 +162,12 @@ contract and no `aklr validate`: it is checked against vLLM's own projection in 
   at 16 rows, 15.4 against 12.2 at 24, 15.7 against 12.4 at 32. AKLR's route on that dispatch hands a skinny GEMM
   to aiter, whose tuned kernel for the shard is its split-K one (8.9 us against 6.5 at 16 rows), so the shard
   calls the function that route replaced.
+- The unpooler (8192 x 4096) is sharded the same way from 192 to 416 rows: under expert parallelism its input is
+  the all-reduced output of the experts, the same on every rank. Rank r multiplies rows `1024 r` to `1024 r + 1023`
+  of the weight with vLLM's own projection (aiter's tuned GEMM for that shard is its split-K kernel at most row
+  counts) and the ranks gather: 25.5 us whole against 23.2 at 192 rows, 29.3 against 25.9 at 256, 37.7 against
+  32.7 at 384, 39.2 against 36.7 at 416; at 128 and 160 rows and from 432 rows the gain is under 5% and the
+  unpooler stays whole.
 - The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
   shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
 - Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's

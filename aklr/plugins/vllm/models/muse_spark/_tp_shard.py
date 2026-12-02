@@ -7,7 +7,8 @@ vLLM gives every TP rank the whole 4096 x 8192 pooler and the same rows, so ever
 projection. Here rank r multiplies its own eighth of the weight's rows (the output columns r * 512 .. r * 512 + 511,
 a view of vLLM's weight) and the TP group's all-gather along the columns hands every rank the whole projection: one
 eighth of the weight read and of the multiply, and one collective more. The DSpark draft's fc (8192 x 40960, a
-replicated linear on ROCm, once a step) is sharded the same way.
+replicated linear on ROCm, once a step) is sharded the same way, and so is the 8192 x 4096 unpooler in a window of
+rows: its input is the all-reduced output of the experts, the same on every rank.
 
 A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
 have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
@@ -29,7 +30,7 @@ from collections.abc import Callable
 import torch
 import torch.distributed as dist
 
-__all__ = ["ENV_TP_SHARD", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
+__all__ = ["ENV_TP_SHARD", "LAST_ROWS", "SHARDED_ROWS", "SKINNY_ROWS", "sharded"]
 
 _LOGGER = logging.getLogger(__name__)
 ENV_TP_SHARD = "AKLR_MUSE_TP_SHARD"
@@ -38,7 +39,12 @@ _TP_SIZE = 8
 # 0.34.0). The pooler: below 72 rows the collective (5 to 6 us) costs more than the smaller multiply saves over the
 # fastest whole kernel (measured at every multiple of 8 rows from 64 to 136 and up to 8192). The DSpark draft's fc:
 # 640 MiB of weight whole, 80 MiB sharded; measured from 8 rows up.
-SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8}
+SHARDED_ROWS = {(4096, 8192): 72, (8192, 40960): 8, (8192, 4096): 192}
+# The last rows at which a projection of SHARDED_ROWS is sharded, where there are such. The unpooler (its input, the
+# all-reduced output of the experts, is the same on every rank): from 192 to 416 rows its 1024 columns a rank
+# through vLLM's own projection and the all-gather take 23.2 to 36.7 us against 25.5 to 39.2 for the whole unpooler
+# as AKLR serves it (6 to 13% less at each of the 15 captured row counts measured); outside it under 5%.
+LAST_ROWS = {(8192, 4096): 416}
 # The rows under SHARDED_ROWS' at which a projection is sharded all the same, its shard through vLLM's skinny GEMM
 # (wvSplitKrc, the one AKLR's route on vLLM's dispatch replaced: that route hands the call to aiter, whose tuned
 # kernel for the shard is its split-K one, 8.9 to 10.7 us). The pooler at 16, 24 and 32 rows: 6.5 to 6.6 us for the
@@ -68,6 +74,8 @@ def sharded(
     if bias is not None or x.dim() != 2:
         return None
     if x.dtype != torch.bfloat16 or weight.dtype != x.dtype:
+        return None
+    if x.shape[0] > LAST_ROWS.get(tuple(weight.shape), x.shape[0]):
         return None
     if x.shape[0] < first_rows:
         if x.shape[0] not in SKINNY_ROWS.get(tuple(weight.shape), ()):
