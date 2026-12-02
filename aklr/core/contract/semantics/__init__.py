@@ -17,6 +17,7 @@ from ._distributions import (
     LogUniformDistribution,
     Mxfp8NopeRowsDistribution,
     PermutationDistribution,
+    SharedPageRowsDistribution,
     TopkStaticPlanDistribution,
     contains,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "LogUniformDistribution",
     "Mxfp8NopeRowsDistribution",
     "PermutationDistribution",
+    "SharedPageRowsDistribution",
     "Preshuffle",
     "RowMajor",
     "SqnrBound",
