@@ -73,7 +73,7 @@ def test_a_request_is_frozen_by_a_team_member_and_no_one_else_changes_it(run, tm
     assert A in create[3] and "1 more" in create[3] and "ignore the rules" not in create[3]
     # Labeled again as it was: nothing to do.
     assert json.loads(run("freeze", "--event", *event(tmp_path, body, sender="bob"))) == frozen
-    # Whoever is not in the team neither freezes nor stops, whether they label it or wrote it.
+    # Whoever is not a member neither freezes nor stops, whether they label it or wrote it.
     for outsider in ({"sender": "mallory"}, {"author": "mallory"}):
         for command in ("freeze", "stop"):
             run(command, "--event", *event(tmp_path, C, **outsider), code=3)

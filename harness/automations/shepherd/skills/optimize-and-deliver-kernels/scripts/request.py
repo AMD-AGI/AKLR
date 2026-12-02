@@ -1,12 +1,12 @@
 """A kernel optimization request frozen from a GitHub issue, at `<execution.state_dir>/requests/<issue>.json`.
 
-The issue's text and the schema paths in it are read from the event a member of the policy's team caused,
+The issue's text and the schema paths in it are read from the event a member caused,
 on an issue a member wrote; the issue is never read again, so editing it changes nothing until a member
 labels it again. `candidate.py list` admits what an open request names and selects. One comment on the
 issue shows the request's campaigns and becomes its final report. `gh` needs a token that may comment on
 issues.
 
-`request.py freeze --config <file> --event <issues event JSON> --members <JSON list of the team's logins>`
+`request.py freeze --config <file> --event <issues event JSON> --members <JSON list of the members' logins>`
 freezes the labeled issue's request and prints it (`null` when the issue is empty). An issue that has an
 open request keeps it while its text is the same; a changed text replaces the request's text and schemas
 and drops its selection.
@@ -130,7 +130,7 @@ class Request:
             f"**shepherd request: {title}.** Frozen from this issue as `{self.by}` labeled it at {self.at}"
         ]
         notes.append(
-            f"(text `{self.body_sha256[:12]}`). Later edits have no effect until a team member labels the "
+            f"(text `{self.body_sha256[:12]}`). Later edits have no effect until a member labels the "
             "issue again; closing the issue stops the request."
         )
         if self.selection:
@@ -229,7 +229,7 @@ def main():
         if name in ("freeze", "stop"):
             command.add_argument("--event", required=True, help="the `issues` event payload")
             command.add_argument(
-                "--members", required=True, help="file holding the team's logins as a JSON list"
+                "--members", required=True, help="file holding the members' logins as a JSON list"
             )
         if name in ("progress", "close"):
             command.add_argument("--ledger", required=True, help="file holding `state.py show`'s output")
@@ -265,7 +265,7 @@ def main():
             ):
                 if who["login"] not in members:
                     print(
-                        json.dumps({"refused": f"{who['login']}, who {role}, is not in the team"}),
+                        json.dumps({"refused": f"{who['login']}, who {role}, is not a member"}),
                         file=sys.stderr,
                     )
                     return 3

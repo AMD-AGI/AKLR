@@ -1,7 +1,7 @@
 # Issue requests
 
 What shepherd optimizes is asked for in GitHub issues. The workflow's gate freezes a request when a
-member of the policy's team (`access.team`) labels an issue `shepherd` that a member wrote, and stops it
+member (a login in the repository variable `SHEPHERD_MEMBERS`) labels an issue `shepherd` that a member wrote, and stops it
 when a member closes the issue; nobody else's label, edit or comment does anything, and a run never
 reads the issue itself. The request's `text` is the issue as that member labeled it. It is their
 instruction for this request only: what to optimize, how far, and what to look at. The issue as it is
