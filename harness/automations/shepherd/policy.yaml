@@ -1,0 +1,46 @@
+# What shepherd may do in this repository: who may ask, where it runs, and its caps. Issue requests choose
+# what is optimized within it and change nothing here; a change to this file is reviewed by its code owners.
+# Never write host names, usernames or credentials; credentials stay in the repository's secrets.
+
+mode: observe  # run: observe, optimize and open draft PRs; observe: inspect only; drain: finish existing work
+repository: AMD-AGI/AKLR
+base_branch: main
+access:
+  team: AMD-AGI/aklr-admins  # Only its members' labels, issues and closes are read; everyone else's are ignored.
+execution:
+  state_dir: /var/tmp/shepherd/state  # On the runner's local disk, surviving reboots (not NFS or /tmp); the workflow mounts /var/tmp/shepherd.
+  cluster: local  # `local`: the runner's own GPUs, without remote-gpu; or a remote-gpu cluster name.
+  gpus: []  # Local only: the GPU indices campaigns may use; leave the ones GPU CI tests run on.
+  work_dir: /var/tmp/shepherd/work  # Local only: campaign directories, on local disk.
+  image: null  # ROCm image pinned by digest, e.g. AKLR CI's tag (.github/workflows/ci.yaml) resolved to it.
+  pool_hours: 24  # Time limit of each pool (<= a cluster's MAX_TIME); its node-hour bound.
+  runtime_revision: null  # KernelForge (Hyperloom AKLR branch) commit and flydsl version the readiness checks ran.
+policy:
+  strategies: []  # Standing strategies, applied before every request. Empty: only issue requests admit.
+  batch_size: 10
+  allowed_ops: [all]  # Op names, or all. A request narrows it.
+  target_models: [all]  # Models one of which must call a schema (models/), or all. A request narrows it.
+  backends: [flydsl, triton]  # Schema languages forge_task can drive (flydsl, triton, gluon).
+  max_parallel_campaigns: 1  # Campaigns at once, one per GPU of a pool. On probation: 1.
+  max_open_prs: 1
+  cooldown_hours: 72
+campaign:  # Per campaign.
+  model: null  # Model KernelForge runs with.
+  reasoning_effort: null
+  loop_hours: null
+  total_node_hours: null  # Wall hours from admission to its deadline: setup, loop, finalize, stress, validation.
+  max_model_usd: null  # Includes finalize and distill.
+  model_usd_per_hour: null  # Highest hourly model spend of a KernelForge step; its timeouts keep max_model_usd.
+  max_auto_resumes: 1
+budget:  # Cumulative: model USD over all campaigns, node hours over all pools. On probation: one campaign, one pool.
+  authorization: null  # Recorded spending authorization (who, when, how much), not a credential.
+  total_model_usd: null
+  total_node_hours: null  # Whole-node hours, even when using one GPU.
+  model_hard_limit_ref: null  # Name of the provider-side hard spending limit (API key or gateway cap). None: no admission.
+publication:
+  allow_draft_pr: false
+  allow_pr_comments: false
+  allow_ci_gpu_label: false  # GPU CI spending needs separate authorization.
+  ci_gpu_label: ci:gpu  # ci:gpu-direct runs the PR's GPU CI on the aklr-gpu runner.
+  attention_issue: null  # Issue number that gets a comment when a run needs the owner. None: the request's issue and the report say so.
+  branch_prefix: shepherd/
