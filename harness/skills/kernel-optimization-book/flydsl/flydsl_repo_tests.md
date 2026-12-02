@@ -5,6 +5,7 @@ lever: flydsl_repo_tests
 ops: [any]
 gens: [gfx950]
 flydsl: 0.3.2
+basis: "measured N=3 for the statements whose Evidence lines end with a check, each run again on a second GPU; the rest is source-semantics, read from FlyDSL v0.3.2; the Unverified records were read once from files not in this book"
 sources:
   - ROCm/FlyDSL@dd8373349:tests/README.md
   - ROCm/FlyDSL@dd8373349:tests/pytest.ini
@@ -39,9 +40,24 @@ sources:
 - You want to copy an upstream harness, reference or helper (`tests/test_common.py`, `tests/utils.py`, a
   kernel test).
 
-**A AKLR kernel is judged by `python -m aklr validate` (`../SKILL.md` § In AKLR) and timed per
-`../gemm/measurement.md`, not by FlyDSL's own suites or `run_benchmark.sh`.** AKLR kernel sources
-cannot import `tests.*` either; copy what you need.
+**Time a kernel of your own per `../gemm/measurement.md` (CUDA-graph replays with the cache flushed before each
+call), not with FlyDSL's `run_perftest` (`tests/test_common.py`) or `run_benchmark.sh`.** With
+`FLYDSL_PERFTEST_USE_EVENTS=1`, `run_perftest` puts one event pair around 20 eager calls, so the host's launch
+interval is inside the time, and a kernel shorter than that interval reads as the launch cost. Measured on aiter's
+bf16 GEMM against a bf16 GEMM callable built on FlyDSL kernels (N=1024, K 1024 and 7168, M 1-2048; at M=256 and
+2048 the FlyDSL callable hands the call to `torch.matmul`, and aiter has no tuned config at these shapes), it read
+17.0-34.9 µs for calls the flushed graph timer read at 4.45-16.07 µs (M 1-256), and it reversed the winner at
+K=7168: at M=32 aiter is 1.10x faster and the events path ranks the FlyDSL callable 1.26x faster; at M=256 aiter
+is 1.31x faster and the events path ranks the other 1.99x faster *(field, E1)*. At K=1024, M=1 and M=256, where
+the two show no difference, it reads a 1.41-1.42x win *(field, E1)*. Never rank kernels with it. Its default
+`torch.profiler` path, the one `run_benchmark.sh` runs, named the same winner as the flushed timer at all six
+places (the FlyDSL kernel 1.39x faster at M=1, K=7168; aiter 1.10x and 1.31x faster at M=32 and 256; no
+difference at M=2048, K=7168 and at both K=1024 places), but it read the same call 2.4-5.0% higher than the
+flushed timer at five of the six (no difference at M=256, K=7168) *(field, E1)*: its absolute times, and gaps of
+a few percent between two kernels, do not carry over to this book's numbers. For another op, or a call that
+launches several kernels, compare it with the flushed timer before using it. A kernel's source cannot import
+`tests.*` either: it resolves only with a FlyDSL checkout on `PYTHONPATH` (§1), and the `flydsl` wheel ships no
+`tests/` *(field, E1)*; copy what you need.
 
 ## 1. Environment
 
@@ -54,9 +70,14 @@ cannot import `tests.*` either; copy what you need.
   export LD_LIBRARY_PATH="$PWD/build-fly/python_packages/flydsl/_mlir/_mlir_libs:$LD_LIBRARY_PATH"
   ```
   `scripts/run_tests.sh` and `scripts/run_benchmark.sh` export both themselves.
-- pytest reads `tests/pytest.ini` (markers, `python_files = test_*.py`, `-v --tb=short`) only when the paths
-  you pass are under `tests/`, or with `-c tests/pytest.ini`. A bare `pytest` at the repository root takes
-  `pyproject.toml` as its config instead.
+- pytest takes `tests/pytest.ini` (markers, `python_files = test_*.py`, `-v --tb=short`) as its config when every
+  path you pass is under `tests/` (files, node ids, the directory, an absolute path), when you run it from inside
+  `tests/`, or with `-c tests/pytest.ini`. Its rootdir is then `tests/`, also with `-c`, so node ids are relative
+  to `tests/`; `--rootdir=.` moves the rootdir back to the root and keeps the ini. A bare `pytest` or `pytest .`
+  at the repository root, or a path list that mixes `tests/` with a path outside it (`scripts/`), takes
+  `pyproject.toml` instead, whether or not it has a pytest table, and the ini's markers are not registered
+  *(field, E2)*. This was read on pytest 9.0.3; on another version, confirm with the `rootdir: …, configfile: …`
+  line of pytest's header.
 
 ## 2. Where each category lives
 
@@ -69,19 +90,13 @@ cannot import `tests.*` either; copy what you need.
 | `tests/extension/` | `coop` (warp/block reduce and scan), `random` | per file | pytest |
 | `tests/kernels/test_*.py` | kernel correctness + perf harnesses; most also run as scripts (`__main__`) | yes | pytest; `run_benchmark.sh` runs them as scripts |
 | `tests/test_common.py`, `tests/utils.py`, `tests/kernels/{benchmark_common.py,test_ref.py,utils/}` | timers, comparisons, quantization and shuffle helpers, torch MoE references | — | imported |
-| `tests/python/examples/aot_example.py` | precompiles preshuffle GEMM configs into `FLYDSL_RUNTIME_CACHE_DIR` with `COMPILE_ONLY=1` (`--preset`, `--in_dtype`); `--run_kernel` launches and checks them | `--run_kernel` and `test_aot_compile` | script. Its tests run only when the file is named explicitly: the name does not match `test_*.py`, so the directory `run_tests.sh` passes collects nothing from it |
+| `tests/python/examples/aot_example.py` | precompiles preshuffle GEMM configs into `FLYDSL_RUNTIME_CACHE_DIR` with `COMPILE_ONLY=1` (`--preset`, `--in_dtype`); `--run_kernel` launches and checks them | `--run_kernel` and `test_aot_compile` | script. Its tests run only when the file or a node id of it is named explicitly: the name does not match `test_*.py`, so a directory argument (`tests/`, `tests/python/examples/`, the list `run_tests.sh` step 1 passes, with or without `-m "not large_shape"`) collects nothing from it, and step 1 tests nothing in that folder *(field, E3)* |
 | `examples/*.py`, `examples/extension/*/*.py` | tutorials | yes | `run_tests.sh` step 2 |
-
-GEMM harnesses in `tests/kernels/` (MX formats, async copy and the last three files need gfx950; the tests
-skip elsewhere):
-`test_preshuffle_gemm.py` (fp8/int8 with per-token scales, fp16/bf16, MXFP4 B with fp4 A, MXFP6×MXFP4,
-MXFP8×MXFP8; checks that no C store lands past row M), `test_gemm_a16w16_gfx950.py` (bf16/fp16, layouts
-nn/nt/tn/tt, split-K), `test_fp8_gemm_rowscale.py` (8-wave fp8 row-scale), `test_fp4_gemm_4wave.py` (MXFP4).
 
 ## 3. Running
 
 ### `scripts/run_tests.sh` — the whole suite
-CI runs `RUN_TESTS_FULL=1 bash scripts/run_tests.sh`. In order:
+FlyDSL's CI runs `RUN_TESTS_FULL=1 bash scripts/run_tests.sh`. In order:
 1. `python3 -m pytest tests/kernels/ tests/language/ tests/unit/ tests/system/ tests/extension/
    tests/python/examples/`, with `-m "not large_shape"` unless `RUN_TESTS_FULL=1`.
 2. Every `examples/*.py` and `examples/extension/*/*.py` as a script; fails on a non-zero exit or on
@@ -219,22 +234,18 @@ matters. `.mlir` files carry no markers.
   copies of every argument.
 - `testGraph=True` captures the `num_iters` calls in one graph, replays it under the profiler and returns that
   time instead.
-- Upstream's own comment calls it right "for a smoke check but reads a few percent low and drifts run to run"
-  (`test_fp4_gemm_4wave.py`). That file's `--vs-aiter` mode is its A/B harness: 5 rotated input sets, 500
-  warmup calls, 3 pairs of 500 iterations inside one event pair, best of each side.
 
 **Correctness helpers.** `checkAllclose(a, b, rtol=1e-2, atol=1e-2, tol_err_ratio=0.05)` returns the fraction of
 elements outside `torch.isclose` (0 when all pass); `tol_err_ratio` only picks the log message.
 `verify_output(c_out, c_ref, atol=1e-2, rtol=1e-2, logits_diff_threshold=2e-3)` passes when under 5% of the
-elements mismatch, **or** when 1 − 2Σxy / Σ(x² + y²) ≤ 2e-3, so a few wrong tiles pass it; AKLR's gate is in
-`../gemm/correctness.md`. `tests/utils.py`: `pertoken_quant(x, quant_dtype=...)` returns
+elements mismatch, **or** when 1 − 2Σxy / Σ(x² + y²) ≤ 2e-3, so a few wrong tiles pass it; what to check instead is in
+`../gemm/correctness.md`. That rule, applied to aiter's bf16 GEMM output (N=1024, K=7168, M=128, 512 tiles of
+16×16) with whole tiles replaced by garbage, passes 1, 4 and 16 wrong tiles (up to 3.1% of the output) and fails
+64 *(field, E5)*; `checkAllclose` on aiter's copy returned the true mismatch fraction, 0.03, at `tol_err_ratio`
+0.01, 0.05 and 0.5 *(field, E5)*. `tests/utils.py`: `pertoken_quant(x, quant_dtype=...)` returns
 `(q, per_row_fp32_scale)` and scrubs NaN/Inf; `shuffle_weight(w, layout=(16, 16))` is the B preshuffle the
 preshuffle GEMMs expect.
 
-**Other timers** (`tests/kernels/benchmark_common.py`). `bench_gpu_us_torch(fn, *, warmup=20, iters=200)`: one
-event pair around back-to-back calls, mean, no rotation (warm cache). `bench_kernel_us(run_fn, warmup=10,
-iters=50, flush_l2=True, prep_fn=None)`: per-call events after zeroing a buffer of max(2 × torch's
-`L2_cache_size`, 8 MB), IQR filter, median; with no flush and no `prep_fn` it falls back to one event pair.
 
 **`scripts/run_benchmark.sh`.**
 - `bash scripts/run_benchmark.sh` runs every op; `… gemm moe`, `--only softmax,layernorm`, `--list`,
@@ -248,21 +259,54 @@ iters=50, flush_l2=True, prep_fn=None)`: per-call events after zeroing a buffer 
 - The table (`op shape dtype TB/s TFLOPS`) is parsed from the logs: GEMM rows take the **last**
   `Throughput: … TFLOPS, BW: … TB/s` line, softmax and norm rows the **first** `Bandwidth: … GB/s` line. A log
   containing `Skipped:` counts as skipped; any failure makes the exit code 1.
-- `test_fp4_gemm_4wave.py`'s `__main__` ignores every flag but `--vs-aiter` and always runs 8192³ then 16384³,
-  so both `gemm_fp4` rows report the 16384³ result.
 - Shape lists sit at the top of the script. Only `HGEMM_SHAPES`, `FLASH_ATTN_FUNC_SHAPES`, `MLA_DECODE_SHAPES`,
   `GEMM_USE_ASYNC_COPY` and `GEMM_WAVES_PER_EU` are read from the environment; edit the script for the rest.
-- CI runs the script on the PR, on its base commit and on the latest release tag, and compares them with
-  `scripts/compare_benchmark.py`, which prints per-row ratios (TFLOPS when present, else TB/s) and always exits
-  0: a slowdown alone does not fail FlyDSL's CI.
 
 ## 8. IR dumps
 
 `bash scripts/dumpir.sh python3 <script.py> [args]` runs the command from the repository root with
 `FLYDSL_DUMP_IR=1` and `FLYDSL_DUMP_DIR` defaulting to `/tmp/flydsl_dump_ir` (`~/.flydsl/debug` without the
-script). Each kernel gets a subdirectory of numbered stages, `NN_<stage>.mlir` through `NN_final_isa.s`. How to
-read them: `../gemm/mainloop.md` §10. Do not time a run with the dump on.
+script). Each kernel name gets one subdirectory: `00_origin.mlir`, one `NN_<pass>.mlir` per pipeline fragment
+(21 `.mlir` files for a bf16 GEMM on gfx950 with FlyDSL 0.5.0), then `NN_llvm_ir.ll` and `NN_final_isa.s`
+*(field, E4)*. Specializations of one kernel (one per M, for example) share that subdirectory and overwrite each
+other, so the last one compiled is what stays: four specializations of a bf16 GEMM wrote two subdirectories
+*(field, E4)*. To dump one of them, run only that shape or give each run its own `FLYDSL_DUMP_DIR`. How to read
+them: `../gemm/mainloop.md` §10. Do not take wall-clock or first-call times with the dump on: the compiling first
+call of a bf16 GEMM (N=1024, K=7168) took 135-301 ms against 83-143 ms without it, 1.6-2.1x, at M=1, 8, 64 and
+128 *(field, E4)*. The kernel it builds runs at the same speed: graph-timed kernel time showed no difference
+(within 0.1%) at those four M *(field, E4)*, so kernel times taken after the compile are not affected.
 
 ## Related
 `../gemm/measurement.md` · `../gemm/correctness.md` · `debug-flydsl-kernel.md`
 · `../profile.md` § bisect-perf-regression (an upstream test as the probe of a FlyDSL bisect)
+
+## Unverified records
+
+These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
+act on them without measuring.
+
+- §2: GEMM harnesses in `tests/kernels/` (MX formats, async copy and the last three files need gfx950; the tests
+  skip elsewhere): `test_preshuffle_gemm.py` (fp8/int8 with per-token scales, fp16/bf16, MXFP4 B with fp4 A,
+  MXFP6×MXFP4, MXFP8×MXFP8; checks that no C store lands past row M), `test_gemm_a16w16_gfx950.py` (bf16/fp16,
+  layouts nn/nt/tn/tt, split-K), `test_fp8_gemm_rowscale.py` (8-wave fp8 row-scale), `test_fp4_gemm_4wave.py`
+  (MXFP4).
+- §7, `run_perftest`: upstream's own comment calls it right "for a smoke check but reads a few percent low and
+  drifts run to run" (`test_fp4_gemm_4wave.py`). That file's `--vs-aiter` mode is its A/B harness: 5 rotated
+  input sets, 500 warmup calls, 3 pairs of 500 iterations inside one event pair, best of each side.
+- §7, other timers (`tests/kernels/benchmark_common.py`): `bench_gpu_us_torch(fn, *, warmup=20, iters=200)`: one
+  event pair around back-to-back calls, mean, no rotation (warm cache). `bench_kernel_us(run_fn, warmup=10,
+  iters=50, flush_l2=True, prep_fn=None)`: per-call events after zeroing a buffer of max(2 × torch's
+  `L2_cache_size`, 8 MB), IQR filter, median; with no flush and no `prep_fn` it falls back to one event pair.
+- §7, `run_benchmark.sh`: `test_fp4_gemm_4wave.py`'s `__main__` ignores every flag but `--vs-aiter` and always
+  runs 8192³ then 16384³, so both `gemm_fp4` rows report the 16384³ result.
+- §7, `run_benchmark.sh`: FlyDSL's CI runs the script on the PR, on its base commit and on the latest release
+  tag, and compares them with `scripts/compare_benchmark.py`, which prints per-row ratios (TFLOPS when present,
+  else TB/s) and always exits 0: a slowdown alone does not fail FlyDSL's CI.
+
+## Evidence
+
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed, against a rebuild of run_perftest's two paths (20 eager calls over 20 rotated argument copies, no flush; profiler path: summed device time per call; events path: one event pair around the 20 calls), run again on a second GPU] aiter time over the FlyDSL callable's time, flushed timer / profiler path / events path: K=7168 M=1 1.386 / 1.356 / 1.290, M=32 0.906 / 0.893 / 1.260, M=256 0.761 / 0.778 / 1.986, M=2048 1.002 / 1.008 / 1.033; K=1024 M=1 1.007 / 1.016 / 1.411, M=256 1.004 / 1.019 / 1.418 (ratios over all GPUs; under 1.02 no difference); the FlyDSL callable's own time, flushed / events path, at the same places: 4.45 / 34.12, 7.39 / 34.86, 16.07 / 22.10, 39.76 / 42.60, 4.88 / 17.26, 6.43 / 17.04 µs (first GPU); flushed time over profiler-path time of the same call 0.977, 0.967, 0.997, 0.974, 0.952, 0.976; control 1.000; `import tests.test_common` fails with the flydsl 0.5.0 wheel and no checkout, 3 of 3 runs (bf16 GEMM, N=1024: a callable of FlyDSL kernels, which hands M outside 1-128 to `torch.matmul`, against aiter's bf16 GEMM on its untuned path) check: checks/flydsl__flydsl_repo_tests__00_route_here_when/check_1.py
+- E2 [2026-11, gfx950 (MI355X), pytest 9.0.3, N=3, config file, rootdir and registered markers read from pytest's header with plugin autoload off, run again on a second GPU] `tests/pytest.ini` is the config, rootdir `tests/`, for a file, a node id, the directory, an absolute path or two files under `tests/`, for `-c tests/pytest.ini`, for a bare run with cwd `tests/`, and with `--rootdir=.` (rootdir the root); `pyproject.toml` for a bare run or `pytest .` at the root and for a `tests/` file passed with a `scripts/` file, both with and without a pytest table in it (a tree of FlyDSL's layout: root `pyproject.toml`, `tests/pytest.ini` with markers, `python_files` and `addopts`) check: checks/flydsl__flydsl_repo_tests__01_1_environment/check_1.py
+- E3 [2026-11, gfx950 (MI355X), pytest 9.0.3, N=3, tests collected, run again on a second GPU] 0 tests collected from `aot_example.py` with the directories `run_tests.sh` step 1 passes (with and without `-m "not large_shape"`), with `tests/` and with `tests/python/examples/`; 1 when the file, its node id `::test_aot_compile`, or the file with `-m "not large_shape"` is named (a tree of FlyDSL's layout, `python_files = test_*.py`) check: checks/flydsl__flydsl_repo_tests__02_2_where_each_category_lives/check_1.py
+- E4 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, N=3, graph timer with the cache flushed for kernel time, host clock around the first call for compile time, each arm compiled from its own module and cache directory, run again on a second GPU] with `FLYDSL_DUMP_IR=1`: 21 `NN_<stage>.mlir` files per kernel subdirectory, 2 subdirectories for 4 specializations; first-call host time dump off / on M=1 83 / 135 ms, M=8 106 / 191, M=64 120 / 241, M=128 143 / 301; kernel time dump on over dump off 1.000, 1.001, 1.000, 1.000 (4.43, 5.79, 8.56, 11.46 µs on the first GPU), control 1.000, all no difference (bf16 GEMM N=1024, K=7168: GEMV at M=1, split-K at M=8, 64, 128) check: checks/flydsl__flydsl_repo_tests__12_8_ir_dumps/check_1.py
+- E5 [2026-11, gfx950 (MI355X), aiter 0.1.30, N=3, value of the helper's result, run again on a second GPU] `checkAllclose` with 3% of elements off returned 0.03 at `tol_err_ratio` 0.01, 0.05 and 0.5, and 0 with all close; `verify_output`'s acceptance rule (under 5% mismatch, or 1 − 2Σxy / Σ(x² + y²) ≤ 2e-3) passes 1, 4 and 16 garbage 16×16 tiles of 512 and fails 64 (aiter's `checkAllclose`; aiter's bf16 GEMM output N=1024, K=7168, M=128) check: checks/flydsl__flydsl_repo_tests__11_7_how_flydsl_measures/check_2.py
