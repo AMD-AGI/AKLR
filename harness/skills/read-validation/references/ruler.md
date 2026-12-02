@@ -31,10 +31,6 @@ the statistics, `_plan/` for what a Point is timed against, `_judge/` for the ju
   | nothing served otherwise | Baseline | Entry | measured |
   | neither a Baseline nor an Incumbent | nothing | - | 1.0 |
 
-  Where the environment has nothing for the op's Baseline to run (its `unavailable()` says why), the
-  schema's Points are checked against the reference and not timed, whatever the base serves; nothing
-  is written back.
-
 ## Judging
 
 - The gate is the mean log ratio over the trials, exponentiated: their geometric mean. No confidence

@@ -39,7 +39,6 @@ class SchemaPlan:
     findings: tuple[Finding, ...] = ()
     skipped: str | None = None
     is_timed: bool = True
-    unavailable_baseline: str | None = None
 
     @classmethod
     def for_scope(
@@ -60,8 +59,7 @@ class SchemaPlan:
                 continue
             if not schema.kernel.sources:
                 continue
-            contract_baseline = registry.get(schema.contract_id).baseline
-            baseline_type = type(contract_baseline)
+            baseline_type = type(registry.get(schema.contract_id).baseline)
             baseline = f"{baseline_type.__module__}.{baseline_type.__qualname__}"
             if (unmet := unmet_requirement(schema.kernel.requires)) is not None:
                 plans.append(cls(path=path, schema=schema, skipped=unmet))
@@ -72,31 +70,24 @@ class SchemaPlan:
                     raise FindingRaised(
                         FindingCode.PLATFORM_FAULT, f"the kernel targets {targets}, not this {target}"
                     )
-                unavailable = contract_baseline.unavailable() if timed else None
-                if timed and unavailable is None:
+                if timed:
                     pool = IncumbentPool.read(scope, path, schema, target, min_speedup, baseline)
                     plans.append(cls.from_schema(path, pool, is_released))
                 else:
-                    plans.append(cls.untimed(path, schema, unavailable))
+                    plans.append(cls.untimed(path, schema))
             except FindingRaised as failure:
                 finding = Finding(code=failure.code, schema_path=path, workload=None, detail=failure.detail)
                 plans.append(cls(path=path, schema=schema, findings=(finding,)))
         return plans
 
     @classmethod
-    def untimed(cls, path: str, schema: Schema, unavailable_baseline: str | None = None) -> SchemaPlan:
+    def untimed(cls, path: str, schema: Schema) -> SchemaPlan:
         workloads = tuple(
             WorkloadPlan(key=WorkloadKey.from_workload(w), opponent=Unopposed(), threshold=Threshold.RETAIN)
             for w in schema.workloads
             if w.accuracy != "failed"
         )
-        return cls(
-            path=path,
-            schema=schema,
-            workloads=workloads,
-            is_timed=False,
-            unavailable_baseline=unavailable_baseline,
-        )
+        return cls(path=path, schema=schema, workloads=workloads, is_timed=False)
 
     @classmethod
     def from_schema(cls, path: str, pool: IncumbentPool, is_released: bool) -> SchemaPlan:
