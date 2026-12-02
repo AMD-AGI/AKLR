@@ -14,23 +14,26 @@ judge relevance by hand. A summary never replaces the reports.
 
 ## Validating
 
-On the campaign's own GPU. Start only after the worker's containers are observed gone. Make a fresh
-validator clone at the pinned revision in `<campaign>/validate`, check its hash, and bring the frozen
-commit in as a Git bundle, checked out by hash; the validation container mounts only
-`<campaign>/validate`. Allow only the new implementation, the hash-matched schema and the reviewed
-knowledge patch. Fetch main and record it as the validation base; merge the frozen commit into it there.
-A conflict, or a schema file that differs byte for byte from the candidate after the merge, means no PR.
+In the campaign's slot, as a workload of its own, `<campaign>-validate` ([worker](worker.md#workloads)).
+Start it only after the worker's workload is observed `absent`. Its `$INPUT` is the frozen commit's Git
+bundle, the hash-matched schema, the reviewed knowledge patch and this checkout's `forge_task`, and it
+gets no model access. Its script makes a fresh validator clone at the pinned revision, checks its hash,
+and checks the frozen commit out of the bundle by hash. Allow only the new implementation, the
+hash-matched schema and the reviewed knowledge patch. It fetches main and records it as the validation
+base, and merges the frozen commit into it there. A conflict, or a schema file that differs byte for
+byte from the candidate after the merge, means no PR.
 
 Run `aklr export check`, a targeted `aklr validate --base <validation base> --validators audit,bench`, and the
 stress gate with a driver made in the validator: `python harness/scripts/forge_task prepare` from the
-validator clone into `<campaign>/validate`, the frozen `kernel.py` placed in that workspace, then its
+validator clone into a directory of its own, the frozen `kernel.py` placed in that workspace, then its
 `driver.py --stress`. Never run the worker's driver. Read every target Point with
 `harness/skills/read-validation/SKILL.md`. A re-optimization's Points are judged against the incumbent
 (`graph/incumbent`), not the baseline: deliver it only when at least one Point's lower bound against the
 incumbent reaches 1.05, and list those Points in the PR body; the new file goes beside the incumbent,
-which keeps serving the other Points (dispatch serves the faster file at each Point). Pull the reports to this host at once and record their
-SHA-256 in the ledger; delivery uses only that copy. Any failure means no PR and no automatic repair.
+which keeps serving the other Points (dispatch serves the faster file at each Point). The script leaves the reports of the target Points, the validation base and each command's
+exit code in `$OUTPUT`; `collect` them to this host at once and record the SHA-256 it prints in the
+ledger; delivery uses only that copy. Any failure means no PR and no automatic repair.
 
-Before cleanup, while the GPU is still held, fetch main and run freshness from the validation base. If it
-is stale, validate again on the same GPU against the new main, as a new operation within the campaign's
-deadline; when those run out, hand the candidate to the owner.
+Before cleanup, while the slot is still held, fetch main and run freshness from the validation base. If it
+is stale, validate again against the new main, as a new operation and a new workload
+(`<campaign>-validate-2`) within the campaign's deadline; when those run out, hand the candidate to the owner.

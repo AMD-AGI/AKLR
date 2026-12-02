@@ -2,7 +2,7 @@
 name: shepherd
 description: >-
   The shepherd foreman (harness/automations/shepherd): works on the kernel optimization requests frozen
-  from `shepherd` issues, one pass per run, on the GPU runner.
+  from `shepherd` issues, one pass per run; campaigns run as Primus-SaFE workloads.
 
 # issues and schedule events run the default branch's copy of this workflow. Who counts is the logins in the
 # repository variable SHEPHERD_ALLOWED_USERS, checked by the gate job; `roles` only keeps outsiders' events
@@ -26,8 +26,9 @@ on:
 # The agent starts only when the gate says a run is due.
 if: needs.gate.outputs.due == 'true'
 
-# Exactly one runner carries this label: the ledger lives on its disk.
-runs-on: aklr-gpu
+# Exactly one runner carries this label: the ledger lives on its disk. It has Docker for the sandbox and
+# a route to SaFE and the model gateway, which a GitHub-hosted runner has not.
+runs-on: aklr-claude
 timeout-minutes: 55
 
 engine:
@@ -48,16 +49,16 @@ permissions:
   actions: read
 
 network:
-  allowed: [defaults, github, python, llm-api.amd.com]
+  # SaFE's API, and its CA certificates on raw.githubusercontent.com (policy.yaml's execution.safe).
+  allowed: [defaults, github, python, llm-api.amd.com, global.primus-safe.amd.com, raw.githubusercontent.com]
 
 sandbox:
   agent:
     id: awf
     mounts:
-      # The ledger, the requests and the campaigns' directories (policy.yaml's state_dir and work_dir).
+      # The ledger, the requests, the campaigns' directories and the keys their workloads need
+      # (policy.yaml's state_dir, work_dir and execution.safe.key_file).
       - /var/tmp/shepherd:/var/tmp/shepherd:rw
-      # Campaigns are detached containers on this host (references/local.md).
-      - /var/run/docker.sock:/var/run/docker.sock:rw
 
 tools:
   bash: [":*"]
@@ -83,7 +84,7 @@ safe-outputs:
 
 jobs:
   gate:
-    runs-on: aklr-gpu
+    runs-on: aklr-claude
     timeout-minutes: 10
     permissions:
       contents: read
@@ -176,16 +177,19 @@ jobs:
           # 3: who caused the event or wrote the issue is not a member. Nothing changed, nothing runs.
           [[ $code == 0 ]] && echo ok=true >> "$GITHUB_OUTPUT"
           [[ $code == 0 || $code == 3 ]]
-      - name: Leave the campaigns their model access
-        # gh-aw keeps the key out of the agent; the campaigns' containers call the model themselves.
+      - name: Leave the workloads' keys
+        # gh-aw keeps the model key out of the agent; a campaign's workload calls the model itself, and the
+        # agent submits workloads with SaFE's key (references/worker.md).
         if: steps.actor.outputs.ok == 'true'
         env:
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SAFE_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
         run: |
           umask 077
           mkdir -p /var/tmp/shepherd/secrets
-          printf 'export ANTHROPIC_API_KEY=%q\nexport ANTHROPIC_BASE_URL=%q\n' "$KEY" "$BASE_URL" > /var/tmp/shepherd/secrets/model.env
+          printf 'ANTHROPIC_API_KEY=%s\nANTHROPIC_BASE_URL=%s\n' "$KEY" "$BASE_URL" > /var/tmp/shepherd/secrets/model.env
+          printf '%s\n' "$SAFE_KEY" > /var/tmp/shepherd/secrets/safe.key
       - name: Rewrite the requests' progress comments
         if: steps.actor.outputs.ok == 'true' && !inputs.init
         continue-on-error: true

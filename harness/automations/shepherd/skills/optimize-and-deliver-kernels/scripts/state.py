@@ -67,7 +67,7 @@ PHASES = (
     "ready_to_deliver",
     "pr_open",
 )
-# Phases whose campaign may still have containers on its GPU.
+# Phases whose campaign may still have a workload in its slot (`gpu`).
 HOLDS_GPU = PHASES[: PHASES.index("ready_to_deliver")]
 # Version of the ledger's layout. `due` migrates an older ledger; a newer one is refused.
 SCHEMA = 2
@@ -121,7 +121,7 @@ class Ledger:
         for entry in state.get(kind, []):
             if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] in entries:
                 raise StateError(f"every entry of {kind} needs a unique string id")
-            # The id names the entry's directory under `runs/` and its `remote-gpu bg --name` tasks.
+            # The id names the entry's directory under `runs/` and starts its workloads' names.
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", entry["id"]):
                 raise StateError(f"{kind} id {entry['id']!r} must be letters, digits, '_' or '-'")
             entries[entry["id"]] = entry
@@ -259,7 +259,7 @@ class Ledger:
             raise StateError(f"campaign {id_} is settled once; its settled_model_usd cannot change")
         if before == "ended" and phase != "ended":
             raise StateError(f"campaign {id_} has ended and cannot move again")
-        # A campaign leaves its GPU after confirmed cleanup, or by ending before any container started.
+        # A campaign leaves its GPU after confirmed cleanup, or by ending before any workload started.
         if (
             before in HOLDS_GPU
             and not holds
