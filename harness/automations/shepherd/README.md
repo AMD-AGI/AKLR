@@ -54,8 +54,7 @@ GPU CI submits its tests, and the ledger on the runner's disk says where each on
 ## Enable it
 
 1. Fill the `null`s of `policy.yaml` by pull request, with `mode: observe`.
-2. Give the repository what the workflow reads: the `aklr-claude` self-hosted runner (one host, with Docker for
-   gh-aw's sandbox, `/var/tmp/shepherd` on local disk, and a route to SaFE and the model gateway); the
+2. Give the repository what the workflow reads: the `aklr-claude` self-hosted runner (see [The runner](#the-runner)); the
    secrets `ANTHROPIC_API_KEY` (the model gateway's key), `SHEPHERD_SAFE_API_KEY` (a Primus-SaFE API key
    for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
    on the repository: it writes issues, pull requests and contents); the variables `SHEPHERD_ALLOWED_USERS`
@@ -67,6 +66,25 @@ GPU CI submits its tests, and the ledger on the runner's disk says where each on
    `max_open_prs: 1`) until a real campaign reaches a draft PR, and raise the caps after.
 
 After editing `shepherd-foreman.md`, run `gh aw compile shepherd-foreman` and commit the lock file with it.
+
+## The runner
+
+gh-aw takes the runner's machine as its own: before the agent starts it rewrites and checks every Git
+checkout under `/tmp`, and it starts its sandbox with Docker. On a machine other people use, run the runner
+in a container that has its own `/tmp` and its own Docker, built from `runner/`:
+
+```sh
+docker build -t aklr-claude-runner harness/automations/shepherd/runner
+docker run -d --name aklr-claude-runner --privileged --restart unless-stopped \
+  -e RUNNER_URL=https://github.com/AMD-AGI/AKLR -e RUNNER_NAME=aklr-claude \
+  -e RUNNER_TOKEN="$(gh api -X POST repos/AMD-AGI/AKLR/actions/runners/registration-token --jq .token)" \
+  -v aklr-claude-dind:/var/lib/docker -v aklr-claude-shepherd:/var/tmp/shepherd aklr-claude-runner
+```
+
+The container registers itself once, as a runner with the one label `aklr-claude`. The `aklr-claude-shepherd`
+volume is `/var/tmp/shepherd`, the shepherd's state: keep it when the container is replaced. The host needs
+local disk for Docker and a route to GitHub, SaFE and the model gateway. Stop the container with `docker stop`,
+not `docker rm -f`, or GitHub holds the runner's session for a while and the next one waits for it.
 
 ## Model call tables
 
