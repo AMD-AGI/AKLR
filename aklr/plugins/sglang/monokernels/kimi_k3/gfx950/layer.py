@@ -40,7 +40,7 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     pair_layout,
 )
 from aklr.plugins.sglang.monokernels.common.sync import Mailbox, preg, shift, sreg
-from aklr.plugins.sglang.monokernels.kimi_k3 import MAX_ROWS
+from aklr.plugins.sglang.monokernels.kimi_k3 import K2_ROWS, MAX_ROWS  # aklr: K2_ROWS
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import gemv as gemv
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import moe as k2b
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import oproj as k2a
@@ -66,7 +66,7 @@ O_N = O1 - O0  # 200
 OTASKS = k2a.OTASKS  # 448
 O_ROUNDS = (OTASKS + O_N - 1) // O_N  # 5
 E0 = 160  # router / latent CTAs (their weights in flight under their o_proj)
-H0 = 8  # the shared SiTU's CTAs (after their AttnRes work)
+H0 = K2_ROWS  # the shared SiTU's CTAs (after their AttnRes work)  # aklr: past the K2_ROWS route CTAs (8)
 SD0 = k2b.DOWN_TASKS  # 224: the shared down's CTAs
 # timeline points: 0 start, 1 o_proj done / AR reduced, 2 early done / slice,
 # 3 ug, 4 down/sdown, 5 lnorm, 6 up, 7 reduce, 8 gate, 9 mix (x published),
@@ -99,7 +99,7 @@ OPT_SENTS = OPT_SENT | OPT_SENT_LATR | OPT_SENT_FINAL
 K2_OPT = (
     OPT_SENTS | OPT_PRELOAD | OPT_TAG_X | OPT_SDOWN_FIRST | OPT_RLOG_PARTS | OPT_BATCH
 )
-NARROW_ROWS = 8  # this launch's widest step: the sentinel and tagged rows' size
+NARROW_ROWS = K2_ROWS  # this launch's widest step: the sentinel and tagged rows' size  # aklr: K2_ROWS (8)
 
 _STREAM = fx.Stream(None)
 
@@ -149,7 +149,7 @@ def flags_offset() -> int:
     where the flags are. A launch reads the bytes another width wrote, takes
     live data for an error word, and stops every rank.
     """
-    return max(peer_bytes(MAX_ROWS), k2b.peer_bytes(MAX_ROWS))
+    return max(peer_bytes(K2_ROWS), k2b.peer_bytes(K2_ROWS))  # aklr: K2_ROWS
 
 
 def sent_layout() -> dict:
@@ -205,8 +205,8 @@ def tag_offset() -> int:
     from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.attention import mla_pre
 
     end = max(
-        k2b.scratch_bytes(k2b.MoeBuild(tokens=MAX_ROWS)),
-        scratch_bytes(K2Build(tokens=MAX_ROWS, nblocks=MAX_BLOCKS)),
+        k2b.scratch_bytes(k2b.MoeBuild(tokens=K2_ROWS)),  # aklr: K2_ROWS
+        scratch_bytes(K2Build(tokens=K2_ROWS, nblocks=MAX_BLOCKS)),  # aklr: K2_ROWS
         k1.scratch_bytes(MAX_ROWS),
         mla_pre.scratch_bytes(mla_pre.MlaPreBuild(tokens=MAX_ROWS, nblocks=MAX_BLOCKS)),
     )
@@ -254,7 +254,7 @@ def build(key: K2Build):
     if key in _BUILDS:
         return _BUILDS[key]
     s, ns = key.tokens, key.nblocks + 1
-    assert 1 <= s <= 8
+    assert 1 <= s <= K2_ROWS  # aklr: K2_ROWS (8)
     lay = scratch_layout(key)
     play = peer_layout(s)
     half = peer_bytes(s) // 2
@@ -262,9 +262,10 @@ def build(key: K2Build):
     @fx.struct
     class RouteLds:
         route: fx.Array[fx.Int32, s * 2 * k2b.TOPK, 16]
-        flag: fx.Array[fx.Int32, k2b.E, 16]
+        # aklr: load_route2's mask and prefixes are 61 words (E were load_route's): the room ten x rows need
+        flag: fx.Array[fx.Int32, 64, 16]
         expert: fx.Array[fx.Int32, k2b.MAX_U, 16]
-        kof: fx.Array[fx.Int32, k2b.MAX_U * 8, 16]
+        kof: fx.Array[fx.Int32, k2b.MAX_U * k2b.KOF, 16]  # aklr: KOF (8)
         scan: fx.Array[fx.Int32, WAVES, 16]
 
     @fx.struct

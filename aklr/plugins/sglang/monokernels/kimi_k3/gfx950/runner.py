@@ -13,7 +13,7 @@ import torch
 
 from aklr.plugins.sglang.monokernels.common import guard
 from aklr.plugins.sglang.monokernels.common.peer import PeerBuffer
-from aklr.plugins.sglang.monokernels.kimi_k3 import MAX_ROWS
+from aklr.plugins.sglang.monokernels.kimi_k3 import K2_ROWS  # aklr: (MAX_ROWS)
 
 
 class K3MonoRunner:
@@ -52,7 +52,7 @@ class K3MonoRunner:
         layer.init_peer(self.peer.bytes)
         # One prefix buffer, not one a layer: the layers run in sequence.
         self.prefix = torch.empty(
-            MAX_ROWS, layer.HIDDEN, dtype=torch.bfloat16, device=device
+            K2_ROWS, layer.HIDDEN, dtype=torch.bfloat16, device=device
         )
 
     def set_deadline(self, seconds: float) -> None:

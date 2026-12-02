@@ -16,6 +16,8 @@ attention hands o_proj the same TP-local 12-head core as without it.
 
 from __future__ import annotations
 
+import functools  # aklr:
+
 import msgspec
 import torch
 
@@ -91,6 +93,17 @@ def _model_disable_reasons(model, hf_config, copies: dict) -> list[str]:
     return reasons
 
 
+def _narrow(rows: int) -> bool:
+    """aklr: whether Kimi-K3's launches take a step of ``rows``: one request's (up to ``wide.NARROW``), and with
+    no wide width the layer launch's two requests of five tokens (``k3.K2_ROWS``) as well."""
+    return rows <= wide.NARROW or (k3.TWO_REQUESTS and rows <= k3.K2_ROWS and not _wide_on())
+
+
+@functools.lru_cache(maxsize=None)
+def _wide_on() -> bool:
+    return bool(wide.wide_widths())
+
+
 class _Built(k3._Built):
     """Kimi-K3's launches for the narrow widths, and the wide layer launch for the
     verify steps above them."""
@@ -101,7 +114,7 @@ class _Built(k3._Built):
         self._shim = k3._LanguageModelShim(self)
 
     def _backbone(self, input_ids, forward_batch, input_embeds):
-        if self._plan.key.rows <= wide.NARROW:
+        if _narrow(self._plan.key.rows):  # aklr: (rows <= wide.NARROW)
             return super()._backbone(input_ids, forward_batch, input_embeds)
         try:
             return self._wide.backbone(self, input_ids, forward_batch, input_embeds)
@@ -137,12 +150,12 @@ def _build(model, hf_config, ctx):
     bucket, compiled by running each once (``warmup``) before graph capture."""
     from sglang.srt.runtime_context import get_parallel
 
-    narrow_widths = tuple(w for w in ctx.widths if w <= wide.NARROW)
+    narrow_widths = tuple(w for w in ctx.widths if _narrow(w))  # aklr: (w <= wide.NARROW)
     narrow = k3.SPEC.build(
         model, hf_config, msgspec.structs.replace(ctx, widths=narrow_widths)
     )
     _dcp_reduce(model, ctx)  # aklr:
-    if not any(w > wide.NARROW for w in ctx.widths):
+    if not any(not _narrow(w) for w in ctx.widths):  # aklr: (w > wide.NARROW)
         return narrow
 
     def mem():
@@ -177,7 +190,8 @@ SPEC = msgspec.structs.replace(
     devices={
         "gfx950": msgspec.structs.replace(
             k3.SPEC.devices["gfx950"],
-            widths=k3.SPEC.devices["gfx950"].widths + wide.wide_widths(),
+            # aklr: sorted, once each: Kimi-K3's widths now hold K2_ROWS, which is a wide width too
+            widths=tuple(sorted({*k3.SPEC.devices["gfx950"].widths, *wide.wide_widths()})),
         )
     },
     # DCP (CONTEXT_PARALLEL) shards the DSA layers' KV, which run on SGLang's path

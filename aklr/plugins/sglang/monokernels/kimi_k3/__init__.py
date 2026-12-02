@@ -26,6 +26,9 @@ LINEAR_ATTN_CONFIG = dict(head_dim=128, num_heads=96, short_conv_kernel_size=4)
 
 # One launch's token rows at most: the x rows fit one CTA's LDS.
 MAX_ROWS = 8
+# aklr: the layer launch (K2) alone takes K2_ROWS, two requests of five draft tokens (InferenceX's Kimi-K3.1
+# recipe): its x rows are 143 KB of the 160 KB a CTA's LDS holds on gfx950. K1 and the MLA front stay at MAX_ROWS.
+K2_ROWS = 10
 # The attention's TP-local output per rank at TP8: 12 heads of 128. o_proj's
 # input, which is where the launch starts.
 CORE = 1536

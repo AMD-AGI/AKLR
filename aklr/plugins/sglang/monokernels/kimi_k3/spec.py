@@ -70,6 +70,7 @@ from aklr.plugins.sglang.monokernels.common.plan import BLOCKS
 from aklr.plugins.sglang.monokernels.kimi_k3 import (
     CORE,
     HF_CONFIG,
+    K2_ROWS,  # aklr:
     LINEAR_ATTN_CONFIG,
     MAX_BLOCKS,
     MAX_ROWS,
@@ -88,6 +89,8 @@ K2_OPT = os.environ.get("SGLANG_AMD_MONO_K3_K2_OPT")
 MLA_PRE = os.environ.get("SGLANG_AMD_MONO_K3_MLA_PRE", "1") == "1"
 # SGLANG_AMD_MONO_K3_K1=0 builds no K1: every KDA layer keeps SGLang's attention.
 K1 = os.environ.get("SGLANG_AMD_MONO_K3_K1", "1") == "1"
+# aklr: 0 leaves a step of K2_ROWS rows (two requests of five draft tokens) to SGLang's forward
+TWO_REQUESTS = os.environ.get("SGLANG_AMD_MONO_K3_TWO_REQUESTS", "1") == "1"
 
 # The SGLang names this glue reads, by file under the sglang package (``f(p)``:
 # a parameter, ``"x"``: a string literal); test/unit/test_contract.py pins them.
@@ -428,7 +431,7 @@ SPEC = MonoSpec(
     name="kimi_k3_hip",
     devices={
         "gfx950": DeviceLimits(
-            widths=tuple(range(1, MAX_ROWS + 1)),
+            widths=(*range(1, MAX_ROWS + 1), *((K2_ROWS,) if TWO_REQUESTS else ())),  # aklr: K2_ROWS
             tp_sizes=(TP_SIZE,),
             resident_blocks=BLOCKS,
         )
@@ -486,8 +489,9 @@ def _weights(layer, i: int, rows: int, runner) -> _Layer:
 
     moe = layer.mlp
     return _Layer(
-        k1=k1_mod.build(layer, i, rows) if K1 else None,
-        mla=_mla_build(layer, rows) if MLA_PRE else None,
+        # aklr: past MAX_ROWS (K2_ROWS: two requests) only the layer launch runs, on SGLang's attention
+        k1=k1_mod.build(layer, i, rows) if K1 and rows <= MAX_ROWS else None,
+        mla=_mla_build(layer, rows) if MLA_PRE and rows <= MAX_ROWS else None,
         i=i,
         key=K2Build(
             tokens=rows,

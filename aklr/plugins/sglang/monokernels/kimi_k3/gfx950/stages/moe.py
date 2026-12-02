@@ -101,6 +101,7 @@ from aklr.plugins.sglang.monokernels.common.sync import (
     shift,
     sreg,
 )
+from aklr.plugins.sglang.monokernels.kimi_k3 import K2_ROWS  # aklr:
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages import gemv as gemv
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stamps import (
     stamp,
@@ -172,7 +173,8 @@ W13_STEPS = W13_K // 128  # 28
 W2_STEPS = RI // 128  # 3
 DOWN_TASKS = LAT // ROWS  # 224
 DOWN_BATCH = 5  # a wave's experts whose w2 is in flight together
-MAX_U = 8 * TOPK
+MAX_U = K2_ROWS * TOPK  # aklr: K2_ROWS (8)
+KOF = K2_ROWS  # aklr: kof's tokens a slot (8)
 TL_POINTS = 8  # start, early, sdown, ug, down, lnorm, up, reduce
 
 _STREAM = fx.Stream(None)
@@ -916,9 +918,9 @@ def load_route2(c):
     rt = c["rt"]
     n = s * 2 * TOPK
     nw = E // 32
-    for i in range_constexpr((MAX_U * 8 + THREADS - 1) // THREADS):
+    for i in range_constexpr((MAX_U * KOF + THREADS - 1) // THREADS):
         j = tid + THREADS * i
-        if j < MAX_U * 8:
+        if j < MAX_U * KOF:
             fx.ptr_store(fx.Int32(-1), rt["kof"] + j)
     if tid < nw:
         fx.ptr_store(fx.Int32(0), rt["flag"] + tid)
@@ -953,7 +955,7 @@ def load_route2(c):
         below = w & ((fx.Int32(1) << (e & 31)) - 1)
         slot = fx.ptr_load(rt["flag"] + (32 + (e >> 5))) + popcount(fx.Uint32(below))
         fx.ptr_store(e, rt["expert"] + slot)
-        fx.ptr_store(k, rt["kof"] + (slot * 8 + t))
+        fx.ptr_store(k, rt["kof"] + (slot * KOF + t))
     tot = fx.ptr_load(rt["flag"] + (32 + nw))
     gpu.barrier()
     return uniform(tot)
@@ -973,9 +975,9 @@ def load_route(c):
         e = tid + THREADS * i
         if e < E:
             fx.ptr_store(fx.Int32(0), rt["flag"] + e)
-    for i in range_constexpr((MAX_U * 8 + THREADS - 1) // THREADS):
+    for i in range_constexpr((MAX_U * KOF + THREADS - 1) // THREADS):
         j = tid + THREADS * i
-        if j < MAX_U * 8:
+        if j < MAX_U * KOF:
             fx.ptr_store(fx.Int32(-1), rt["kof"] + j)
     gpu.barrier()
     if tid < s * TOPK:
@@ -1003,7 +1005,7 @@ def load_route(c):
         k = tid % TOPK
         e = fx.max(fx.min(fx.ptr_load(rt["route"] + (t * 2 * TOPK + k)), E - 1), 0)
         slot = fx.ptr_load(rt["flag"] + e)
-        fx.ptr_store(fx.Int32(k), rt["kof"] + (slot * 8 + t))
+        fx.ptr_store(fx.Int32(k), rt["kof"] + (slot * KOF + t))
     gpu.barrier()
     return uniform(tot)
 
@@ -1180,7 +1182,7 @@ def stage_ug(c, task, ops):
     gpu.barrier()
     fx.ptr_store(v, c["av"] + tid)
     gpu.barrier()
-    k = fx.ptr_load(rt["kof"] + (slot * 8 + tt))
+    k = fx.ptr_load(rt["kof"] + (slot * KOF + tt))
     if live & (col < 4) & (k >= 0):
         scale = (code << 23).bitcast(fx.Float32)
         pk = fx.Int32(0)
@@ -1320,7 +1322,7 @@ def stage_down(c, rgd, nu, ops0):
         slots = [fx.min(b0 + WAVES * j, nu - 1) for j in range(DOWN_BATCH)]
         for j in range_constexpr(DOWN_BATCH):
             live = (b0 + WAVES * j) < nu
-            k = fx.ptr_load(rt["kof"] + (slots[j] * 8 + t))
+            k = fx.ptr_load(rt["kof"] + (slots[j] * KOF + t))
             picked = (k >= 0) & (lane % 16 < s)
             pick = t * TOPK + fx.max(k, 0)
             acc = fx.Vector.filled(4, 0.0, fx.Float32)
@@ -1525,55 +1527,58 @@ def stage_lnorm(c, j):
     sent_latr = c.get("sent_latr", False)
     s, tid, lane, red = c["S"], c["tid"], c["lane"], c["red"]
     a = c["args"]
-    mine = tid < s * 64
-    t = fx.min(tid // 64, s - 1)
     cp = tid % 64
     col = j * 128 + 2 * cp
-    if const_expr(sent_latr):
-        # a dead thread holds a clamped copy of a live one's words: it must not
-        # take them; re-armed once the LN rows are out
-        sidx = [sent_ix(src, col, t, s, LAT) for src in range(TP)]
-        ws = poll_sent(c["latrs_own"], sidx, [mine] * TP, rearm=False)
-        lo, hi = bf2_f32(ws[0])
-        for src in range_constexpr(1, TP):
-            l2, h2 = bf2_f32(ws[src])
-            lo, hi = lo + l2, hi + h2
-    else:
-        lo, hi = sum_partials(
-            c["poll"],
-            c["peer"]["latr_own"],
-            lambda src: ((src * s + t) * LAT + col) // 2,
-            TP,
+    # aklr: a wave a token a round, so more than 8 rows (K2_ROWS) take a second round
+    for i in range_constexpr((s * 64 + THREADS - 1) // THREADS):
+        idx = tid + THREADS * i
+        mine = idx < s * 64
+        t = fx.min(idx // 64, s - 1)
+        if const_expr(sent_latr):
+            # a dead thread holds a clamped copy of a live one's words: it must not
+            # take them; re-armed once the LN rows are out
+            sidx = [sent_ix(src, col, t, s, LAT) for src in range(TP)]
+            ws = poll_sent(c["latrs_own"], sidx, [mine] * TP, rearm=False)
+            lo, hi = bf2_f32(ws[0])
+            for src in range_constexpr(1, TP):
+                l2, h2 = bf2_f32(ws[src])
+                lo, hi = lo + l2, hi + h2
+        else:
+            lo, hi = sum_partials(
+                c["poll"],
+                c["peer"]["latr_own"],
+                lambda src: ((src * s + t) * LAT + col) // 2,
+                TP,
+            )
+        lo, hi = bf16_round(lo), bf16_round(hi)
+        sq = wave_sum(lo * lo + hi * hi)
+        if mine & (lane == 0):
+            c["put"](c["lmsq"], j * s + t, sq)
+        gpu.barrier()
+        if mine & (lane < LN_TASKS):
+            v = c["poll"]([(c["lmsq"], lane * s + t, 1)])[0][0]
+            fx.ptr_store(f32_of(v), red + (t * 32 + lane))
+        gpu.barrier()
+        tot = fx.ptr_load(red + t * 32)
+        for q in range_constexpr(1, LN_TASKS):
+            tot = tot + fx.ptr_load(red + (t * 32 + q))
+        r = hw_rsq(tot * fx.Float32(1.0 / LAT) + fx.Float32(c["ln_eps"]))
+        w0 = fx.Float32(
+            fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col, vec_width=1, dtype=T.bf16))
         )
-    lo, hi = bf16_round(lo), bf16_round(hi)
-    sq = wave_sum(lo * lo + hi * hi)
-    if mine & (lane == 0):
-        c["put"](c["lmsq"], j * s + t, sq)
-    gpu.barrier()
-    if mine & (lane < LN_TASKS):
-        v = c["poll"]([(c["lmsq"], lane * s + t, 1)])[0][0]
-        fx.ptr_store(f32_of(v), red + (t * 32 + lane))
-    gpu.barrier()
-    tot = fx.ptr_load(red + t * 32)
-    for q in range_constexpr(1, LN_TASKS):
-        tot = tot + fx.ptr_load(red + (t * 32 + q))
-    r = hw_rsq(tot * fx.Float32(1.0 / LAT) + fx.Float32(c["ln_eps"]))
-    w0 = fx.Float32(
-        fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col, vec_width=1, dtype=T.bf16))
-    )
-    w1 = fx.Float32(
-        fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col + 1, vec_width=1, dtype=T.bf16))
-    )
-    y = (
-        fx.Vector.from_elements([lo * r * w0, hi * r * w1], fx.Float32)
-        .to(fx.BFloat16)
-        .bitcast(fx.Int32)[0]
-    )
-    if mine:
-        bo.buffer_store(y, rsrc(c["ln"]), (t * LAT + col) // 2, cache_modifier=CM_DEV)
+        w1 = fx.Float32(
+            fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col + 1, vec_width=1, dtype=T.bf16))
+        )
+        y = (
+            fx.Vector.from_elements([lo * r * w0, hi * r * w1], fx.Float32)
+            .to(fx.BFloat16)
+            .bitcast(fx.Int32)[0]
+        )
+        if mine:
+            bo.buffer_store(y, rsrc(c["ln"]), (t * LAT + col) // 2, cache_modifier=CM_DEV)
+        if const_expr(sent_latr):
+            rearm_sent(c["latrs_own"], sidx, [mine] * TP)
     publish(c["put"], c["lnrdy"], j, fx.Int32(1), tid == 0)
-    if const_expr(sent_latr):
-        rearm_sent(c["latrs_own"], sidx, [mine] * TP)
     gpu.barrier()
 
 
@@ -1645,40 +1650,44 @@ def stage_reduce(c, j):
     fold = c.get("fold", False)
     # the MoE launch has no prefix: only the layer launch's fold reads it
     prefix = c["args"]["prefix"] if fold else None
-    if tid < s * 64:
-        if const_expr(sent_final):
-            # consecutive threads read consecutive words
-            t, cp = sent_item(tid, s)
-        else:
-            t, cp = tid // 64, tid % 64
-        col = j * 128 + 2 * cp
-        if const_expr(sent_final):
-            lo, hi = sent_sum(c["finals_own"], col, t, s, HIDDEN, TP, rearm=False)
-        else:
-            lo, hi = sum_partials(
-                c["poll"],
-                c["peer"]["final_own"],
-                lambda src: ((src * s + t) * HIDDEN + col) // 2,
-                TP,
+    n = s * 64
+    # aklr: a thread an item a round, so more than 8 rows (K2_ROWS) take a second round
+    for i in range_constexpr((n + THREADS - 1) // THREADS):
+        idx = tid + THREADS * i
+        if idx < n:
+            if const_expr(sent_final):
+                # consecutive threads read consecutive words
+                t, cp = sent_item(idx, s)
+            else:
+                t, cp = idx // 64, idx % 64
+            col = j * 128 + 2 * cp
+            if const_expr(sent_final):
+                lo, hi = sent_sum(c["finals_own"], col, t, s, HIDDEN, TP, rearm=False)
+            else:
+                lo, hi = sum_partials(
+                    c["poll"],
+                    c["peer"]["final_own"],
+                    lambda src: ((src * s + t) * HIDDEN + col) // 2,
+                    TP,
+                )
+            o_lo, o_hi = lo, hi
+            if const_expr(fold):
+                # out + the updated prefix, as torch's bf16 add: each operand
+                # rounded to bf16, the sum in fp32, rounded once more. The seam
+                # stored the prefix device-coherent, causally before FINAL.
+                pw = ld_i32(prefix, (t * HIDDEN + col) // 2, CM_DEV)
+                o_lo = bf16_round(bf16_round(lo) + bf_lo(pw))
+                o_hi = bf16_round(bf16_round(hi) + bf_hi(pw))
+            w = (
+                fx.Vector.from_elements([o_lo, o_hi], fx.Float32)
+                .to(fx.BFloat16)
+                .bitcast(fx.Int32)[0]
             )
-        o_lo, o_hi = lo, hi
-        if const_expr(fold):
-            # out + the updated prefix, as torch's bf16 add: each operand
-            # rounded to bf16, the sum in fp32, rounded once more. The seam
-            # stored the prefix device-coherent, causally before FINAL.
-            pw = ld_i32(prefix, (t * HIDDEN + col) // 2, CM_DEV)
-            o_lo = bf16_round(bf16_round(lo) + bf_lo(pw))
-            o_hi = bf16_round(bf16_round(hi) + bf_hi(pw))
-        w = (
-            fx.Vector.from_elements([o_lo, o_hi], fx.Float32)
-            .to(fx.BFloat16)
-            .bitcast(fx.Int32)[0]
-        )
-        bo.buffer_store(w, rsrc(c["args"]["out"]), (t * HIDDEN + col) // 2)
-        if const_expr(sent_final):
-            rearm_sent(
-                c["finals_own"], [sent_ix(src, col, t, s, HIDDEN) for src in range(TP)]
-            )
+            bo.buffer_store(w, rsrc(c["args"]["out"]), (t * HIDDEN + col) // 2)
+            if const_expr(sent_final):
+                rearm_sent(
+                    c["finals_own"], [sent_ix(src, col, t, s, HIDDEN) for src in range(TP)]
+                )
     gpu.barrier()
 
 
@@ -1700,7 +1709,7 @@ def build(key: MoeBuild):
         route: fx.Array[fx.Int32, s * 2 * TOPK, 16]
         flag: fx.Array[fx.Int32, E, 16]
         expert: fx.Array[fx.Int32, MAX_U, 16]
-        kof: fx.Array[fx.Int32, MAX_U * 8, 16]
+        kof: fx.Array[fx.Int32, MAX_U * KOF, 16]
         scan: fx.Array[fx.Int32, WAVES, 16]
 
     @fx.struct
