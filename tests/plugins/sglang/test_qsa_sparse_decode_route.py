@@ -52,7 +52,7 @@ class Backend:
         )
 
     def _uses_block_indices(self, indices):
-        return indices.shape[1] == self.qsa_profile.block_topk
+        return self.qsa_profile is not None and indices.shape[1] == self.qsa_profile.block_topk
 
     def _resolve_metadata(self, forward_batch):
         return self.metadata
@@ -135,3 +135,14 @@ def test_the_ops_fallback_goes_back_to_sglang(monkeypatch):
     indices = torch.zeros(ROWS, BLOCKS, dtype=torch.int32)
 
     assert ROUTE(Backend(), query(), LAYER, BATCH, indices) is FallbackReason.NO_WORKLOAD
+
+
+def test_without_a_qsa_profile_the_top_k_is_positions(monkeypatch):
+    op = Op()
+    monkeypatch.setattr(api, "qsa_sparse_decode", op)
+    backend = Backend()
+    backend.qsa_profile = None
+
+    ROUTE(backend, query(), LAYER, BATCH, torch.zeros(ROWS, BLOCKS, dtype=torch.int32))
+
+    assert op.calls[0]["compress_ratio"] == 1
