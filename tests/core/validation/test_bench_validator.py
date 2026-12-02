@@ -294,6 +294,26 @@ class TestPlan:
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
         assert _baseline(workload) == ("baseline", "entry", _BASELINE)
 
+    def test_a_base_kernel_the_change_deletes_is_no_incumbent(self, repo: _Repo) -> None:
+        deleted = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        deleted.unlink()
+        workload = _only(repo.plans(base, repo.write(_schema(), "2")))
+        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+
+    def test_a_base_kernel_the_change_replaces_in_its_file_is_no_incumbent(self, repo: _Repo) -> None:
+        repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        workload = _only(repo.plans(base, repo.write(_schema(), "1")))
+        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+
+    def test_a_base_kernel_the_change_moves_to_another_file_is_still_the_incumbent(self, repo: _Repo) -> None:
+        moved = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
+        base = repo.commit()
+        moved.rename(moved.with_name(f"{'3':0>16}.json"))
+        workload = _only(repo.plans(base, repo.write(_schema(), "2")))
+        assert (workload.opponent.label, workload.opponent.stored_speedup) == ("incumbent", 2.0)
+
     @pytest.mark.parametrize(("arch", "label"), [("gfx950", "incumbent"), ("gfx942", "baseline")])
     def test_only_a_base_kernel_that_runs_on_the_target_is_an_incumbent(
         self, repo: _Repo, arch: str, label: str
@@ -406,6 +426,13 @@ class TestVerdict:
         assert [r.verdict for r in report.records] == ["passed"]
         ((evaluation,),) = [list(e.values()) for e in report.evaluations.values()]
         assert (evaluation.accuracy, evaluation.speedup) == ("passed", 1.5)
+
+    def test_a_finished_task_is_reported_under_its_schemas_plain_name(
+        self, repo: _Repo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = repo.write(_schema(), "2", name="gemm_n2048_k2048")
+        repo.run(_Tasks({1: _timed(1.5)}), None, path)
+        assert "bench: triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
 
     def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo) -> None:
         path = repo.write(_schema(n=2), "2")

@@ -117,7 +117,7 @@ def groups(config: dict, models: str = "all", frameworks: str = "all") -> list[d
                 out.append(
                     {
                         "model": {"id": model_id, "display_name": model["display_name"]},
-                        "target": {"id": target_id, "runner_label": target["runner_label"]},
+                        "target": {"id": target_id},
                         "framework": {"id": framework},
                         "family": model["family"],
                         "weights": dict(model["weights"]),

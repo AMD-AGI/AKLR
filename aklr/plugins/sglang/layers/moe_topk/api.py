@@ -5,6 +5,10 @@ from __future__ import annotations
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
+from aklr.plugins.sglang.layers.moe_topk import (
+    dsv4_moe_experts_route,  # noqa: F401
+    dsv4_sort_quant_route,  # noqa: F401
+)
 from aklr.plugins.sglang.layers.moe_topk.contract import (
     DEEPSEEK_V4_ROUTER,
 )

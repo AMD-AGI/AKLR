@@ -107,7 +107,7 @@ class Finding:
         return cls(code=code, schema_path=None, workload=None, detail=detail)
 
     def markdown_item(self) -> str:
-        where = schema_short_name(self.schema_path or "-")
+        where = escape(schema_short_name(self.schema_path or "-"))
         workload = escape(str(self.workload) if self.workload else "") or "-"
         return f"`{self.code}` {where} / {workload}: {detail_text(self.detail)}"
 

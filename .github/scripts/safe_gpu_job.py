@@ -11,12 +11,91 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPSHandler, Request, build_opener
+
+# /dev/shm is the pod's, not the container's: what the tests leave here outlives a restarted container.
+DIAGNOSTICS = Path("/dev/shm/aklr-diagnostics")
+
+
+def gib(value):
+    return f"{int(value) / 2**30:.1f}" if value and value.isdigit() else value or "?"
+
+
+def memory_usage():
+    """One line: the container's memory against its limit, the node's available memory, the largest processes."""
+    cgroup = Path("/sys/fs/cgroup")
+
+    def read(name):
+        try:
+            return (cgroup / name).read_text().strip()
+        except OSError:
+            return ""
+
+    def table(name):
+        return dict(line.split()[:2] for line in read(name).splitlines() if len(line.split()) >= 2)
+
+    if (cgroup / "memory.current").exists():
+        stat, events = table("memory.stat"), table("memory.events")
+        line = (
+            f"cgroup {gib(read('memory.current'))}/{gib(read('memory.max'))} GiB (high {gib(read('memory.high'))}),"
+            f" anon {gib(stat.get('anon'))}"
+            f" file {gib(stat.get('file'))} shmem {gib(stat.get('shmem'))}, oom_kill {events.get('oom_kill', '?')}"
+        )
+    else:
+        cgroup = cgroup / "memory"
+        stat = table("memory.stat")
+        line = (
+            f"cgroup {gib(read('memory.usage_in_bytes'))}/{gib(read('memory.limit_in_bytes'))} GiB,"
+            f" rss {gib(stat.get('rss'))} cache {gib(stat.get('cache'))} shmem {gib(stat.get('shmem'))},"
+            f" failcnt {read('memory.failcnt') or '?'}"
+        )
+    meminfo = dict(row.split(":", 1) for row in Path("/proc/meminfo").read_text().splitlines())
+    available = int(meminfo["MemAvailable"].split()[0]) * 1024
+    processes = []
+    for status in Path("/proc").glob("[0-9]*/status"):
+        try:
+            fields = dict(row.split(":", 1) for row in status.read_text().splitlines() if ":" in row)
+        except OSError:
+            continue
+        if "VmRSS" in fields:
+            processes.append(
+                (int(fields["VmRSS"].split()[0]) * 1024, fields["Name"].strip(), status.parent.name)
+            )
+    largest = ", ".join(f"{name}[{pid}] {gib(str(rss))}" for rss, name, pid in sorted(processes)[::-1][:5])
+    return f"{line}; node available {gib(str(available))} GiB; RSS GiB: {largest}"
+
+
+def record_memory(log):
+    while True:
+        try:
+            usage = memory_usage()
+        except Exception as error:
+            usage = f"no sample: {error!r}"
+        with log.open("a") as output:
+            output.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {usage}\n")
+        time.sleep(15)
+
+
+def print_diagnostics():
+    """Print, for the runner, the ends of what the restarted container's tests left in /dev/shm."""
+    print("AKLR_DIAG container restarted at", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    logs = [DIAGNOSTICS / "memory.log", DIAGNOSTICS / "test.log"]
+    # The logs the tests wrote last, e.g. the server's, which the test output leaves out.
+    written = [path for path in (DIAGNOSTICS / "reports").rglob("*.log") if path.is_file()]
+    logs += sorted(written, key=lambda path: path.stat().st_mtime)[-3:]
+    for log, count in zip(logs, (40, 40, 80, 80, 80)):
+        if not log.is_file():
+            continue
+        lines = log.read_text(errors="replace").splitlines()[-count:]
+        print(f"AKLR_DIAG ==== {log.relative_to(DIAGNOSTICS)}, its last {len(lines)} lines")
+        for line in lines:
+            print("AKLR_DIAG", line[:2000])
 
 
 class Deployment:
@@ -27,14 +106,16 @@ class Deployment:
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt",
         "https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt",
     )
-    WORKSPACE = "crusoe-aklr-cicd"
+    WORKSPACE = "crusoe-hyperloom-cicd"
     RESOURCES = dict(
         replica=1, gpu="8", cpu="96", memory="512Gi", sharedMemory="64Gi", ephemeralStorage="300Gi"
     )
 
     def __init__(self):
         env = os.environ
-        self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{env['GITHUB_JOB']}"
+        # SAFE_JOB_NAME tells a matrix job's legs apart: they share GITHUB_JOB.
+        job = env.get("SAFE_JOB_NAME") or env["GITHUB_JOB"]
+        self.name = f"aklr-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-{job}"
         fetch = ["curl", "-fsSL", "--retry", "3", "--proto", "=https", "--proto-redir", "=https"]
         certs = subprocess.check_output([*fetch, *self.CA_URLS], text=True)
         self.http = build_opener(HTTPSHandler(context=ssl.create_default_context(cadata=certs)))
@@ -69,19 +150,31 @@ class Deployment:
         source = base64.b64encode(Path(__file__).read_bytes()).decode()
         command = f'f=$(mktemp) && echo {source} | base64 -d > "$f" && exec python3 "$f" pod'
         passed = {name: env[name] for name in env.get("PASS_ENV", "").split() if name in env}
+        # off: no workspace volume (ci.yaml); readonly: /shared_nfs read-only, e.g. the e2e weights.
+        storage = env.get("SAFE_WORKSPACE_STORAGE", "off")
+        if storage not in {"off", "readonly"}:
+            raise ValueError(f"SAFE_WORKSPACE_STORAGE must be off or readonly, not {storage!r}")
+        limit = env.get("SAFE_TIMEOUT_MINUTES", "480")
+        if not limit.isdigit() or int(limit) <= 0:
+            raise ValueError(f"SAFE_TIMEOUT_MINUTES must be a positive number of minutes, not {limit!r}")
+        # The weights and host-side tables of a large model outgrow the default, e.g. e2e perf's.
+        memory = env.get("SAFE_MEMORY", self.RESOURCES["memory"])
+        if not re.fullmatch(r"[1-9][0-9]*(Gi|Ti)", memory):
+            raise ValueError(f"SAFE_MEMORY must be a whole number of Gi or Ti, not {memory!r}")
         payload = dict(
             workloadId=self.name,
             displayName=self.name,
             workspaceId=self.WORKSPACE,
             groupVersionKind={"kind": "Deployment", "version": "v1"},
-            resources=[self.RESOURCES],
+            resources=[dict(self.RESOURCES, memory=memory)],
             images=[env["IMAGE"]],
-            useWorkspaceStorage=False,
+            useWorkspaceStorage=storage != "off",
+            workspaceStorageReadOnly=storage == "readonly",
             entryPoints=[base64.b64encode(command.encode()).decode()],
             priority={"medium": 1, "high": 2}[env["AKLR_GPU_PRIORITY"]],
             # SaFE counts from the dispatch, the wait for a node included, and the pod limits the
             # tests itself: this only stops a Deployment no job deleted, at the job's own limit.
-            timeout=480 * 60,
+            timeout=int(limit) * 60,
             # The unit tests leave the GPUs idle for longer than the workspace lets a workload be.
             lowUtilizationExempt=True,
             env=dict(
@@ -90,6 +183,8 @@ class Deployment:
                 AKLR_REPO=f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}",
                 AKLR_COMMIT=env["GITHUB_SHA"],
                 AKLR_SCRIPT=base64.b64encode(script.encode()).decode(),
+                # The pod has RESOURCES' 96 CPUs, SGLang binds each GPU to its share of the node's.
+                SGLANG_SET_CPU_AFFINITY="0",
             ),
         )
         self.api("POST", payload=payload)
@@ -143,6 +238,7 @@ class Deployment:
                 print(f"⏳ Workload {self.name}: {status}")
                 shown = status
             chunks = []
+            diagnostics = []
             for line in lines:
                 if match := re.fullmatch(r"test (\d+) (\d+) \| ?(.*)", line):
                     if boot and match[1] != boot:
@@ -156,6 +252,8 @@ class Deployment:
                         printed = number
                 elif line.startswith("AKLR_DATA "):
                     chunks.append(base64.b64decode(line[10:], validate=True))
+                elif line.startswith("AKLR_DIAG "):
+                    diagnostics.append(line[10:])
                 elif line.startswith("AKLR_DONE "):
                     _, code, _, checksum = line.split()
                     archive = b"".join(chunks)
@@ -167,6 +265,10 @@ class Deployment:
                         link.unlink()
                     return int(code)
                 elif line.startswith("AKLR_ERROR "):
+                    if diagnostics:
+                        print("::group::What the tests left in /dev/shm before the container restarted")
+                        print("\n".join(diagnostics))
+                        print("::endgroup::")
                     raise RuntimeError(f"The GPU pod failed: {line[11:]}")
             if deadline and time.time() > deadline:
                 raise RuntimeError(
@@ -178,15 +280,17 @@ class Deployment:
     def run_in_pod():
         """Run the test script on the tested commit and write the pod's side of the log."""
         try:
-            # /dev/shm is the pod's, not the container's: a restarted container finds the mark.
-            started = Path("/dev/shm/aklr-tests-started")
+            started = DIAGNOSTICS / "started"
             if started.exists():
+                print_diagnostics()
                 raise RuntimeError("the container restarted during the tests")
+            (DIAGNOSTICS / "reports").mkdir(parents=True, exist_ok=True)
             started.touch()
+            threading.Thread(target=record_memory, args=(DIAGNOSTICS / "memory.log",), daemon=True).start()
             work = Path(tempfile.mkdtemp())
             (work / "src").mkdir()
-            (work / "reports").mkdir()
             (work / "test.sh").write_bytes(base64.b64decode(os.environ["AKLR_SCRIPT"]))
+            reports = DIAGNOSTICS / "reports"
             tests = subprocess.Popen(
                 'git init -q . && git fetch -q --tags "$AKLR_REPO" "$AKLR_COMMIT" && '
                 'git checkout -q --detach "$AKLR_COMMIT" && '
@@ -196,7 +300,8 @@ class Deployment:
                 "kill -s KILL -- -$! 2> /dev/null; exit $code; }",
                 shell=True,
                 cwd=work / "src",
-                env=dict(os.environ, REPORTS=str(work / "reports")),
+                # Unbuffered: what the tests print reaches the log before a restart can take it.
+                env=dict(os.environ, REPORTS=str(reports), PYTHONUNBUFFERED="1"),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -204,10 +309,13 @@ class Deployment:
             )
             # A restarted container runs the tests again from line 1: its start time tells them apart.
             boot = int(time.time())
-            for number, line in enumerate(tests.stdout, 1):
-                print(f"test {boot} {number} | {line.rstrip()}")
+            with (DIAGNOSTICS / "test.log").open("w") as copy:
+                for number, line in enumerate(tests.stdout, 1):
+                    print(f"test {boot} {number} | {line.rstrip()}")
+                    copy.write(line)
+                    copy.flush()
             code = tests.wait() & 255
-            archive = Path(shutil.make_archive(str(work / "reports"), "gztar", work / "reports")).read_bytes()
+            archive = Path(shutil.make_archive(str(work / "reports"), "gztar", reports)).read_bytes()
             # shortcut: the reports ride the pod's log after the test output, and the node rotates that
             # log (10 MiB by default): fine while the output plus 1.35 times the reports stay below
             # that, use object storage beyond.

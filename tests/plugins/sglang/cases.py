@@ -344,6 +344,15 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"max_seq_len": 1024},
         layout_variant_name="row_major",
     ),
+    # Kimi-K3's DCP target-verify query shrunk: three heads a token (96 at TP8 under DCP 8) tiled to a
+    # kernel of four (128), the rotated values a column slice of the query projection
+    PointSpec(
+        contract_id="kimi_k3_mla_verify_q@1.0",
+        axes={"n_tokens": 4, "n_kernel_heads": 4, "n_rows": 12},
+        dtypes={"q_nope": "bfloat16", "q_pe": "bfloat16", "q": "float8_e4m3fn"},
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # MiniMax-M2's MoE shrunk: every routed expert on the rank, then half of them (expert
     # parallelism); the experts as sglang holds them for aiter
     *(
@@ -1181,6 +1190,147 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         contract_id="glm53_embed@1.0",
         axes={"n_tokens": 4, "model_dim": 256, "vocab_rows": 64},
         dtypes={"input_ids": "int64", "embed_weight": "bfloat16", "embeddings": "bfloat16"},
+        attrs={"tp_size": 1},
+        layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4's compressed-cache metadata: six decode rows over a four-page table
+    PointSpec(
+        contract_id="dsv4_compression_metadata@1.0",
+        axes={"n_rows": 6, "n_write": 6, "max_pages": 4, "c128_width": 8},
+        dtypes={
+            "seq_lens": "int32",
+            "positions": "int32",
+            "raw_out_loc": "int32",
+            "page_table": "int32",
+            "c4_out_loc": "int64",
+            "c4_positions": "int32",
+            "c4_seq_lens_raw": "int32",
+            "c4_seq_lens_clamp1": "int32",
+            "c128_out_loc": "int64",
+            "c128_positions": "int32",
+            "c128_seq_lens_raw": "int32",
+            "c128_seq_lens_clamp1": "int32",
+            "c128_page_indices": "int32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4's mHC sublayer boundary, and the same with a pending post
+    PointSpec(
+        contract_id="deepseek_v4_hc_boundary@1.0",
+        axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
+        dtypes={
+            "residual": "bfloat16",
+            "pre_prev": "float32",
+            "hc_fn": "float32",
+            "y": "bfloat16",
+            "part_mix": "float32",
+            "part_sq": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    PointSpec(
+        contract_id="deepseek_v4_hc_boundary_post@1.0",
+        axes={"n_tokens": 6, "hc_mult": 4, "hidden_size": 256, "n_mix": 24, "n_slices": 4},
+        dtypes={
+            "x": "bfloat16",
+            "residual": "bfloat16",
+            "post": "float32",
+            "comb": "float32",
+            "pre_prev": "float32",
+            "hc_fn": "float32",
+            "residual_out": "bfloat16",
+            "y": "bfloat16",
+            "part_mix": "float32",
+            "part_sq": "float32",
+        },
+        attrs={},
+        layout_variant_name="row_major",
+    ),
+    # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
+    PointSpec(
+        contract_id="deepseek_v4_wo_a_mxfp8@1.0",
+        axes={"n_tokens": 6, "n_groups": 2, "o_lora_rank": 64, "group_dim": 512},
+        dtypes={"o": "bfloat16", "wo_a": "bfloat16", "quantized": "float8_e4m3fn", "scales": "uint8"},
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
+    # Kimi-K3's KDA chain verify on sglang 0.5.23's Triton backend shrunk: two heads (12 at TP8), chains of 3
+    # tokens (8), a ring of 4 rows (16), the convolution input and beta column slices of sglang's projections;
+    # then the softplus gate on one head, a window line more than requests. No padding request is drawn, as
+    # for kda_chain_verify_ring: sglang's kernel leaves its output rows unwritten.
+    *(
+        PointSpec(
+            contract_id="kimi_k3_sgl_kda_verify@1.0",
+            axes={
+                "n_requests": n_requests,
+                "n_tokens": n_requests * n_verify_tokens,
+                "n_verify_tokens": n_verify_tokens,
+                "n_heads": n_heads,
+                "n_slots": n_slots,
+                "n_lines": n_lines,
+                "ring_len": ring_len,
+            },
+            dtypes={
+                "mixed_qkv": "bfloat16",
+                "conv_weight": "float32",
+                "conv_state": "bfloat16",
+                "cache_indices": "int32",
+                "conv_window": "bfloat16",
+                "window_indices": "int32",
+                "a": "bfloat16",
+                "b": "bfloat16",
+                "a_log": "float32",
+                "dt_bias": "float32",
+                "ssm_state": "float32",
+                "ring_v": "bfloat16",
+                "ring_k": "bfloat16",
+                "ring_g": "float32",
+                "ring_beta": "float32",
+                "output": "bfloat16",
+            },
+            attrs={"has_lower_bound": has_lower_bound},
+            layout_variant_name="strided_rows",
+        )
+        for n_requests, n_verify_tokens, n_heads, n_slots, n_lines, ring_len, has_lower_bound in (
+            (4, 3, 2, 8, 4, 4, True),
+            (3, 2, 1, 5, 4, 2, False),
+        )
+    ),
+    PointSpec(  # one rank's group at small widths: two requests, a 4-page context
+        contract_id="muse_spark_layer@1.0",
+        axes={
+            "n_rows": 16,
+            "n_requests": 2,
+            "n_slots": 256,
+            "n_next_slots": 256,
+            "n_map_slots": 256,
+            "max_blocks": 4,
+            "n_positions": 32,
+            "model_dim": 128,
+            "n_heads": 4,
+            "n_kv_heads": 2,
+            "n_experts": 16,
+            "pooled_dim": 256,
+            "inter_dim": 256,
+        },
+        dtypes={
+            **dict.fromkeys(
+                ("q", "o_gate", "o_proj", "router_hi", "router_lo", "pooler", "unpooler"), "bfloat16"
+            ),
+            **dict.fromkeys(("pre_norm_weight", "pooled_norm_weight", "expert_norm_weight"), "bfloat16"),
+            **dict.fromkeys(("post_ffn_weight", "next_norm_weight", "next_qkvg"), "bfloat16"),
+            **dict.fromkeys(("next_input", "next_k", "next_v"), "bfloat16"),
+            **dict.fromkeys(
+                ("residual", "alpha", "beta", "alpha2", "beta2", "router_bias", "rotary"), "float32"
+            ),
+            **dict.fromkeys(("k_cache", "v_cache", "next_k_cache", "next_v_cache"), "float8_e4m3fn"),
+            **dict.fromkeys(("page_table", "context_lens"), "int32"),
+            **dict.fromkeys(("positions", "slots", "swa_map"), "int64"),
+            **dict.fromkeys(("w13", "w2"), "float4_e2m1"),
+            **dict.fromkeys(("w13_scale", "w2_scale"), "float8_e8m0"),
+        },
         attrs={"tp_size": 1},
         layout_variant_name="row_major",
     ),

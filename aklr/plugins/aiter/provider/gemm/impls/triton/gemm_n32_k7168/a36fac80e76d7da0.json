@@ -1,0 +1,180 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k7168",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 7168,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1
+      }
+    },
+    {
+      "axes": {
+        "m": 2
+      }
+    },
+    {
+      "axes": {
+        "m": 3
+      }
+    },
+    {
+      "axes": {
+        "m": 4
+      }
+    },
+    {
+      "axes": {
+        "m": 5
+      }
+    },
+    {
+      "axes": {
+        "m": 6
+      }
+    },
+    {
+      "axes": {
+        "m": 7
+      }
+    },
+    {
+      "axes": {
+        "m": 8
+      }
+    },
+    {
+      "axes": {
+        "m": 9
+      }
+    },
+    {
+      "axes": {
+        "m": 10
+      }
+    },
+    {
+      "axes": {
+        "m": 11
+      }
+    },
+    {
+      "axes": {
+        "m": 12
+      }
+    },
+    {
+      "axes": {
+        "m": 13
+      }
+    },
+    {
+      "axes": {
+        "m": 14
+      }
+    },
+    {
+      "axes": {
+        "m": 15
+      }
+    },
+    {
+      "axes": {
+        "m": 16
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "chushic",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "\"\"\"bf16 gemm out = a @ b.T for a (32, 7168) weight at 1 to 16 rows of a, in one launch: one program per\noutput element owns all of K; its 4 warps share each 2048-wide K step, accumulate in fp32 and the partials are reduced\ninside the program before a bf16 store. No workspace and no atomics, so every output is one fixed-order reduction.\"\"\"\n\nimport triton as _triton\nimport triton.language as _tl\n\n\n@_triton.jit\ndef _wproj_intracta_kernel(\n    x_ptr,\n    w_ptr,\n    o_ptr,\n    M,\n    K: _tl.constexpr,\n    N: _tl.constexpr,\n    BM: _tl.constexpr,\n    BN: _tl.constexpr,\n    BK: _tl.constexpr,\n    VEC: _tl.constexpr,\n    NUM_XCD: _tl.constexpr,\n):\n    # 1-D grid over [M/BM, N/BN] tiles. With NUM_XCD > 1 the round-robin\n    # CTA->XCD dispatch is undone so each XCD owns a contiguous range of\n    # M tiles (all their N tiles): x rows are then pulled into one XCD's\n    # L2 instead of every XCD's (matters for the cold-cache case).\n    pid = _tl.program_id(0)\n    NT: _tl.constexpr = N // BN\n    MT = _tl.cdiv(M, BM)\n    if NUM_XCD > 1:\n        T = MT * NT\n        per = (T + NUM_XCD - 1) // NUM_XCD\n        tall = T - (per - 1) * NUM_XCD\n        xcd = pid % NUM_XCD\n        loc = pid // NUM_XCD\n        t = _tl.where(\n            xcd < tall,\n            xcd * per + loc,\n            tall * per + (xcd - tall) * (per - 1) + loc,\n        )\n    else:\n        t = pid\n    pid_m = t // NT\n    pid_n = t % NT\n    rm_raw = pid_m * BM + _tl.arange(0, BM)\n    rn = pid_n * BN + _tl.arange(0, BN)\n    rk = _tl.arange(0, BK)\n    # clamp the M tail onto the last valid row (loads stay unmasked and\n    # in bounds); the store below is masked.\n    rm = _tl.where(rm_raw < M, rm_raw, M - 1)\n    # 3-D pointer tiles so the loads already sit in the product layout\n    # (no LDS layout conversion per K step).\n    xp = x_ptr + rm[:, None, None] * K + rk[None, None, :]\n    wp = w_ptr + rn[None, :, None] * K + rk[None, None, :]\n    acc = _tl.zeros((BM, BN, BK // VEC), dtype=_tl.float32)\n    for k0 in _tl.static_range(0, K, BK):\n        if k0 + BK <= K:\n            xv = _tl.load(xp + k0)\n            wv = _tl.load(wp + k0)\n        else:\n            km = (k0 + rk) < K\n            xv = _tl.load(xp + k0, mask=km[None, None, :], other=0.0)\n            wv = _tl.load(wp + k0, mask=km[None, None, :], other=0.0)\n        p = xv.to(_tl.float32) * wv.to(_tl.float32)\n        acc += _tl.sum(_tl.reshape(p, (BM, BN, BK // VEC, VEC)), axis=3)\n    out = _tl.sum(acc, axis=2)\n    _tl.store(\n        o_ptr + rm_raw[:, None] * N + rn[None, :],\n        out.to(o_ptr.dtype.element_ty),\n        mask=(rm_raw < M)[:, None],\n    )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    m, k = a.shape\n    n = b.shape[0]\n    # one [1, 1] tile per program, the measured route's m <= 16 configuration\n    _wproj_intracta_kernel[(m * n,)](\n        a,\n        b,\n        out,\n        m,\n        K=k,\n        N=n,\n        BM=1,\n        BN=1,\n        BK=2048,\n        VEC=8,\n        NUM_XCD=1,\n        num_warps=4,\n        num_stages=1,\n    )\n"
+      }
+    ]
+  }
+}
