@@ -15,7 +15,11 @@ import pytest
 import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.sglang import hook
 from aklr.plugins.sglang.models.qwen3_5 import api
+
+TARGET = "sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"
+(GDN_FORWARD,) = (declared.route for declared in hook.routes() if declared.target == TARGET)
 
 ROWS, HEADS, KEY_HEADS, DIM, L = 8, 6, 2, 128, 16
 CONV = 2 * KEY_HEADS * DIM + HEADS * DIM
@@ -142,7 +146,7 @@ def sglang(monkeypatch):
         stand_in = ModuleType(name)
         stand_in.__dict__.update(attrs)
         monkeypatch.setitem(sys.modules, name, stand_in)
-    backend.cache, backend.pool = cache, pool
+    backend.cache, backend.pool, backend.window = cache, pool, window
     return backend
 
 
@@ -159,7 +163,7 @@ def verify(layer, hidden=None):
         spec_info=SimpleNamespace(draft_token_num=4, ragged_verify_layout=None),
         req_pool_indices=torch.tensor([3, 1, 0], dtype=torch.int64),
     )
-    return api._gdn_forward(
+    return GDN_FORWARD(
         layer, torch.zeros(ROWS, 2560, dtype=torch.bfloat16) if hidden is None else hidden, batch
     )
 
@@ -188,7 +192,7 @@ def test_a_draft_chain_verifies_on_the_replay_op(sglang, replay_op):
     assert call["replay_indices"].tolist() == [3, 1]
     assert call["cache_indices"].tolist() == [4, 7]
     assert call["inter_indices"].tolist() == [0, 1]
-    assert call["inter_conv"].data_ptr() == pool._intermediate_conv_window_phys[0].data_ptr()
+    assert call["inter_conv"].data_ptr() == sglang.window.data_ptr()
     assert call["inter_conv"].shape == (5, CONV, 6)
     assert call["projection_storage"] == "row_major" and call["draft_tokens"] == 4
     # one quantization of the rows, three GEMMs: qkvz and ba on it, out_proj on the op's FP8 rows
