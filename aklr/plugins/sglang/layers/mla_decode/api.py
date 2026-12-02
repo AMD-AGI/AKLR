@@ -6,13 +6,13 @@ from __future__ import annotations
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.aiter.provider.mla import flash_mla_with_kvcache
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.layers.mla_decode.contract import KIMI_K3_MLA_DECODE
+from aklr.plugins.sglang.layers.mla_decode.contract import MLA_DECODE
 
-__all__ = ["kimi_k3_mla_decode"]
+__all__ = ["mla_decode"]
 
 
-@api(KIMI_K3_MLA_DECODE)
-def kimi_k3_mla_decode(q, kv_cache, kv_indptr, kv_indices, sm_scale=192**-0.5, output=None): ...
+@api(MLA_DECODE)
+def mla_decode(q, kv_cache, kv_indptr, kv_indices, sm_scale=192**-0.5, output=None): ...
 
 
 @sglang_route(
@@ -47,7 +47,7 @@ def _forward_decode(
         "kv_indices": metadata.kv_indices,
         "sm_scale": layer.scaling,
     }
-    reason = kimi_k3_mla_decode.fallback_reason(**arguments)
+    reason = mla_decode.fallback_reason(**arguments)
     if reason is not None:
         return reason
     if save_kv_cache:
@@ -55,9 +55,9 @@ def _forward_decode(
 
         loc = KVWriteLoc.for_batch(forward_batch, swa_loc=metadata.swa_out_cache_loc)
         self.token_to_kv_pool.set_kv_buffer(layer, loc, k, v)
-    output = kimi_k3_mla_decode(**arguments)
+    output = mla_decode(**arguments)
     if isinstance(output, FallbackReason):
-        raise RuntimeError(f"kimi_k3_mla_decode declined after its KV write: {output}")
+        raise RuntimeError(f"mla_decode declined after its KV write: {output}")
     return output.view(-1, layer.tp_q_head_num * layer.v_head_dim)
 
 
@@ -65,14 +65,12 @@ def _forward_decode(
 _EMPTY_LSE = -1e30
 
 
-@sglang_route(
-    "sglang.srt.layers.attention.aiter_backend.AiterAttnBackend._forward_verify_asm_cprr",
-    versions=("0.5.22", "0.5.23"),
-)
-def _forward_verify_asm_cprr(self, q, layer, k_descale, n_rows):
+def dcp_target_verify(self, q, layer, k_descale, n_rows):
     """DCP target verify on aiter's cp schedule as one op call: each query row reads this rank's shard
     of its request, prefix and window, up to its own global position, which is the causal mask.
-    Returns the partial and its natural-log lse for sglang's cross-rank merge."""
+    Returns the partial and its natural-log lse for sglang's cross-rank merge. Kimi-K3's route of
+    AiterAttnBackend._forward_verify_asm_cprr calls it for every query its core did not pack; the hook
+    takes one route a target."""
     import torch
 
     if layer.logit_cap or self.page_size != 1:
