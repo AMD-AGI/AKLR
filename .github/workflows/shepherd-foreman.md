@@ -41,6 +41,8 @@ engine:
   env:
     ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
     ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
+    # gh-aw's API proxy keeps only the host of that URL: its path goes here, and the two change together.
+    ANTHROPIC_API_BASE_PATH: /Anthropic
     # The gateway reads its key from this header; gh-aw's API proxy sends x-api-key unless told.
     AWF_ANTHROPIC_AUTH_HEADER: Ocp-Apim-Subscription-Key
   # One agent at a time on the ledger. A queued run waits; a newer one replaces it, and loses nothing:
