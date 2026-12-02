@@ -290,6 +290,32 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # QSA sparse decode: four rows over compressed blocks of four tokens, two query heads a KV head
+    PointSpec(
+        contract_id="qsa_sparse_decode@1.0",
+        axes={
+            "n_rows": 4,
+            "n_q_heads": 4,
+            "n_kv_heads": 2,
+            "head_dim": 16,
+            "topk": 8,
+            "n_slots": 64,
+            "n_reqs": 2,
+            "max_context": 32803,
+        },
+        dtypes={
+            "q": "bfloat16",
+            "k_cache": "bfloat16",
+            "v_cache": "bfloat16",
+            "req_to_token": "int32",
+            "req_pool_indices": "int32",
+            "topk_indices": "int32",
+            "seq_lens": "int32",
+            "output": "bfloat16",
+        },
+        attrs={"compress_ratio": 4},
+        layout_variant_name="row_major",
+    ),
     PointSpec(
         contract_id="kimi_k3_mla_vc_output_gate@1.0",
         axes={"n_tokens": 4, "n_heads": 2, "v_head_dim": 32},
