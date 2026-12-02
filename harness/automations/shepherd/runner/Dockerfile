@@ -6,7 +6,7 @@ ARG COMPOSE_VERSION=2.32.4
 
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3-venv iptables \
+    && apt-get install -y --no-install-recommends python3-venv python3-yaml iptables \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
         | tar -xz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh" \
