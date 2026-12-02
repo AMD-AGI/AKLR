@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Muse Spark's pooler on vLLM under TP8 (CPU): every rank holds the whole weight and the same rows, so from the row
+count SHARDED_ROWS states for the weight's shape each rank multiplies its own eighth of the output columns and
+vLLM's TP all-gather hands every rank the whole projection; below it, for any other shape, and wherever the ranks do
+not agree with vLLM's own projection, every rank multiplies the whole weight as before.
+
+The route keeps, for the process, a layer's first-call verdict by its weight and row bucket: every test here has a
+weight of its own, kept alive, so that no test meets what another left."""
+
+import sys
+import types
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.models.muse_spark import api
+
+CALLEE = "vllm.models.muse_spark.amd.model.MuseSparkTorchLinearMethod.apply"
+(LINEAR,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
+
+# a small projection of the pooler's kind (fewer output columns than input), sharded from 16 rows for these tests
+TP, OUT, IN, FIRST_ROWS = 8, 64, 128, 16
+SHARD = OUT // TP
+BF16 = torch.bfloat16
+WEIGHTS = []
+
+
+def project(a, b, bias=None):
+    """A stand-in for a GEMM that keeps what the route relies on: output column j is made of the weight's row j
+    alone (out[i, j] = a[i, 0] * b[j, 0])."""
+    return (a.reshape(-1, a.shape[-1])[:, :1].float() * b[:, 0].float()[None, :]).to(a.dtype)
+
+
+def pooler(dtype=BF16):
+    """A pooler of its own: row j of the weight holds (j + 1) / 64, so a column tells which row made it."""
+    column = torch.arange(1, OUT + 1, dtype=torch.float32)[:, None] / OUT
+    WEIGHTS.append(column.expand(OUT, IN).to(dtype).contiguous())
+    return SimpleNamespace(weight=WEIGHTS[-1])
+
+
+def rows(n, dtype=BF16):
+    return (torch.arange(1, n + 1, dtype=torch.float32)[:, None] / n).expand(n, IN).to(dtype).contiguous()
+
+
+@pytest.fixture
+def ranks(monkeypatch):
+    """vLLM's TP group of 8 as the route reads it, this rank's index settable. Its all-gather along the last dim
+    hands back the other ranks' columns (``others``: the whole projection, which a test sets) around the shard it
+    was given, and keeps that shard by rank (``shards``). No graph is being captured. aiter's GEMM and vLLM's own
+    projection are ``project``; ``gemms`` keeps the weight each aiter call was handed, ``own`` the rows of vLLM's
+    calls."""
+    tp = SimpleNamespace(
+        rank_in_group=0, world_size=TP, cpu_group=None, shards={}, gemms=[], own=[], others=None
+    )
+
+    def all_gather(x, dim=-1):
+        assert dim == -1
+        tp.shards[tp.rank_in_group] = x
+        whole = tp.others.clone()
+        whole[:, tp.rank_in_group * x.shape[1] : (tp.rank_in_group + 1) * x.shape[1]] = x
+        return whole
+
+    tp.all_gather = all_gather
+    distributed = types.ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+    aiter, tuned_gemm = types.ModuleType("aiter"), types.ModuleType("aiter.tuned_gemm")
+    aiter.__path__ = []
+    tuned_gemm.gemm_a16w16 = lambda a, b, bias: tp.gemms.append(b) or project(a, b, bias)
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+    monkeypatch.setitem(sys.modules, "aiter.tuned_gemm", tuned_gemm)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    vllms_own = lambda self, layer, x, bias=None: tp.own.append(x) or project(x, layer.weight, bias)  # noqa: E731
+    monkeypatch.setattr(api, "original", lambda route: vllms_own)
+    monkeypatch.setitem(api.SHARDED_ROWS, (OUT, IN), FIRST_ROWS)
+    return tp
+
+
+def whole_weights(tp):
+    """Whether every aiter GEMM so far was handed a whole weight (no rank sharded)."""
+    return all(b.shape == (OUT, IN) for b in tp.gemms)
+
+
+def test_the_pooler_of_tp8_is_sharded_from_a_c48_decode_steps_rows():
+    """Measured on MI355X x8: at 384 rows (c48's decode step) and above the shard and the all-gather beat the whole
+    projection; at 128 rows (c16) and below they do not."""
+    assert 128 < api.SHARDED_ROWS[4096, 8192] <= 384
+
+
+def test_from_the_served_row_count_each_rank_multiplies_its_eighth_and_the_ranks_gather_the_whole(ranks):
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    for rank in range(TP):
+        ranks.rank_in_group = rank
+        ranks.gemms.clear()
+        assert torch.equal(LINEAR(None, layer, x), ranks.others)
+        (shard,) = ranks.gemms
+        assert torch.equal(shard, layer.weight[rank * SHARD : (rank + 1) * SHARD])
+        assert torch.equal(ranks.shards[rank], ranks.others[:, rank * SHARD : (rank + 1) * SHARD])
+
+
+def test_below_the_served_row_count_every_rank_multiplies_the_whole_weight(ranks):
+    layer, x = pooler(), rows(FIRST_ROWS - 1)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards
+
+
+def test_a_layers_first_call_of_a_row_bucket_is_checked_against_vllms_projection_once(ranks):
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    LINEAR(None, layer, x)
+    LINEAR(None, layer, x)
+    assert len(ranks.own) == 1 and ranks.own[0] is x
+
+
+def test_where_the_ranks_hold_other_rows_the_bucket_stays_on_the_whole_projection(ranks):
+    """Sequence parallelism: the other ranks' columns are of other rows than this rank's, so the gathered projection
+    is not vLLM's; the call returns vLLM's and later calls of the bucket multiply the whole weight."""
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(2 * x, layer.weight)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    ranks.gemms.clear(), ranks.shards.clear()
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards
+
+
+def test_a_first_call_inside_a_graph_capture_multiplies_the_whole_weight(ranks, monkeypatch):
+    """The check runs vLLM's projection beside the sharded one, which a captured graph must not hold."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer, x = pooler(), rows(FIRST_ROWS)
+    assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
+    assert whole_weights(ranks) and not ranks.shards and not ranks.own
+
+
+def test_a_checked_bucket_is_sharded_inside_a_graph_capture(ranks, monkeypatch):
+    layer, x = pooler(), rows(FIRST_ROWS)
+    ranks.others = project(x, layer.weight)
+    LINEAR(None, layer, x)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    ranks.gemms.clear()
+    assert torch.equal(LINEAR(None, layer, x), ranks.others)
+    assert [b.shape for b in ranks.gemms] == [(SHARD, IN)]
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["tp4", "bias", "float32", "three_dims", "another_shape"],
+)
+def test_what_is_not_the_measured_pooler_call_multiplies_the_whole_weight(ranks, case):
+    layer, x, bias = pooler(), rows(FIRST_ROWS), None
+    if case == "tp4":
+        ranks.world_size = 4
+    elif case == "bias":
+        bias = torch.zeros(OUT, dtype=BF16)
+    elif case == "float32":
+        layer, x = pooler(torch.float32), rows(FIRST_ROWS, torch.float32)
+    elif case == "three_dims":
+        x = x[None]
+    else:
+        layer.weight = layer.weight[: OUT // 2]
+    LINEAR(None, layer, x, bias)
+    assert [b is layer.weight for b in ranks.gemms] == [True] and not ranks.shards and not ranks.own

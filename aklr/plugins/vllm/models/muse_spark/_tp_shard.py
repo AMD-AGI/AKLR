@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Muse Spark's replicated pooler under TP8, computed once across the ranks.
+
+vLLM gives every TP rank the whole 4096 x 8192 pooler and the same rows, so every rank computes the same
+projection. Here rank r multiplies its own eighth of the weight's rows (the output columns r * 512 .. r * 512 + 511,
+a view of vLLM's weight) and vLLM's TP all-gather along the columns hands every rank the whole projection: one
+eighth of the weight read and of the multiply, and one collective more.
+
+A rank that sharded while another did not would wait in the collective, so every decision reads only what the ranks
+have alike (the rows, the weight's shape, whether a graph is being captured) and a verdict they agree on: a
+layer's first call of a row bucket runs both the sharded projection and vLLM's own and the ranks exchange whether
+theirs agreed. Where any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or
+the collective is not one over the output columns) the bucket stays on the whole projection on every rank."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+
+import torch
+import torch.distributed as dist
+
+__all__ = ["SHARDED_ROWS", "sharded"]
+
+_LOGGER = logging.getLogger(__name__)
+_TP_SIZE = 8
+# (output columns, input columns) of a replicated projection -> the rows from which it is sharded: below, the
+# collective costs more than the smaller multiply saves (MI355X x8, vLLM 0.34.0)
+SHARDED_ROWS = {(4096, 8192): 256}
+# (the weight's id, the rows' bit length) -> whether the ranks agreed, at that layer's first call of the bucket, that
+# the sharded projection is vLLM's; absent until that call
+_VERDICTS: dict[tuple[int, int], bool] = {}
+
+
+def sharded(
+    x: torch.Tensor, weight: torch.Tensor, bias, gemm: Callable, own: Callable
+) -> torch.Tensor | None:
+    """``x @ weight.T`` as this rank's shard (``gemm(x, its rows of weight, None)``) and vLLM's TP all-gather, or None
+    where every rank multiplies the whole weight; ``own(x)`` is vLLM's own projection, which a first call is checked
+    against."""
+    first_rows = SHARDED_ROWS.get(tuple(weight.shape))
+    if first_rows is None or bias is not None or x.dim() != 2 or x.shape[0] < first_rows:
+        return None
+    if x.dtype != torch.bfloat16 or weight.dtype != x.dtype:
+        return None
+    from vllm.distributed import get_tp_group
+
+    tp = get_tp_group()
+    if tp.world_size != _TP_SIZE:
+        return None
+    key = (id(weight), x.shape[0].bit_length())
+    verdict = _VERDICTS.get(key)
+    if verdict is False:
+        return None
+    width = weight.shape[0] // _TP_SIZE
+    shard = weight.narrow(0, tp.rank_in_group * width, width)
+    if verdict:
+        return tp.all_gather(gemm(x, shard, None), -1)
+    if torch.cuda.is_current_stream_capturing():
+        # the first call is checked against vLLM's, which a capture must not record
+        return None
+    ours, theirs = tp.all_gather(gemm(x, shard, None), -1), own(x)
+    agreed = _all_ranks(_agrees(ours, theirs), tp.cpu_group)
+    _VERDICTS[key] = agreed
+    if not agreed:
+        _LOGGER.warning(
+            "aklr Muse Spark pooler: the sharded projection of %d rows differs from vLLM's on some TP rank; these "
+            "rows stay on the whole projection",
+            x.shape[0],
+        )
+        return theirs
+    return ours
+
+
+def _all_ranks(ok: bool, cpu_group) -> bool:
+    """Whether every rank of ``cpu_group`` (None: this rank alone) passed ``ok``; every rank calls it at the same
+    point."""
+    if cpu_group is None:
+        return ok
+    flags = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(flags, ok, group=cpu_group)
+    return all(flags)
+
+
+def _agrees(ours: torch.Tensor, theirs: torch.Tensor) -> bool:
+    """Whether ours is vLLM's within bf16 roundings: 2**-7 of each value plus 2**-5 of its row's rms (columns of
+    another rank's rows, or a shard out of place, are off by whole values)."""
+    if ours.shape != theirs.shape:
+        return False
+    ours, theirs = ours.float(), theirs.float()
+    rms = theirs.square().mean(-1, keepdim=True).sqrt()
+    bound = 2.0**-7 * theirs.abs() + 2.0**-5 * rms
+    return bool(((ours - theirs).abs() <= bound).all())

@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark._tp_shard import SHARDED_ROWS, sharded
 from aklr.plugins.vllm.models.muse_spark.contract import MUSE_SPARK_MOE
 
-__all__ = ["muse_spark_moe"]
+__all__ = ["SHARDED_ROWS", "muse_spark_moe"]
 
 _VERSIONS = ("0.34.0",)
 _NORM_EXPERTS_GROUP = "muse_spark.norm_experts"
@@ -51,10 +52,14 @@ def muse_spark_moe(
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16)."""
+    accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more is this rank's eighth of
+    that GEMM and vLLM's TP all-gather (_tp_shard)."""
     from aiter.tuned_gemm import gemm_a16w16
 
-    return gemm_a16w16(x, layer.weight, bias)
+    out = sharded(
+        x, layer.weight, bias, gemm_a16w16, lambda rows: original(_torch_linear)(self, layer, rows, bias)
+    )
+    return gemm_a16w16(x, layer.weight, bias) if out is None else out
 
 
 @vllm_route(
