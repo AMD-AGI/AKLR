@@ -102,4 +102,6 @@ class MuseSparkDraftBoundaryReference(OpReference):
 
 
 def _is_close(actual, expected, bound):
-    return torch.isclose
+    return torch.isclose(
+        actual.float(), expected, rtol=bound.relative_tolerance, atol=bound.absolute_tolerance, equal_nan=True
+    )
