@@ -5,7 +5,7 @@ description: >-
   from `shepherd` issues, one pass per run, on the GPU runner.
 
 # issues and schedule events run the default branch's copy of this workflow. Who counts is the logins in the
-# repository variable SHEPHERD_MEMBERS, checked by the gate job; `roles` only keeps outsiders' events
+# repository variable SHEPHERD_ALLOWED_USERS, checked by the gate job; `roles` only keeps outsiders' events
 # from starting a run at all.
 on:
   issues:
@@ -120,13 +120,14 @@ jobs:
           python3 -I -c 'import yaml' 2> /dev/null || { python3 -m venv "$venv" && "$venv/bin/pip" install -q pyyaml; }
           { echo "$venv/bin"; echo "$bin"; } >> "$GITHUB_PATH"
       - name: Read the members
-        # Logins separated by commas or spaces. An empty variable is nobody allowed.
+        # A JSON list of logins. Unset, empty or anything else is nobody allowed.
         env:
-          MEMBERS: ${{ vars.SHEPHERD_MEMBERS }}
+          MEMBERS: ${{ vars.SHEPHERD_ALLOWED_USERS }}
         run: |
-          jq -n --arg members "$MEMBERS" '[$members | splits("[, \n]+") | select(. != "")]' > "$RUNNER_TEMP/members.json"
-          jq -e 'length > 0' "$RUNNER_TEMP/members.json" > /dev/null ||
-            { echo '::error::the variable SHEPHERD_MEMBERS names nobody'; exit 1; }
+          jq -en --arg members "$MEMBERS" '$members | try fromjson catch null |
+            if type == "array" and length > 0 and all(type == "string") then . else error("refused") end' \
+            > "$RUNNER_TEMP/members.json" ||
+            { echo '::error::the variable SHEPHERD_ALLOWED_USERS is not a JSON list of logins'; exit 1; }
       - name: Hold whoever started this run to the members
         # A scheduled run's first attempt is nobody's; a re-run, a dispatch and an issue event are someone's.
         id: actor
