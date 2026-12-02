@@ -6,6 +6,7 @@ from __future__ import annotations
 import functools
 import logging
 
+from aklr.core.platform.env import RuntimeEnv
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
@@ -529,3 +530,30 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
         or attn._gate_hidden_states is None
         or attn.o_proj.weight.dtype != torch.bfloat16
     )
+
+
+@sglang_route(
+    "sglang.srt.managers.scheduler.Scheduler.run_event_loop", versions=("0.5.24.dev809",), around=True
+)
+def _run_event_loop(orig, self):
+    """Kimi-K3.1 on sglang 0.5.24: when a scheduler's loop starts, every CUDA graph is captured, AKLR's aiter
+    kernels (a decode step's GEMMs and MoE) in them, and what stays eager is a prefill of more than 4096
+    tokens, where AKLR serves none of aiter's ops. aiter then stops asking AKLR: with a provider enabled its
+    router builds and records a decision a call, some 20 us of the scheduler's thread about 1,300 times a
+    prefill forward, and the requests in decode wait for that forward to be issued. The loop itself is
+    sglang's. With AKLR_AITER_PLUGIN=capture aiter asks AKLR in the captures only, for every model."""
+    from aklr.plugins.aiter import provider as aiter_provider
+
+    env = RuntimeEnv()
+    model = getattr(getattr(getattr(self, "tp_worker", None), "model_runner", None), "model", None)
+    if (
+        env.is_aiter_plugin_enabled
+        and not env.is_aiter_plugin_capture_only
+        and any(base.__name__ == "KimiK31ForConditionalGeneration" for base in type(model).__mro__)
+    ):
+        if aiter_provider.disable("AKLR: Kimi-K3.1 on sglang, the scheduler's loop"):
+            _LOGGER.warning(
+                "aklr: aiter stops asking AKLR from here (Kimi-K3.1: its aiter kernels are in the captured "
+                "CUDA graphs; the eager prefill has none of them)"
+            )
+    return orig(self)
