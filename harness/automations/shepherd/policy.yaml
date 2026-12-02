@@ -1,5 +1,5 @@
 # What shepherd may do in this repository: where it runs, and its caps. Who may ask is the repository
-# variable SHEPHERD_MEMBERS. Issue requests choose
+# variable SHEPHERD_ALLOWED_USERS. Issue requests choose
 # what is optimized within it and change nothing here; a change to this file is reviewed by its code owners.
 # Never write host names, usernames or credentials; credentials stay in the repository's secrets.
 

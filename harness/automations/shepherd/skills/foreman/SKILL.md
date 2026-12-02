@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Shepherd foreman
 
-A member (a login in the repository variable `SHEPHERD_MEMBERS`) writes an issue that says what to
+A member (a login in the repository variable `SHEPHERD_ALLOWED_USERS`) writes an issue that says what to
 optimize, in their own words, and labels it `shepherd`.
 That issue is a standing request: until a member closes it, every run of the workflow works on it. You
 are one such run. The workflow's gate has already frozen or stopped the requests and checked that a run
