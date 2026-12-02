@@ -1215,6 +1215,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # DeepSeek-V4's mHC mixing coefficients from the boundary's partials
+    PointSpec(
+        contract_id="deepseek_v4_hc_sinkhorn@1.0",
+        axes={"n_tokens": 6, "hc_mult": 4, "n_mix": 24, "n_slices": 4},
+        dtypes={t: "float32" for t in ("part_mix", "part_sq", "hc_scale", "hc_base", "pre", "post", "comb")},
+        attrs={"sinkhorn_iters": 20},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4.1's grouped output-LoRA projection, two groups as TP4 shards them
     PointSpec(
         contract_id="deepseek_v4_wo_a_mxfp8@1.0",
