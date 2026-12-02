@@ -55,7 +55,7 @@ GPU CI submits its tests, and the ledger on the runner's disk says where each on
 
 1. Fill the `null`s of `policy.yaml` by pull request, with `mode: observe`.
 2. Give the repository what the workflow reads: the `aklr-claude` self-hosted runner (see [The runner](#the-runner)); the
-   secrets `ANTHROPIC_API_KEY` (the model gateway's key), `SHEPHERD_SAFE_API_KEY` (a Primus-SaFE API key
+   secrets `SHEPHERD_LLM_API_KEY` (the subscription key of the model gateway at `SHEPHERD_LLM_BASE_URL`), `SHEPHERD_SAFE_API_KEY` (a Primus-SaFE API key
    for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
    on the repository: it writes issues, pull requests and contents); the variables `SHEPHERD_ALLOWED_USERS`
    (the logins that may ask, a JSON list such as `["alice", "bob"]`), `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and

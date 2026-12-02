@@ -39,6 +39,7 @@ engine:
   id: claude
   model: ${{ vars.SHEPHERD_LLM_MODEL }}
   env:
+    ANTHROPIC_API_KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
     ANTHROPIC_BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
     # The gateway reads its key from this header; gh-aw's API proxy sends x-api-key unless told.
     AWF_ANTHROPIC_AUTH_HEADER: Ocp-Apim-Subscription-Key
@@ -193,7 +194,7 @@ jobs:
         # agent submits workloads with SaFE's key (references/worker.md).
         if: steps.actor.outputs.ok == 'true'
         env:
-          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KEY: ${{ secrets.SHEPHERD_LLM_API_KEY }}
           SAFE_KEY: ${{ secrets.SHEPHERD_SAFE_API_KEY }}
           BASE_URL: ${{ vars.SHEPHERD_LLM_BASE_URL }}
         run: |
