@@ -277,22 +277,52 @@ def test_a_first_call_that_differs_from_vllm_keeps_the_rows_with_vllm(op):
     assert api.block(layer, rows(16)).shape == (16, HIDDEN)
 
 
-def test_the_check_allows_what_mxfp4_activations_allow():
+def _vllm_out(layer, out):
+    """``layer``'s own path answers ``out``."""
+    weight = layer.unpooler.weight
+
+    def unpooler(x):
+        return out, None
+
+    unpooler.weight = weight
+    layer.unpooler = unpooler
+
+
+@pytest.mark.parametrize(
+    "ours, served",
+    [
+        # 19 dB a row: two correct paths on MXFP4 activations
+        (
+            lambda theirs: theirs + 0.11 * torch.randn(8, HIDDEN, generator=torch.Generator().manual_seed(1)),
+            True,
+        ),
+        # a missing stage: a row of zeros, another row's values; a value that is not finite
+        (lambda theirs: torch.cat((torch.zeros(1, HIDDEN), theirs[1:])), False),
+        (lambda theirs: theirs.roll(1, 0), False),
+        (lambda theirs: torch.cat((torch.full((1, HIDDEN), float("nan")), theirs[1:])), False),
+    ],
+    ids=["mxfp4-noise", "zero-row", "rolled-rows", "nan"],
+)
+def test_the_first_call_allows_what_mxfp4_activations_allow(op, ours, served):
     theirs = torch.randn(8, HIDDEN, generator=torch.Generator().manual_seed(0))
-    assert api._agrees(theirs.clone(), theirs)
-    # a server's warm-up rows: zeros on both sides agree; zeros against values do not
-    assert api._agrees(torch.zeros(8, HIDDEN), torch.zeros(8, HIDDEN))
-    assert not api._agrees(theirs, torch.zeros(8, HIDDEN))
-    # 19 dB a row passes (two correct paths on MXFP4 activations), a missing stage (a row of zeros, or another
-    # row's values) and a non-finite value do not
-    assert api._agrees(theirs + 0.11 * torch.randn(8, HIDDEN), theirs)
-    assert not api._agrees(theirs.roll(1, 0), theirs)
-    wrong = theirs.clone()
-    wrong[3] = 0
-    assert not api._agrees(wrong, theirs)
-    wrong = theirs.clone()
-    wrong[0, 0] = float("nan")
-    assert not api._agrees(wrong, theirs)
+    layer = moe()
+    _vllm_out(layer, theirs)
+    op.out = ours(theirs)
+    out = api.block(layer, rows())
+    assert out is (op.out if served else theirs)
+    assert (api.block(layer, rows()) is FallbackReason.INACCURATE) is not served
+
+
+def test_warm_up_rows_of_zeros_agree(op):
+    """Inside vLLM's graph capture context its all-reduce returns zeros, and a warm-up's rows may be zeros on both
+    sides: they agree; zeros against values do not."""
+    layer = moe()
+    _vllm_out(layer, torch.zeros(8, HIDDEN))
+    op.out = torch.zeros(8, HIDDEN)
+    assert api.block(layer, rows()) is op.out
+    api.forget()
+    op.out = torch.ones(8, HIDDEN)
+    assert api.block(layer, rows()) is not op.out
 
 
 def test_the_scope_asks_the_block_first(op, monkeypatch):
