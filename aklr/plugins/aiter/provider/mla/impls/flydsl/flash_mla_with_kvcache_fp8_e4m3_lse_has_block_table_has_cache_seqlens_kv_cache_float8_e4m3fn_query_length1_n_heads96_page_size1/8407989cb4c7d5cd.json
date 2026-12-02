@@ -149,7 +149,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 4.04,
+      "microseconds": 110.0
     },
     {
       "axes": {
@@ -161,7 +164,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 6.081,
+      "microseconds": 175.0
     },
     {
       "axes": {
@@ -173,7 +179,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 9.103,
+      "microseconds": 237.0
     },
     {
       "axes": {
@@ -185,7 +194,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 6.33,
+      "microseconds": 351.0
     },
     {
       "axes": {
@@ -197,7 +209,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 6.154,
+      "microseconds": 377.0
     },
     {
       "axes": {
@@ -209,7 +224,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 7.673,
+      "microseconds": 522.0
     },
     {
       "axes": {
@@ -221,7 +239,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 5.664,
+      "microseconds": 608.0
     },
     {
       "axes": {
@@ -233,7 +254,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 6.354,
+      "microseconds": 623.0
     },
     {
       "axes": {
@@ -245,7 +269,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 5.141,
+      "microseconds": 848.0
     },
     {
       "axes": {
@@ -257,7 +284,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 5.2,
+      "microseconds": 1120.0
     },
     {
       "axes": {
@@ -269,7 +299,10 @@
         "head_dim_v": 512,
         "sm_scale": 0.07216878235340118,
         "kv_scale": 1.0
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 4.539,
+      "microseconds": 1220.0
     }
   ],
   "layout_variants": {
