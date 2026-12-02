@@ -15,19 +15,29 @@ from aklr.core.contract.semantics import (
     IntRangeDistribution,
     SqnrBound,
     StridedRows,
+    ToleranceBound,
 )
 from aklr.core.contract.spec import (
+    CompareSpec,
+    DeterminismLevel,
     DTypeSpec,
     LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
+    ScalarSpec,
     TensorSpec,
+    attr,
     axis,
 )
-from aklr.plugins.sglang.models.dflash.baseline import MlaQkRopeCatBaseline
-from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM, MlaQkRopeCatReference
+from aklr.plugins.sglang.models.dflash.baseline import MlaKvStoreFp8CastBaseline, MlaQkRopeCatBaseline
+from aklr.plugins.sglang.models.dflash.reference import (
+    NOPE_DIM,
+    ROPE_DIM,
+    MlaKvStoreFp8CastReference,
+    MlaQkRopeCatReference,
+)
 
-__all__ = ["CONTRACTS", "MLA_QK_ROPE_CAT"]
+__all__ = ["CONTRACTS", "MLA_KV_STORE_FP8_CAST", "MLA_QK_ROPE_CAT"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
@@ -156,4 +166,91 @@ MLA_QK_ROPE_CAT = OpContract(
     baseline=MlaQkRopeCatBaseline(),
 )
 
-CONTRACTS = (MLA_QK_ROPE_CAT,)
+MLA_KV_STORE_FP8_CAST = OpContract(
+    contract_id="mla_kv_store_fp8_cast@1.0",
+    description=(
+        "An MLA KV-cache write of a bf16 key into a plain FP8 pool under decode context parallelism, in one call "
+        "where sglang 0.5.24 makes three (a cast of k_nope, a cast of k_rope, then set_mla_kv_buffer's scatter): a "
+        f"token's row is its {NOPE_DIM} k_nope values then its {ROPE_DIM} k_rope values, each as torch casts bf16 to "
+        "float8_e4m3fn (round to nearest even; what rounds to 480 or more, NaN). A token's widened slot s is rank "
+        "s % cp_world_size's, at row s // cp_world_size of kv_buffer: this rank's tokens' rows are stored there; "
+        "slot 0 (sglang's graph padding) and the other ranks' tokens write nothing."
+    ),
+    op_type="dflash",
+    axes={
+        "n_tokens": axis("Tokens in this call, padding rows included.", 1, 65536, is_var=True),
+        "n_slots": axis("Rows of this rank's KV buffer.", 1, 2**26, is_var=True, any_size=True),
+    },
+    attrs={
+        "cp_world_size": attr(
+            "Ranks of the decode context parallel group the KV cache is sharded over by token.",
+            8,
+            1,
+            2,
+            4,
+            param_name="cp_world_size",
+            abbrev="cp",
+        ),
+    },
+    inputs={
+        "k_nope": TensorSpec(
+            description=f"Each token's latent key, {NOPE_DIM} values (rows any distance apart; the 1 a heads dimension).",
+            shape=("n_tokens", 1, NOPE_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "k_rope": TensorSpec(
+            description=f"Each token's rotated key, {ROPE_DIM} values (rows any distance apart).",
+            shape=("n_tokens", 1, ROPE_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "loc": TensorSpec(
+            description="Each token's widened slot; 0 is not written.",
+            shape=("n_tokens",),
+            dtype=DTypeSpec(any_of=(DType.INT64,)),
+            distribution=IntRangeDistribution(lo=0, hi="cp_world_size * n_slots - 1", distinct=True),
+        ),
+        "kv_buffer": TensorSpec(
+            description=(
+                f"This rank's KV rows of the layer, {NOPE_DIM + ROPE_DIM} FP8 values each, as bytes. The tokens' "
+                "rows are stored into it."
+            ),
+            shape=("n_slots", NOPE_DIM + ROPE_DIM),
+            dtype=DTypeSpec(any_of=(DType.UINT8,)),
+            distribution=_FINITE,
+            mutable=True,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        "rank": ScalarSpec(
+            description="This rank in the decode context parallel group.",
+            dtype=DType.INT32,
+            interval=(0, 7),
+            default=0,
+        ),
+    },
+    outputs={
+        "no_values": TensorSpec(
+            description="No values: the op's one result is kv_buffer, and a contract declares an output.",
+            shape=(0,),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            error_bounds=SqnrBound(min_sqnr_db=0.0),
+        ),
+    },
+    constraints=("n_tokens <= cp_world_size * n_slots",),
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang's: k_nope and k_rope column slices of a projection's output
+            "strided_rows": LayoutVariant(
+                layouts={"k_nope": StridedRows(), "k_rope": StridedRows()},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=MlaKvStoreFp8CastReference(),
+    baseline=MlaKvStoreFp8CastBaseline(),
+)
+
+CONTRACTS = (MLA_QK_ROPE_CAT, MLA_KV_STORE_FP8_CAST)

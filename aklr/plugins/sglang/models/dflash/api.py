@@ -9,10 +9,10 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.dflash.contract import MLA_QK_ROPE_CAT
+from aklr.plugins.sglang.models.dflash.contract import MLA_KV_STORE_FP8_CAST, MLA_QK_ROPE_CAT
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["mla_qk_rope_cat"]
+__all__ = ["mla_kv_store_fp8_cast", "mla_qk_rope_cat"]
 
 _ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
@@ -34,6 +34,54 @@ def mla_qk_rope_cat(
     k_nope_fp8=None,
     k_rope_fp8=None,
 ): ...
+
+
+@api(MLA_KV_STORE_FP8_CAST)
+def mla_kv_store_fp8_cast(
+    k_nope, k_rope, loc, kv_buffer, cp_world_size=8, storage="row_major", rank=0, no_values=None
+): ...
+
+
+@sglang_route("sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer", versions=_VERSIONS)
+def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
+    """_write_mla_kv_buffer's last branch for a plain FP8 pool handed a bf16 key (a DFLASH MLA draft's pool at
+    each append of the target's context): its two casts and the scatter at this rank's rows as one op call.
+    A pool that quantizes, casts inside its scatter or is not FP8, a key already in the pool's dtype, and any
+    other shapes stay with sglang."""
+    from sglang.srt.runtime_context import get_parallel
+
+    if not (
+        _casts_to_fp8(self)
+        and isinstance(cache_k_rope, torch.Tensor)
+        and isinstance(cache_k_nope, torch.Tensor)
+        and loc.dim() == 1
+        and loc.dtype == torch.int64
+        and loc.is_contiguous()
+        and dst_buffer.element_size() == 1
+        and dst_buffer.is_contiguous()
+        and dst_buffer.shape[-1] == NOPE_DIM + ROPE_DIM
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    tokens = loc.shape[0]
+    k_nope, k_rope = _rows(cache_k_nope, NOPE_DIM, tokens), _rows(cache_k_rope, ROPE_DIM, tokens)
+    if k_nope is None or k_rope is None:
+        return FallbackReason.OUT_OF_CONTRACT
+    # as _scatter_mla_rows picks its kernel's owner rule
+    if self.write_loc_is_dcp_resolved or self.dcp_replicated:
+        world, rank = 1, 0
+    else:
+        world, rank = get_parallel().attn_dcp_size, get_parallel().attn_dcp_rank
+    out = mla_kv_store_fp8_cast(
+        k_nope=k_nope,
+        k_rope=k_rope,
+        loc=loc,
+        kv_buffer=dst_buffer.view(torch.uint8).reshape(-1, NOPE_DIM + ROPE_DIM),
+        cp_world_size=world,
+        storage="strided_rows",
+        rank=rank,
+    )
+    # _write_mla_kv_buffer returns nothing
+    return out if isinstance(out, FallbackReason) else None
 
 
 # A DFLASH MLA draft's block under decode context parallelism (a target-verify forward of the draft, on the
@@ -84,7 +132,8 @@ def _forward_absorb_rocm_core(
     module = sys.modules[_MODULE]
     kv_layer = module.get_kv_layers().layer(self.attn_mqa.layer_id)
     # the key as the pool would cast it itself (two launches), or as sglang hands it
-    stored = (k_nope_fp8, k_rope_fp8) if _casts_to_fp8(kv_layer) else (k_nope, k[..., NOPE_DIM:])
+    plain_fp8 = _casts_to_fp8(getattr(kv_layer, "view", None))
+    stored = (k_nope_fp8, k_rope_fp8) if plain_fp8 else (k_nope, k[..., NOPE_DIM:])
     kv_layer.store_mla(self.attn_mqa, module.KVWriteLoc.for_batch(forward_batch), *stored)
     attn_output, lse = self.attn_mqa_for_dcp_decode(q, k, k_nope, forward_batch, save_kv_cache=False)
     attn_output = attn_output.view(-1, self.num_local_heads * self.dcp_size, self.kv_lora_rank)
@@ -120,10 +169,9 @@ def _core_is_restated(attn, forward_batch) -> bool:
     )
 
 
-def _casts_to_fp8(kv_layer) -> bool:
-    """Whether the layer's KV pool stores a bf16 key by casting it to float8_e4m3fn and scattering the cast
+def _casts_to_fp8(pool) -> bool:
+    """Whether the KV pool stores a bf16 key by casting it to float8_e4m3fn and scattering the cast
     (MLATokenToKVPool._write_mla_kv_buffer's last branch): no DSA quantization, no cast inside its scatter."""
-    pool = getattr(kv_layer, "view", None)
     return (
         getattr(pool, "dtype", None) == torch.float8_e4m3fn
         and getattr(pool, "use_dsa", None) is False

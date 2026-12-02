@@ -11,7 +11,7 @@ import torch
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["MlaQkRopeCatBaseline"]
+__all__ = ["MlaKvStoreFp8CastBaseline", "MlaQkRopeCatBaseline"]
 
 
 class MlaQkRopeCatBaseline(OpBaseline):
@@ -59,4 +59,29 @@ class MlaQkRopeCatBaseline(OpBaseline):
             "k": k,
             "k_nope_fp8": k_nope.to(torch.float8_e4m3fn),
             "k_rope_fp8": k_turned[0].to(torch.float8_e4m3fn),
+        }
+
+
+class MlaKvStoreFp8CastBaseline(OpBaseline):
+    def baseline(
+        self, *, k_nope, k_rope, loc, kv_buffer, cp_world_size=8, storage="row_major", rank=0, no_values=None
+    ):
+        """What sglang 0.5.24's MLATokenToKVPool._write_mla_kv_buffer runs for a bf16 key and a plain FP8 pool
+        under DCP: a cast each of k_nope and k_rope, then the DCP-sharded scatter that skips slot 0
+        (set_mla_kv_buffer_dcp_sharded_triton's kernel, the rank given here instead of read from sglang)."""
+        from sglang.kernels.ops.kvcache.mla_buffer import _set_mla_kv_buffer_impl
+
+        _set_mla_kv_buffer_impl(
+            kv_buffer,
+            loc,
+            k_nope.to(torch.float8_e4m3fn).view(torch.uint8),
+            k_rope.to(torch.float8_e4m3fn).view(torch.uint8),
+            reserved_skip_index=0,
+            dcp_world_size=cp_world_size,
+            dcp_rank=rank,
+        )
+        return {
+            "no_values": torch.empty(0, dtype=torch.float32, device=kv_buffer.device)
+            if no_values is None
+            else no_values
         }

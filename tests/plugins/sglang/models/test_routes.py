@@ -22,6 +22,7 @@ ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
 DRAFT_ROPE_IN_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention._applies_rope_in_prepare"]
+DRAFT_KV_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 DRAFT_CORE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_core"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
@@ -301,3 +302,66 @@ def test_a_dflash_mla_draft_forward_of_another_kind_keeps_sglangs_rotation(monke
     layer, batch, tensors, calls = draft_layer(monkeypatch)
     change(layer, batch)
     assert DRAFT_ROPE_IN_PREPARE(layer, batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+def fp8_pool(monkeypatch, **changes):
+    """A plain FP8 MLA KV pool of sglang 0.5.24 sharded over 8 DCP ranks (this one the third), ``changes``
+    over that; the pool, its layer buffer of 16 rows and a bf16 key of 5 tokens (column slices of a wider
+    projection, as sglang's are)."""
+    context = ModuleType("sglang.srt.runtime_context")
+    context.get_parallel = lambda: SimpleNamespace(attn_dcp_size=8, attn_dcp_rank=2)
+    monkeypatch.setitem(sys.modules, context.__name__, context)
+    state = dict(
+        dtype=torch.float8_e4m3fn,
+        use_dsa=False,
+        dsa_kv_cache_store_fp8=False,
+        fp8_cast_on_write=False,
+        write_loc_is_dcp_resolved=False,
+        dcp_replicated=False,
+    )
+    projected = torch.zeros(5, 576 + 16, dtype=torch.bfloat16)
+    key = (projected[:, :512].unsqueeze(1), projected[:, 512:576].unsqueeze(1))
+    return SimpleNamespace(**(state | changes)), torch.zeros(16, 576, dtype=torch.uint8), key
+
+
+def test_a_plain_fp8_mla_pool_stores_a_bf16_key_by_one_op_call(monkeypatch):
+    """The casts and the scatter as one call, the rows read where they are, the owner rule sglang's."""
+    pool, buffer, (k_nope, k_rope) = fp8_pool(monkeypatch)
+    asked = []
+    monkeypatch.setattr(dflash, "mla_kv_store_fp8_cast", lambda **operands: asked.append(operands))
+    loc = torch.arange(5)
+    assert DRAFT_KV_WRITE(pool, buffer, loc, k_nope, k_rope) is None
+    (operands,) = asked
+    assert (operands["cp_world_size"], operands["rank"], operands["storage"]) == (8, 2, "strided_rows")
+    assert operands["loc"] is loc and operands["kv_buffer"].shape == (16, 576)
+    assert operands["k_nope"].shape == (5, 1, 512) and operands["k_rope"].stride() == (592, 64, 1)
+    # a pool whose slots are this rank's already
+    pool.write_loc_is_dcp_resolved = True
+    DRAFT_KV_WRITE(pool, buffer, loc, k_nope, k_rope)
+    assert (asked[1]["cp_world_size"], asked[1]["rank"]) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        dict(dtype=torch.bfloat16),
+        dict(use_dsa=True),
+        dict(dsa_kv_cache_store_fp8=True),
+        dict(fp8_cast_on_write=True),
+    ],
+    ids=["bf16_pool", "dsa_pool", "dsa_fp8_rows", "cast_in_the_scatter"],
+)
+def test_an_mla_pool_that_is_not_plain_fp8_stays_on_sglang(monkeypatch, changes):
+    pool, buffer, (k_nope, k_rope) = fp8_pool(monkeypatch, **changes)
+    monkeypatch.setattr(dflash, "mla_kv_store_fp8_cast", lambda **_: pytest.fail("an op was asked"))
+    assert DRAFT_KV_WRITE(pool, buffer, torch.arange(5), k_nope, k_rope) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_a_key_already_in_fp8_or_a_write_the_op_declines_stays_on_sglang(monkeypatch):
+    pool, buffer, (k_nope, k_rope) = fp8_pool(monkeypatch)
+    monkeypatch.setattr(dflash, "mla_kv_store_fp8_cast", lambda **_: FallbackReason.NO_WORKLOAD)
+    loc = torch.arange(5)
+    assert DRAFT_KV_WRITE(pool, buffer, loc, k_nope, k_rope) is FallbackReason.NO_WORKLOAD
+    cast = (k_nope.to(torch.float8_e4m3fn), k_rope.to(torch.float8_e4m3fn))
+    assert DRAFT_KV_WRITE(pool, buffer, loc, *cast) is FallbackReason.OUT_OF_CONTRACT
+    assert DRAFT_KV_WRITE(pool, buffer, loc.int(), k_nope, k_rope) is FallbackReason.OUT_OF_CONTRACT

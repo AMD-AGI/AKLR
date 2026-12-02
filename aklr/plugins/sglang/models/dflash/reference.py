@@ -8,7 +8,7 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["NOPE_DIM", "ROPE_DIM", "MlaQkRopeCatReference"]
+__all__ = ["NOPE_DIM", "ROPE_DIM", "MlaKvStoreFp8CastReference", "MlaQkRopeCatReference"]
 
 NOPE_DIM = 512
 ROPE_DIM = 64
@@ -37,3 +37,16 @@ class MlaQkRopeCatReference(OpReference):
             "k_nope_fp8": k_nope.to(torch.float8_e4m3fn),
             "k_rope_fp8": k_turned.to(torch.float8_e4m3fn),
         }
+
+
+class MlaKvStoreFp8CastReference(OpReference):
+    def reference(self, *, k_nope, k_rope, loc, kv_buffer, rank=0, cp_world_size=8, **_):
+        """Nothing, and kv_buffer with this rank's tokens' rows stored: [k_nope | k_rope] as torch casts them
+        to float8_e4m3fn."""
+        n_tokens = loc.shape[0]
+        rows = torch.cat((k_nope.reshape(n_tokens, -1), k_rope.reshape(n_tokens, -1)), dim=-1)
+        rows = rows.to(torch.float8_e4m3fn).view(torch.uint8)
+        stored = kv_buffer.clone()
+        own = (loc != 0) & (loc % cp_world_size == rank)
+        stored[torch.div(loc[own], cp_world_size, rounding_mode="floor")] = rows[own]
+        return {"no_values": torch.zeros(0, device=kv_buffer.device), "kv_buffer": stored}

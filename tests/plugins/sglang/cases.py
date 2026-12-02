@@ -929,6 +929,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="row_major",
     ),
+    # a DFLASH MLA draft's KV write shrunk: 5 tokens into 16 rows of one of 8 DCP ranks, then of a resolved pool
+    *(
+        PointSpec(
+            contract_id="mla_kv_store_fp8_cast@1.0",
+            axes={"n_tokens": 5, "n_slots": 16},
+            dtypes={
+                "k_nope": "bfloat16",
+                "k_rope": "bfloat16",
+                "loc": "int64",
+                "kv_buffer": "uint8",
+                "no_values": "float32",
+            },
+            attrs={"cp_world_size": world},
+            layout_variant_name="strided_rows",
+        )
+        for world in (8, 1)
+    ),
     # a DFLASH MLA draft's block shrunk: three query heads a token (96 under DCP 8), the inputs column
     # slices of sglang's projections
     PointSpec(
