@@ -52,22 +52,22 @@ It refuses every save unless `mode` is `run` or `drain`, a stale revision, and a
 - sets `idle_observation` while a campaign has not ended or a pool is not settled, or to anything but
   the observation this run began with (`run.observation`);
 - saves a new campaign in any phase but `admitted`, moves a phase backward, leaves `ended`, or takes a
-  campaign off its GPU (to `ready_to_deliver`, `pr_open` or `ended`) from a phase other than `cleaning`,
+  campaign off its slot (to `ready_to_deliver`, `pr_open` or `ended`) from a phase other than `cleaning`,
   except `admitted` straight to `ended`;
 - has a campaign in `admitted`…`cleaning` with `settled_model_usd`, or one past them without it; settles
   one between 0 and its bound, or changes a settled amount;
-- settles a pool in the save that creates it, while a campaign holds one of its GPUs, at a negative or
+- settles a pool in the save that creates it, while a campaign holds one of its slots, at a negative or
   non-numeric amount, or a second time;
-- has a campaign in `admitted`…`cleaning` without `pool` and `gpu`, or two on the same GPU: the
-  campaigns alone record who holds a GPU, a pool keeps no copy;
+- has a campaign in `admitted`…`cleaning` without `pool` and `gpu`, or two on the same slot: the
+  campaigns alone record who holds a slot, a pool keeps no copy;
 - places a campaign on a pool that has no `end` yet (not started), is settled, or ends at or before the
   campaign's `bounds.deadline`;
-- adds a campaign in `mode: drain`, or above `campaign.max_model_usd`, or a holder of a GPU beyond
+- adds a campaign in `mode: drain`, or above `campaign.max_model_usd`, or a holder of a slot beyond
   `policy.max_parallel_campaigns`;
 - adds a campaign or pool that takes the committed model USD or node hours above
   `budget.total_model_usd` or `budget.total_node_hours`.
 
-The caps hold only against a save that adds a campaign, a pool or a holder of a GPU, so lowering one
+The caps hold only against a save that adds a campaign, a pool or a holder of a slot, so lowering one
 blocks new admissions and never the saves that clean up, settle or end what was already admitted. A cap
 left `null` blocks them the same way, and the refusal names it. A pool
 settles at what it used, even above its bound.
@@ -117,33 +117,31 @@ Each campaign records:
 - Bounds: `bounds`, fixed at admission (`model`, `model_usd`, absolute `deadline`); the automatic resume
   count; and once cleanup is confirmed `settled_model_usd` with the observations it came from, outside
   `bounds`.
-- Work: `phase`, `pool` id and `gpu` index, local/remote run and checkout paths, task handles.
+- Work: `phase`, `pool` id and `gpu` (its slot), its directory under `execution.work_dir`, workload names.
 - Operations: `operations`, a mapping from each operation's ID to its kind, intent time, unique external
-  name, deadline, `result` (or `unknown`) and last observation. A pool records its allocation and release
+  name, deadline, `result` (or `unknown`) and last observation. A pool records its release
   the same way.
 - Evidence: candidate digest, intended head, validation base, validator/environment versions, report paths,
   per-Point verdicts, and the last freshness check (main SHA, relevant paths).
-- Cleanup: stop intent, the `release` output, each node's `cleaned.<node>` marker, the `ls` observation,
-  and whether it is confirmed or unconfirmed-but-bounded, with the time.
+- Cleanup: stop intent, each workload's `delete` output or `absent` observation, and whether it is
+  confirmed, with the time.
 - Request: `issue`, the number of the issue whose [request](requests.md) admitted it; `pr_url` and a
   one-line `summary` of the result, which that issue's report shows.
 - Delivery: branch, campaign marker, PR number/URL, head/base, CI/review state, merge commit, comment hashes.
 - Next action, `outcome` once `ended` (delivered, merged, closed, failed, no gain, blocked, stopped), failure or blocked reason, delivered input identity, cooldown-until time.
 
-Each pool (`pools`, created on first use) records its `id` (unique), `bounds` fixed before allocating
-(`node_hours` as nodes times the time limit), the allocation intent and exact handle(s),
-`CANCEL_FAILED` handles, scheduler start and, once started, its `end` (ISO 8601 with a UTC offset; a
-campaign is placed only on a pool that has one), the release observations, and once released
-`settled_node_hours`. Which campaign holds which GPU is read from the campaigns' `pool` and `gpu`. `save` rejects dropping a pool or changing its `bounds`, as for campaigns.
+Each pool (`pools`, created on first use) records its `id` (unique), `bounds` fixed when it is made
+(`node_hours`: its slots times its hours), its `end` (ISO 8601 with a UTC offset; a campaign is placed
+only on a pool that has one), the release observations, and once released `settled_node_hours`. Which campaign holds which slot is read from the campaigns' `pool` and `gpu`. `save` rejects dropping a pool or changing its `bounds`, as for campaigns.
 
 ## Phases
 
 A campaign moves through
 `admitted → preparing → optimizing → finalizing → validating → cleaning → ready_to_deliver → pr_open`
 only on a confirmed result, never on a log line alone; skipping ahead is allowed up to `cleaning`, going
-back is not. It holds its GPU through `cleaning` and leaves it only from there, once cleanup is
+back is not. It holds its slot through `cleaning` and leaves it only from there, once cleanup is
 confirmed: to `ready_to_deliver`, or to `ended` (with its `outcome` and time). It may also end from
-`admitted` before any container, and from `ready_to_deliver` or `pr_open`. The deadline is absolute
+`admitted` before any workload, and from `ready_to_deliver` or `pr_open`. The deadline is absolute
 across resumes; `max_auto_resumes` caps automatic resumes.
 
 ## Settling
@@ -154,9 +152,8 @@ save that confirms its release:
 
 - a campaign's model USD (`settled_model_usd`): 0 if no model-calling step (loop, finalize, distill) ever
   had a saved intent, else the admitted bound. Usage the worker reports is never used to lower it.
-- a pool's node hours (`settled_node_hours`): for each allocation, from its scheduler start time (the
-  allocation intent's time when the start was never observed) to the first observation of it gone, times
-  its node count.
+- a pool's node hours (`settled_node_hours`): the sum, over the workloads of its campaigns, of the hours
+  from the workload's submit intent to the first observation of it `absent`.
 
 A campaign or pool not yet settled keeps its admitted bounds.
 

@@ -4,8 +4,8 @@ shepherd optimizes AKLR kernels unattended, on what its users ask for in GitHub 
 (a login in the repository variable `SHEPHERD_ALLOWED_USERS`) writes an issue that says what to optimize, in their own words
 ("make Kimi-K3's GEMMs 20% faster", "write kernels for the fused MoE schemas that have none, and keep
 going"), and labels it `shepherd`. From then on every run of the workflow works on that request:
-it observes GitHub and the GPU jobs, advances each KernelForge campaign as far as confirmed results
-allow, admits what the request selects into free GPUs, validates the kernel and opens a draft PR. The
+it observes GitHub and its GPU workloads, advances each KernelForge campaign as far as confirmed results
+allow, admits what the request selects into free slots, validates the kernel and opens a draft PR. The
 request stays open, and keeps being worked on, until a member closes the issue.
 
 ## How it runs
@@ -26,7 +26,7 @@ They are not slash skills, and they reuse the optimization, GPU, validation, PR 
 
 A run of the workflow has two parts:
 
-1. **gate**, a plain job on the GPU runner, with no model. It reads the members, freezes the
+1. **gate**, a plain job on the shepherd's runner, with no model. It reads the members, freezes the
    request of a labeled issue or stops the request of a closed one
    ([requests](./skills/optimize-and-deliver-kernels/references/requests.md)), rewrites the requests'
    progress comments, and asks the ledger whether a run is due
@@ -35,8 +35,8 @@ A run of the workflow has two parts:
 2. **agent**, the foreman, in gh-aw's sandbox on the same runner, one at a time. It writes to GitHub only
    through the workflow's safe outputs (draft PRs, comments, labels), applied after it returns.
 
-Campaigns outlive runs: they are detached containers (or remote jobs), and the ledger on the runner's
-disk says where each one stands. The schedule brings the next run.
+Campaigns outlive runs: each step is a Primus-SaFE workload, submitted through SaFE's API the way AKLR's
+GPU CI submits its tests, and the ledger on the runner's disk says where each one stands. The schedule brings the next run.
 
 ## Who can ask, and what
 
@@ -54,9 +54,10 @@ disk says where each one stands. The schedule brings the next run.
 ## Enable it
 
 1. Fill the `null`s of `policy.yaml` by pull request, with `mode: observe`.
-2. Give the repository what the workflow reads: the `aklr-gpu` self-hosted runner with Docker and
-   `/var/tmp/shepherd` on local disk; the secrets `ANTHROPIC_API_KEY` (the model gateway's key) and
-   `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
+2. Give the repository what the workflow reads: the `aklr-claude` self-hosted runner (one host, with Docker for
+   gh-aw's sandbox, `/var/tmp/shepherd` on local disk, and a route to SaFE and the model gateway); the
+   secrets `ANTHROPIC_API_KEY` (the model gateway's key), `SHEPHERD_SAFE_API_KEY` (a Primus-SaFE API key
+   for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`, with the variable `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed
    on the repository: it writes issues, pull requests and contents); the variables `SHEPHERD_ALLOWED_USERS`
    (the logins that may ask, a JSON list such as `["alice", "bob"]`), `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and
    `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the schedule).

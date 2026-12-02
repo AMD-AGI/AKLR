@@ -181,8 +181,8 @@ def test_save_rejects_stale_revisions_and_invalid_input(root, config, tmp_path):
     assert (root / "state.json").read_bytes() == before
 
 
-def test_an_id_is_one_remote_gpu_takes_as_a_task_name(root, config, tmp_path):
-    # worker.md starts each step as `remote-gpu bg --name <campaign>-<step>`, which takes [A-Za-z0-9_-].
+def test_an_id_can_start_a_workload_name(root, config, tmp_path):
+    # worker.md names each workload `<campaign>-<step>`; safe_job.py narrows the name further.
     current = Run(root, config, tmp_path)
     assert current.refuses(admit(campaign("bmm.20261116")), "must be letters")
     assert current.saves(admit(campaign("bmm_n128-20261116")))

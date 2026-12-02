@@ -8,11 +8,18 @@ repository: AMD-AGI/AKLR
 base_branch: main
 execution:
   state_dir: /var/tmp/shepherd/state  # On the runner's local disk, surviving reboots (not NFS or /tmp); the workflow mounts /var/tmp/shepherd.
-  cluster: local  # `local`: the runner's own GPUs, without remote-gpu; or a remote-gpu cluster name.
-  gpus: []  # Local only: the GPU indices campaigns may use; leave the ones GPU CI tests run on.
-  work_dir: /var/tmp/shepherd/work  # Local only: campaign directories, on local disk.
+  work_dir: /var/tmp/shepherd/work  # On the runner: each campaign's step scripts, inputs and what its workloads returned.
   image: null  # ROCm image pinned by digest, e.g. AKLR CI's tag (.github/workflows/ci.yaml) resolved to it.
-  pool_hours: 24  # Time limit of each pool (<= a cluster's MAX_TIME); its node-hour bound.
+  safe:  # Campaign steps run as Primus-SaFE workloads, as AKLR's GPU CI does (.github/scripts/safe_gpu_job.py).
+    url: https://global.primus-safe.amd.com
+    workspace: crusoe-hyperloom-cicd
+    key_file: /var/tmp/shepherd/secrets/safe.key  # The workflow writes the secret SHEPHERD_SAFE_API_KEY here, mode 600.
+    resources: {gpu: "8", cpu: "96", memory: 512Gi, sharedMemory: 64Gi, ephemeralStorage: 300Gi}  # Per workload: CI's, a whole node.
+    queue_minutes: 60  # A workload's wait for a node, on top of its step's time limit.
+    ca_urls:  # SaFE's certificate is signed by AMD's own CA.
+      - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-root-ca.crt
+      - https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/amd-issuing-ca.crt
+  pool_hours: 24  # How long a pool lasts; times policy.max_parallel_campaigns it is the pool's node-hour bound.
   runtime_revision: null  # KernelForge (Hyperloom AKLR branch) commit and flydsl version the readiness checks ran.
 policy:
   strategies: []  # Standing strategies, applied before every request. Empty: only issue requests admit.
@@ -20,7 +27,7 @@ policy:
   allowed_ops: [all]  # Op names, or all. A request narrows it.
   target_models: [all]  # Models one of which must call a schema (models/), or all. A request narrows it.
   backends: [flydsl, triton]  # Schema languages forge_task can drive (flydsl, triton, gluon).
-  max_parallel_campaigns: 1  # Campaigns at once, one per GPU of a pool. On probation: 1.
+  max_parallel_campaigns: 1  # Campaigns at once, each with one workload at a time. On probation: 1.
   max_open_prs: 1
   cooldown_hours: 72
 campaign:  # Per campaign.
@@ -30,11 +37,11 @@ campaign:  # Per campaign.
   total_node_hours: null  # Wall hours from admission to its deadline: setup, loop, finalize, stress, validation.
   max_model_usd: null  # Includes finalize and distill.
   model_usd_per_hour: null  # Highest hourly model spend of a KernelForge step; its timeouts keep max_model_usd.
-  max_auto_resumes: 1
+  max_auto_resumes: 0  # A workload keeps nothing once it is gone: a campaign whose worker died is not resumed.
 budget:  # Cumulative: model USD over all campaigns, node hours over all pools. On probation: one campaign, one pool.
   authorization: null  # Recorded spending authorization (who, when, how much), not a credential.
   total_model_usd: null
-  total_node_hours: null  # Whole-node hours, even when using one GPU.
+  total_node_hours: null  # Workload hours, each workload counted as one node.
   model_hard_limit_ref: null  # Name of the provider-side hard spending limit (API key or gateway cap). None: no admission.
 publication:
   allow_draft_pr: false

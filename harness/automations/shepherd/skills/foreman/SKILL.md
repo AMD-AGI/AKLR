@@ -39,7 +39,7 @@ Outside GitHub you write the ledger (through `state.py save` only), the requests
 schemas (through `request.py` only), and the campaigns' directories under `execution.work_dir`.
 
 Plan every step to finish within 45 minutes of the start of the run: the job is ended at 55. Start
-nothing in the job that must outlive it; campaigns run as detached containers or remote jobs.
+nothing in the job that must outlive it; campaigns run as Primus-SaFE workloads.
 
 ## Readiness
 
@@ -48,8 +48,8 @@ names another checkout of this pack's scripts, `execution.image` or `execution.r
 the current ones, check, read-only:
 
 - the state directory is on local disk and `state.py show` reads it;
-- with `execution.cluster: local`: `docker ps` works, the image is present or pullable by its digest,
-  and each GPU in `execution.gpus` exists; otherwise `remote-gpu` reads the configured cluster;
+- `safe_job.py status --name shepherd-readiness` prints `absent`: the SaFE API, its key and the
+  workspace answer; `execution.image` is pinned by digest;
 - `forge_task` and KernelForge help commands resolve in the pinned runtime;
 - the model the campaigns call is reachable with the credentials the workflow left for them
   (`<execution.work_dir>/../secrets/model.env`, never printed);
