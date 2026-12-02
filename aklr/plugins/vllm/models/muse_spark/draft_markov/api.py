@@ -21,6 +21,8 @@ __all__ = ["muse_spark_draft_markov_finish", "muse_spark_draft_markov_round"]
 # (the speculator's id, requests) -> whether the ranks agreed, at that request count's first call,
 # that the sharded rounds are vLLM's loop; absent until that call
 _VERDICTS: dict[tuple[int, int], bool] = {}
+# a speculator's id -> whether its draft-to-target map sends every token to itself
+_SAME_VOCABULARY: dict[int, bool] = {}
 
 
 @api(MUSE_SPARK_DRAFT_MARKOV_ROUND)
@@ -76,7 +78,11 @@ def _sample_sequential(self, num_reqs, head_hidden):
     rank's dispatcher, runs both the sharded rounds and vLLM's own loop, and the ranks exchange
     whether the draft tokens agreed. Where any rank's did not, the request count stays on vLLM's
     loop on every rank."""
-    draft = _sharded_draft(self)
+    same_vocabulary = _same_vocabulary(self)
+    if same_vocabulary is None:
+        # read from the device once, which a capture must not record
+        return FallbackReason.NOT_WARMED
+    draft = _sharded_draft(self) if same_vocabulary else None
     if draft is None:
         return FallbackReason.OUT_OF_CONTRACT
     key = (id(self), num_reqs)
@@ -92,6 +98,25 @@ def _sample_sequential(self, num_reqs, head_hidden):
         return FallbackReason.INACCURATE
     _rounds(self, num_reqs, head_hidden, draft)
     return None
+
+
+def _same_vocabulary(speculator) -> bool | None:
+    """Whether the draft's tokens are the target's: no draft-to-target map, or one that sends every token of
+    the target's vocabulary to itself (Muse Spark's released draft carries such a map: vLLM then scatters a
+    round's logits into a buffer of the same columns and adds zero to the sampled ids). A reduced or permuted
+    draft vocabulary is vLLM's. None where the map is still to be read from the device while a graph is
+    being captured."""
+    index = speculator._d2t_scatter_index
+    if index is None:
+        return True
+    same = _SAME_VOCABULARY.get(id(speculator))
+    if same is None:
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        tokens = torch.arange(index.numel(), device=index.device, dtype=index.dtype)
+        same = index.numel() == speculator.vocab_size and torch.equal(index, tokens)
+        _SAME_VOCABULARY[id(speculator)] = same
+    return same
 
 
 def _sharded_draft(speculator) -> SimpleNamespace | None:
@@ -112,8 +137,6 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         or speculator.acceptance_estimator is not None
         or speculator.draft_watermarker is not None
         or speculator.use_fp64_gumbel
-        # a reduced draft vocabulary is scattered into the target's before sampling
-        or speculator._d2t_scatter_index is not None
         # greedy drafts keep no logits; a batch-sharded cache maps its rows
         or cache is None
         or cache.row_mapping is not None
