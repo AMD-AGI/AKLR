@@ -77,14 +77,12 @@ safe-outputs:
     title-prefix: "[shepherd-doctor] "
     # DEBUG: this branch, since main has no shepherd files yet. `main` otherwise.
     base-branch: zhenhuang12/shepherd-gh-aw
-    # What the shepherd's agents and batches follow. Not what bounds them: policy.yaml, foreman/scripts,
-    # playbooks.yaml, the workflows and the doctor itself stay a person's
-    # (harness/tests/shepherd/test_doctor.py).
+    # All of the shepherd, its policy, its workflows and the doctor included (owner, 2026-12-03): the pull
+    # request is a draft a person merges, and gh-aw asks for a review of one that touches .github/.
     allowed-files:
-      - "harness/automations/shepherd/playbooks/**"
-      - "harness/automations/shepherd/foreman/*.md"
-      - "harness/automations/shepherd/runner/**"
+      - "harness/automations/shepherd/**"
       - "harness/tests/shepherd/**"
+      - ".github/workflows/**"
   create-issue:
     max: 1
     title-prefix: "[shepherd-doctor] "
