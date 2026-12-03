@@ -837,3 +837,51 @@ def test_a_flydsl_launch_its_launcher_computes_is_extracted_with_the_computed_va
     assert extraction.failure == ""
     assert (extraction.launch["grid"], extraction.launch["block"]) == ([7, 1, 1], [64, 1, 1])
     assert extraction.launch["params"][:3] == [{"ptr": "out"}, {"ptr": "a"}, {"int": 4}]
+
+
+# The launcher compiled once on example tensors and then called on the call's own, as the committed GEMMs do.
+_COMPILED_ONCE_FLYDSL = _RAW_POINTER_FLYDSL.replace(
+    """def run(*, a, out, **_):
+    launch(_pointer(out), _pointer(a), fx.Stream(torch.cuda.current_stream(a.device)))""",
+    """def run(*, a, out, **_):
+    examples = torch.empty_like(out), torch.empty_like(a)
+    compiled = flyc.compile(launch, *map(_pointer, examples), fx.Stream(torch.cuda.current_stream(a.device)))
+    del examples
+    compiled(_pointer(out), _pointer(a), fx.Stream(torch.cuda.current_stream(a.device)))""",
+)
+
+
+def test_a_flydsl_launcher_compiled_on_examples_is_extracted_at_the_call_it_serves(tmp_path):
+    pytest.importorskip("flydsl")
+    assert "compiled(_pointer(out)" in _COMPILED_ONCE_FLYDSL
+    schema = OpCase.of("gemm@1.0").schema(_COMPILED_ONCE_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert extraction.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+
+
+# A null raw pointer, as a launcher passes for an absent optional tensor.
+_NULL_POINTER_FLYDSL = _RAW_POINTER_FLYDSL.replace(
+    "launch(_pointer(out), _pointer(a), fx.Stream(",
+    "launch(_pointer(out), from_c_void_p(fx.BFloat16, 0, assumed_align=16), fx.Stream(",
+)
+
+
+def test_a_null_raw_pointer_is_passed_as_zero_bytes_and_no_array(tmp_path):
+    pytest.importorskip("flydsl")
+    assert "from_c_void_p(fx.BFloat16, 0," in _NULL_POINTER_FLYDSL
+    schema = OpCase.of("gemm@1.0").schema(_NULL_POINTER_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert extraction.launch["params"][:3] == [{"ptr": "out"}, {"int": 0}, {"int": 0}]
+    assert [array["name"] for array in extraction.launch["arrays"]] == ["out"]
