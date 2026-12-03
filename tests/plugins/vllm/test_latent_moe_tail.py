@@ -26,6 +26,8 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
+from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.reference import tie_rank
+from tests.op_case import OpCase
 
 CALLEE = "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail"
 (TAIL,) = (declared.route for declared in hook.routes() if declared.callee == CALLEE)
@@ -512,3 +514,52 @@ def test_calls_outside_a_served_layer_are_vllms(front, monkeypatch):
     monkeypatch.setattr(front_api, "original", lambda route: vllms_forward)
     FRONT_ROUTES["KimiMoE.forward"].route(moe, x)
     assert answers == [FallbackReason.OUT_OF_CONTRACT] * 5
+
+
+def front_call(n_tokens=2, hidden=1024):
+    """The front's inputs at Kimi-K3's 896 experts and top 16, all zero, for the reference."""
+    return {
+        "x": torch.zeros(n_tokens, hidden, dtype=BF16),
+        "gate_weight": torch.zeros(FRONT_EXPERTS, hidden, dtype=BF16),
+        "correction_bias": torch.zeros(FRONT_EXPERTS),
+        "down_weight": torch.zeros(64, hidden, dtype=BF16),
+        "topk_ids": torch.zeros(n_tokens, FRONT_TOPK, dtype=torch.int32),
+        "routed_scaling_factor": 1.0,
+    }
+
+
+def front_outputs(expected):
+    return {name: expected[name].clone() for name in KIMI_K3_LATENT_MOE_FRONT.outputs}
+
+
+def test_the_front_logits_bound_holds_a_sum_that_cancels():
+    """Partials 65536.0078125 and -65536 sum to 0.0078125: a kernel that loses the partials' lowest bit returns 0."""
+    call = front_call()
+    call["x"][0, 0], call["x"][0, 1], call["x"][0, 896] = 256.0, 1.0 / 128, 256.0
+    call["gate_weight"][5, 0], call["gate_weight"][5, 1], call["gate_weight"][5, 896] = 256.0, 1.0, -256.0
+    reference = KIMI_K3_LATENT_MOE_FRONT.reference
+    expected = reference.reference(**call)
+    assert expected["logits"][0, 5].item() == 0.0078125
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
+    assert reference.check(front_outputs(expected), expected, schema) == {}
+    lost = front_outputs(expected)
+    lost["logits"][0, 5] = 0.0
+    assert list(reference.check(lost, expected, schema)) == ["logits"]
+
+
+def test_the_front_check_holds_equal_scores_to_aiters_rank():
+    """All-zero rows and bias score every expert alike: aiter's rank alone chooses, expert 252 first, in its order."""
+    reference = KIMI_K3_LATENT_MOE_FRONT.reference
+    expected = reference.reference(**front_call())
+    chosen = expected["topk_ids"][0]
+    assert chosen[0] == 252
+    assert (tie_rank(chosen.long()).diff() > 0).all()
+    schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
+    assert reference.check(front_outputs(expected), expected, schema) == {}
+    for ids in (
+        torch.arange(FRONT_TOPK, dtype=torch.int32).repeat(2, 1),  # the first 16 experts, equal scores
+        expected["topk_ids"].flip(-1),  # aiter's 16, out of its order
+    ):
+        other = front_outputs(expected)
+        other["topk_ids"] = ids
+        assert "topk_ids" in reference.check(other, expected, schema)

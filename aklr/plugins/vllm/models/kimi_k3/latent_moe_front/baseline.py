@@ -23,9 +23,9 @@ log which ran at each step: ``aklr latent-MoE front baseline, <rows> rows: gate 
 <...>``, a step either ``<provider> <kernel>`` or ``aiter's own (<aiter's reason>)``, the gate also ``vLLM's router
 kernel`` or ``torch.mm``.
 
-A step none of these has for the call (no aiter, no vLLM, a tensor on the CPU) is torch's on the call's device
-instead and stays so for the calls that follow; torch's steps read nothing back to the host, so a CUDA graph can
-replay them."""
+On the GPU a step this image cannot run as served (no aiter) raises ``NotImplementedError`` (bench:
+``baseline_unbound``), and any other error of a step propagates: the timing never runs another path than the served
+one. Rows on the CPU run torch's float32 steps, for the CPU tests only."""
 
 import logging
 
@@ -79,45 +79,23 @@ class KimiK3LatentMoeFrontBaseline(OpBaseline):
         latent=None,
     ):
         """The gate's logits and the bf16 latent rows as new tensors, the top-k into the caller's tensors, by the
-        served chain's steps; each step that has raised once is torch's from then on (``_step``)."""
-        ran = {}
-        on_gpu = x.is_cuda
-        logits, ran["gate"] = self._step(
-            "gate", on_gpu, lambda: _gate_logits(x, gate_weight), lambda: _torch_gate(x, gate_weight)
-        )
-
-        def aiter_down():
-            from aiter.tuned_gemm import tgemm
-
-            return tgemm.mm(x, down_weight, None), _aiters_choice()
-
-        def torch_down():
-            if on_gpu:
-                return torch.mm(x, down_weight.T), "torch.mm"
-            # a CPU's bf16 product may round as it adds: float32 copies, rounded once
-            return torch.mm(x.float(), down_weight.float().T).to(x.dtype), "torch.mm"
-
-        latent, ran["down projection"] = self._step("down", on_gpu, aiter_down, torch_down)
-
-        def aiter_top_k():
-            from aiter.ops.topk import biased_grouped_topk
-
-            biased_grouped_topk(
-                logits, correction_bias, topk_weights, topk_ids, 1, 1, True, float(routed_scaling_factor)
+        served chain's steps (on the CPU, torch's)."""
+        if not x.is_cuda:
+            return _on_cpu(
+                x, gate_weight, correction_bias, down_weight, topk_weights, topk_ids, routed_scaling_factor
             )
-            return None, _aiters_choice()
-
-        def torch_top_k():
-            scores = torch.sigmoid(logits)
-            chosen = torch.topk(scores + correction_bias.to(scores.dtype), topk_ids.shape[1], dim=-1).indices
-            picked = scores.gather(-1, chosen)
-            total = picked.sum(-1, keepdim=True)
-            scale = float(routed_scaling_factor)
-            topk_weights.copy_(torch.where(total > 0, picked * (scale / total), torch.zeros_like(picked)))
-            topk_ids.copy_(chosen)
-            return None, "torch's top-k"
-
-        _, ran["top-k"] = self._step("top-k", on_gpu, aiter_top_k, torch_top_k)
+        try:
+            from aiter.ops.topk import biased_grouped_topk
+            from aiter.tuned_gemm import tgemm
+        except ImportError as e:
+            raise NotImplementedError("the latent-MoE front's served chain needs aiter") from e
+        ran = {}
+        logits, ran["gate"] = _gate_logits(x, gate_weight)
+        latent, ran["down projection"] = tgemm.mm(x, down_weight, None), _aiters_choice()
+        biased_grouped_topk(
+            logits, correction_bias, topk_weights, topk_ids, 1, 1, True, float(routed_scaling_factor)
+        )
+        ran["top-k"] = _aiters_choice()
         if x.shape[0] not in _SAID:
             _SAID.add(x.shape[0])
             _LOGGER.warning(
@@ -127,16 +105,19 @@ class KimiK3LatentMoeFrontBaseline(OpBaseline):
             )
         return {"logits": logits, "topk_weights": topk_weights, "topk_ids": topk_ids, "latent": latent}
 
-    def _step(self, name, may_try, first, otherwise):
-        """``first()`` where it may be tried and has not raised before, else ``otherwise()``: a step that raised
-        once (no such function in this image) is not tried again, so a timed call pays for the step that runs."""
-        declined = self.__dict__.setdefault("declined", set())
-        if may_try and name not in declined:
-            try:
-                return first()
-            except Exception:  # noqa: BLE001 -- whatever this image's torch, aiter or vLLM lacks, torch's step has
-                declined.add(name)
-        return otherwise()
+
+def _on_cpu(x, gate_weight, correction_bias, down_weight, topk_weights, topk_ids, routed_scaling_factor):
+    """The three steps by torch in float32 on the CPU (a CPU's bf16 product may round as it adds), rounded once."""
+    logits = torch.mm(x.float(), gate_weight.float().T)
+    latent = torch.mm(x.float(), down_weight.float().T).to(x.dtype)
+    scores = torch.sigmoid(logits)
+    chosen = torch.topk(scores + correction_bias.float(), topk_ids.shape[1], dim=-1).indices
+    picked = scores.gather(-1, chosen)
+    total = picked.sum(-1, keepdim=True)
+    scale = float(routed_scaling_factor)
+    topk_weights.copy_(torch.where(total > 0, picked * (scale / total), torch.zeros_like(picked)))
+    topk_ids.copy_(chosen)
+    return {"logits": logits, "topk_weights": topk_weights, "topk_ids": topk_ids, "latent": latent}
 
 
 def _gate_logits(x, gate_weight):
@@ -158,12 +139,6 @@ def _gate_logits(x, gate_weight):
     from aiter.tuned_gemm import gemm_a16w16
 
     return gemm_a16w16(x, gate_weight, None, torch.float32), _aiters_choice()
-
-
-def _torch_gate(x, gate_weight):
-    if x.is_cuda:
-        return torch.mm(x, gate_weight.T, out_dtype=torch.float32), "torch.mm"
-    return torch.mm(x.float(), gate_weight.float().T), "torch.mm"
 
 
 def _aiters_choice() -> str:

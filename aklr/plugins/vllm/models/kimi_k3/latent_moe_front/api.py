@@ -199,9 +199,9 @@ def _not_the_ops(moe, x) -> str | None:
     """What keeps vLLM's stock path from computing, for this layer and these rows, the op's outputs where the
     routes answer its calls with them (the first that applies, in the route's log's words), or None:
 
-    - bf16 rows of the layer's width in one piece, a step that is not split into micro-batches (they could run two
-      fronts at once on a device, which share the kernels' scratch) and not batch-invariant (vLLM's gate is then
-      a bf16 GEMM cast to float32);
+    - bf16 rows of the layer's width in one piece, a step that is not split into micro-batches (a path the op was
+      not measured on; the kernels' scratch is a stream's own, so fronts on two streams may overlap) and not
+      batch-invariant (vLLM's gate is then a bf16 GEMM cast to float32);
     - a runner that hands the router the gate's logits and the projection's rows as they are: no gate of its own,
       no naive dispatch, no prefill context parallelism, experts that are not monolithic (those route by
       themselves and never ask the router);
