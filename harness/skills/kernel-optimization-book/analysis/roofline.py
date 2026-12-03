@@ -337,6 +337,7 @@ def main() -> int:
             "attainment: baseline, kernel | the floor is set by"
         )
     no_floor = rows[0]["floor_us"] is None
+    timed = any("kernel_us" in row for row in rows)  # times given: every row and its columns stay
     if no_floor:
         print(
             f"{rows[0]['op']}: NO FLOOR for this op (not probed). The MB column counts every tensor once, whole, "
@@ -348,7 +349,8 @@ def main() -> int:
             "the baseline, the op's other kernels where it has any, and, where you write one, a probe that "
             "only moves the bytes the call touches."
         )
-        head = f"{'workload':>{width}} {'MB':>9} {'formula':>8}"
+        if not timed:
+            head = f"{'workload':>{width}} {'MB':>9} {'formula':>8}"
     else:
         print(
             f"{rows[0]['op']}: microseconds on AKLR's timer; formula = max(flops at this file's MFMA rate, bytes "
@@ -364,7 +366,7 @@ def main() -> int:
         head = head.replace("  set by", "").replace(" | the floor is set by", "")
     print(head)
     hidden = (
-        range(3, len(rows) - 3) if no_floor and len(rows) > 16 else range(0)
+        range(3, len(rows) - 3) if no_floor and not timed and len(rows) > 16 else range(0)
     )  # not a target: its ends say it
     for index, (name, row) in enumerate(zip(short, rows, strict=True)):
         if index in hidden:

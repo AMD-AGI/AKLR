@@ -52,13 +52,14 @@ row of a request this rank holds; "estimated" marks a number worked out from the
 - **`kernel_4/` at batch 6–24 (12,500 rows): 1.16–1.19** *(field, E2)*.
 - **A grid past the CUs turns the in-launch merge into a loss.** One workgroup per CU, so a row's chunks run at once
   only while rows × chunks ≤ CUs; the table keeps merged batches at 240 or 250 workgroups, but nothing checks it. On a
-  FlyDSL MLA decode of this shape producer plus combine took 3.1–5.9% more than the in-launch merge at 240 workgroups,
-  the merged launch 22% and 42% more at 270 and 300 (`../attention/split_kv.md` §2, E62, E63); so does a CU-limited stream.
+  FlyDSL MLA decode of this shape producer plus combine took 3.1–5.9% more than the in-launch merge at 240 workgroups
+  (small enough to differ by GPU), the merged launch 22% and 42% more at 270 and 300 (`../attention/split_kv.md` §2, E62, E63); so does a CU-limited stream.
 - **Unequal request lengths were not built for.** The even split cuts each row's own steps into k chunks, so the
   longest request sets the wall; only the planner sizes chunks from the batch's summed steps. On a 96-head fp8 decode
-  with lengths uniform in 1–112431, one chunk size took 9–25% off per-row sizes (`../attention/split_kv.md` §4, E70):
+  with one query and lengths uniform in 1–112431, one chunk size took 9–25% off per-row sizes (`../attention/split_kv.md` §4, E70):
   time `split=0` on mixed lengths.
-- **Short KV, and two rounds.** The 8-step floor fills 150 of 256 workgroups at batch 1; from 256 rows the grid is 512
+- **Short KV, and two rounds.** The 8-step floor fills 150 of 256 workgroups at batch 1 with 7,500 local rows
+  (estimated); from 256 rows the grid is 512
   (batch 96: 480), two rounds (estimated); two rounds took 21% more than one at batch 8, 6.5% at 32, none at 64–96 on
   the 96-head decode (`../attention/split_kv.md` §4, E70).
 - **`kernel_1/`, `kernel_4/` do not check q's query length and heads** (`QLEN`, `QHEADS` are module constants; `run`
@@ -97,7 +98,7 @@ request, one query a row; § Code 2). Query i sees min(L, ⌊(G − QLEN + i −
 - Values: waves 4–11 a step behind read the tile transposed (`ds_read_b64_tr_b8`, `../attention/lds.md` §1–3), fp8
   → fp16 exactly, `mfma_f32_16x16x32_f16`, rescaling only where a ballot finds alpha ≠ 1; at the chunk end the
   normalized fp16 partial is staged over the dead ring, lse −1e30 for a chunk that read no key.
-- One barrier a step; the ring holds `DMAD` + 2 tiles. On a 96-head fp8 decode one tile too few took the output from
+- One barrier a step; the ring holds `DMAD` + 2 tiles. On a 96-head fp8 decode with one query one tile too few took the output from
   57 dB to −0.2 dB SNR (`../attention/schedule_sync.md` §10, E43).
 
 **LDS and residency.** 153 KiB in `kernel_1/` (128 the staged partial over the 90 KiB ring), 91 and 82 in `kernel_2/`,
@@ -106,7 +107,8 @@ request, one query a row; § Code 2). Query i sees min(L, ⌊(G − QLEN + i −
 **Three splits** (§ Code 1, 3): `split` 1, a workgroup a row writing the output; k > 1, k even chunks of ⌈steps / k⌉;
 0, the planner (a batch the table does not name; every batch at query length 8). Under an even split each XCD takes
 a contiguous run in (request, chunk, row) order so rows reading the same keys share an L2 (§ Code 6); plain order
-took 3.5% longer at 198 MiB of keys (batch 48), 3.1% at 264 MiB and 5.7% at 396 MiB, no different at 33–132 MiB
+took 3.5% longer at 198 MiB of keys (batch 48), 3.1% at 264 MiB (both small enough to differ by GPU) and 5.7% at
+396 MiB (batch 96; none there with 4 chunks a row), no different at 33–132 MiB
 (`../attention/grid_dispatch.md` §2, E41).
 
 **The planned split** (§ Code 4, 5). Grid: the smallest multiple of the CU count above the rows. Every wave computes

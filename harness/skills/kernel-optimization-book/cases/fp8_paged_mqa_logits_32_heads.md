@@ -47,8 +47,8 @@ Stored values, one run per kernel, the ruler's settings not stored *(field, E1)*
 - **HIP batch 2, 4, 8: 0.949, 0.948, 0.962** (none between 1.0 and 1.05). The source runs them as batch 5, 7 and 16
   (1.214, 1.233, 1.183): one row a block, the staged chunk walk, 510–512 blocks. Kernel time rises evenly (19.0, 32.4,
   38.0, 46.8, 50.3, 55.7 µs at batch 2–8); the baseline, as stored speedup × time, is near 18.0, 30.7, 46.1, 54.5,
-  62.0, 53.6 µs (estimated): at 4 and 8 the baseline is quick (at 8 below its own time at 7), and no path of this
-  kernel is slow there. At batch 2 the kernel's time a request is its highest, 9.5 µs against 7.0–8.1 (computed): a
+  62.0, 53.6 µs (estimated): at 4 and 8 the baseline is quick (at 8 below its own time at 7), and the source shows no
+  path of this kernel slow there; what the baseline does there was not read. At batch 2 the kernel's time a request is its highest, 9.5 µs against 7.0–8.1 (computed): a
   wave walks two or three pages after two barriers and an LDS copy of its query. Fewer column blocks there: not timed.
 - **HIP's six-row blocks ran on rows that share no page.** Built for one request's six verify rows naming the same
   pages, they took six independent rows at batch 6, 12, 18, 30 (1.165, 1.295, 1.079, 1.108); what sharing gains was
@@ -61,7 +61,8 @@ Stored values, one run per kernel, the ruler's settings not stored *(field, E1)*
   fp32, so the two paths differ in bits. Other weight or key ranges were not tried.
 - **Wait states counted by hand.** The clamped convert is inline asm between MFMAs, so the compiler inserts no waits;
   the source pads with `s_nop 4` and `s_nop 1` (`../attention/schedule_sync.md` §7, `../attention/mfma_layout.md` §6).
-  After any change to head groups, tiles or MFMA order, read the ISA and gate on run-to-run bit equality.
+  The final ISA was not read for this page: after any change to head groups, tiles or MFMA order, read it and gate on
+  run-to-run bit equality.
 - **Unchecked inputs.** No page-id range check (FlyDSL indexes the sort's LDS histogram by page id // band width; HIP
   loads from base + page id · 8448); FlyDSL does not check q's head count. Both apply the scale after relu and the head
   sum (equal to the reference only for non-negative scales) and write no logit past a request's last page.

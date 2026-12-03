@@ -1143,6 +1143,14 @@ def test_whole_kernels_are_written_from_the_definitions_a_mapping_names(tmp_path
         "kernel_7.py",
     ]
     assert book_lint.carried_kernels(book / "cases/b.md") == ["kernel_1.py", "kernel_7.py"]
+    # a written copy there goes once its entry is no longer mapped, also when the mapping is left empty
+    (book / "analysis/cases/b.json").write_text(json.dumps({"sources": {}}))
+    assert book_sources.write("b") == []
+    assert sorted(path.name for path in (book / "cases/sources/b").iterdir()) == ["kernel_7.py"]
+    (book / "analysis/cases/b.json").write_text(json.dumps({"sources": mapping["b"]}))
+    assert [path.name for path in book_sources.write("b")] == ["kernel_1.py"]
+    # every file is replaced whole: no temporary file is left beside it
+    assert not [path for path in (book / "cases/sources").rglob(".kernel*") if path.is_file()]
     (book / "cases/sources/b/kernel_7.py").unlink()
     (book / "cases/sources/.gitignore").write_text("/*/\n")
     # the query tool writes a page's kernels before it lists them: again each time, as a kernel may be delivered anew
@@ -1239,8 +1247,14 @@ def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp
             "kernel_3.py": {"definition": f"{NAME}/plugins/x/impls/hip/two/4.json"},
             "kernel_4.py": {"definition": other},
         },
+        # two entries of one folder, both withdrawn; what it holds now is a kernel the book never mapped
+        "c": {
+            "kernel_1.py": {"definition": f"{NAME}/plugins/x/impls/hip/three/1.json"},
+            "kernel_2.py": {"definition": f"{NAME}/plugins/x/impls/hip/three/2.json"},
+        },
     }
     definitions = {
+        f"{NAME}/plugins/x/impls/hip/three/9.json": {"kernel.py": "v = 1\n"},
         empty: {},
         rebuilt: {"kernel.py": "x = 1\n"},
         named: {"kernel.py": f"x = 1\nfrom {NAME}.core import y\n"},
@@ -1267,6 +1281,9 @@ def test_the_check_of_the_mapping_names_an_entry_whose_definition_is_missing(tmp
     assert "b/kernel_2.py" in out and "hip/gone/0.json is missing" in out
     # the one definition a folder still holds is another entry's kernel, not the withdrawn one delivered anew
     assert "b/kernel_3.py" in out and "hip/two/4.json is missing\n" in out
+    # nor is it when the folder held other mapped kernels: the one left may be none of them
+    assert "c/kernel_1.py" in out and "hip/three/1.json is missing\n" in out
+    assert "c/kernel_2.py" in out and "hip/three/2.json is missing\n" in out
     # writing is lenient: what resolves is written, as it is, and the rest is named
     with pytest.raises(
         book_sources.Unresolved, match="a/kernel_1.py.*a/kernel_2.*a/kernel_3.py.*a/kernel_5.py"

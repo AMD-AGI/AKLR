@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 BOOK = Path(__file__).resolve().parent.parent
@@ -109,11 +111,15 @@ def neutral(text: str) -> str:
 
 def successor(root: Path, definition: str, taken: frozenset[str]) -> Path | None:
     """The definition that took a missing one's place: the only one its folder holds now, when no entry maps that
-    one already (`taken`: the definitions the book's entries map). A kernel delivered anew keeps its folder and gets
-    another file name; a folder of two kernels that lost one holds the other, which is not it."""
+    one already and no other entry maps into that folder (`taken`: the definitions the book's entries map). A kernel
+    delivered anew keeps its folder and gets another file name; a folder that held several kernels may hold one the
+    book never mapped, which is not it."""
     folder = (root / definition).parent
     others = sorted(folder.glob("*.json")) if folder.is_dir() else []
     if len(others) != 1 or others[0].relative_to(root).as_posix() in taken:
+        return None
+    mapped_here = [name for name in taken if (root / name).parent == folder]
+    if mapped_here != [definition]:
         return None
     return others[0]
 
@@ -196,17 +202,40 @@ def committed_folders(book: Path | None = None) -> frozenset[str]:
     return frozenset(line[2:].strip("/") for line in lines if line.startswith("!/"))
 
 
+def generated_in_committed(page: str, book: Path | None = None) -> frozenset[str]:
+    """The files of a committed folder that are written, not committed: the ones its `.gitignore` names one by one
+    (`/<page>/<file>`), as paths under the folder."""
+    ignore = (book or BOOK) / "cases" / "sources" / ".gitignore"
+    lines = ignore.read_text("utf-8").splitlines() if ignore.is_file() else []
+    prefix = f"/{page}/"
+    return frozenset(line[len(prefix) :].strip("/") for line in lines if line.startswith(prefix))
+
+
+def write_atomically(target: Path, data: bytes) -> None:
+    """Replace `target` with `data` so that a reader sees the old file or the new one, never a part."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(data)
+        os.replace(temporary, target)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
 def write(page: str) -> list[Path]:
     """Write the mapped kernels of a case page under cases/sources/<page>/ and return the files written: none for a
     page the mapping does not list, whose folder is left alone. The folder then holds the entries that resolve and
-    nothing else: a copy written earlier of an entry that no longer resolves or is no longer mapped is removed.
-    In a committed folder (`committed_folders`) nothing is removed: what is there beside the mapped entries are the
-    page's committed kernels. `Unresolved` is raised after that, naming the entries that did not resolve, when
-    there are any."""
+    nothing else: a copy written earlier of an entry that no longer resolves or is no longer mapped is removed, also
+    when the page's mapping is now empty. In a committed folder (`committed_folders`) only written files go (the
+    ones its `.gitignore` names, `generated_in_committed`): the rest are the page's committed kernels. Each file is
+    replaced whole, so a reader never sees a part of one. `Unresolved` is raised after that, naming the entries that
+    did not resolve, when there are any."""
     table = mapping()
-    entries = table.get(page, {})
-    if not entries:
+    if page not in table:
         return []
+    entries = table[page]
     root = checkout()
     taken = taken_definitions(table)
     files: dict[str, str] = {}
@@ -220,15 +249,19 @@ def write(page: str) -> list[Path]:
     written = []
     for path, text in files.items():
         target = folder / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(text.encode("utf-8"))  # the definition's own line ends, on any platform
+        write_atomically(target, text.encode("utf-8"))  # the definition's own line ends, on any platform
         written.append(target)
     kept = set(written)
-    stale = folder.is_dir() and page not in committed_folders()
-    for path in sorted(folder.rglob("*"), reverse=True) if stale else []:
-        if path.is_file() and path not in kept:
+    committed = page in committed_folders()
+    generated = generated_in_committed(page) if committed else frozenset()
+    for path in sorted(folder.rglob("*"), reverse=True) if folder.is_dir() else []:
+        relative = path.relative_to(folder).as_posix()
+        removable = not committed or any(
+            relative == name or relative.startswith(f"{name}/") for name in generated
+        )
+        if path.is_file() and path not in kept and removable:
             path.unlink()
-        elif path.is_dir() and not any(path.iterdir()):
+        elif path.is_dir() and removable and not any(path.iterdir()):
             path.rmdir()
     if wrong:
         raise Unresolved("; ".join(wrong))

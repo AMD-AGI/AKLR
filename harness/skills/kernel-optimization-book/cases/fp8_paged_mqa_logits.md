@@ -69,7 +69,8 @@ reads 4.07–4.18 us and two 1.87–1.88× that, so a prepass kernel adds about 
     a shorter prologue (§ Mechanism). Not page-major: it lost at batch 1 on 32 heads *(field, E8)*.
   - Batch 2, 4 (small-batch body; r 1.11–1.35 at batch 2's weak sizes, 1.17–2.70 at batch 4 on the later pools) and
     8 (slice body; r 1.35–4.99 on the later pools): a page-ordered body from r 1.25, page-major from r about 1.5. On 32
-    heads page-major was 1.26× as fast at batch 4 (r 4.08) and 1.60× at 8 (r 3.96), lost at r 1.04–1.08 *(field, E8)*.
+    heads page-major was 1.26× as fast at batch 4 (r 4.08) and 1.60× at 8 (r 3.96), lost at r 1.04–1.08, and was not timed at
+    batch 2 *(field, E8)*.
     At batch 4 also keys loaded without `nt` (both texts use `nt` to batch 4, `kernel_1.py` to batch 2 only); at batch
     8 the slice count, which no table entry sets.
   - Batch 32 (slice body; r 2.73–10.2 on the later pools, 1.62–1.75 on the older) and 16 (r 1.75–9.90; its lead is
@@ -84,9 +85,9 @@ reads 4.07–4.18 us and two 1.87–1.88× that, so a prepass kernel adds about 
   - Each request owning one contiguous run: one or two workgroups walk the whole request; band 269.8 against slice
     47.5 us at 64 (0.18 of its speed), 413.3 against 232.3 at 256 (0.56).
 
-  Band and slice outputs are bitwise equal. Time band against slice on a real serving block table before keeping it.
+  Band and slice outputs are bitwise equal inside the context. Time band against slice on a real serving block table before keeping it.
 - **Carry the band path by r, and re-race its grid.** These tables put r at 1.58–9.95 at batch 64–256; a 6,621-page
-  pool reaches r 2.7 by batch 4. Time a page-ordered body from r about 1.25, where (request, band) workgroups beat a
+  pool reaches r 2.7 by batch 4 (both estimated). Time a page-ordered body from r about 1.25, where (request, band) workgroups beat a
   wave a page on 32 heads (153.4 against 165.2 us at batch 24; 41.7 against 39.5 at r 1.05) *(field, E8)*. Equal
   shares of a page-ordered list on a grid of whole rounds (`../attention/split_kv.md` §4) was not timed.
 - **Tables of 512 pages: 0.834 at batch 64, 0.832 at 256** *(field, E14)*. The 1024-page band threshold picks the slice
@@ -129,7 +130,8 @@ at batch 24, r 1.25), and a pool inside the 256 MiB MALL does not rescue request
 58.0 us). At the older text's sizes r is about 1.01–1.16 at batch 1–8, 1.13–1.34 at 16, 1.27–1.75 at 32, 1.58–9.95 at
 64–256 (estimated): from batch 32 time a page-major grid (not measured at 64 heads). Per reference, request-major
 fetches the page (8448 B), page-major the query (heads × 128 B: 8 KiB at 64 heads), so above 32 heads the crossover is
-open. A page-major kernel needs the queries at hand: staging them in LDS was faster at every place measured, 1.26–1.34×
+open. A page-major kernel needs the queries at hand: in one 32-head page-major kernel staging them in LDS was faster at
+every place measured, 1.26–1.34×
 at r 2.57–4.67, 6.5% at r 1.44, 3.9% at r 1.54 *(field, E9)*; 160 KiB of LDS holds at most 20 queries at 64 heads
 (estimated).
 
@@ -177,7 +179,7 @@ and one query copy per workgroup in LDS (frees 32 VGPRs at 64 heads, estimated; 
 **Pages in flight in the batch ≤ 4 body** (`kernel_3.py`, the small-batch loop below): one page
 against two, 64 heads, 111,670-page pool *(field, E12)*: at 1–2 pages a wave one is faster (2.8% at batch 1 / 4097-page
 tables, 3.6% at batch 1 / 1024, 3.5% at batch 4 / 1024); at 4–8 pages a wave two are faster (3.6% at batch 2 / 4097,
-2.6% at batch 1 / 16,384); at 16 pages a wave, no difference. Time it at your pages a wave; one page also frees the 33
+2.6% at batch 1 / 16,384; batch 4 / 4097 no difference); at 16 pages a wave, no difference. Time it at your pages a wave; one page also frees the 33
 VGPRs of the look-ahead.
 
 ```python
@@ -191,7 +193,7 @@ VGPRs of the look-ahead.
 ```
 
 **Band count.** Co-resident workgroups share a few bands, a band stays on one XCD (`../attention/grid_dispatch.md` §2,
-`../gemm/schedule_and_locality.md` §2); LDS atomics in the prepass change only which wave computes a page. 128 bands
+`../gemm/schedule_and_locality.md` §2); LDS atomics in the prepass change only which wave computes a page. At a 111,670-page pool and 4097-page tables 128 bands
 are 1.15× as fast as 64 at batch 64 and 1.21× at 256; against 256, no difference at 64 and 2.4% faster at 256
 *(field, E14)*.
 
@@ -208,7 +210,7 @@ context lengths (`../flydsl/attention.md` § measurement §6); hot calls pass ra
 
 **The prologue.** At batch 1 the kernel reads 10.39 us against 4.07–4.18 us for an empty launch, and a third of a
 wave's bytes there are the query (estimated). Untimed here: preload pointer arguments into SGPRs (`../flydsl/gemm.md`
-§ small_m §6; 2.2–3.8% at m 8–64 on a bf16 GEMM, `../flydsl/kernels/flydsl_authoring_method.md` E14), shape scalars as
+§ small_m §6; 2.2–3.8% at m 8–64 on a bf16 GEMM, no different at m 1 and 128, `../flydsl/kernels/flydsl_authoring_method.md` E14), shape scalars as
 compile-time constants, first page-id and key loads before anything else.
 
 **Several query rows a request (speculative verify), 32 heads: a delivered kernel not carried here.** 5 rows share a

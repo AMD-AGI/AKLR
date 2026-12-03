@@ -38,9 +38,9 @@ Both are one launch with no workspace. A FlyDSL bmm of the second shape is the k
 
 ## Counter-signals
 
-- **Every size sits near the launch cost; stay in one launch.** Back to back in a CUDA graph a FlyDSL bmm of
+- **The kernel sits near the cost of its launch; stay in one launch.** Back to back in a CUDA graph a FlyDSL bmm of
   N 128 × K 512 at batch 12 ran 1.75, 1.89 and 2.12 µs at m 8, 64 and 112, an empty `zero_` 1.70 µs
-  (`../pitfalls/profiled_timer_floor.md` E4, E5). So a transposing or packing copy of `b`, a zeroing node or a fold
+  (`../pitfalls/profiled_timer_floor.md` E4, E5); N 512 × K 128 at batch 96 was not timed back to back. So a transposing or packing copy of `b`, a zeroing node or a fold
   in its own launch costs about as much as the kernel (a Triton split-K sum launch added 1.73–2.32 µs a call,
   `../patterns/launch_floor_small_m.md` E1): read `b` as the caller stores it. Keep kernel-argument preload
   (`amdgpu-kernarg-preload-count` 6; not timed on these two) and the workgroup decode to masks and divisions by
@@ -268,8 +268,8 @@ N 128 × K 512, `b` stored (N, K), batch 12, against aiter's CK batched bf16 GEM
 | Kernel, µs | 4.33 | 4.33 | 4.33 | 4.34 | 4.35 | 4.35 | 4.35 | 4.35 | 4.34 | 4.35 | 4.35 | 4.36 | 4.36 |
 | aiter CK / kernel | 1.12 | 1.13 | 1.14 | 1.18 | 1.18 | 1.20 | 1.21 | 1.22 | 1.23 | 2.21 | 2.23 | 2.24 | 2.25 |
 
-The second kernel reads 4.33–4.36 µs at every m (the clock's floor, `../pitfalls/profiled_timer_floor.md`), so these
-ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
+The second kernel reads 4.33–4.36 µs at every m (the clock's floor, `../pitfalls/profiled_timer_floor.md`; no empty kernel
+was timed in these runs), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
 at m 8, 64 and 112 (the same page, E5). The first kernel's outputs are bitwise equal to `torch.bmm`'s; the second's
 differ from its baseline's by at most 0.25, SNR 82 dB or more *(field, E1, E2)*. Stored with the kernels, one later
 run each: `kernel_1.py` 1.303–1.524 and `kernel_2.py` 1.112–2.265 at 13 sizes each, none under 1.05 *(field, E3)*.
