@@ -91,19 +91,26 @@ _VALUE_ROWS = WeakTensorKeyDictionary()
 def _dcp_project_partials(self, attn_output):
     """_dcp_project_partials' torch.bmm as one op call, on the replica's rows turned v first: a copy made at the
     op's first call with a replica, outside a CUDA graph capture (sglang runs a batch size once before capturing
-    it). A replica that is not the contiguous bf16 (heads, 512, v) tensor sglang gathers stays sglang's."""
+    it), and finished before it is kept, so every stream (a capture's too) reads it whole. The copy stays while
+    the replica does: heads x 512 x v bf16 a layer (12 MiB at 96 heads of 128), made in the graph warm-up, after
+    sglang sized its KV pool; the kernel reads the rows v first only. A replica that is not the contiguous bf16
+    (heads, 512, v) tensor sglang gathers stays sglang's."""
     replica = self.w_vc_qrep
     if replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
         return FallbackReason.OUT_OF_CONTRACT
     rows = _VALUE_ROWS.get(replica)
     if rows is None:
+        # the probe reads w_vc's shape, dtype and strides only: the replica viewed (heads, v, 512), no copy
         reason = mla_v_project.fallback_reason(
             attn_output=attn_output,
-            w_vc=replica.new_empty((replica.shape[0], replica.shape[2], replica.shape[1])),
+            w_vc=replica.view(replica.shape[0], replica.shape[2], replica.shape[1]),
         )
         if reason is not None:
             return reason
         if torch.cuda.is_current_stream_capturing():
             return FallbackReason.NOT_WARMED
-        rows = _VALUE_ROWS[replica] = replica.transpose(1, 2).contiguous()
+        rows = replica.transpose(1, 2).contiguous()
+        if rows.is_cuda:
+            torch.cuda.current_stream(rows.device).synchronize()
+        _VALUE_ROWS[replica] = rows
     return mla_v_project(attn_output=attn_output, w_vc=rows)

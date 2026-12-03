@@ -532,6 +532,11 @@ def _prefill_falls_back(attn, forward_batch) -> bool:
     )
 
 
+# the provenance aiter records while the scheduler's loop has it not asking AKLR; in _STOPPED once it does
+_LOOP_SOURCE = "AKLR: Kimi-K3.1 on sglang, the scheduler's loop"
+_STOPPED: set[str] = set()
+
+
 @sglang_route(
     "sglang.srt.managers.scheduler.Scheduler.run_event_loop", versions=("0.5.24.dev809",), around=True
 )
@@ -540,20 +545,46 @@ def _run_event_loop(orig, self):
     kernels (a decode step's GEMMs and MoE) in them, and what stays eager is a prefill of more than 4096
     tokens, where AKLR serves none of aiter's ops. aiter then stops asking AKLR: with a provider enabled its
     router builds and records a decision a call, some 20 us of the scheduler's thread about 1,300 times a
-    prefill forward, and the requests in decode wait for that forward to be issued. The loop itself is
-    sglang's. With AKLR_AITER_PLUGIN=capture aiter asks AKLR in the captures only, for every model."""
+    prefill forward, and the requests in decode wait for that forward to be issued. Only where the runner
+    captured its decode graphs: with them disabled the eager decode keeps asking AKLR. A later capture
+    (``ModelRunner.init_decode_cuda_graph``: a recapture, or the decode graphs a role switch captures) asks
+    AKLR again while it runs. The loop itself is sglang's. With AKLR_AITER_PLUGIN=capture aiter asks AKLR in
+    the captures only, for every model."""
     from aklr.plugins.aiter import provider as aiter_provider
 
     env = RuntimeEnv()
-    model = getattr(getattr(getattr(self, "tp_worker", None), "model_runner", None), "model", None)
+    runner = getattr(getattr(self, "tp_worker", None), "model_runner", None)
+    model = getattr(runner, "model", None)
     if (
         env.is_aiter_plugin_enabled
         and not env.is_aiter_plugin_capture_only
+        and getattr(runner, "decode_cuda_graph_captured", False)
         and any(base.__name__ == "KimiK31ForConditionalGeneration" for base in type(model).__mro__)
     ):
-        if aiter_provider.disable("AKLR: Kimi-K3.1 on sglang, the scheduler's loop"):
+        if aiter_provider.disable(_LOOP_SOURCE):
+            _STOPPED.add(_LOOP_SOURCE)
             _LOGGER.warning(
                 "aklr: aiter stops asking AKLR from here (Kimi-K3.1: its aiter kernels are in the captured "
                 "CUDA graphs; the eager prefill has none of them)"
             )
     return orig(self)
+
+
+@sglang_route(
+    "sglang.srt.model_executor.model_runner.ModelRunner.init_decode_cuda_graph",
+    versions=("0.5.24.dev809",),
+    around=True,
+)
+def _init_decode_cuda_graph(orig, self):
+    """A decode graph capture after the scheduler's loop stopped aiter asking AKLR (``_run_event_loop``):
+    aiter asks AKLR while it runs, so the new graphs hold AKLR's kernels as the first capture's do; it stops
+    again afterwards. Any other capture is sglang's as it is."""
+    from aklr.plugins.aiter import provider as aiter_provider
+
+    if _LOOP_SOURCE not in _STOPPED:
+        return orig(self)
+    aiter_provider.enable(_LOOP_SOURCE)
+    try:
+        return orig(self)
+    finally:
+        aiter_provider.disable(_LOOP_SOURCE)

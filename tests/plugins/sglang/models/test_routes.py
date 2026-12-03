@@ -25,6 +25,7 @@ ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
 SCHEDULER_LOOP = ROUTES["sglang.srt.managers.scheduler.Scheduler.run_event_loop"]
+DECODE_CAPTURE = ROUTES["sglang.srt.model_executor.model_runner.ModelRunner.init_decode_cuda_graph"]
 DCP_V_PROJECT = ROUTES[
     "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
     ".DeepseekMLARocmForwardMixin._dcp_project_partials"
@@ -96,26 +97,52 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
 
 
 @pytest.mark.parametrize(
-    ("model", "mode", "stops"),
+    ("model", "mode", "captured", "stops"),
     [
-        ("KimiK31ForConditionalGeneration", "1", True),
-        ("KimiK3ForConditionalGeneration", "1", False),
-        ("KimiK31ForConditionalGeneration", "capture", False),
-        ("KimiK31ForConditionalGeneration", "0", False),
+        ("KimiK31ForConditionalGeneration", "1", True, True),
+        ("KimiK3ForConditionalGeneration", "1", True, False),
+        ("KimiK31ForConditionalGeneration", "capture", True, False),
+        ("KimiK31ForConditionalGeneration", "0", True, False),
+        ("KimiK31ForConditionalGeneration", "1", False, False),
     ],
-    ids=["kimi_k31", "kimi_k3", "capture_mode", "aiter_plugin_off"],
+    ids=["kimi_k31", "kimi_k3", "capture_mode", "aiter_plugin_off", "decode_graphs_disabled"],
 )
-def test_a_kimi_k31_scheduler_loop_starts_with_aiter_no_longer_asking_aklr(monkeypatch, model, mode, stops):
+def test_a_kimi_k31_scheduler_loop_starts_with_aiter_no_longer_asking_aklr(
+    monkeypatch, model, mode, captured, stops
+):
     """sglang 0.5.24 starts a scheduler's loop once its CUDA graphs are captured; the loop is sglang's. Where
-    aiter is not asking AKLR at that point (off, or the capture mode) there is nothing to stop."""
+    aiter is not asking AKLR at that point (off, or the capture mode), or the decode runs eager (no decode
+    graphs captured), there is nothing to stop."""
     assert SCHEDULER_LOOP.__module__ == kimi_k3.__name__
     monkeypatch.setenv(ENV_AITER_PLUGIN, mode)
     stopped = []
     monkeypatch.setattr(aiter_provider, "disable", lambda source: stopped.append(source) or True)
-    runner = SimpleNamespace(model=type(model, (), {})())
+    runner = SimpleNamespace(model=type(model, (), {})(), decode_cuda_graph_captured=captured)
     scheduler = SimpleNamespace(tp_worker=SimpleNamespace(model_runner=runner))
     assert SCHEDULER_LOOP(lambda self: (self, "ran"), scheduler) == (scheduler, "ran")
     assert bool(stopped) is stops
+
+
+def test_a_kimi_k31_decode_recapture_after_the_loop_asks_aklr_while_it_runs(monkeypatch):
+    """A decode graph capture after the loop stopped aiter asking AKLR (a recapture, a role switch's) has
+    aiter ask AKLR during the capture and stop again after it, also when the capture raises."""
+    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    calls = []
+    monkeypatch.setattr(aiter_provider, "disable", lambda source: calls.append("off") or True)
+    monkeypatch.setattr(aiter_provider, "enable", lambda source: calls.append("on") or True)
+    runner = SimpleNamespace(
+        model=type("KimiK31ForConditionalGeneration", (), {})(), decode_cuda_graph_captured=True
+    )
+    SCHEDULER_LOOP(lambda self: None, SimpleNamespace(tp_worker=SimpleNamespace(model_runner=runner)))
+    assert DECODE_CAPTURE(lambda self: calls.append("capture") or "graphs", runner) == "graphs"
+
+    def fails(self):
+        calls.append("capture")
+        raise RuntimeError("capture failed")
+
+    with pytest.raises(RuntimeError):
+        DECODE_CAPTURE(fails, runner)
+    assert calls == ["off", "on", "capture", "off", "on", "capture", "off"]
 
 
 @pytest.mark.parametrize("capturing", [False, True], ids=["warm", "first_seen_in_a_capture"])
@@ -130,8 +157,10 @@ def test_a_dcp_value_projection_takes_the_replicas_rows_v_first(monkeypatch, cap
             return "projected"
 
         def fallback_reason(self, **operands):
+            probed.append(operands["w_vc"])
             return None
 
+    probed = []
     monkeypatch.setattr(forward_mla_rocm, "mla_v_project", Op())
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
     attn = SimpleNamespace(w_vc_qrep=torch.randn(3, 512, 32, dtype=torch.bfloat16))
@@ -143,6 +172,9 @@ def test_a_dcp_value_projection_takes_the_replicas_rows_v_first(monkeypatch, cap
     rows = asked[0]["w_vc"]
     assert all(call["w_vc"] is rows and call["attn_output"] is partials for call in asked)
     assert rows.is_contiguous() and torch.equal(rows, attn.w_vc_qrep.transpose(1, 2))
+    # the probe before the copy: the replica itself, viewed (heads, v, 512), nothing allocated
+    (probe,) = probed
+    assert probe.shape == (3, 32, 512) and probe.data_ptr() == attn.w_vc_qrep.data_ptr()
 
 
 def test_a_dcp_value_projection_off_a_replica_not_bf16_stays_on_sglang():
