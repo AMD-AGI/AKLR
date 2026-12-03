@@ -6,16 +6,17 @@
   "zh": "Kernel"
  },
  "path": "index.html",
- "updated_at": "2026-12-03T03:43:12Z",
+ "updated_at": "2026-12-03T09:01:22Z",
  "last_run": {
-  "run_id": "47018093867",
-  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/47018093867",
-  "commit": "48cd7762b5710d10e26b4a8dedd0aa2d8e1f153c",
+  "run_id": "47022514426",
+  "run_url": "https://github.com/AMD-AGI/AKLR/actions/runs/47022514426",
+  "commit": "4894874e4d725c27852ac0663dca2ce65311cbc0",
   "ref": "refs/heads/main",
   "event": "push"
  },
  "status_counts": {
-  "ok": 65,
-  "partial": 21
+  "ok": 64,
+  "partial": 22,
+  "not-measured": 1
  }
 }
