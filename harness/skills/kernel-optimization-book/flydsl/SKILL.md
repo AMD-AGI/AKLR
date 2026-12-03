@@ -1,7 +1,7 @@
 ---
 name: kernel-optimization-book/flydsl
 description: >
-  Writing FlyDSL kernels for AKLR on gfx950 (MI350/MI355X): FlyDSL v0.3.2 limits, compile errors and version
+  Writing FlyDSL kernels on gfx950 (MI350/MI355X): FlyDSL v0.3.2 limits, compile errors and version
   differences, debugging wrong or non-compiling kernels and the compile cache, aiter's FlyDSL kernels and their
   knobs, authoring a kernel structure first, and links to FlyDSL's own skills (GEMM walkthrough, LDS, prefetch,
   authoring, code cleanup) with what differs on gfx950. Read with the book's SKILL.md when optimizing a FlyDSL kernel.
@@ -12,14 +12,14 @@ gens: [gfx950]
 
 # FlyDSL kernels
 
-How to write in FlyDSL what `../SKILL.md` says to do; check a plan against its Stop table first. Paths
+How to write in FlyDSL what `../SKILL.md` says to do. Paths
 below are relative to this folder. FlyDSL's own skills are linked at `v0.3.2`, not copied: `guides.md` gives each
-link and what differs on gfx950 or what this repository adds. Read one with `curl -sSfL <link>` (it needs network);
+link and what differs on gfx950 or what this book adds. Read one with `curl -sSfL <link>` (it needs network);
 without network, `guides.md` still has every correction.
 
-Every API statement here is for FlyDSL v0.3.2; AKLR requires `flydsl>=0.3.2` (`pyproject.toml`). CI measures on the
-FlyDSL that the baseline aiter installs (`aiter` in `stack.json`; its `setup.py` pins
-0.3.2 today), so a new baseline can change it: check it before trusting a version difference
+Every API statement here is for FlyDSL v0.3.2. Installing aiter installs the FlyDSL that aiter pins
+(its `setup.py` pins 0.3.2 at aiter `dbd8bf5`), so another aiter can change the FlyDSL under your kernel: check
+which one a measurement ran on before trusting a version difference
 (`../pitfalls/measured_a_different_build.md`).
 
 ## By task

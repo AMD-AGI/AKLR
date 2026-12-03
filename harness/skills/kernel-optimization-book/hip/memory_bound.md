@@ -23,7 +23,7 @@ is "Hit LRU" in L2, and `sc0 nt` is "Hit Stream". Why bypassing L2 is faster her
 measured with counters: the stores leave no dirty lines in the L2s to write back. Load cache bits
 were not ablated.
 
-With caches flushed before each call (AKLR's `bench_cudagraph`), `sc0 sc1` on full-line 16-byte output stores also
+With caches flushed before each call of a CUDA-graph replay, `sc0 sc1` on full-line 16-byte output stores also
 cut 2 – 10 % against no cache bits for this add + RMSNorm at hidden 2048 and 8192 and a bf16 add of up to 32 MiB per
 tensor, but cost 43 – 71 % more on an MXFP8 quantization whose stores cover half lines and single bytes. Without the
 flush (16384 tokens, hidden 6144 and 8192) it took 10 – 11 % longer than AITER's bits, 6 – 11 % with a next kernel
@@ -31,11 +31,11 @@ reading the outputs *(field, E1)*.
 
 ## 2. Ablate schedule changes before crediting them
 
-Each change reverted alone, the rest as shipped:
+Each change reverted alone, the rest as in the final kernel:
 
 | variant | 16 | 128 | 1024 | 4096 | 16384 |
 |---|---|---|---|---|---|
-| as shipped | 1.052 | 1.085 | 1.046 | 1.057 | 1.035 |
+| final kernel | 1.052 | 1.085 | 1.046 | 1.057 | 1.035 |
 | `x` / `residual` loads grouped, not interleaved | 1.054 | 1.091 | 1.046 | 1.060 | 1.037 |
 | weight loaded before `x` / `residual` | 1.052 | 1.085 | 1.074 | 1.053 | 1.027 |
 | weight preparation moved early | 1.048 | 1.084 | 1.052 | 1.056 | 1.036 |
@@ -48,8 +48,8 @@ are within ±1.1 % everywhere; loading the weight first gains 2.7 % at 1024 toke
 ## 3. Match AITER bit for bit from its built ISA
 
 AITER compiles with `-ffast-math`, so its source order is not its arithmetic. Disassemble the library
-AITER actually built (§4) and reproduce what the ISA does, in the source, since AKLR builds with
-`-O3` only. For this kernel:
+AITER actually built (§4) and reproduce what the ISA does, in the source, since this kernel is built
+with `-O3` only. For this kernel:
 
 - squares rounded one by one and summed in element order: `#pragma clang fp contract(off)` keeps the
   compiler from fusing them;
@@ -59,7 +59,7 @@ AITER actually built (§4) and reproduce what the ISA does, in the source, since
 - epsilon added in double, then rounded to fp32;
 - `normalized = (s * r) * (w + 0.0f)` in that order (`+ 0.0f` turns a −0 weight into +0);
 - the fp32 denormal mode set at entry to AITER's (flush, `s_setreg` of `MODE.FP_DENORM`), where
-  AKLR's build keeps denormals.
+  the `-O3`-only build keeps denormals.
 
 Check on enough elements: the source kernel, which differs in its arithmetic, matched AITER at every
 element up to 32 rows × 6144 and differed from 64 rows on (2.5e-6 – 8.9e-6 of elements, 1 ulp). The
@@ -87,8 +87,8 @@ Diff the instruction counts per kernel (`v_fma`, `v_add_f32`, ...) between yours
 
 ## 5. Ablate one change at a time
 
-Generate each variant by a text substitution on the shipped source, build it, check that its outputs
-are byte-identical to the shipped kernel's before timing it, and time all arms in one process with the
+Generate each variant by a text substitution on the final kernel's source, build it, check that its
+outputs are byte-identical to the final kernel's before timing it, and time all arms in one process with the
 arm order shuffled every round after a 60 s warm-up. Five rounds resolved 0.1 – 0.5 %.
 
 ## 6. Store-data hazard
@@ -102,5 +102,5 @@ kernel used 80 VGPRs), or put an `s_nop` after each store.
 
 ## Evidence
 
-- E1 [2026-11, gfx950 (MI355X), HIP 7.15 (hipcc), N=5, AKLR `bench_cudagraph` (1 GiB read before each call), also with a kernel reading the outputs after each call, and as a 40-call graph back to back; arms differing only in the stores' cache bits] time with `sc0 sc1` over time with no cache bits, flushed: add + RMSNorm hidden 2048 0.903–0.979 and hidden 8192 0.946–0.972 at 16 / 1024 / 16384 tokens; bf16 add 0.963 / 0.953 / 1.002 at 2 / 32 / 256 MiB per tensor; MXFP8 quantization, hidden 7168, 1.427 / 1.713 at 1024 / 16384 tokens. Over AITER's bits at 16384 tokens, hidden 6144 / 8192: back to back 1.096 / 1.114, outputs read next 1.107 / 1.061 (this page's add + RMSNorm, a bf16 add and an MXFP8 quantization in HIP)
+- E1 [2026-11, gfx950 (MI355X), HIP 7.15 (hipcc), N=5, per-kernel CUDA-graph timer (1 GiB read before each call), also with a kernel reading the outputs after each call, and as a 40-call graph back to back; arms differing only in the stores' cache bits] time with `sc0 sc1` over time with no cache bits, flushed: add + RMSNorm hidden 2048 0.903–0.979 and hidden 8192 0.946–0.972 at 16 / 1024 / 16384 tokens; bf16 add 0.963 / 0.953 / 1.002 at 2 / 32 / 256 MiB per tensor; MXFP8 quantization, hidden 7168, 1.427 / 1.713 at 1024 / 16384 tokens. Over AITER's bits at 16384 tokens, hidden 6144 / 8192: back to back 1.096 / 1.114, outputs read next 1.107 / 1.061 (this page's add + RMSNorm, a bf16 add and an MXFP8 quantization in HIP)
 - S1 ROCm/aiter@dbd8bf5:aiter/jit/core.py:514 `get_user_jit_dir`: `AITER_JIT_DIR` if set, else `aiter/jit` if writable, else `~/.aiter/jit`

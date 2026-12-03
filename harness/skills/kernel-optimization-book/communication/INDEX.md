@@ -7,12 +7,12 @@ gens: [gfx950]
 # Communication
 
 The collectives of a multi-GPU step: the allreduce that joins TP's partial results, and the all-to-all dispatch
-and combine that move tokens to their experts and back under EP. AKLR's one op that moves data between GPUs is
-`mega_moe` (`aklr/plugins/aiter/provider/mega_moe/`): its FlyDSL kernels, taken from aiter's `MegaMoEV2`, dispatch, run both GEMMs
+and combine that move tokens to their experts and back under EP. One kind of kernel moves data between GPUs
+inside the op: a fused EP MoE, whose FlyDSL kernels, taken from aiter's `MegaMoEV2`, dispatch, run both GEMMs
 and combine in one launch per rank. The allreduce and standalone dispatch/combine kernels are aiter's (custom
 allreduce, the FlyDSL EP dispatch/combine) and RCCL's. These pages are for choosing a parallel layout and for
-reading a collective's time in a trace. Design pages for AKLR's own communication kernels, `mega_moe`'s included,
-go here.
+reading a collective's time in a trace. Design pages for kernels that move data between GPUs, the fused EP MoE's
+included, go here.
 
 | Question | Read |
 |---|---|
@@ -25,6 +25,4 @@ go here.
 
 - RCCL's environment variables (protocol, channels, algorithm):
   https://rocm.docs.amd.com/projects/rccl/en/latest/api-reference/env-variables.html
-- aiter's custom allreduce: `csrc/include/custom_all_reduce.cuh` in the baseline aiter (`aiter` in `stack.json`).
-- KernelForge's notes on mori's EP dispatch/combine and its launch configuration (Hyperloom, branch `AKLR`):
-  `src/kernelforge/knowledge/local_wiki/resources/framework/mori/`.
+- aiter's custom allreduce: `csrc/include/custom_all_reduce.cuh` in ROCm/aiter.
