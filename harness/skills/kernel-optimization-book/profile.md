@@ -10,7 +10,7 @@ flydsl: 0.3.2
 
 How to capture a kernel trace on gfx950, find its stall hotspots and read its cache counters, and how to find the
 commit behind a performance regression. FlyDSL's own skills at v0.3.2 are linked, not copied: each section gives the
-link and what differs on gfx950 with FlyDSL v0.3.2, or what this repository adds. Paths are relative to this folder.
+link and what differs on gfx950 with FlyDSL v0.3.2, or what this book adds. Paths are relative to this folder.
 
 ## Route here when
 
@@ -23,7 +23,7 @@ link and what differs on gfx950 with FlyDSL v0.3.2, or what this repository adds
 
 FlyDSL's guide: https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/capture-kernel-trace/SKILL.md. Read it to
 capture an ATT trace with rocprofv3 (kernel discovery, `input.yaml`, debug info for source lines) and, as a separate
-run, PMC cache and HBM counters. What this repository adds:
+run, PMC cache and HBM counters. What this book adds:
 
 - **§Error Handling** (added row): `Option 'spirv-expand-step' registered more than once!`, then `caught signal 6`
   and a hang that outlived SIGTERM. `import torch` alone triggered it in every run (torch 2.11.0+rocm10.0.0, rocprofv3
@@ -35,7 +35,7 @@ run, PMC cache and HBM counters. What this repository adds:
 FlyDSL's guide: https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/kernel-trace-analysis/SKILL.md. Read it to
 turn an ATT trace into ranked stall hotspots mapped to source lines, for its hotspot patterns and plan template, the
 PMC L2 / HBM decision tree, and the MFMA latency and dependency tables. Run its scripts from `analysis/` (§ Scripts
-below). Where it differs on gfx950 with FlyDSL v0.3.2, and what this repository adds:
+below). Where it differs on gfx950 with FlyDSL v0.3.2, and what this book adds:
 
 - **§Register pressure check, reading the real counts**: `out_kernel_trace.csv` is not authoritative for registers
   either: rocprofv3's `VGPR_Count` is wrong above 128 architectural VGPRs, and `Accum_VGPR_Count` read 0 on an
@@ -56,11 +56,11 @@ below). Where it differs on gfx950 with FlyDSL v0.3.2, and what this repository 
 
 FlyDSL's guide: https://raw.githubusercontent.com/ROCm/FlyDSL/v0.3.2/.claude/skills/bisect-perf-regression/SKILL.md. Use it
 when a kernel got slower between two commits and a benchmark command prints the metric: it bisects the range with
-git and reports the commit that caused the regression. This repository adds nothing to it.
+git and reports the commit that caused the regression. This book adds nothing to it.
 
 ## Scripts
 
-`analysis/hotspot_analyzer.py` and `analysis/pmc_l2_analyzer.py` are this repository's copies of the two scripts that
+`analysis/hotspot_analyzer.py` and `analysis/pmc_l2_analyzer.py` are this book's copies of the two scripts that
 FlyDSL's kernel-trace-analysis ships in `scripts/`. Where FlyDSL's skills run `${CLAUDE_SKILL_DIR}/scripts/<script>`
 or `kernel-trace-analysis/scripts/<script>`, run them from this folder with the same arguments:
 
@@ -81,7 +81,7 @@ python analysis/pmc_l2_analyzer.py <l2_counters.csv> <ea_counters.csv> --kernel 
 ## gfx942 (MI300X)
 
 FlyDSL's skills at v0.3.2 cover gfx942 (CDNA3: MI300X, MI308) next to gfx950. They are linked here, not copied, and
-this repository has not re-measured them on gfx942.
+this book has not re-measured them on gfx942.
 
 | You need | Read (FlyDSL v0.3.2) |
 |---|---|

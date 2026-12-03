@@ -1,0 +1,147 @@
+{
+  "_about": "aiter's own kernels per AKLR op, as files of the aiter the tasks run with (0.1.30.dev236+ga6c759b1f): what a tuning agent can read and port in its container. Paths are relative to the aiter package (python3 -c 'import aiter, os; print(os.path.dirname(aiter.__file__))'). `what` restates the file's own header; nothing here is a timing. maintenance/book_aiter_names.py checks that every path exists in a given aiter. A key with a `*` is a pattern over op names: aiter's FlyDSL kernels of the parts of the ops it matches (an MoE layer is a router, a top-k, a sort, two grouped GEMMs and a combine), printed for an op that has no kernel of its own contract in FlyDSL.",
+  "gemm": [
+    {
+      "path": "ops/flydsl/gemm_kernels.py",
+      "what": "entry `flydsl_hgemm`: the bf16 FlyDSL GEMM a tuned row of the baseline's lookup names (policies ft, ht, hti, sk, bs). Where the lookup has no row for a shape the baseline is none of these files: its first call logs `not found tuned config ... using torch solution:0` (flydsl/kernels/flydsl_kernel_library.md, How the bf16 path is reached)"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_gfx950.py",
+      "what": "the tiled bf16 kernel behind the ft / ht / hti policies, two bodies in one file: the full-tile body (`ft`, any m) and the half-tile-interleaved body (`ht` / `hti`: m_waves 2, n_waves >= 2, 2 stages, an even number of K tiles), the only one aiter's tuner keeps when m, n and k are all >= 4096 (256x256x64 on 2 x 4 waves). For m >= 4096 port the half-tile body and race it (gemm/mainloop.md §1; arguments in flydsl/kernels/flydsl_knob_space.md)"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_skinny_gfx950.py",
+      "what": "the `sk` policy: skinny bf16 GEMM for m <= block_m, B read once; aiter's tuner offers it for m <= 128. One LDS ring per wave, so the ring gets shallower as block_m grows (gemm/small_m.md, scope)"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a16w16_band_gfx950.py",
+      "what": "the `bs` policy: decode band-stream kernel, 256 workgroups of 64 line-aligned columns, staged LDS DMA; offered only for (N, K) = (18432, 1536) and (20480, 7168) at m <= 128: at another shape a structure to port, not a kernel to call"
+    }
+  ],
+  "gemm_a8w8_blockwise_scaled": [
+    {
+      "path": "ops/flydsl/kernels/gemm_a8w8_blockscale_8wave.py",
+      "what": "fp8 block-scaled GEMM, 256x256 workgroup tile, eight waves, ping-pong padded LDS, raw DMA, reads the 16x16-shuffled B; the kernel the baseline's tuned rows name at large m (`flydsl_blockscale_8w_*`), and not what the baseline runs at a shape without a row. Constraints: the tile is fixed at 256x256x128 (an assert), K a multiple of 256, N a multiple of 16 for a shuffled B (8 for a plain one), a_scale as [K/128][M]; 136 KiB of LDS, one workgroup a CU. It launches ceil(M/256) * ceil(N/256) workgroups that each run the whole tile's K loop, so it is a kernel for m in the thousands: count its workgroups against 256 CUs before porting it (gemm/mainloop.md §1, moe/grouped_tile_pricing.md §2)"
+    },
+    {
+      "path": "ops/flydsl/gemm_a8w8_blockscale.py",
+      "what": "its adapter: how aiter compiles and launches it (tile 256x256x128); it sets opt_level 2, which a copy of the kernel file alone does not carry"
+    }
+  ],
+  "gemm_a8w8": [
+    {
+      "path": "ops/flydsl/kernels/preshuffle_gemm.py",
+      "what": "preshuffle GEMM (f16 / bf16 / fp8 / int8), ping-pong loop with scheduler hints"
+    },
+    {
+      "path": "ops/flydsl/kernels/gemm_a8w8_8wave.py",
+      "what": "8-wave fp8 matmul with row-wise scaling (gfx950)"
+    }
+  ],
+  "gemm_a4w4_mxfp4": [
+    {
+      "path": "ops/flydsl/kernels/gemm/mxscale_preshuffle.py",
+      "what": "MXFP4 / MXFP6 / MXFP8 preshuffle GEMM (gfx950): per-32 E8M0 scales folded into a scaled 16x16x128 GEMM, A through double-buffered async DMA"
+    }
+  ],
+  "fp8_paged_mqa_logits": [
+    {
+      "path": "ops/flydsl/kernels/mqa_logits/fp8_paged_mqa_logits_gfx950.py",
+      "what": "paged fp8 MQA logits written for 32 heads, head dim 128, 64-token pages: one 8-wave workgroup per (sequence, split-KV slice); four waves compute, each one 16-token tile of the page, and four stream the next page into a two-bank LDS ring; query rows and weights are kept in LDS; the launcher aims at 3 resident workgroups a CU. Compiled for 32 heads only (it raises at another head count): at other head counts a structure to port, not a kernel to time (attention/schedule_sync.md §10). The AKLR baseline runs aiter's Gluon kernel, not this one"
+    },
+    {
+      "path": "paged_mqa_logits.py",
+      "what": "aiter's per-shape dispatch between its Gluon and FlyDSL logits kernels (backends `gluon`, `flydsl`)"
+    }
+  ],
+  "fp8_paged_mqa_logits_verify": [
+    {
+      "path": "ops/flydsl/kernels/mqa_logits/fp8_paged_mqa_logits_gfx950.py",
+      "what": "paged fp8 MQA logits for 32 heads, head dim 128, 64-token pages, up to 8 query rows a sequence; 32 heads only: at other head counts a structure to port, not a kernel to time (see fp8_paged_mqa_logits)"
+    }
+  ],
+  "fused_moe": [
+    {
+      "path": "ops/flydsl/kernels/mixed_moe_gemm_2stage.py",
+      "what": "the ordinary MoE facades over the shared MXFP4 / MXFP8 stage builders"
+    },
+    {
+      "path": "ops/flydsl/kernels/mxfp4_gemm1.py",
+      "what": "the `flydsl_mxmoe_g1_*` stage-1 kernels (a4w4 and a8w4; fp8-out, SiTUv2 and SwiGLU variants by name)"
+    }
+  ],
+  "situv2_a4w4_moe": [
+    {
+      "path": "ops/flydsl/kernels/mxfp4_gemm1.py",
+      "what": "the `flydsl_mxmoe_g1_*` stage-1 kernels, SiTUv2 variants included"
+    }
+  ],
+  "mla_decode_fwd": [
+    {
+      "path": "ops/flydsl/mla_kernels.py",
+      "what": "`flydsl_mla_pagesize1_fp8_fp8` and `_bf16_bf16`: FlyDSL MLA decode for page size 1, which aiter's `mla.py` can route to"
+    },
+    {
+      "path": "ops/flydsl/kernels/mla_reduce.py",
+      "what": "stage 2 of split-KV MLA decode: the reduce / combine epilogue"
+    }
+  ],
+  "mla_decode_fwd_cprr": [
+    {
+      "path": "ops/flydsl/kernels/mla_reduce.py",
+      "what": "stage 2 of split-KV MLA decode: the reduce / combine epilogue"
+    }
+  ],
+  "paged_attention_decode": [
+    {
+      "path": "ops/flydsl/pa_decode.py",
+      "what": "fp8, bf16 or MXFP4 paged-attention decode (gfx942 / gfx950 / gfx1250)"
+    }
+  ],
+  "mhc_fused_post_pre": [
+    {
+      "path": "ops/flydsl/mega_mhc_kernels.py",
+      "what": "host wrapper of the single-launch FlyDSL Mega-mHC seam (gfx950)"
+    }
+  ],
+  "*moe*": [
+    {
+      "path": "ops/flydsl/moe_sorting.py",
+      "what": "`flydsl_moe_sorting_fwd`: the routes sorted by expert in one FlyDSL launch, with the signature of aiter's `moe_sorting_fwd` (the kernel is `kernels/moe_sorting_kernel.py`)"
+    },
+    {
+      "path": "ops/flydsl/kernels/moe_route_maps.py",
+      "what": "route -> grouped row and its inverse in one pass, by an atomic add per expert, one thread per route: no argsort on the host"
+    },
+    {
+      "path": "ops/flydsl/kernels/moe_contiguous_psum.py",
+      "what": "tile-aligned exclusive prefix sum of the per-expert counts for a contiguous grouped-GEMM grid: one parallel scan in place of torch.cumsum"
+    },
+    {
+      "path": "ops/flydsl/kernels/moe_scatter_copy_token.py",
+      "what": "copies each token's row (and its scale) from the per-token layout into the grouped per-expert layout before stage 1"
+    },
+    {
+      "path": "ops/flydsl/kernels/silu_and_mul_fq.py",
+      "what": "stage-1 post-processing in one kernel: gate activation and multiply, quantization, and the write of the sorted scales"
+    },
+    {
+      "path": "ops/flydsl/kernels/moe_gather_reduce.py",
+      "what": "the epilogue after stage 2: gathers each token's top-k rows from the grouped output and sums them with the route weights in one pass"
+    },
+    {
+      "path": "ops/flydsl/kernels/moe_reduce.py",
+      "what": "`compile_moe_reduction`: Y[t] = the sum over k of X[t, k], optionally masked by the EP expert mask or by dropped routes"
+    },
+    {
+      "path": "ops/flydsl/kernels/topk/topk_per_row_small_k.py",
+      "what": "per-row top-k for a small k (router logits -> the top-k ids)"
+    }
+  ],
+  "*fp8*moe*": [
+    {
+      "path": "ops/flydsl/kernels/gemm_a8w8_blockscale_8wave.py",
+      "what": "the dense fp8 main loop with one scale per 128 x 128 block (256x256x128 tile, 16x16-shuffled B). No FlyDSL MoE kernel of aiter takes block-scaled fp8 experts (`kernels/moe_gemm_2stage/gfx9_fp8` accepts the quantizations `no`, `ptpc` and `per_tensor`), so a block-scaled grouped GEMM starts from this body with a tile -> expert table. It asserts K % 256 == 0: a GEMM over an intermediate dim of 384 does not fit it"
+    }
+  ]
+}

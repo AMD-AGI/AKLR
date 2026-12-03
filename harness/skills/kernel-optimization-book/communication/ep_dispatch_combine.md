@@ -21,11 +21,14 @@ sources:
 - An EP MoE layer is slower than its GEMMs explain.
 - Writing or changing a dispatch between GPUs. `MegaMoEV2`'s stage 1 runs producers and consumers in one launch
   (workgroups wait on flags that other workgroups of the launch write; whether those waits are bounded was not
-  checked), and the `mega_moe` op's FlyDSL kernels in AKLR, taken from `MegaMoEV2`, still wait that way inside
-  one launch (S18). Such a wait hangs or reads garbage when the launch's workgroups are not all resident
-  (`../gemm/correctness.md` §4), so a new AKLR kernel bounds it with hand-off (`../SKILL.md` § Stop) or uses a
-  separate launch or a last-arriver count on an atomic counter; either way what carries over from §2 is the layout
-  (fixed regions, parity halves) and where the acquire goes.
+  checked), and fused EP MoE kernels in FlyDSL taken from `MegaMoEV2` (dispatch, both GEMMs and combine in one
+  launch per GPU; eight GPUs, 48 experts per GPU, hidden size 7168, top-6, intermediate size 3072) still wait
+  that way inside one launch: the owner workgroup waits for the count of finished producer workgroups to reach
+  the producer count, and the rest wait at its gate. Such a wait hangs or reads garbage when the launch's
+  workgroups are not all resident (`../gemm/correctness.md` §4), so a new kernel bounds it with hand-off
+  (`../attention/split_kv.md` §2, Bounded wait) or uses a separate launch or a last-arriver count on an atomic
+  counter; either way what carries over from §2 is the layout (fixed regions, parity halves) and where the
+  acquire goes.
 
 The kernels themselves (files, entry points, tuning tables) are in `../flydsl/kernels/flydsl_kernel_library.md`;
 the MoE GEMMs in `../moe/INDEX.md`.
@@ -91,11 +94,11 @@ Four states of the code, read at the commits named:
 | State | Layout for GLM-5.2's decode | Barrier between the GPUs at each launch | Consumer's system-scope acquire |
 |---|---|---|---|
 | Baseline `dbd8bf5` (its stage 1 is the measured `70f50bb10`'s, line for line) | compact | yes | per tile, in every wave, on the compact path |
-| Campaign r3 `a40fd4980` | direct fixed slots | yes | per wave, after the workgroup barrier |
-| Campaign r4 `40ae5ad7f` | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
+| Tuning run, r3 `a40fd4980` | direct fixed slots | yes | per wave, after the workgroup barrier |
+| Tuning run, r4 `40ae5ad7f` | direct fixed slots, two parity halves | compact layout only | once per workgroup, before the workgroup barrier |
 | aiter main `790fae18f` | compact (fixed slots only at eight GPUs with 48 experts per GPU, S4) | none on the compact path GLM-5.2 takes; the fixed-slot path only (S4); how main's compact path avoids overwriting a peer's rows was not read | not read here |
 
-The campaign branch continues past r4; the numbers here stop at r4. Neither r3 nor r4 is upstream. The baseline is
+The tuning run's branch continues past r4; the numbers here stop at r4. Neither r3 nor r4 is upstream. The baseline is
 not an ancestor of the fork the issue measured: the two share `mega_moe_stage1.py`, but sglang `b96766116` calls
 the fork's `MegaMoEV2.set_weights`, which the baseline lacks.
 
@@ -165,13 +168,13 @@ the fork's `MegaMoEV2.set_weights`, which the baseline lacks.
 ## Evidence
 
 - E1 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2 per aiter's pin, N=3 (median of three after a discarded warm-up; the first EP8 repeat was a cold outlier), sglang serving bench, 32 prompts, 1024 in / 256 out, concurrency 14, EAGLE 5 steps / 6 draft tokens, simulated acceptance length 3.61, decode reserve 256 tokens per GPU] TP8/EP1 1372.68 output tok/s, TPOT 7.13 ms; tuned EP8 `MegaMoEV2` 1089.03 tok/s, 9.21 ms (https://github.com/ROCm/aiter/issues/5322)
-- E2 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=3, E1's protocol, aiter 70f50bb10 plus the environment commit 4ba4205c6 on the campaign branch, sglang b96766116] TP8/EP1 1372.10 tok/s, 7.18 ms; EP8 1063.75 tok/s, 9.40 ms
+- E2 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=3, E1's protocol, aiter 70f50bb10 plus the environment commit 4ba4205c6 on the tuning run's branch, sglang b96766116] TP8/EP1 1372.10 tok/s, 7.18 ms; EP8 1063.75 tok/s, 9.40 ms
 - E3 [2026-09, gfx950, FlyDSL 0.3.2, N=?, one GPU, a MoE minibench: aiter's `flydsl_moe_stage1`/`stage2` with FP4 activations and FP4 weights, replayed from a CUDA graph, 75 layers at M = concurrency and at M = 6 × concurrency, concurrency not recorded (the tool's default is 10)] EP8 shape 8112 µs, TP8 shape 7946 µs; the report's bandwidth column does not follow from its bytes and times and is not used
 - E4 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing of the whole operator per layer; the tool is not named in the cited lines (the issue's validation runs `test_mega_moe_v2.py --network glm52 --max-tok-per-rank 256`)] 1 → 96 tokens per GPU: 2.2× the time
 - E5 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, `tune_mega_moe_v2.py --sweep dispatch-cu`, aiter version and token counts not recorded] best `num_dispatch_cu` 1.1% faster than the default; at 32 tokens per GPU the default was best
 - E6 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, `test_mega_moe_v2.py` operator timing, token count not recorded; that timing's noise 0.64% at 84 tokens] six dispatch geometries for hidden size 6144: stage-1 times within 0.31% of each other, no different from no rule
 - E7 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=?, operator timing, token count not recorded] `payload_chunk_rows`: stage 1 65% slower
-- E8 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate, scored against the best recorded in an earlier batch of runs, not a paired arm; the same commit measured 1053.33 and 1063.08 in two sessions), the campaign ruler (E1's workload; three warm-ups, median of 3, of the middle 3 of 5 when the spread exceeds 3%; spread 0.92%), the version r3 and r4 ran not recorded] direct fixed-slot dispatch for GLM-5.2 and the commit's other changes: 1063.08 → 1114.86 tok/s, +4.87% (xiaobochen-amd/aiter@a40fd4980, its message and diff)
+- E8 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate, scored against the best recorded in an earlier batch of runs, not a paired arm; the same commit measured 1053.33 and 1063.08 in two sessions), the tuning run's ruler (E1's workload; three warm-ups, median of 3, of the middle 3 of 5 when the spread exceeds 3%; spread 0.92%), the version r3 and r4 ran not recorded] direct fixed-slot dispatch for GLM-5.2 and the commit's other changes: 1063.08 → 1114.86 tok/s, +4.87% (xiaobochen-amd/aiter@a40fd4980, its message and diff)
 - E9 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate), E8's ruler; the per-layer dispatch time from operator timing, N=?] parity halves without the launch barrier, acquire per workgroup: 1114.86 → 1167.52 tok/s, +4.72%; dispatch 37.4 → 19.4 µs per layer (xiaobochen-amd/aiter@40ae5ad7f)
 - E10 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per candidate), E8's ruler; TP8/EP1 from E2, a separate measurement and protocol] EP8 1063.08 → 1167.52 tok/s against TP8/EP1's 1372.10
 - E11 [2026-09, gfx950 (MI355X ×8), FlyDSL 0.3.2, N=1 (one bench per arm), E8's ruler, a subtractive probe] GEMM1 K 24 → 2 steps: 1167 → 1308 tok/s, TPOT 8.27 → 7.29 ms
@@ -193,4 +196,3 @@ the fork's `MegaMoEV2.set_weights`, which the baseline lacks.
 - S15 xiaobochen-amd/sglang@b96766116:python/sglang/srt/models/deepseek_v2.py:737-757 under the megamoe all-to-all backend the shared expert is built with `tp_size=1`
 - S16 xiaobochen-amd/aiter@70f50bb10:aiter/ops/flydsl/kernels/mega_moe/mega_moe_config.py:90-100 `nearest_token_bucket` picks the nearer configuration bucket
 - S17 xiaobochen-amd/aiter@a40fd4980:aiter/ops/flydsl/kernels/mega_moe/mega_moe_config.py:31 `FIXED_SLOT_MAX_RESERVED_BYTES = 512 << 20`, used by `use_fixed_slot_dispatch()` (:110-124)
-- S18 aklr/plugins/aiter/provider/mega_moe/impls/flydsl/mega_moe_ep_size8_gate_up_interleaved_model_dim7168_n_experts48_topk6_inter_dim3072/1f7d5b1b02359d25.json#mega_moe_large_m.py:344 the owner workgroup waits for `group_done` to reach the producer count (raised at :572), the rest wait at its gate (:1511), all in the one launch of :1901; `86ac3e8237e1bc1f.json` and `eafbde5d34ed4034.json` the same at `mega_moe_small_m.py`:1041, one launch (:1367)
