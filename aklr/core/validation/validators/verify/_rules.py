@@ -219,7 +219,9 @@ class _GlobalBoundsRule(_AbortRule):
         if access is None:
             return False
         address = int(access[2], 16)
-        return run.is_past_an_array(address) or (access[1] == "write" and run.runs_past_an_array(address, 4))
+        return run.is_past_an_array(address) or (
+            access[1] == "write" and run.overruns_a_half_word_output(address)
+        )
 
 
 ISA_RULES: Final[tuple[IsaRule, ...]] = (
