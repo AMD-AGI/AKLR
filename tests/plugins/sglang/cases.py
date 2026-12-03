@@ -306,7 +306,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
             "latent": "bfloat16",
             "shared": "bfloat16",
         },
-        attrs={"topk": 16, "front_fp32": False},
+        attrs={"topk": 16},
         layout_variant_name="gate_up_interleaved",
     ),
     # Kimi-K3.1's fp32 MoE front where sglang runs it on torch, shrunk to 64 front columns over a 256-wide hidden

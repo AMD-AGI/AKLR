@@ -142,20 +142,7 @@ KIMI_K3_LATENT_MOE = OpContract(
         "latent_blocks": derived_axis("w1 scale columns.", "latent_dim // 32"),
         "inter_blocks": derived_axis("w2 scale columns.", "inter_dim // 32"),
     },
-    attrs={
-        "topk": attr("Routed experts per token.", 16, param_name="topk"),
-        # sglang 0.5.24's ROCm front on aiter (KimiK3MoE._front_fp32): the router picks experts from exact
-        # logits, which a bf16 front would round, and the shared experts' SiTU reads its fp32 gate and up
-        "front_fp32": attr(
-            "Whether the front stays fp32 but for the latent input: the router's logits and the shared "
-            "experts' gate and up unrounded, the latent input z rounded to bf16.",
-            False,
-            True,
-            default=False,
-            param_name="front_fp32",
-            optional=True,
-        ),
-    },
+    attrs={"topk": attr("Routed experts per token.", 16, param_name="topk")},
     constraints=("topk <= n_routed",),
     inputs={
         "hidden_states": TensorSpec(

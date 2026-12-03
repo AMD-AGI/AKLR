@@ -55,7 +55,6 @@ def kimi_k3_latent_moe(
     w2_scale,
     shared_w2,
     topk=16,
-    front_fp32=False,
     latent=None,
     shared=None,
 ): ...
@@ -138,92 +137,18 @@ def _forward_fused(self, hidden_states, *, prefix_sum):
     return kimi_k3._add3(up, buf[latent_numel:].view(num_tokens, hidden_size), prefix_sum, prefetch_bc=True)
 
 
-@sglang_route(
-    "sglang.srt.models.kimi_k3_amd.moe.KimiK3MoEHipMixin._forward_fused_hip", versions=("0.5.24.dev809",)
-)
-def _forward_fused_hip(self, hidden_states, *, prefix_sum):
-    """Kimi-K3.1's MoE on sglang 0.5.24's ROCm path, to which KimiK3MoE._forward_fused hands every
-    call: the fp32 front, routing, routed and shared experts as one op writing both partial sums
-    into the buffer sglang all-reduces; then sglang's all-reduce and the tail it takes after it, by
-    its own methods: the column-parallel tail that runs the next layer's attention read, the fused
-    latent tail, or the latent norm, up projection and tail add. A batch of sglang's own A8W4
-    experts (from 2048 tokens) or of its column-split or row-sharded tails stays with sglang."""
-    from sglang.srt.models.kimi_k3_amd import moe as hip_moe
-
-    num_tokens, hidden_size = hidden_states.shape
-    a8w4_from = self._a8w4_moe_min_tokens
-    if (
-        (a8w4_from is not None and num_tokens >= a8w4_from)
-        or (num_tokens >= hip_moe._UP_PROJ_COLUMN_SPLIT_MIN_TOKENS and self._prefill_up_proj_cols is not None)
-        or self._row_sharded_tail_eligible(num_tokens, prefix_sum is not None)
-        or moe_blocks.runtime_falls_back()
-        or _latent_moe_falls_back(self, front_fp32=True)
-    ):
-        return FallbackReason.OUT_OF_CONTRACT
-    experts = self.experts
-    operands = {
-        "hidden_states": hidden_states,
-        "front_weight": self._front_w,
-        "correction_bias": self.gate.e_score_correction_bias,
-        "w1": experts.w13_weight,
-        "w1_scale": experts.w13_weight_scale,
-        "w2": experts.w2_weight,
-        "w2_scale": experts.w2_weight_scale,
-        "shared_w2": self.shared_experts.down_proj.weight,
-        "topk": self.topk.topk_config.top_k,
-        "front_fp32": True,
-    }
-    # asked first, so that a call AKLR does not serve allocates no symmetric buffer
-    reason = kimi_k3_latent_moe.fallback_reason(**operands)
-    if reason is not None:
-        return reason
-    from sglang.srt.models import kimi_k3
-
-    latent_dim = self.moe_hidden_size
-    latent_numel = num_tokens * latent_dim
-    with hip_moe.use_symmetric_memory(
-        hip_moe.get_parallel().tp_group, disabled=not hip_moe.is_allocation_symmetric()
-    ):
-        buf = hidden_states.new_empty(latent_numel + num_tokens * hidden_size)
-    out = kimi_k3_latent_moe(
-        **operands,
-        latent=buf[:latent_numel].view(num_tokens, latent_dim),
-        shared=buf[latent_numel:].view(num_tokens, hidden_size),
-    )
-    if isinstance(out, FallbackReason):
-        return out
-    buf = self._reduce_latent_and_shared(buf)
-    latent = buf[:latent_numel].view(num_tokens, latent_dim)
-    shared = buf[latent_numel:].view(num_tokens, hidden_size)
-    if self.next_attn_read is not None:
-        stream = self._column_tail_and_next_read(latent, shared, prefix_sum)
-        if stream is not None:
-            return stream
-    up_weight = self.routed_expert_up_proj.weight
-    if self._fused_latent_tail_eligible and hip_moe.kimi_k3_latent_tail_hip.supports_latent_tail(
-        latent, up_weight, shared, prefix_sum
-    ):
-        norm = self.routed_expert_norm
-        return hip_moe.kimi_k3_latent_tail_hip.k3_latent_tail(
-            latent, norm.weight, norm.variance_epsilon, up_weight, shared, prefix_sum
-        )
-    up, _ = self.routed_expert_up_proj(self._latent_norm(latent))
-    return kimi_k3._add3(up, shared, prefix_sum, prefetch_bc=True)
-
-
-def _latent_moe_falls_back(moe, *, front_fp32: bool = False) -> bool:
-    """Whether ``moe`` runs other than as kimi_k3_latent_moe takes it: the fused front of
-    [shared gate_up | router | latent down], in bf16, or in fp32 with ``front_fp32``, sigmoid
-    routing with a bias over every expert, no scaling, SiTU 4 / 25 experts of MXFP4 weights on
-    aiter's a8w4 path, a bf16 shared down projection, and the single all-reduce of both partial
-    sums."""
+def _latent_moe_falls_back(moe) -> bool:
+    """Whether ``moe`` runs other than as kimi_k3_latent_moe takes it: the bf16 fused front of
+    [shared gate_up | router | latent down], sigmoid routing with a bias over every expert, no
+    scaling, SiTU 4 / 25 experts of MXFP4 weights on aiter's a8w4 path, a bf16 shared down
+    projection, and the single all-reduce of both partial sums."""
     from sglang.srt.layers.communication import k3_ar_fusion
     from sglang.srt.runtime_context import get_parallel
 
     experts, shared = moe.experts, moe.shared_experts
     return (
         not moe._eligible_for_fused_front
-        or moe._front_fp32 != front_fp32
+        or moe._front_fp32
         or moe._front_w is None
         or tuple(moe._front_sizes)
         != (2 * shared.down_proj.weight.shape[1], experts.num_experts, moe.moe_hidden_size)

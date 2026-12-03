@@ -8,10 +8,7 @@ all-reduce, on one stream: the merged front GEMM (_k3_bf16_gemm), the shared exp
 SituAndMul and down GEMM into their slice, then TopK (aiter's biased_grouped_topk on the bf16
 logits and the bias cast to bf16, as select_experts hands them) and FusedMoE on aiter's runner
 (fused_moe at per_1x32, Situv2 with the gate and up rows apart, the activations in MXFP8 under
-AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment). With front_fp32, sglang 0.5.24's
-_forward_fused_hip (Kimi-K3.1's image) up to its all-reduce: the front GEMM to fp32, the SiTU on
-the fp32 gate and up (bf16 out), the top-k on the fp32 logits and bias, the latent input cast to
-bf16.
+AITER_SITUV2_A8W4=1, sglang's Kimi-K3 environment).
 
 kimi_k3_mla_vc_output_gate: rocm_absorb_v_bmm's bf16 torch.bmm into a (tokens, heads, dim)
 buffer, flattened, then the o_proj wrapper's fused mla_output_gate (x * sigmoid(gate) where it
@@ -119,15 +116,11 @@ class KimiK3LatentMoeBaseline(OpBaseline):
         w2_scale,
         shared_w2,
         topk=16,
-        front_fp32=False,
         latent=None,
         shared=None,
     ):
         """_forward_fused's single-collective branch (no alt stream, k3_ar_fusion off) before its
-        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed. With front_fp32,
-        sglang 0.5.24's _forward_fused_hip on aiter: the front GEMM to fp32, the SiTU on its fp32
-        gate and up to bf16, the router on the fp32 logits with the fp32 bias, the latent input cast
-        to bf16."""
+        all-reduce: _k3_bf16_gemm, then _forward_shared, then _forward_routed."""
         _check_aiter_path()
         from sglang.srt.layers.activation import SituAndMul
         from sglang.srt.layers.moe.topk import biased_grouped_topk_gpu
@@ -140,16 +133,12 @@ class KimiK3LatentMoeBaseline(OpBaseline):
             latent = hidden_states.new_empty((m, latent_dim))
         if shared is None:
             shared = hidden_states.new_empty((m, hidden_states.shape[1]))
-        front = kimi_k3._k3_bf16_gemm(
-            hidden_states, front_weight, out_dtype=torch.float32 if front_fp32 else None
-        )
+        front = kimi_k3._k3_bf16_gemm(hidden_states, front_weight)
         gate_up, logits, z = torch.split(front, (2 * shared_inter_dim, n_routed, latent_dim), dim=-1)
         if m > 1 and not kimi_k3._aiter_k3_opt:
             logits = logits.contiguous()
-        z = z.to(hidden_states.dtype).contiguous()
-        # sglang's SiTU writes bf16 off an fp32 gate and up
-        act = SituAndMul(beta=4.0, linear_beta=25.0)(gate_up).to(hidden_states.dtype)
-        kimi_k3._k3_bf16_gemm(act, shared_w2, out=shared)
+        z = z.contiguous()
+        kimi_k3._k3_bf16_gemm(SituAndMul(beta=4.0, linear_beta=25.0)(gate_up), shared_w2, out=shared)
         weights, ids = biased_grouped_topk_gpu(
             hidden_states,
             logits,

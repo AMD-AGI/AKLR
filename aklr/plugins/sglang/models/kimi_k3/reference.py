@@ -37,18 +37,14 @@ class KimiK3LatentMoeReference(OpReference):
         w2_scale,
         shared_w2,
         topk,
-        front_fp32=False,
         **_,
     ):
         """latent and shared. Rounding points: the front projection rounds to
-        bf16, or with front_fp32 only its latent input z does; each routed linear's input goes to
-        MXFP8 per 1 x 32 and the routed SiTU product to bf16, as aiter's a8w4 experts take them."""
-        front = hidden_states.float() @ front_weight.float().T
-        if not front_fp32:
-            front = rounded_to_bfloat16(front)
+        bf16; each routed linear's input goes to MXFP8 per 1 x 32 and the routed SiTU product to
+        bf16, as aiter's a8w4 experts take them."""
+        front = rounded_to_bfloat16(hidden_states.float() @ front_weight.float().T)
         si, routed = shared_w2.shape[1], correction_bias.shape[0]
         gate, up, logits, z = front.split((si, si, routed, front.shape[-1] - 2 * si - routed), dim=-1)
-        z = rounded_to_bfloat16(z)
 
         shared = rounded_to_bfloat16(_situ(gate, up)) @ shared_w2.float().T
 
