@@ -17,3 +17,14 @@ def test_the_doctor_only_proposes_and_reaches_nothing_that_spends():
     # It reads what batches returned, and reaches neither SaFE nor the request records.
     assert front["sandbox"]["agent"]["mounts"] == ["/var/tmp/shepherd/work:/var/tmp/shepherd/work:ro"]
     assert not any("primus-safe" in host for host in front["network"]["allowed"])
+
+
+def test_the_doctor_starts_on_a_runner_where_no_batch_has_returned():
+    front = yaml.safe_load(
+        (REPOSITORY / "harness/automations/shepherd/workflows/diagnose-shepherd-stops.md")
+        .read_text()
+        .split("---")[1]
+    )
+    # The sandbox refuses a mount whose host path is missing, and only the shepherd's first pass makes it.
+    (mount,) = front["sandbox"]["agent"]["mounts"]
+    assert any(f"mkdir -p {mount.split(':')[0]}" in step["run"] for step in front["steps"])
