@@ -79,8 +79,8 @@ In FlyDSL: `../flydsl/attention.md` § softmax §2.
   stays resident (16 VGPRs for a 32x32 C fragment; price in `registers_occupancy.md` §3). Fold it in the masked
   loop too (`gradients.md` §8).
 - **Choose where the scale goes.** Pre-scaling Q is free but rounds `q·sm·log2e` to bf16, which the backward must
-  reproduce (`correctness.md` §5). Scaling the accumulator removed a dQ correction pass that cost up to 8.5×, for an
-  8–13% slower forward *(field, E8)*, but every value seeded into it must be pre-divided by the scale; one missed
+  reproduce (`correctness.md` §5). Scaling the accumulator removed a dQ correction pass that cost up to 8.5× when
+  triggered, for an 8–13% slower forward *(field, E8)*, but every value seeded into it must be pre-divided by the scale; one missed
   seed site applies the scale twice, and a `-3e38` floor divided by a scale < 1 overflows fp32. If you scale the
   accumulator, shift inside the scaling FMA (`fma(acc, c, -ref)`) and seed zero.
 - **A seed must not cost the accumulator its precision.** The Schraudolph-prescaled LSE (~1e9) cannot be seeded:
@@ -148,7 +148,7 @@ In FlyDSL: `../flydsl/attention.md` § softmax §3.
   (0.53 at 2048) *(field, E27)*.
 - Rescale O and l, not P already packed: let in-flight P·V steps consume it on the old reference, then scale O and l
   once. Dropping the carried P's unpack-multiply-repack removed 5 pp of a 21% online overhead *(field, E28)*.
-- The cost centre is the per-tile shift and O rescale, not the max (about 2.8 pp of ~16%) *(field, E29)*.
+- The cost centre is the per-tile shift and O rescale, not the max (about 2.8 pp of a D=128 forward's ~16%) *(field, E29)*.
 - Do not seed the shift with the previous iteration's max: P loses its ≤ 1 bound and a narrower window comes back
   (inf at the next input scale) *(field, E30)*.
 
@@ -159,8 +159,9 @@ In FlyDSL: `../flydsl/attention.md` § softmax §3.
 - Lazy rescale (keep the old reference while the max moved less than a threshold) pays only where its branch breaks
   no pipeline. FlyDSL's forward skips when every lane has `m_tile − m_row ≤ 8.0` (log2), tested as
   `ballot == exec`, so P may reach 2⁸. In a sparse-MLA forward the same branch was 31% slower (it broke a store
-  pipeline) *(field, E33)*; on dense fp8 MLA decodes (D_v 512, bf16 P) it paid in all four kernels that tried it,
-  2.7–13% *(field, E37, E39, E40, E42)*.
+  pipeline) *(field, E33)*; on dense fp8 MLA decodes (D_v 512, bf16 P) it paid in all four kernels that tried it:
+  2.7% at threshold 8 *(field, E37)*, 4–6% at threshold 0 *(field, E39)*, and at threshold 8 in single runs 8%
+  *(field, E40)* and 7–13% *(field, E42)*.
 - The threshold need only keep P, O and l finite: with bf16 P, threshold + log2(keys × max|V|) < 128; fp8 P caps it
   near 8. On those decodes 8 → 64 paid 4% *(field, E39)*, 8 → 80 re-based 48 above the new max 2.6–6.2%
   *(field, E41)*.

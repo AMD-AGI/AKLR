@@ -50,25 +50,26 @@ the table-driven Qwen3-Next kernel); the library: [triton/kernels/kernel_library
 ## Counter-signals
 
 - **128–256 rows: the lowest ratios.** Qwen3.5 1.426 and 1.282 *(field, E5)*; Qwen3-Next best 1.782 and 1.457, the
-  replicated-lane kernel 1.151 at 256 *(field, E6)*. The state stream is most of the work (256 MiB each way at 256
+  replicated-lane kernel 1.151 at 256 *(field, E6)*. For Qwen3.5 the state stream is most of the work (256 MiB each way at 256
   rows) and both the kernel and the baseline stream it near a read stream's rate: ratio 1.30–1.31, 3 runs
   *(field, E7)*.
 - **At few rows the ratio is mostly a count of launches** (up to 16 rows for Qwen3.5, 64 for Qwen3-Next): two launches
-  replace five calls. Launch floors were 96–97% of both sides' time at 2 rows (ratio 2.49 = 5/2) and 80% at 16 rows
-  *(field, E8)*. That timer charges a launch more than a graph replay pays: a chained trivial kernel added 4.04–4.08
+  (Qwen3.5) or one or two (Qwen3-Next) replace a chain of calls, five for Qwen3.5. Launch floors were 96–97% of both
+  sides' time for Qwen3.5 at 2 rows (ratio 2.49 = 5/2) and 80% at 16 rows, 1 run *(field, E8)*. That timer charges a launch more than a graph replay pays: a chained trivial kernel added 4.04–4.08
   µs under Kineto and 1.77–1.84 µs to a bare replay *(field, E9)*
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 - **Row counts between the sizes: the nearest kernel is not a rule.** At 24 rows the 32-row kernel took 16.02–16.23 µs
   against the 16-row one's 15.48–15.59; at 48 rows 23.25–23.50 against the 128-row one's 21.53–21.60; at 3 and 6 the
-  nearest was 0.2–2.3% slower, at 12 and 96 faster *(field, E14)*. Try both neighbours. The Qwen3.5 64-, 128- and
+  nearest was 0.2–2.3% slower, at 12 and 96 faster *(field, E14)*. The Qwen3.5 64-, 128- and
   256-row kernels map `token = (pid // (VH * 8)) * 8 + pid % 8` without checking rows % 8: at 12 rows 32 of 192
   (row, head) pairs would be skipped and 32 programs read past the input (derived).
 - **Qwen3.5 16-row kernel: one compile per pool size.** It passes the pool size as a `gl.constexpr` for a
   `gl.assume`, so each new pool size compiles again, inside a graph capture too *(field, E15)*: make it a runtime
   argument ([triton/gdn](../triton/gdn.md) §2, [triton/authoring](../triton/authoring.md) §5).
-- **Keep the Qwen3.5 per-tap bf16 rounding.** Qwen3.5's reference rounds each conv tap product, Qwen3-Next's does not
+- **Dropping the Qwen3.5 per-tap bf16 rounding failed the check.** Qwen3.5's reference rounds each conv tap product, Qwen3-Next's does not
   ([triton/gdn](../triton/gdn.md) §1); a 128-row copy without it came closer to an unrounded reference (values' L2
-  0.0155 → 0.0018) and failed the check on values and state *(field, E16)*.
+  0.0155 → 0.0018) and failed the check on values and state, on one input set in two
+  checked runs *(field, E16)*.
 - **The Qwen3.5 fp8 kernels leave FP16_OVFL set**: Triton's fp8 cast sets it before the first bf16 convert, so a finite
   bf16 overflow saturates to ±0x7F7F *(field, E19)*; they pass on finite inputs. The template saturates too at 16, 64,
   128 and 256 rows; § Code 5 is what it does at the others.
@@ -220,7 +221,8 @@ Explained in [triton/numerics](../triton/numerics.md) §6.
 ### 7. The fp8 scale as a quotient in 7 instructions (Qwen3-Next, 64 rows)
 
 `_quantization_scale` of `kernel_3.py` (line 44): `v_rcp_f32` of d, Newton step, q = n · r, residual step,
-`v_div_fixup_f32` (7 instructions against 11); bitwise `n / d` on 843198 normal quotients and 16 specials *(field, E24)*.
+`v_div_fixup_f32` (7 instructions against 11); equal to `n / d` on 16 special cases (NaN results by class) and
+bitwise on 843198 normal quotients *(field, E24)*.
 
 ```python
     inverse = gl.fma(gl.fma(-quant_max, inverse, 1.0), inverse, inverse)  # Newton step

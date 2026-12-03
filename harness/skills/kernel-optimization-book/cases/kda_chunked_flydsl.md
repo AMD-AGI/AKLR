@@ -241,7 +241,8 @@ _LLVM_OPTS = {"llvm_options": {"amdgpu-kernarg-preload-count": 16}}
 ## Result
 
 Stored speedup (kernel µs), one run per kernel, ruler's settings not stored; every value in E1, E2. Plan "direct
-c × S" / "segmented c × S": S segments of c chunks (computed from `_plan` for 12 heads and 256 CUs).
+c × S" / "segmented c × S": S segments of c chunks (computed from `_plan` for 12 heads and 256 CUs;
+the runs' own CU count is not stored).
 
 | Kernel, form | Sizes | No snapshot | Snapshot | Notes |
 |---|---|---|---|---|
@@ -253,7 +254,8 @@ c × S" / "segmented c × S": S segments of c chunks (computed from `_plan` for 
 Lowest by size, vLLM's form, `kernel_1/`: 1024/1 1.074 (48.0, segmented 8 × 4), 2048/1 1.204 (61.2, segmented
 12 × 6), 3000/1 1.37 (68.8, segmented 12 × 8); highest 15360/1 2.018 (158.0) *(field, E1)*. SGLang's form lowest:
 2048/2 2.741 (51.6), 4096/4 2.795 (75.8), 16384/4 3.755 (181.0) *(field, E2)*. The snapshot entry stored within 1 µs
-of the plain one at every size but 16384 tokens in 2 sequences (5 µs more) *(field, E1, E2)*.
+of the plain one at every size but 16384 tokens in 2 sequences (5 µs more); its speedups are against the
+baseline's snapshot call *(field, E1, E2)*.
 
 Not timed: any plan entry against the default on this ruler; the split walk, the v copy, non-temporal stores, ring
 keys as separate arms; the unsegmented path; any port.

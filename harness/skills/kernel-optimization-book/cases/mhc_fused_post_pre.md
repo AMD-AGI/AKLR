@@ -26,7 +26,7 @@ number of tokens.
 | `kernel_3/` (1 files, entry `kernel.hip`) | HIP, hidden 7168, norm weight: fp32 MFMA projection over 112 hidden slices with the Gram beside it, then 16 one-wave workgroups a token; 1, 2, 4, 7, 8, 16 tokens | 610 |
 
 Where two cover a size (hidden 7168 at T 1, 2, 4, 8, 16) start from `kernel_2.py`: 7.3, 7.54, 8.11, 8.95, 8.88 µs
-against `kernel_3/`'s 8.87, 8.86, 8.94, 9.05, 9.27 *(field, E4)*; T 7 is stored for `kernel_3/` only.
+against `kernel_3/`'s 8.87, 8.86, 8.94, 9.05, 9.27 (stored, one run each) *(field, E4)*; T 7 is stored for `kernel_3/` only.
 
 ## Applies when
 
@@ -36,7 +36,8 @@ against `kernel_3/`'s 8.87, 8.86, 8.94, 9.05, 9.27 *(field, E4)*; T 7 is stored 
   `next_post_mix` (T, 4, 1), `next_comb_mix` (T, 4, 4) fp32, rms-normed `layer_input` (T, 4096) bf16.
 - T = 1, 2, 4, …, 4096. Accuracy: atol = rtol = 1e-2 on all four outputs.
 - Yardstick: aiter's `mhc_fused_post_pre` (`aiter/ops/mhc.py`): on gfx950 its fused HIP kernel below 1024 tokens,
-  `mhc_post` then `mhc_pre` from 1024 (S2). No aiter version is stored with the values. aiter 0.1.30's single-launch
+  `mhc_post` then `mhc_pre` from 1024 (S2). No aiter version is stored with the values, so which aiter kernel
+  they were measured against is not stored either. aiter 0.1.30's single-launch
   FlyDSL Mega-mHC (`ops/flydsl/mega_mhc_kernels.py`) is the delayed seam with other arguments and is not called by
   `mhc_fused_post_pre` (S3).
 
@@ -49,14 +50,16 @@ against `kernel_3/`'s 8.87, 8.86, 8.94, 9.05, 9.27 *(field, E4)*; T 7 is stored 
   `sinkhorn_iters` times); a tuple first seen inside a CUDA-graph capture compiles there. Compile every variant
   before capture (`../gemm/autotune.md` §6).
 - **Shared scratch in `kernel_1.py`.** Its partials buffer (T × NK × 34 fp32) is allocated once per T on
-  `torch.device("cuda")`, no device in the cache key: two streams calling one T at once race
+  `torch.device("cuda")`, no device in the cache key: two streams calling one T at once would race
   (`../pitfalls/state_kept_across_calls.md`). `kernel_2.py` allocates per call on `x`'s device.
-- **Clamp the Gram form before the rsqrt.** Where the streams cancel, the fp32 form rounds below `−4096 · norm_eps`
-  and every `layer_input` element of the token is NaN: 1034 of 6400 tokens (T 64), 7616 of 51200 (T 512) without the
-  clamp, none with it; the random accuracy inputs never hit it *(field, E3)*. Both FlyDSL kernels clamp.
+- **Clamp the Gram form before the rsqrt.** Where the streams cancel, the fp32 form can round below `−4096 · norm_eps`
+  and every `layer_input` element of the token is NaN: with streams that cancel exactly, 1034 of 6400 tokens (T 64), 7616 of
+  51200 (T 512) without the clamp, none with it; the random accuracy inputs never hit it *(field, E3)*. Both FlyDSL kernels clamp.
 - **The 96 KiB LDS reservation guards correctness.** It keeps one projection workgroup per CU (`kernel_2.py` keeps it
   at T 32–128); the source comment reports wrong `next_residual` with two co-resident, and with 8 waves a workgroup
-  (cause not given, not reproduced). A port that drops it or raises the wave count checks `next_residual` bitwise.
+  (cause not given, not reproduced). A port that drops it or raises the wave count checks `next_residual` bitwise;
+  whether the partials were wrong too is not given, so the check does not carry over to a port storing no
+  `next_residual`.
 - **The projection runs in bf16**: the fp32 weight is rounded on every call; nothing pre-rounded is kept.
 - **The `@flyc.jit` launcher re-binds arguments every call** (`../flydsl/attention.md` § measurement §6); the
   measured ratio is GPU time in graph replays, so that host cost is outside it.
@@ -95,7 +98,7 @@ adjacent token blocks per XCD at 4096 (`../gemm/schedule_and_locality.md` §2).
 **Finish kernel: reduce, gates, Sinkhorn, then the norm from the Gram.** Per token it sums the NK partials in a fixed
 tree (per-lane adds, `permlane32_swap` / `permlane16_swap`, DPP over bits 0–3), then: rms from the Gram diagonal;
 pre gates `sigmoid(·) + pre_eps`, post gates `sigmoid(·) · post_multiplier`; softmax per row of the 4 × 4 logits,
-then 19 row-then-column Sinkhorn rounds, one element per lane of a 16-lane row, row sums by DPP `quad_perm`, column
+a column normalisation, then `sinkhorn_iters` − 1 (19) row-then-column rounds, one element per lane of a 16-lane row, row sums by DPP `quad_perm`, column
 sums by `row_ror` 4 and 8, no LDS; then `layer_input = (Σ_a pre[a] · next_residual[a]) · rsqrt(Σ_{a,b} pre[a] ·
 pre[b] · G[a][b] / 4096 + norm_eps) · norm_weight`. The RMSNorm's sum of squares comes from the reduced Gram, so the
 epilogue is element-wise: no second reduction over hidden. The clamp (`kernel_1.py`, finish kernel):
@@ -139,7 +142,7 @@ before the clamp's two lines. The stored rows are a later run of the text with t
 | its time, µs | 8.8 | 8.82 | 8.87 | 8.99 | 8.94 | 9.12 | 9.74 | 10.8 | 12.5 | 17.3 | 28.6 | 48.8 | 87.9 |
 
 All 13 sizes ≥ 1.03 and pass accuracy. Hidden 7168 *(field, E4)*: FlyDSL 1.264–1.521 at T 1–128 (7.3–12.3 µs, lowest
-at T 8), HIP 1.243–1.258 at T 1–16 (8.87–9.27 µs).
+at T 8), HIP 1.243–1.258 at T 1, 2, 4, 7, 8, 16 (8.87–9.27 µs), one run per kernel.
 
 ## Evidence
 

@@ -25,11 +25,12 @@ For each output (O, LSE, dQ, dK, dV) against an fp32 reference:
 - **SNR**, for structural errors. Take the threshold from a known-correct kernel on the same inputs, not a fixed
   50 dB: correct bf16 kernels read ~50–54 dB on Gaussian inputs but a correct dQ read 42–46 dB with the spiked keys
   of §2; a mask missing one edge key reads ~15 dB at W=32 but ~41 dB at W=2048 *(field, E19)*.
-- **Norm ratio `|got| / |ref|`**, for "finite but biased", which SNR and finiteness miss: dV fell to 0.94 at spike
-  96 with no non-finite value *(field, E3)*.
+- **Norm ratio `|got| / |ref|`**, for "finite but biased", which SNR and finiteness miss: dV fell to 0.94 at D=64
+  (0.95 at D=128) at spike 96 with no non-finite value *(field, E3)*.
 - **Non-finite count** on every output, LSE included.
-- **Bitwise determinism**: two runs, `torch.equal`; it catches rare races that leave SNR clean
-  (`../gemm/correctness.md` §3) *(field, E8, E20)*.
+- **Bitwise determinism**: two runs, `torch.equal`. When a synchronisation change breaks a kernel outright, SNR and
+  determinism fail together *(field, E8, E20)*; the bitwise check earns its place on rare races that leave SNR
+  clean (`../gemm/correctness.md` §3).
 - Score by the **worst** cell, not the mean; check dQ, dK and dV separately.
 
 ## 2. Inputs that reach the numerics
@@ -66,7 +67,7 @@ in the gate: at W=32 against `BLOCK_Q=64` a reduction read half-written bands, r
   Forward 51.7 dB, end-to-end gradients 48.8–49.3 dB: a 45 dB gate leaves normal variation alone *(field, E11)*.
 - **Recompute P in the backward from the same rounded operand as the forward.** Rounding `q·(sm·log2e)` forward
   and `k·(sm·log2e)` backward biases P systematically (`E[2^δ] > 1`), growing with concentration: dV about +6% at
-  spike 96 *(field, E12)*. An fp32 backward scale still left D=64 4% off; mirroring the forward's rounding gave dV
+  spike 96, read with the P clamp removed *(field, E12)*. An fp32 backward scale still left D=64 4% off; mirroring the forward's rounding gave dV
   1.000 *(field, E13)*.
 - **Keep one owner for each convention:** publish the scale from the builder and have every consumer read it. A
   gradient off by a constant factor names the wrong constant: log2e (1.443), ln 2 (0.693), 1/√D, or 1/(sm·log2e)

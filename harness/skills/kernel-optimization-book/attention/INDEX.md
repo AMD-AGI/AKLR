@@ -99,7 +99,8 @@ case page of an attention kernel, of the ops around one and of the layers that s
 call as § Route by shape has it. A row says what the page's title says: the op, the sizes the page covers, the
 language its kernels are written in and their structure. A page's own table lists the whole kernels it carries under `cases/sources/<page>/`
 (`python maintenance/book_sources.py <page>`, run from the book's folder with the page's file name without `.md`,
-writes them; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
+writes them; where that script is not in the checkout, a file is the `kernel.sources` of the definition
+`analysis/cases/<page>.json` names for it; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
 file, of `kernel.py` in a folder (a package: import it with its parent folder on the path); its signature names the
 op's operands and it is called with them by keyword. Where a page's table says a file is one source of a kernel, it
 names the entry beside it. A HIP kernel is a folder with a `kernel.hip`, built as a torch extension whose op is
@@ -146,7 +147,6 @@ A query per token of a sequence over gathered rows is in the sparse table below,
 | Op | Sizes | Language | What the page's kernels do | Page |
 |---|---|---|---|---|
 | fp8 paged MQA logits (DeepSeek-V4 indexer), 64 heads, page 64 | batch 1–256 | FlyDSL | 16 fp8 16x16x128 MFMAs per page with the head sum kept in registers, a merge-free split over pages, and a band-sorted grid where requests share pool pages | `../cases/fp8_paged_mqa_logits.md` |
-| fp8 paged MQA logits (DeepSeek-V4 indexer), 32 heads, page 64 | batch 24–192 in FlyDSL, 2–30 in HIP | FlyDSL, HIP | in FlyDSL a band sort, then 16-wave workgroups of one band and one request group, a page loaded once a group, relu by a clamped bf16 convert, the head sum on a bf16 MFMA; in HIP one launch of 8-wave blocks over page columns | `../cases/fp8_paged_mqa_logits_32_heads.md` |
 | DSA indexer preparation (GLM-5.2: model dim 6144, 32 query heads of 128 values, q LoRA rank 2048, index-K pages of 64 keys): the keys alone, or query heads, head weights and keys | 1–16384 tokens | Gluon | bf16 projections, LayerNorm, RoPE, a 128-point Hadamard transform and power-of-two fp8 quantization in two launches at all but two sizes; from 1024 tokens a query head is transformed and quantized by the program that projects it | `../cases/dsa_indexer_prepare_gluon_dim6144.md` |
 | top-k of a long row of fp32 scores, written as page-table slots (the top-k step of a sparse-attention indexer): top-512 of 262,208; top-2048 of 310,080 | 256 rows in FlyDSL; 15 row counts from 1 to 48 in HIP | FlyDSL, HIP | in FlyDSL two launches, a threshold per 16,384-score chunk then a radix select; in HIP a memset and four launches over 12 + 12 + 8-bit histograms | `../cases/topk_page_slots_radix_select.md` |
 | the MLA qkv_a projection with the q and KV latent RMS norms: a bf16 GEMM of N 2624 × K 6144 (q 2048, KV 512, RoPE key 64), or its fp8 form on a 16 × 16 shuffled weight | 1–256 tokens (bf16 weight), 1–80 (fp8 weight) | Gluon | a split-K GEMM storing fp32 partials, then one launch that adds the splits in order, rounds and normalizes: the norm rides in the fold, not in the GEMM's epilogue | `../cases/mla_qkv_a_norm_gluon_hidden6144.md` |
@@ -164,7 +164,7 @@ whole decoder layer. No card of this package covers these ops: the case page is 
 has a card of its own, `../triton/gdn.md`, and add + RMSNorm in HIP at hidden 6144, `../hip/memory_bound.md`. The
 attention residual's rows are a mix joined to its norm; the other kernels that join a norm to the op before it (a
 projection, a MoE's gather), and what decides the structure of an op that chains several such steps, are in
-`../patterns/ops_in_one_launch.md` (§ Rule out first: the step whose reduction no single workgroup holds).
+`ops_in_one_launch` (§ Rule out first: the step whose reduction no single workgroup holds).
 
 | Op | Sizes | Language | What the page's kernels do | Page |
 |---|---|---|---|---|

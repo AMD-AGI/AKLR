@@ -37,7 +37,7 @@ sources:
 ## 3. Zero points and guards
 Guard cells (unchanged by the candidate, scored `min(ratio, 1)`):
 - **The guard geometric mean is the session's zero point; decide on `raw / guard_geomean`.** *(field, E4)* Identical guard code
-  swung 1.8% across runs; the corrected value matched an independent re-measurement within 0.26%, the raw one ranked
+  swung 1.8% across runs, same sign across three shapes; the corrected value matched an independent re-measurement within 0.26%, the raw one ranked
   two configurations backwards.
 - The corrected value carries about ±0.5% *(field, E5)*: a difference under ~0.8% needs two sessions agreeing in sign.
 - **A hard cap is a one-sided tax.** *(field, E6)* A guard spread 3.2% on identical code; capped, it only subtracted. Set the cap tolerance at or above the guard's measured spread.
@@ -52,7 +52,8 @@ Guard cells (unchanged by the candidate, scored `min(ratio, 1)`):
 - Arm order and palindromes: `../gemm/measurement.md` §2.
 - **A ratio ruler between arms sharing a body (`bf16_ms / fp8_ms`) does not credit body changes**; fork the body per arm
   if that is intended.
-- **An in-process kernel ruler reads larger than the end-to-end score.** *(field, E10)* +1.3% against +0.8%.
+- **An in-process kernel ruler reads larger than the end-to-end score.** *(field, E10)* +1.3% against +0.8% for one
+  forward change.
 
 ## 5. FLOP and byte accounting
 - **Numerator = mathematically required work.** O (QK and P·V): `4·B·Hq·Sq·Skv·D × attended fraction`; dQ, dK, dV: 2.5×
@@ -113,7 +114,7 @@ In FlyDSL: `../flydsl/attention.md` § measurement §7.
 
 ## Evidence
 
-- E1 [2026-07, gfx950, FlyDSL ?, N=?, B=1 bench: cold start, `sleep(0.3)` between calls, continuous load] 1024 TF/s cold, 727–969 with the sleep, between them under continuous load: a 40% spread over a 5–14% gap (hd64 deterministic attention backward, B=1)
+- E1 [2026-07, gfx950, FlyDSL ?, N=?, B=1 bench: cold start, `sleep(0.3)` between calls, continuous load] 1024 TF/s cold, 727–969 with the sleep, between them under continuous load: a 40% spread over a 5–14% gap; repeat count not stated, unverified (hd64 deterministic attention backward, B=1)
 - E3 [2026-07, gfx950, FlyDSL ?, N=?, tuning run score: full-backward conv TF/s] bench built with the deployed `fold_lse` moved unchanged kernels 856.8 → 868.5 TF/s (+1.37%); full bench-vs-deployment gap 1.4% (hd64 attention backward, Primus-Turbo `flash_attn_bwd.py`, Sq=Skv=16384, B=1)
 - E4 [2026-09, gfx950, FlyDSL 0.2.4, N=7, same-process ABBA against a frozen copy of the kernel, guard cells scored `min(ratio, 1)`] guard geomeans +0.52 / +0.35 / +0.87 / −0.26 / −0.94 / −0.20 / +0.15% on byte-identical guard code (1.8% swing, three shapes same direction); corrected 1.0183 / 1.0117 against independent 1.0195 / 1.0143 (within 0.26%), raw 1.0158 / 1.0170 ranked backwards (gpt-oss D=64 attention backward, S=8192, causal; guards one D=64, two D=128 shapes)
 - E5 [2026-09, gfx950, FlyDSL 0.2.4, N=?, as E4] corrected value noise about ±0.5% (guards' resid 0.4–2.1%); keep threshold: two sessions agreeing in sign under 0.8%
@@ -129,7 +130,7 @@ In FlyDSL: `../flydsl/attention.md` § measurement §7.
 - E17 [2026-09, gfx950, FlyDSL ?, N=?, the same configuration repeated across processes] range 12.9% (as E15)
 - E18 [2026-09, gfx950, FlyDSL ?, N=?, 20 calls captured in one HIP graph, event timing, ABBA in one process, 75 s warm-up] spread under 0.3 percentage points, sparse-MLA decode producer, seq 48–96, topk 2048 (aiter f01257989)
 - E19 [2026-08, gfx950, FlyDSL ?, N=?, ?] a JIT/autotune cache carried across code versions changed the readings; no figure recorded (gpt-oss-20b attention backward cells)
-- E20 [2026-07, gfx950, FlyDSL ?, N=?, ?] GQA sharer-merge round scored on full causal only: full causal +1.8%, windowed −12%; lost on the 3 windowed : 1 full mix (hd64 attention forward; mix in Primus-Turbo e93fc062)
+- E20 [2026-07, gfx950, FlyDSL ?, N=?, ?] GQA sharer-merge round scored on full causal only: full causal +1.8%, windowed −12%; lost on the 3 windowed : 1 full mix (hd64 attention forward; reported 2026-07-30, unverified; mix in Primus-Turbo e93fc062)
 - E21 [2026-08, gfx950, FlyDSL ?, N=?, `step_ms = 12 × (gptoss_full + gptoss_swa)`, min of 40, process per cell] full causal 72.15 ms (92%), window 6.61 ms (8%) of 78.76 ms; equal-weight geomean read 1.059 for an unmoved step (window −12%, full +1.3%, sum +0.1%) (gpt-oss-20b attention backward, B=4, S=8192, D=64, window 128)
 - E22 [2026-08, gfx950, FlyDSL ?, N=?, process per cell] 40 rounds took D=128 of `flash_attn_bwd.py` 857 → 1022 TF/s (+19.30%) while `d64_gptoss_b4` went 997.2 → 990.0; opening the a16 `D == 128` gate to D=64 (plus two knob re-prices) scored +6.36% (gpt-oss attention backward)
 - E24 [2026-09, gfx950, FlyDSL 0.2.4, N=?, concurrent trace vs fold launched alone] 4-slot dK/dV fold: 670 MB in 317 µs = 2.1 TB/s in the trace; alone 5.40–5.55 TB/s (deployed shape) and 6.15–6.16 TB/s (widest tile); HBM stream floor 5.95–6.2 TB/s (gpt-oss D=64 attention backward, `_reduce_dkdv_slots`, B=4)

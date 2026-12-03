@@ -13,7 +13,7 @@ flydsl: 0.3.2
 
 > Counters propose; probes decide. This card adds what attention bodies taught on top of `../gemm/attribution.md`
 > (probes, arms, margins, the wave-cycle budget, untrustworthy readings), which it does not repeat. Trace capture is
-> in `../profile.md`.
+> in `../profile.md`. Use `*(field, E<n>)*` numbers for direction and order of magnitude, not as targets.
 
 ## Route here when
 - You are about to rank candidates for an attention body and need the counter that can see the change.
@@ -23,8 +23,9 @@ flydsl: 0.3.2
 ## 1. Measure the real clock first
 - Derive sclk from `GRBM_GUI_ACTIVE / 8 XCDs / dispatch duration` (`../gemm/attribution.md` §4). A `rocm-smi`
   sample can land after the kernel finished and report the idle 158 MHz *(field, E1)*.
-- Profiling did not lower the clock *(field, E30)*; the first dispatches after idle read low (1.60–1.90 against
-  ~2.02 GHz) *(field, E2, E3)*. Warm the card first, and compare arms under the same collection mode and run length.
+- Profiling did not lower the clock on a power-capped MFMA microbenchmark; the first dispatches after idle read low
+  (1.60–1.90 against ~2.02 GHz) with or without it *(field, E30)*, so ~1.82 GHz under counter collection against
+  ~2.07 GHz sustained *(field, E2, E3)* does not show a profiler effect. Warm the card first, and compare arms under the same collection mode and run length.
 - The bf16 MFMA roofline is `256 CU × 4 SIMD × 1024 FLOP/cycle × sclk`; at the nominal clock utilisation reads ~20%
   low *(field, E4)* and turns "energy-bound" into "room left".
 
@@ -44,11 +45,12 @@ flydsl: 0.3.2
   arms spanning 76% in wall) *(field, E5)*: it cannot see energy, order or cover.
 - **An atom swap at the cap moves the clock:** 16x16x32 against 32x32x16 read MFMA busy identically; the wall was 9.2%
   slower with sclk 10.6% higher *(field, E32)*.
-- **Occupancy-1 body scheduling:** `SQ_WAVE_CYCLES` repeats within 0.20–0.64% A-vs-A *(field, E6)*; rank with it,
+- **Occupancy-1 body scheduling:** `SQ_WAVE_CYCLES` repeats within 0.20–0.64% A-vs-A *(field, E6)*, a wall median of 210 calls
+  within 0.34% *(field, E33)*; rank with it,
   every arm profiled in the same position. `SQ_WAIT_INST_LDS` fell 4% on a move 3% slower *(field, E33)*: explain
   with it, do not rank. Close with the benchmark.
 - **`iglp_opt` strategies: rank by wall time.** Co-execution ranked one body's three in wall order *(field, E8)* but
-  a microbenchmark pair 3.3% apart the wrong way round *(field, E34)*; −351 instructions was worth 0.0%
+  a microbenchmark pair 3.3% apart the wrong way round *(field, E34)*; −351 instructions on the dkdv body was worth 0.0%
   *(field, E9)*.
 - **Normalise before comparing:** MFMA busy and coexec count cycles, `SQ_ACTIVE_INST_VALU` and `SQ_WAVE_CYCLES`
   quad-cycles (multiply by 4); all are summed over SIMDs, all but coexec over waves too *(field, E35)*.
@@ -64,14 +66,15 @@ stall' = 1/X − (MFMA% + VALU% − coexec%)    # as a share of today's timeline
 ```
 - A dkdv body at 44.0 / 36.4 / 8.5 (neither 28.1%) needed stall cut to 14.7% for 1.155× *(field, E11)*. Price the
   stall pool and the reachable co-execution before choosing a route.
-- Report overlap headroom as `busy_union` shrinking to the larger pipe with waits unchanged (1.39× there), not
+- Report overlap headroom as `busy_union` shrinking to the larger pipe with waits unchanged (an estimated 1.39× there), not
   `(MFMA% + VALU%) / max` (1.83×), which assumes zero waiting.
 
 ## 4. Wait counters are not the bound
 - `SQ_WAIT_ANY` counts wave-cycles, not idle SIMD cycles: use `WAIT_*` to name the dependency, not as a
   recoverable percentage (nor `MfmaUtil` 66% as "34% left"). At 22% `SQ_WAIT_ANY`, deleting every wait of one class
   per arm moved wall ≤2.6% in total *(field, E12)*.
-- MFMA busy against `SQ_LDS_IDX_ACTIVE` does not clear the LDS port (`../gemm/attribution.md` §6): a loop at 6×
+- MFMA busy (summed over 4 SIMDs) against `SQ_LDS_IDX_ACTIVE` (per CU) does not clear the LDS port
+  (`../gemm/attribution.md` §6; 4× is only parity per SIMD): a HIP read → wait → MFMA loop at 6×
   still ran 1.25× faster with its LDS reads halved *(field, E36)*. Price the LDS with a halve-the-reads arm.
 
 ## 5. Probe discipline
@@ -84,7 +87,7 @@ Subtractive arms give a ceiling, additive arms a marginal price; they can disagr
   *(field, E14)*. Check an opcode histogram for every subtractive arm.
 - **A deletion ceiling is not a hiding gain:** skipping the K/V DMA showed 8.7%; the built prefetch lost 4.3–4.7%
   (LDS contention) *(field, E15)*. Split a cost into throughput and latency first; only latency can be hidden.
-- **Illegal subtraction overstates:** all barriers → a scheduling fence read +3.77%; the legal 16 → 9 barriers lost
+- **Illegal subtraction overstates:** all barriers → a scheduling fence read +3.77% at B=1; the legal 16 → 9 barriers lost
   1.2–1.7% (`lds.md` §9) *(field, E16)*.
 - **Price a synchronisation family at N, N/2 and 0:** 2 → 1 barriers gained 0.12–0.18%, → 0 lost 0.25%
   *(field, E17)*; both 2 → 1 arms broke a real dependency, so they are bounds; the legal form doubles the LDS buffers.
@@ -105,7 +108,8 @@ gate (opcode histogram, spill, VGPR), bracket the arms with same-binary controls
 
 ## 7. Cycles to wall
 - **The conversion rate is not fixed:** +4.04% cycles cost 3.69% wall *(field, E21)*; −1.4% cycles without removing
-  work returned 8–17% of it *(field, E22)*. Measure the rate on your own kernel before pricing a cycle-only
+  work returned 8–17% of it *(field, E22)*; one change each, of different kinds, so direction is not separated from
+  kind. Measure the rate on your own kernel before pricing a cycle-only
   candidate.
 - Do not discount a number already measured in wall time: that turned an 8.7% pool into 2.5% *(field, E23)*.
 
@@ -113,29 +117,30 @@ gate (opcode histogram, spill, VGPR), bracket the arms with same-binary controls
 - **At ≥99% TBP, wall ≈ total energy / TBP;** a pure reorder can still change the energy. Five reorder arms all fell
   1.46 to 3.39% below the deployed order; one instruction-identical pair: coexec −9.86%, sclk +3.6%, 1.87% slower
   *(field, E24)*.
-- **Three price classes:** deleting work gained 8.7% *(field, E23)*; deleting cycles without work returned 8–17%
+- **Three price classes**, each from a few arms on one forward: deleting work gained 8.7% *(field, E23)*; deleting cycles without work returned 8–17%
   *(field, E22)*; reorders read up to 3.4% slower *(field, E24)*. Low co-execution does not fix a reorder's price:
-  on a backward at 17% coexec reorders read −0.97% to +1.33% *(field, E25, E29)*, on a microbenchmark 4.8% slower to
-  8.8% faster *(field, E40)*. Measure a reorder rather than assume its class's price.
+  on a backward at 17% coexec / MFMA busy reorders read 0.97% slower to 1.33% faster *(field, E25, E29)*, on a
+  microbenchmark 4.8% slower to 8.8% faster than the lowest-coexec order *(field, E40)*. Measure a reorder rather than assume its class's price.
 - **A slower arm clocks higher** (4.4% slower, sclk +3.9%) *(field, E19)*: count an energy win only when wall and
   clock improve together.
-- **Exp is not the expensive instruction:** removing 64 `v_exp_f32` gained 8.7% *(field, E23)*, but per pipe cycle an
+- **Exp is not the expensive instruction:** removing 64 `v_exp_f32` gained 8.7% *(field, E23)*, but on a HIP microbenchmark, per pipe cycle an
   exposed exp cost 0.74× and a shadowed one 0.32× an MFMA *(field, E41)*. Rank by measured wall at the cap; whether a
   byte change is a cycle or an energy change must be measured (`grid_dispatch.md` §9).
-- **An occupancy gain is paid back as clock:** 2.985 → 3.978 waves per SIMD gave sclk −3.3%, 0.5% faster
-  *(field, E26)*; one-wave steps gave back 24–51% of the cycle saving, two all of it *(field, E42)*. Report sclk with
+- **An occupancy gain is paid back as clock, partly or in full:** 2.985 → 3.978 waves per SIMD, together with a K/V
+  LDS read change, gave sclk −3.3%, 0.5% faster *(field, E26)*; in a microbenchmark, four of six one-wave steps at the
+  cap gave back 24–51% of the cycle saving, two all of it *(field, E42)*. Report sclk with
   every occupancy candidate.
 
 ## 9. Per-kernel additive probes
 Run the compute-additivity probe (`../gemm/attribution.md` §1) on each kernel of an operator: added MFMA work was
-fully hidden in a sparse-MLA prefill kernel (0.1%) but made the same family's decode producer 7% slower
+fully hidden in a sparse-MLA prefill kernel (0.1%) but quadrupled PV MFMAs made the same family's decode producer 7% slower
 *(field, E27)*.
 
 ## 10. Budget arithmetic for "hide it under the MFMAs"
 - Pipe cycles, issue block and VALU shadow per atom are in `mfma_layout.md` §1, exp rates in `softmax.md` §1: 8
   shadow cycles per 16x16x32 and 24 per 32x32x16, shared by every wave on the SIMD; an exp uses them twice as fast as
   a multiply and never runs beside other VALU work.
-- Check a per-class model against `SQ_ACTIVE_INST_VALU` first: only the 8-cycle exp fit within 1% *(field, E28)*.
+- Check a per-class model against `SQ_ACTIVE_INST_VALU` first: only the 8-cycle exp fit a backward body's counter within 1% *(field, E28)*.
 
 ## Related
 `../gemm/attribution.md` · `workflow.md` · `measurement.md` ·
@@ -144,7 +149,8 @@ fully hidden in a sparse-MLA prefill kernel (0.1%) but made the same family's de
 ## Evidence
 
 `FlyDSL ?`: the run did not print its FlyDSL version. A sign on a wall-time change is the record's own. E30 to E42 are
-standalone microbenchmark runs on MI355X, not tuning-run rounds.
+standalone runs on MI355X, not tuning-run rounds. Every workload is an attention kernel unless the line names a
+microbenchmark.
 
 - E1 [2026-09, gfx950, FlyDSL 0.2.4, N=?, `rocm-smi` sampled while a short benchmark ran] `rocm-smi` read the idle 158 MHz because the JIT-cached kernel had already finished; `GRBM_GUI_ACTIVE ÷ 8 XCD ÷ dispatch time` gave ~1823 MHz (gpt-oss D=64 attention backward, Hq=64, Hkv=8, S=8192, causal, cell b4)
 - E2 [2026-09, gfx950, FlyDSL 0.2.4, N=?, rocprofv3 `--pmc`, clock derived from `GRBM_GUI_ACTIVE`] 40,318,962 cycles per dispatch ÷ 8 XCD = 5,039,870 cycles in 2.764 ms ⇒ ~1823 MHz under counter collection (same kernel and round)

@@ -51,7 +51,8 @@ through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144
 - **Baseline.** SGLang 0.5.23's `DeepseekV2DecoderLayer` on aiter with its DSA backend, replayed call for call: for
   a MoE layer given its top-k, fourteen operator calls and a cast (norms, fp8 linears, fused q absorb + RoPE + KV
   write, tilelang sparse attention, `rocm_absorb_v_bmm`, two fused all-reduce + RMSNorm, router, `biased_grouped_topk`,
-  `fused_moe`); with the index plus SGLang's fused indexer (four launches). Head, entry, embedding: `torch.matmul`
+  `fused_moe`); with the index plus SGLang's fused indexer (four launches by the baseline's
+  own description). Head, entry, embedding: `torch.matmul`
   or the lookup with aiter's custom all-gather or all-reduce.
 - **Left outside a call.** Slots, positions, page table, key counts; the top-k buffer between layers; the final
   norm before the head; sampling. A layer is its own call: the stream and the top-k pass from one launch to the
@@ -64,7 +65,7 @@ through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144
   where a near-tie slot moves the attention); KV rows to the pool dtype's tolerance; index keys to 2 absolute +
   0.25 relative (twice or half the scale accepted); the top-k as a set, a slot within 2⁻⁴ of the 2048th score's
   magnitude standing for another. The small ops `bitwise`. The check stored with each of the 88 sizes reads
-  passed. FlyDSL 0.3.2 and aiter 0.1.21 or later.
+  passed. FlyDSL 0.3.2 and aiter 0.1.21 or later; the versions the stored runs used are not recorded.
 
 ## Counter-signals
 
@@ -93,8 +94,8 @@ through launch-tagged mailboxes. Built on [cases/mla_qkv_a_norm_gluon_hidden6144
 - **The baseline holds a norm more than a middle layer, and a slower sum than serving**: it runs the input RMSNorm
   alone and still ends with the fused sum + RMSNorm whose output it drops; its sums take the custom all-reduce's
   copy-in path (buffers not registered). What either adds to the ratios was not timed.
-- **Uncached memory stays allocated** (`alloc_uncached` frees nothing: reused pages gave later kernels stale cache
-  lines): per layer kind a scratch of 5,261,056 B (MoE), 7,045,120 B (with the index) or 19,406,848 B (dense), a peer
+- **Uncached memory stays allocated** (`alloc_uncached` frees nothing: by its comment, reused pages gave later
+  kernels stale cache lines on MI355X): per layer kind a scratch of 5,261,056 B (MoE), 7,045,120 B (with the index) or 19,406,848 B (dense), a peer
   buffer of 9,830,400 B, rounded to 2 MiB granules, and with the index a score buffer of 128 MiB.
 - **Not covered:** row-major fp8 weights, a TP size other than 8, more than 8 rows, a KV pool neither E4M3 nor bf16,
   the final norm, another model's shapes.
@@ -161,7 +162,7 @@ and applies w_vc and the quantization. The MoE has no sort and no route list (as
 [cases/fused_moe_shuffled_16x16](fused_moe_shuffled_16x16.md) at 1–2 tokens): every workgroup of UG or M2
 computes every row's top 8; to 4 rows each (row, slot) streams its expert (an expert chosen by several rows once
 at 1, 2, 4 rows), from 5 rows the distinct experts are indexed in LDS by ballots. MoE with fp8 experts as its own
-op at dim 7168: [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md).
+op at dim 7168: `cases/fp8_moe_gluon_dim7168`.
 
 **Between the GPUs** (§ Code 3). Each rank's uncached buffer per kind is exported by `hipIpcGetMemHandle`, the
 handles exchanged through `torch.distributed`. Peer stores and own loads carry system scope (`sc0 sc1`); no fence,
@@ -169,7 +170,7 @@ no acquire; two halves by the tag's parity ([communication/ep_dispatch_combine](
 §2). The attention's sum is a reduce-scatter (O): task t's 32 columns belong to rank t mod 8, which adds the 8 bf16 partials in rank order and
 stores bf16(`hidden_states` + sum) into each rank's stream region ("a quarter of an all-to-all's bytes"). The MLP's
 sum is an all-to-all (DN, M3, D3): each rank stores its bf16 values into all 8 buffers and adds its 8 slots in rank
-order. An owner-rank sum like this: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_gluon_dim7168.md) (its
+order. An owner-rank sum like this: `cases/mxfp4_latent_moe_gluon_dim7168` (its
 Mechanism, The tail); collectives in general: [communication/INDEX](../communication/INDEX.md).
 
 **The three small ops**, 256 workgroups each: the head's 1210 16-row tiles in five rounds, bf16 sums gathered into
@@ -290,7 +291,7 @@ with registered buffers and without the extra norm, more than 8 rows, any port.
 From the package's comments and the op's definition, no ruler or run record:
 - `head.py` without the nontemporal hint: "with it the weights stream at about 4.2 TB/s, without it about 5.8".
 - `GROUP_KEYS`: four rows scored together from 0 keys on were 1.3 µs slower at 8K keys, 1.8 µs faster at 100K and
-  4.5 at 200K, 8 rows 7.9 µs faster at 200K. `WINDOW`: 16 in flight "measured slower" than 8.
+  4.5 at 200K, 8 rows 7.9 µs faster at 200K. `WINDOW`: 16 in flight with the input in LDS "measured slower" than 8.
 - On MI355X, 8 ranks: SGLang's MoE layer with the index at 28.8 dB at the lowest of 24 sizes, the kernel 29.9 dB
   (41 dB where both select the same slots); SGLang's dense layer 41.3 dB; SGLang's top-k reaching 4.9% below the
   reference's 2048th score over 48 sizes, the kernel's 1.5%.

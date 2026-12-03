@@ -40,7 +40,8 @@ The kernels this page describes are written whole under `sources/mla_one_query_g
 - **Path replaced, and the baseline.** SGLang's `TritonAttnBackend.forward_decode` for an MLA layer after its KV
   write. The baseline is what SGLang 0.5.23 runs there as a CUDA graph bakes it: its Lean kernel from 8 requests
   on, else its grouped split-K kernel at the splits SGLang's own rule picks, with the backend's buffers allocated
-  once.
+  once. Each baseline call also computes those splits as SGLang does once a forward (`torch.diff(kv_indptr)`, then
+  `get_num_kv_splits_triton`), so the stored ratios set the kernel against attention plus these two small kernels.
 - **Sizes.** 36 request counts: 1, 2, 4, 8, 12, 16, 24, 32, then every 8 from 40 to 256, each at a pool of
   655,361 rows and at one of 4,194,304. A request has 8,192 rows on average up to 80 requests; above, the call has
   655,360 rows in all, 7,447 a request at 88 and 2,560 at 256. Lengths are unequal and sum to the table. `run`

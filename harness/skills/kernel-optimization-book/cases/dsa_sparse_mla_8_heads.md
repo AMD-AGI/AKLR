@@ -36,7 +36,7 @@ sizes. The padded DeepSeek-V4 pool at 64 heads is another op: [mla_sparse_fp8_kv
   contiguous (tokens, heads, 576) view.
 - Yardstick: the faster of sglang 0.5.22's `triton_sparse_mla_decode_splitk` and the fastest Gluon kernel of the op.
   The newer Gluon kernels (fp8 q read directly) measured 1.226 and 1.343 over the baseline at 32 and 128 tokens and
-  0.99 at 256 *(field, E5)*; the older ones beat the baseline at all three in a repeat *(field, E6)*. So the yardstick
+  0.99 at 256, in a separate run of § Result's ruler *(field, E5)*; the older ones beat the baseline at all three in a repeat *(field, E6)*. So the yardstick
   is the newer Gluon kernel at 32 and 128 tokens, the older one at 256.
 
 ## Counter-signals

@@ -37,8 +37,8 @@ vLLM's form and the 14-wave token body two files share with it:
   × rsqrt(mean(mix²) + `norm_eps`) × norm weight. With the bank write `p` also becomes bank row `n_valid_rows`.
 - **Operands.** `prefix`, `addend`, `normalized`, `prefix_out` (tokens × 7168), `bank` (tokens × 8 × 7168) bf16;
   score weight (7168) fp32 (projection weight × its norm weight, by the caller); norm weight bf16; two fp32 scalars.
-- **Baseline.** SGLang's HIP kernel `attn_res_hip` (SGLang 0.5.22, 0.5.23), one launch a call: so the stored ratio
-  is not the join's. Its source was not read.
+- **Baseline.** SGLang's HIP kernel `attn_res_hip` (SGLang 0.5.22, 0.5.23), one launch a call. Its source was not
+  read.
 - **Sizes.** 8 rows: 29 counts from 1 to 512, then 2048–16384. 1–7 rows: 23 counts from 8 to 384, then 8192 and
   16384, and 1696 with 5–7 rows only.
 - **Accuracy** `bitwise` between runs; `normalized` within 2⁻¹² absolute plus 2⁻⁷ relative of float32,
@@ -68,7 +68,7 @@ vLLM's form and the 14-wave token body two files share with it:
   (the file's one threshold) there is no helper and one 14-wave workgroup a token, the same code to 16384 (§ Code
   1). The 1-row plain kernel stored 4.47–4.58 µs at 8–256 tokens and 6.73 at 320; all 21 variants step
   ×1.47–1.58 from 256 to 320, as do `kernel_2.py` and `kernel_5.py` with 8 rows (9.19 to 12.6 µs, 9.14 to 14.2)
-  *(field, E1)*. The baseline (estimated as speedup × kernel time) grows ×1.12–1.23 over that step with 1–4 rows
+  *(field, E1)*. Plain and with the bank write, the baseline (estimated as speedup × kernel time) grows ×1.12–1.23 over that step with 1–4 rows
   and ×1.59–1.69 with 5–7: 1–4 rows fall from 1.226–1.466 to 0.955–1.141. A second round of the 256 CUs is
   estimated at one workgroup a CU (registers not read; at 72 or fewer two 14-wave workgroups fit a CU:
   `../gemm/grid_pricing.md` §1).
@@ -93,7 +93,7 @@ vLLM's form and the 14-wave token body two files share with it:
     rows *(field, E4)*, with the addend and two rows a token more than this form's bank write.
   - *Fewer waves a token.* `kernel_3.py` (four waves) stored 187.0 and 374.0 µs with 8 rows where `kernel_1.py`
     stored 198.0 and 386.0 with 7 *(field, E1)*; it has 9 rows written in.
-  - *320–384:* 1–2 rows need 0.13–0.64 µs less for 1.05 (the table). Read the build's registers a wave first. The
+  - *320–384:* 1–2 rows need 0.13–0.64 µs less for 1.05 (estimated, the table). Read the build's registers a wave first. The
     walk holds the grid at 256 workgroups there (for 1 row, plain, it launches the token count, two to a CU); the
     in-place form stores no bf16 size at 241–399 tokens.
 - **No stored value at 385–8191 tokens with 1–4 rows, or 513–2047 with 8:** a count there runs a kernel of
@@ -268,7 +268,8 @@ another shape.
 
 ## Result
 
-Speedup over SGLang's HIP kernel *(field, E1)*; ranges over the kernels and sizes of the row.
+Speedup over SGLang's HIP kernel, one run per kernel, ruler settings not stored *(field, E1)*; ranges over the
+kernels and sizes of the row.
 
 | Form, rows | Source | Design at these sizes | Tokens | Stored speedup | Kernel, µs |
 |---|---|---|---|---|---|
@@ -286,8 +287,8 @@ Speedup over SGLang's HIP kernel *(field, E1)*; ranges over the kernels and size
 | | | 14 waves a token | 144–512 | 1.605–1.797 | 7.32–17.7 |
 | add; 8 | `kernel_4.py` | seven waves a token | 2048–16384 | 1.257–1.371 | 83.3–584.0 |
 
-With 1–7 rows the speedup rises with the rows scored: at 8–128 tokens 1.054–1.106 with 1 row, plain, to
-2.051–2.32 with 7; at 8192 and 16384, 1.355–1.358 with 5 rows to 1.863–1.957 with 7 (plain).
+With 1–7 rows, plain: at 8–128 tokens 1.054–1.106 with 1 row to 2.051–2.32 with 7; at 8192 and 16384,
+1.355–1.358 with 5 rows to 1.863–1.957 with 7.
 
 Not timed: any port; the split against one workgroup a token at one size; the helper's sleep and `kernel_5.py`'s
 switches as separate arms; a persistent grid for this form, or four waves a token with 1–7 rows; a second GPU.

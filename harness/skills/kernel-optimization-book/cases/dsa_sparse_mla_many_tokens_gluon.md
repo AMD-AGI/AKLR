@@ -47,8 +47,8 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 
 - **No size is under 1.05; the lowest are at the most tokens: 16384 tokens 1.333 (16 heads) and 1.344 (8), 12288
   1.375 and 1.39; against tilelang 2.753 at 32768.** The ratio falls from 1.64 to 1.333 over 5120–16384 tokens at 16
-  heads, 1.625 to 1.344 at 8 *(field, E1, E2)*, as the share of tokens with a full list grows (Result).
-- **16 heads at 3072 and 4096 tokens: try `kernel_1.py`'s text first.** `kernel_2/` stored 214 µs at 3072 and its
+  heads, 1.625 to 1.344 at 8 *(field, E1, E2)*.
+- **16 heads at 3072 and 4096 tokens: the delivered kernels stored more time than `kernel_1.py`'s text.** `kernel_2/` stored 214 µs at 3072 and its
   sibling 317 µs at 4096; the text of `kernel_1.py`, delivered there against tilelang, stored 196 and 288 µs *(field,
   E1, E2)*: one run each, not timed against each other.
 - **Serving inputs are untested.** The stored sequence gives the first 2048 tokens short lists in slot order (empty
@@ -228,7 +228,7 @@ Stored with each kernel, one run per kernel *(field, E1, E2)*: the table of § M
 `triton_sparse_mla_fwd` 1.333 to 2.908, lowest at the most tokens; against `tilelang_sparse_fwd` 2.753 to 8.83. At
 the six sizes the text has against both baselines, its time stored against tilelang is 0.7% to 1.9% higher at four
 sizes, equal at 12288 and 0.2% lower at 10240 (computed). Per token the text's stored time rises from 35 ns at 1024 tokens to 70 ns at
-4096, 80 ns at 8192 and 86 to 92 ns from 16384 on (estimated: stored time over tokens). No size attributes a ratio to
+4096, 80 ns at 8192 and 86 to 92 ns from 16384 on (estimated: stored time over tokens), as the share of tokens with a full list grows. No size attributes a ratio to
 one mechanism.
 
 ## Evidence

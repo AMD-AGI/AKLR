@@ -71,16 +71,15 @@ estimate, not a measured time (a stored speedup is a bound over paired rounds, [
 - **Window, batch 86–97: 0.989–1.017 with 7 tokens (0.989–0.999 at 91 and 95–97).** Both windowed kernels store
   1.5–1.7 µs more from batch 86 (28.9 → 30.6 µs with 7 tokens, 29.5 → 31.0 with 8), a step the source does not show:
   the table's row runs from 65 to 97 and the launch grows by 8 programs.
-- **Window, batch 1, 2, 4, 5: 0.865–0.976 in both kernels (batch 3 and 8: 1.004–1.052). Raise the share of
-  programs with keys.** These are the two fixed-count rows: 64 segments of 32-token chunks, and 32 segments of
-  32-token tiles. A context covering the window walks 65 or 66 chunks, so 33 of the 64, or 22 of the 32, programs
-  per (request, KV head) have keys; the rest return at once. The producer is 128, 256, 258, 256 and 320 programs at
-  batch 1 to 5 on 256 CUs, of which 66, 132, 198 or 204, 176 and 220 have keys (computed from § Code 2). Batch 4–5
-  stored 13.4–13.8 µs, more than batch 6–7 on the next row (12.0–12.5 µs). The stored 10.6–13.8 µs at batch 1–8
-  are two launches; a profiling clock reads about 4 µs for an empty launch
+- **Window, batch 1, 2, 4, 5: 0.865–0.976 in both kernels (batch 3 and 8: 1.004–1.052).** These are the two fixed-count
+  rows: 64 segments of 32-token chunks, and 32 segments of 32-token tiles. A context covering the window walks 65 or 66
+  chunks, so 33 of the 64, or 22 of the 32, programs per (request, KV head) have keys; the rest return at once. The
+  producer is 128, 256, 258, 256 and 320 programs at batch 1 to 5 on 256 CUs, of which 66, 132, 198 or 204, 176 and 220
+  have keys (computed from § Code 2). Batch 4–5 stored 13.4–13.8 µs, more than batch 6–7 on the next row (12.0–12.5 µs).
+  The stored 10.6–13.8 µs at batch 1–8 are two launches; a profiling clock reads about 4 µs for an empty launch
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)). On a Triton kernel of this op, shape and
-  window the grid card measured 0.27× of the speed the kept keys predict at batch 8 and 0.70× at batch 64
-  ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
+  window the grid card measured 0.27× of the speed the kept keys predict from the unwindowed call at batch 8 and 0.70×
+  at batch 64 ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
 - **No window, batch 1: 0.984** (16.1 µs), 1.054 at batch 2: 128 segments a request, 256 producer programs, 128
   merge programs each reading up to 128 partials.
 - **No window, the program-count rows store steps in time**: 102.0 → 121.0 µs at batch 39 → 40 (16 → 6 segments),
@@ -88,13 +87,13 @@ estimate, not a measured time (a stored speedup is a bound over paired rounds, [
   32,768-token request is two programs of 128 tiles each, the longest request has the longest programs, and the
   speedups there are still 1.306–1.554. One chunk size for all rows took 9–25% off per-row chunk sizes on a FlyDSL
   MLA kernel ([attention/split_kv](../attention/split_kv.md) §4); not built here.
-- **One token: 17 of 77 sizes under 1.05, none under 1, all at batch 26 or more** (1.022–1.049 at 26, 39, 40, 52,
-  53, 55, 60, 63, 71, 74, 76, 78, 80, 81, 83, 89, 98; every size from batch 76 up). **Race `num_warps` and the tiles
-  a segment.** All 17 use one warp: the row from batch 24 (3 of them) differs from the one before in `num_warps`
-  alone (2 → 1). 3 are on the row from 44, whose 12 tiles a segment need 86 segments for the table's width while
-  the grid launches 128 a request; 11 on the last row, 16 tiles a segment from batch 56. A call names about batch ×
-  8 MiB of K and V, 208 MiB at batch 26 and 512 MiB, the pool, at 64 (estimated). Both texts take the request from
-  `tl.program_id(0)`, unrotated (cards timed tiles a segment and a rotation: § Result).
+- **One token: 17 of 77 sizes under 1.05, none under 1, all at batch 26 or more** (1.022–1.049 at 26, 39, 40, 52, 53,
+  55, 60, 63, 71, 74, 76, 78, 80, 81, 83, 89, 98; every size from batch 76 up). All 17 use one warp: the row from batch
+  24 (3 of them) differs from the one before in `num_warps` alone (2 → 1). 3 are on the row from 44, whose 12 tiles a
+  segment need 86 segments for the table's width while the grid launches 128 a request; 11 on the last row, 16 tiles a
+  segment from batch 56. A call names about batch × 8 MiB of K and V, 208 MiB at batch 26 and 512 MiB, the pool, at 64
+  (estimated). Both texts take the request from `tl.program_id(0)`, unrotated (cards timed tiles a segment and a
+  rotation: § Result).
 - **One token from batch 24: only 28, 32, 48 and 64 store 1.13 or more (1.131, 1.232, 1.156, 1.173), where the
   baseline's time jumps** to 54.9, 69.7, 86.8, 116.1 µs against 45.8–48.1, 53.3–58.4, 74.8–81.6 and 89.5–94.3 beside
   them (estimated).

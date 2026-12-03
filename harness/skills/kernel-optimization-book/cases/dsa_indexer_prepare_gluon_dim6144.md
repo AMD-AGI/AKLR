@@ -59,10 +59,10 @@ Of the other 36 kernels only the host entry was read (launched functions, grids,
 
 ## Counter-signals
 
-- **Keys alone, 9216 / 10240 / 11264 tokens: 0.889, 0.963, 1.019 — retile first.** `kernel_2.py` stores these
-  *(field, E1)*; its time steps from 34.6 µs at 8192 to 60.0 at 9216 and back to 48.6 at 12288. Only here does the
-  projection launch exceed 256 programs (288, 320, 352 four-wave programs; 192–256 elsewhere, § Code 6). Estimated:
-  96 KiB LDS a program allows one per CU ([gemm/grid_pricing](../gemm/grid_pricing.md) §1), so these grids need a
+- **Keys alone, 9216 / 10240 / 11264 tokens: 0.889, 0.963, 1.019.** `kernel_2.py` stores these *(field, E1)*; its time
+  steps from 34.6 µs at 8192 to 60.0 at 9216 and back to 48.6 at 12288. Only here does the projection launch exceed 256
+  programs (288, 320, 352 four-wave programs; 192–256 elsewhere, § Code 6). Estimated: 96 KiB LDS a program allows one
+  per CU ([gemm/grid_pricing](../gemm/grid_pricing.md) §1, counted there on FlyDSL kernels), so these grids need a
   second dispatch round. The 128-row tile the kernel takes from 12288 would give 144, 160 and 176 programs; no run
   changed the tile here. The 1.05 bar is that of [triton/tuning](../triton/tuning.md) §1.
 - **Keys alone, 16384 tokens: the one-launch form is not the fast one.** 1.114 at 62.9 µs, against 1.265–1.333 at
@@ -77,11 +77,11 @@ Of the other 36 kernels only the host entry was read (launched functions, grids,
   (second op, 64) *(field, E1, E2)*.
 - **Keys alone, 1–64 tokens: time does not move with size**, 8.68–9.2 µs, two launches each *(field, E1)*. With the
   timer of [triton/tuning](../triton/tuning.md) §1 (about 4 µs a launch) the ratio there counts launches (estimated).
-- **Cache past 2^31 − 2 bytes (> 254,200 pages) not exercised; two files would drop stores there.** Stored sizes
-  have 1 to 256 pages. `kernel_5.py` stores with `buffer_store` at 32-bit offsets and no host check; `kernel_1.py`
-  takes the buffer path up to 2^32 bytes. Out-of-range buffer stores drop silently
+- **Cache past 2^31 − 2 bytes (> 254,200 pages) not exercised; two files would drop stores there.** Stored sizes have 1
+  to 256 pages. `kernel_5.py` stores with `buffer_store` at 32-bit offsets and no host check; `kernel_1.py` takes the
+  buffer path up to 2^32 bytes. Out-of-range buffer stores drop silently
   ([triton/gluon/memory](../triton/gluon/memory.md) §3). `kernel_2.py` guards with a `static_assert` (§ Code 3);
-  `kernel_3/`, `kernel_4.py` use `gl.store`.
+  `kernel_3/`, `kernel_4.py` use `gl.store`. Read from the sources, not run.
 - **Untaken branches** (4192/4193-token arms, key-only modes inside the query kernels and the reverse) are not
   evidence ([triton/tuning](../triton/tuning.md) §14).
 - **The shape is written in and no host entry asserts it** (§ Mechanism, Porting): another model dim passes or fails
@@ -271,7 +271,7 @@ weight; one async group per K step; a slot refilled after its relaxed reads and 
 
 `kernel_5.py`, `_query_lookahead` (one slot of the head's weight tile, refilled as soon as it is in registers; two
 slots each of two 128-row tiles) and `_finish_query_tile` (round, turn, transform, quantize, store `q_fp8`). The same
-pairing in an MoE gate-up: [cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md) §4.
+pairing in an MoE gate-up: `cases/fp8_moe_gluon_dim7168` §4.
 
 ```python
             b = gl.amd.cdna4.async_copy.load_shared_relaxed(bs, db)

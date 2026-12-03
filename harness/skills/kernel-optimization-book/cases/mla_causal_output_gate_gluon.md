@@ -18,7 +18,7 @@ One Gluon source, delivered once per announced longest sequence (1024, 2048, 307
 tokens), for an MLA layer's attention over a call's new tokens when no sequence has a cached prefix. The output
 gate is applied while the attention row is still in registers: one launch, no scratch, no atomic. The same head
 shape on fp8 operands: [cases/mla_varlen_many_query_rows](mla_varlen_many_query_rows.md); the layer's gated
-12-batch GEMM: [cases/bmm_bf16_output_gate_gluon](bmm_bf16_output_gate_gluon.md). Cards:
+12-batch GEMM: `cases/bmm_bf16_output_gate_gluon`. Cards:
 [attention/INDEX](../attention/INDEX.md), [triton/attention](../triton/attention.md).
 
 | File under `sources/mla_causal_output_gate_gluon/` | Kernel | Lines |

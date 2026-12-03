@@ -46,7 +46,8 @@ Let `A` be the accumulator floats one workgroup holds.
 ## 3. Atomic dQ
 - **fp32 atomics on dQ lose by construction**: ~`Skv / (2·BLOCK_KV)` contributions per element, 2× the bytes of bf16
   partials, and the MFMA C layout makes a wave touch 32 lines per instruction. *(field, E3)* 105.5 ms against 6.34 ms
-  to replace a 1.229 ms split-K round trip; packing lanes onto 4 lines or a larger `BLOCK_KV` was slower still.
+  to replace a 1.229 ms split-K round trip; packing lanes onto 4 lines (on a probe that kept the band-indexed
+  workspace) or a larger `BLOCK_KV` was slower still.
 - **Packed bf16 atomics (`buffer_atomic_pk_add_bf16`) into a band-less dQ image** remove the workspace and the fold:
   - dQ is no longer bit-reproducible (dK/dV are), *(field, E4)* ~1.1 dB lower dQ SNR. Needs the owner's consent:
     an explicit `deterministic=False` route beside the split-K path.
@@ -72,8 +73,8 @@ Let `A` be the accumulator floats one workgroup holds.
   estimated 0.07–0.14%.
 - **Re-price the fold after every body win.** *(field, E13)* Its share went 4.9% → 5.84% after the body got 4%
   faster.
-- **Each q-split carries a fixed cost** (doubled dK/dV slots, per-band K/V staging). *(field, E14)* Three chunks cost
-  8% whatever the tail.
+- **Each q-split carries a fixed cost** (doubled dK/dV slots, per-band K/V staging). *(field, E14)* Three chunks with a
+  1/8 or a 1/4 tail both cost 8%.
 - **A workspace capacity cap is not free.** *(field, E15)* 3 GiB instead of 16: 876 against 990 TF/s (D64), D128
   −22%. Check that a tighter cap does not switch off pair folding (§5).
 
@@ -83,7 +84,7 @@ Let `A` be the accumulator floats one workgroup holds.
   `[band][B][Hq][Sq][D]` −5.8% *(field, E16)*.
 - **Opposite cache policies on the two ends**: read partials non-temporal (dead after the read), write them cached
   when one store covers under 128 B (L2 merges them). Judge by DRAM transactions (UMC counters), not rate.
-  *(field, E18)* NT writes added ~1.3 GB of DRAM traffic, 0.45% slower.
+  *(field, E18)* NT writes added ~1.3 GB of DRAM traffic, 0.45% slower; cached reads cost 0.1 J per pass.
 - **MALL residency fades past 256 MiB; it is not a step.** *(field, E19)* On the fold; *(field, E47)* on a streaming
   read, no DRAM traffic up to 256 MiB, half the full-miss level at 512 MiB, 87% at 1 GiB: cutting toward 512 MiB
   still saves traffic.
@@ -96,8 +97,8 @@ Let `A` be the accumulator floats one workgroup holds.
   capacity lever: *(field, E21)* 16 → 1.25 GiB, 1.4% faster.
 
 ## 6. Reducing in the producer: the last-arriving workgroup
-- Folding in the last dK/dV workgroup to finish a q tile was correct but lost: *(field, E22)* 1.5–1.8× the time of
-  the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
+- Folding in the last dK/dV workgroup to finish a q tile was correct but lost: *(field, E22)* on a D128 backward
+  1.5–1.8× the time of the separate fold, whose thousands of small workgroups keep thousands of reads in flight against tens.
 - If built, keep it deterministic: an integer counter with a release, no float atomics, the sum in ascending band
   order.
 - `s_waitcnt` covers only the issuing wave: `s_waitcnt(0)` in every wave → workgroup barrier → the one atomic
@@ -118,7 +119,7 @@ Let `A` be the accumulator floats one workgroup holds.
     form passed the split pair only after workspace and scheduling work.
   - *(field, E28)* At 64k context, D128, fused took 226.9–228.2 ms against 192.6–193.2 ms split.
   - Before calling a fused path slow, A/B its host heuristics (pipeline gate, band width, q-split). *(field, E29)* A
-    reported 3.7× loss came back to parity after fixing two host constants.
+    reported 3.7× loss (Hq=8) came back to parity after fixing two host constants.
 - **Splitting a kernel lost where measured.** *(field, E30)* dK/dV split into dV-only and dK-only for occupancy 3:
   −36%. *(field, E31)* Overlapping the reduce with the next band group's body: both fought for DRAM, wall 226.7 →
   237.4 ms.
@@ -146,12 +147,13 @@ Let `A` be the accumulator floats one workgroup holds.
 - **Sliding window.**
   - Bound the q-loop by the window under a compile-time guard so the full-causal binary is byte-identical.
   - *(field, E40)* With that bound, window-gated host configuration (q_split 4 → 1, retuned tiles and waves) and
-    kernel changes took a windowed backward from 216 to 298 TF/s.
+    kernel changes took a windowed backward from 216 to 298 effective TF/s.
   - Take the band from the window, `min(cap, pow2_floor(W))`, the cap set by K/V staging, and scale the waves with
-    it. *(field, E41)* The full-causal band was the worst under a window (6.6–9.0× slower than the split path);
-    *(field, E42)* the round that took the band from the window gained 17.79%.
+    it. *(field, E41)* With the waves fixed, the full-causal band was the worst under a window (6.6–9.0× slower than the split path);
+    *(field, E42)* the round that took the band from the window, together with flat_wg 256 and windowed
+    reduce-pipeline gates, gained 17.79%.
   - Keep out-of-window kv bands in the grid (they owe zero dK/dV), with a zero `num_records` K/V descriptor so the
-    hardware drops the loads. *(field, E44)* Body −3.8% (wall 1.44%); live bands first was 16% slower, the dead
+    hardware drops the loads. *(field, E44)* On a rectangular windowed backward: body −3.8% (wall 1.44%); live bands first was 16% slower, the dead
     bands' zero stores having covered uneven trip counts. Keep q-split at 1.
 
 ## 9. Head dim

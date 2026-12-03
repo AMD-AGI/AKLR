@@ -71,7 +71,8 @@ group quantization fused into the output epilogue. Techniques and the Qwen3.5 de
 - **Capture and host time.** All 26 replayed from a CUDA graph with new inputs matched the reference (not a test of
   the zeroing or ragged handling alone); the SGLang integration declines the call while a stream captures (mocked
   layers) *(field, E11)*, as a length-dependent launch plan must ([triton/authoring](../triton/authoring.md) §8). Run
-  eager, a launch pays about 1.0 µs of host time per tensor argument, which a graph-replay timer omits *(field, E12)*.
+  eager, a launch pays about 1.0 µs of host time per tensor argument (toy kernels), which a graph-replay timer omits
+  *(field, E12)*.
 - **Write the conv history after its last reader**, with a barrier where they sit in different waves: committing it
   early in a Qwen3.5 kernel (2049/2) and a Qwen3-Next kernel (3072/3, 3072/2) changed 12,693–29,318 fp8 values and
   failed accuracy on all three inputs while the final conv and delta states were unchanged *(field, E18)*. A sequence
@@ -87,13 +88,14 @@ group quantization fused into the output epilogue. Techniques and the Qwen3.5 de
 - **Entry 3's K relabel was not timed in a GatedDeltaNet kernel.** On a toy chain of 256 products on `k_width = 4`
   operands it took 1.313× the direct `k_width = 1` conversion at 4 waves and 16 programs per CU *(field, E14)*,
   0.54–0.89× at 4 programs per CU in all five shapes tried *(field, E15)*, one run each.
-- **Entry 6's swap needs padding after an MFMA write.** On an accumulator read straight from a bf16 or scaled-fp8 MFMA,
+- **Entry 6's swap pads for a VALU-written register; after an MFMA write it needs more.** In test kernels, on an
+  accumulator read straight from a bf16 or scaled-fp8 MFMA,
   `v_permlane16_swap` behind `s_nop 1` was wrong in 100 of 100 trials, right behind `s_nop 7`, `s_nop 11` or
   `s_nop 15` + `s_nop 3` by opcode *(field, E16)*.
 
 ## Mechanism
 
-Every call zeroes the state slots of sequences without an initial state (§ Code 4), then, in order at all 34 sizes:
+Every call zeroes the state slots of sequences without an initial state (§ Code 4; tested on SEQ16 b only), then, in order at all 34 sizes:
 (repack,) prepare, chunk factors, summaries for long sequences, one sequential launch, a parallel output epilogue:
 5–8 launches *(field, E17)*. Sizes as tokens/sequences; after the semicolon the maximum sequence length (∅: 2048 /
 1024). Kernels of one label and letter run byte-identical code.
@@ -195,7 +197,7 @@ the e4m3 pointer. A group is one (token, value head) in one wave (`num_warps=1`)
 store makes Triton set MODE.FP16_OVFL, under which a finite bf16 overflow saturates to ±0x7F7F instead of ±Inf
 (probe kernels) *(field, E20)*: a finite maximum where the reference overflows ([triton/numerics](../triton/numerics.md)
 §1, §2). It matched a reference quantization of its bf16 output bit for bit on 100000 random groups *(field, E21)*.
-Not this: no floor: an all-zero group got scale 0 and code 0xFE, the clamp turning the NaN into −448 *(field, E20)*.
+Not this: no floor: in a probe kernel an all-zero group got scale 0 and code 0xFE, the clamp turning the NaN into −448 *(field, E20)*.
 
 ```python
 x = normalized.to(gl.float32)
@@ -211,7 +213,7 @@ block across lane bit 4 so K bits 0–2 land in consecutive registers for 8-valu
 a trivial convert to `L`. A swap changes both registers, so the 8 outputs are tied to the 8 inputs (constraint digits
 `0`–`7`), and with `pack=8` an asm instance takes 8 consecutive registers of a thread *(field, E22)*; it matched the
 ISA's pseudocode bit for bit *(field, E23)*. The `s_nop 1` at both ends is the kernel's own padding ("Entry and exit
-delays cover GFX950 hazards."). Not this: the same asm where a thread holds 4 fp32: it swapped the 4 real registers
+delays cover GFX950 hazards."); compiled, the swap reads `v_mov_b32` copies written right before it. Not this: the same asm where a thread holds 4 fp32: it swapped the 4 real registers
 with 4 unwritten VGPRs, no message; `gl.static_assert` pins the shape ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.7).
 
 ```python

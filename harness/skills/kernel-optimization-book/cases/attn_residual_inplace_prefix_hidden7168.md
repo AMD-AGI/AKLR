@@ -55,7 +55,8 @@ at 406–600 tokens `kernel_3.py` with its share path off (§ Counter-signals).
   4.82–7.02 µs at 125 tokens and 7.16–11.1 at 130, where its grid of 16 workgroups per 8 tokens (272 at 130, 480 at 240)
   passes the 256 CUs (estimated; registers a wave not read). Of its 414 sizes there, 250 below 1.05 and 166 below 1:
   0.82–0.907 with 3 rows, 0.871–1.023 with 7, 0.915–1.052 with 6, 1.009–1.092 with 5, 1.038–1.102 with 4, 1.041–1.148
-  with 8, 1.114–1.137 with 1. Two fp8 kernels running `_body` there, one token a workgroup, no helper, stored 8.16–9.78 µs
+  with 8, 1.114–1.137 with 1. Two fp8 kernels (another op and baseline: vLLM's kernel with its fp8 out) running `_body` there,
+  one token a workgroup, no helper, stored 8.16–9.78 µs
   against `kernel_1.py`'s 10.5–12.2 with 7 rows, 6.1–7.01 against 8.21–9.38 with 3 *(field, E1)*.
   1.05 needs 9.37 µs at 130 tokens and 11.7 at 240 (7 rows, addend, bank write), 5.75 and 6.78 (3 rows, no addend)
   (estimated). Order to time, none timed: `kernel_2.py` (`launch` takes a bf16 `out=`; `_plan` gives `_body`; its host
@@ -64,14 +65,14 @@ at 406–600 tokens `kernel_3.py` with its share path off (§ Counter-signals).
   *(field, E1)*. `kernel_1.py` with `HELPERS = 0` launches that grid too: dropping the helper only past 128 tokens needs
   a flag in `_launch_for`'s key (a grid of 144 is also 65–72 tokens with a helper).
 - **bf16, 516–600 tokens: second step.** `kernel_1.py` 15.4–24.4 µs at 510, 18.7–27.9 at 516 where the grid passes 1024
-  workgroups; its 3-row kernels read 1.033–1.1, 19 of 49 below 1.05. Use 7 waves, no helper: 11.6–12.7 µs against
-  18.1–19.3 at 406–500 (5 rows) *(field, E1)*.
+  workgroups; its 3-row kernels read 1.033–1.1, 19 of 49 below 1.05. At 406–500 tokens 7 waves with no helper stored
+  11.6–12.7 µs against 18.1–19.3 (5 rows) *(field, E1)*.
 - **`kernel_3.py`'s column shares at 513–560 stored slower:** 18.4 and 20.5 µs (1.483, 1.356) at 520 and 550, against
-  15.8 and 16.0 (1.713, 1.743) without the path *(field, E1)*. Set `SPLIT_MAX_TOKENS = 512` to turn it off.
+  15.8 and 16.0 (1.713, 1.743) without the path, one run each *(field, E1)*: not shown to pay. Set `SPLIT_MAX_TOKENS = 512` to turn it off.
 - **fp8, two sizes on `kernel_6.py`** *(field, E2)*. 1 row, no addend, 2048 tokens: 0.96 (30.2 µs) after 1.576 (11.5)
   at 1024; the claimed walk claims slots only above 1024 tokens; time grows 2.63× from 1024, the baseline's 1.6×
   (estimated). No row, addend and bank write, 500 tokens: 1.039 (8.3 µs) on the strided `_body`, 244 of 256 workgroups
-  on two tokens; 1.05 needs 8.21 µs. To try: `kernel_2.py`, whose `_plan` gives 1–2 rows the stride with two ahead (the
+  on two tokens; 1.05 needs 8.21 µs (estimated). To try: `kernel_2.py`, whose `_plan` gives 1–2 rows the stride with two ahead (the
   version before stored 1 row with addend at 1.432–1.473, 2048–16384 tokens) and takes the block maximum on the norm
   sum's barrier.
 - **Packed rows** are stored for 7 and 8 rows only; `kernel_2.py` leaves 5 rows unpacked on the claimed walk as faster.
@@ -79,20 +80,21 @@ at 406–600 tokens `kernel_3.py` with its share path off (§ Counter-signals).
 - **3–125 tokens sit near the profiled-clock floor:** 4.07–9.89 µs stored *(field, E1)*, an empty kernel reads about
   4 µs ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 - **Helpers rest on unmeasured placement and timing:** a helper helps only on the token's XCD and if its requests go out
-  first (the sleep leaves about 0.3 µs, by the docstring). In `kernel_2.py` token t's helper for row j is workgroup
+  first (the sleep leaves about 0.3 µs, by the docstring); nor what they gain up to
+  125 tokens is measured. In `kernel_2.py` token t's helper for row j is workgroup
   tokens × (j + 1) + t, on the token's XCD class only where that is a multiple of 8 (`../gemm/schedule_and_locality.md`
   §2).
 - **Host work per call:** a `torch.zeros` counter where the walk claims; `kernel_3.py`'s workspace and tag zeroing;
   untimed, and graph replays leave it out ([pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)).
-- **State in place:** each call adds the addend to `prefix` again and the bank write overwrites a row; refresh buffers
-  between replays ([pitfalls/state_kept_across_calls](../pitfalls/state_kept_across_calls.md)).
+- **State in place:** each call adds the addend to `prefix` again and the bank write overwrites a row; whether the
+  stored runs refreshed the buffers between replays is not recorded ([pitfalls/state_kept_across_calls](../pitfalls/state_kept_across_calls.md)).
 - **Not covered:** 601–1023 tokens, and 241–399 with bf16 out; bf16 with no row scored, or no norm weight under 8 rows;
   fp8 with 8 rows, no norm weight, or 7 rows without addend or bank write; bank write without addend; hidden ≠ 7168; a
   bank past 2³¹ bytes (asserted; 18,724 tokens at 8 rows).
 
 ## Mechanism
 
-**Token body, all six files** (§ Code 2–4). But in `kernel_3.py`, 896 threads (14 waves); thread `tid` owns columns
+**Token body, all six files** (§ Code 2–4). All but `kernel_3.py` run 896 threads (14 waves); thread `tid` owns columns
 8·`tid`…+7 of every row, one 16 B load a row, as four `vector<2 × f32>` pairs (`v_pk_fma_f32`).
 - `prefix` + `addend` rounded to bf16 through an empty asm (§ Code 2), stored back right after the loads.
 - **First exchange:** each thread's `nr` dots and `nr` sums of squares go through `permlane32_swap`/`permlane16_swap`
@@ -132,7 +134,7 @@ after the norm's exchange, every store `sc1`, rows packed only from 7 rows (5 in
 |---|---|---|
 | `_body` | under 4 tokens a workgroup, or no row and no norm (fp8: no row scored as well) | stride, two tokens a trip |
 | `_body_dyn` | 4 or more tokens a workgroup with a row or a norm (fp8: no row, or 4 or more rows) | slots 0–3, then claimed |
-| `_body_stride` | fp8, more tokens than workgroups: 1 ahead for 3 rows, 2 ahead for 1–2 rows | fixed stride, no counter |
+| `_body_stride` | fp8, more tokens than workgroups: 1 ahead for 3 rows or any rows under 4 tokens a workgroup, 2 ahead for 1–2 rows at 4 or more | fixed stride, no counter |
 | `_body_one` (+ helpers) | fp8 with a row, as many workgroups as tokens; helpers where they fit the CUs | one token, idle CUs warm rows |
 
 fp8: max |o| is a third exchange, or rides the norm's barrier as max |mix × weight| (rounding is monotone); two pairs
@@ -277,7 +279,8 @@ vLLM's Triton time over the kernel's, as stored with each kernel, one run per ke
 | fp8 | one token a workgroup + helpers (`kernel_2.py`, 11) | 4–16; 64 | 1.599–2.254; 1.473–1.772 | 4.07–5.58; 4.56–7.01 |
 
 `kernel_5.py` against `kernel_1.py` at 8, 10, 16 tokens, µs *(field, E1)*: 4.23–4.4 against 4.39–4.61 with 1–2 rows,
-4.26–4.31 against 4.38–4.39 with 3 rows and no addend; 4.72–4.8 against 4.4–4.43 with 4 rows; 6.86–9.89 against
+4.26–4.31 against 4.38–4.39 with 3 rows and no addend; 4.72–4.8 against 4.4–4.43 with 4 rows and no
+addend; 6.86–9.89 against
 5.26–5.66 with 7–8 rows. Not timed: any port, the bf16 files at 126–399 tokens but `kernel_1.py` at 130–240, the
 helper and walk thresholds as separate arms.
 

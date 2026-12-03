@@ -48,7 +48,7 @@ Techniques (measured on nine earlier kernels, § Earlier kernels):
 - **Sizes.** Qwen3.5: 1, 2, 4, 8, 16, 32, 64, 96, 120, 128, 136, 144, 192, 256 rows, ragged draws. Qwen3-Next: powers of
   two to 128 rows per maximum context (8192, 16384; 65536 to 64; 131072 to 32), one row at the maximum.
 - **Accuracy.** `bitwise` (no atomics in any source). Against a float32 reference: fp8 values SQNR 15 dB, scales 12 dB
-  (Qwen3.5) or 20 dB (Qwen3-Next), bf16 output 14 dB, slots to a tolerance; passed at all 77 sizes.
+  (Qwen3.5) or 20 dB (Qwen3-Next), bf16 output 14 dB, slots to a tolerance; passed at all 77 sizes. Triton 3.8 or later; the stored runs' version is not recorded.
 
 ## Counter-signals
 
@@ -56,11 +56,12 @@ Techniques (measured on nine earlier kernels, § Earlier kernels):
   1.183 (136), 1.233 (144), 1.235 (192), 1.288 (96), 1.291 (128); bf16 1.239 (144 rows, 32768 keys). Qwen3-Next: 1.234
   at 128 rows (context 8192), 1.286 at 64 (65536), 1.396 at 128 (16384) *(field, E1, E2, E3)*. The split count follows
   the row count alone: at 64 rows `kernel_4/`'s file has 8 programs walk the 65536-key row, 64 tiles each (estimated).
-- **Neighbours on one source disagree, one run each:** 120, 128, 136, 144 rows stored 533.0, 622.0, 496.0, 545.0 µs.
+- **Neighbours on one source disagree, one run each:** 120, 128, 136, 144 rows stored 533.0, 622.0, 496.0, 545.0 µs at
+  32768 keys a row.
 - **Qwen3.5's fp8 output is a fourth launch** (`_group_fp8_quant`, rows × 16 one-wave programs): fp8 stored 17.1, 17.4,
   17.8 µs at 1, 2, 4 rows against bf16's 12.9, 13.3, 13.6 *(field, E1, E2)*, about a launch on a profiled timer
-  (`../pitfalls/profiled_timer_floor.md`). Try quantizing in the merge as Qwen3-Next does (§ Code 6); not built for
-  Qwen3.5.
+  (`../pitfalls/profiled_timer_floor.md`; the stored runs' timer is not recorded). Qwen3-Next quantizes in the merge
+  (§ Code 6), as the nine earlier Qwen3.5 kernels did; the delivered Qwen3.5 kernels were not built with it.
 - **Producer and merge must agree on which records exist.** `kernel_2/`–`kernel_4/` store a neutral record for an empty
   split (§ Code 2); `kernel_1/` stores nothing, `kernel_5/` skips half the splits up to 2048 keys, and the merge
   re-derives the live records from the row's length. Scratch is `torch.empty`: a threshold changed on one side reads
@@ -78,7 +79,7 @@ Techniques (measured on nine earlier kernels, § Earlier kernels):
 - **Qwen3-Next at 256 rows has no kernel** (none built or timed; grids from the source). Start from `kernel_4/`'s
   attention, which derives 2 splits there (256 × 2 four-wave programs, 1024 × 2 merge programs); on 4 splits it stored
   1.396 (112.0 µs) at 128 rows, context 16384 *(field, E3)*. Or `kernel_3/`'s (256 × 16 programs) plus a quantizing
-  merge: 1.488 (162.0 µs) at Qwen3.5's 256 rows *(field, E1)*. More than 2 splits: the earlier 256-row Qwen3.5 kernel
+  merge: 1.488 (162.0 µs) at Qwen3.5's 256 rows (8 heads, 4096 keys, four launches) *(field, E1)*. More than 2 splits: the earlier 256-row Qwen3.5 kernel
   took at 4 splits 0.7052 times its 2-split call time *(field, E7)* (`../triton/attention.md` §7). The prologue of
   `kernel_4/`/`kernel_5/` would launch 256 × 10 programs.
 
@@ -123,7 +124,7 @@ rows, 8192. `kernel_4/`'s attention file serves all 13 kernels at 65536 and 1310
 - **`kernel_4/` (Qwen3-Next, 8 rows at 131072).** Plain-Triton prologue `_decoupled_heads`, 10 programs a row.
   `_attention_partials`: 256 splits at 1 row, else the power of two ≥ 512 / rows up to 128; 128-key tiles, contiguous
   below 16 rows, cyclic from 16; K and V in two commit groups (§ Code 12), QK waiting for K alone; full tiles unmasked
-  (§ Code 1); P and V bf16. `_merge_gate_quantize` reduces a prefix of 32, 64 or 128 records chosen from the length.
+  (§ Code 1); P and V bf16. `_merge_gate_quantize` reduces, with ≥ 128 splits, a prefix of 32, 64 or 128 records chosen from the length.
 - **`kernel_5/` (Qwen3-Next, 16 rows at 8192).** `_split_attention_adaptive`, 16 × 33 programs (`iterative-ilp`), the
   33rd staging the bf16 sigmoid; tiles of 16–128 keys by length, the next tile's slots loaded between the K and V
   copies (§ Code 4); padded LDS layouts; scores cross LDS so one wave owns a head's keys; P as bf16 high part plus two
@@ -189,8 +190,8 @@ leave old LDS bytes) ([triton/gluon/memory](../triton/gluon/memory.md) §4). Fro
 ### 5. The next tile's K and V copied under this tile's QK and P·V (`kernel_3/attention.py`, above 64 rows)
 
 `_dual_buffer_attention` (line 35; loop at 83): one commit group; wait, read both tiles to registers between two
-barriers, issue the next tile's copies, then compute. Not timed against two groups (earlier kernels: one group QK
-waited for took 1.102–1.108× two *(field, E6)*; `gated_attention_launches` §1).
+barriers, issue the next tile's copies, then compute. Not timed against two groups (the earlier 256-row kernel, copies
+issued in the tile that used them: one group QK waited for took 1.102–1.108× two *(field, E6)*; `gated_attention_launches` §1).
 
 ```python
     for pos in range(begin, end, B):
@@ -275,7 +276,7 @@ consumer's swizzle and copied into a linear alias ([triton/gluon/memory](../trit
 
 Baseline time over kernel time, stored with each kernel, one run each, ruler not stored ([triton/tuning](../triton/tuning.md)
 §1); per size in § Mechanism and E1–E3: Qwen3.5 fp8 1.116–2.128 (31 sizes), bf16 1.239–2.522 (17), Qwen3-Next
-1.234–3.762 (29). Not timed: any port; a file at another size; split counts, tiles, copy groupings against others.
+1.234–3.762 (29). Not timed: any port; a file at another size; a second run; split counts, tiles, copy groupings against others.
 
 ## Earlier kernels
 

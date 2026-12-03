@@ -50,7 +50,7 @@ files that differ only in the host entry (chains of 5 and of 8 tokens). Related:
   the T tokens serially on a state tile (S1). `kernel_2/`: SGLang 0.5.23's two launches, `causal_conv1d_update`
   then the Triton verify kernel with the ring write.
 - **Accuracy.** `bitwise`. Against fp32: `output` 2⁻¹² absolute plus 2⁻¹⁰ + 2⁻⁷ relative, windows equal, `ring_v`
-  and `ring_k` 2⁻¹⁶ + 2⁻⁶, `ring_g` and `ring_beta` 2⁻¹⁶ + 2⁻¹⁶. Stored sizes: lower-bounded gate (−5), `scale`
+  and `ring_k` 2⁻¹⁶ absolute plus 2⁻⁶ relative, `ring_g` and `ring_beta` 2⁻¹⁶ absolute plus 2⁻¹⁶ relative. Stored sizes: lower-bounded gate (−5), `scale`
   128^−0.5, rings of 16 rows.
 - **Toolchain.** HIP 7.0 or later; a torch extension (`TORCH_LIBRARY` op `run`, current stream). The `flydsl` field
   is the book's pin.
@@ -130,8 +130,8 @@ multiplied by 2T vectors.
 **vLLM's form of the window, in FlyDSL (`kernel_3.py`): the state is written, so the walk is serial.** A window is
 the token after the accepted one, then the drafts; it starts from the accepted token's slot and writes every token's
 state to its own slot (fp32, slots × 1536 × 128). q, k, v come convolved in a packed bf16 row; gate and beta raw; a
-start slot ≤ 0 is padding. Baseline: the one Triton launch of vLLM's `fused_recurrent_kda`. Bitwise; `out` 1e-3 +
-1e-2 + 2⁻⁷ relative, cache 2e-4. FlyDSL 0.3.4 or later.
+start slot ≤ 0 is padding. Baseline: the one Triton launch of vLLM's `fused_recurrent_kda`. Bitwise; `out` 1e-3 absolute
+plus 1e-2 + 2⁻⁷ relative, cache 2e-4 absolute and relative. FlyDSL 0.3.4 or later; read from the source.
 - A workgroup holds one band of a (sequence, head)'s 128 state rows in registers through the window, 8 lanes a row,
   16 keys a lane; read once, stepped token by token, stored to each token's slot.
 - First, per token in parallel (one 8-lane group each): q, k norms, exp(g), β, k · q into LDS; one barrier; then the
@@ -242,7 +242,8 @@ Stored with each kernel, one run per kernel (§ Evidence has every size). Workgr
 | | 17–20 (4, 204–240) | 1.366–1.393 | 10.4–10.9 |
 | `kernel_2/`, 8 tokens *(field, E2)* | 1–5 (1, 48–240) | 3.289–3.526 | 8.08–8.92 |
 | | 6–10 (2, 144–240) | 2.843–2.967 | 10.1–10.8 |
-| | 12–20 (4, 144–240) | 2.396–2.941 | 12.9–14.4 |
+| | 12–16 (4, 144–192) | 2.396–2.449 | 12.9–13.6 |
+| | 18, 20 (4, 216, 240) | 2.941, 2.884 | 14.0, 14.4 |
 | | 22–40 (4, 264–480) | 1.788–2.165 | 23.5–26.0 |
 | | 44, 48 (4, 528, 576) | 1.642, 1.658 | 35.0, 35.1 |
 | `kernel_3.py` *(field, E3)* | windows of 5 / 8, 1–120 sequences | 1.074–1.639 | 5.48–89.0 |

@@ -54,7 +54,8 @@ Starting on an attention kernel, or rounds stopped paying and you need the layer
 | sclk far under peak with power at the cap | energy-bound | price in wall and clock (`attribution.md` §8) |
 
 ## Step 2 — audit the grid and dispatch mapping before the kernel body
-Four index/order changes outside the body were worth about +7% on one backward *(field, E5)*, where many rounds inside
+Four index/order changes outside the body were worth about +7% on one backward, together with an LDS hand-over and
+an LSE fold kept in the same rounds *(field, E5)*, where many rounds inside
 the body had been worth ~1% *(field, E6)*. Ask, in order:
 1. **Which data do co-resident workgroups share, and does it stay in one XCD's L2?** First compute what `flat_id % 8`
    already equals: many grids make the XCD remap a no-op, settled by index algebra without a benchmark.
@@ -62,8 +63,8 @@ the body had been worth ~1% *(field, E6)*. Ask, in order:
    it.
 3. **Where does the padding land**: on the most expensive tile or the cheapest?
 
-Judge this layer with `SQ_WAIT_ANY` and co-execution, not L2 hit rate (misses −62% moved the wall within noise
-*(field, E7)*). Sweep the batch axis before building a persistent scheduler for the tail (≤0.2% on one forward
+Judge this layer with `SQ_WAIT_ANY` and co-execution, not L2 hit rate (misses −62% moved the wall within noise, +0.54% once
+kept together with an LDS hand-over *(field, E7)*). Sweep the batch axis before building a persistent scheduler for the tail (≤0.2% on one forward
 *(field, E8)*). Mechanics: `grid_dispatch.md` §1–§8.
 
 ## Step 3 — compute the redundant-MFMA ratio before "reduce MFMA"
@@ -82,8 +83,8 @@ redundancy          = issued / causal-exact − 1
 - Price the stall pool by source (barrier, wait counters, LDS return, prologue/epilogue) before touching the schedule
   (`attribution.md` §3, §6): eight unpriced rounds of scheduling returned 0.4–4.0% in total *(field, E10)*.
 - **When co-resident waves already fill the MFMA shadow** (no bare VALU between MFMAs, MFMA busy near 100%), reordering
-  inside a wave is worth about zero *(field, E11, E16)*. Two workgroups per CU do not fill it by themselves: interleaving
-  exps gained 7–12% where the clustered order left the pipe 62–92% busy *(field, E29)*. Count `naked_work` first
+  inside a wave is worth about zero *(field, E11, E16)*. Two workgroups per CU do not fill it by themselves: in a microbenchmark
+  interleaving exps gained 7–12% where the clustered order left the pipe 62–92% busy *(field, E29)*. Count `naked_work` first
   (`schedule_sync.md` §4); with one workgroup per CU, interleaving inside the workgroup is the only cover.
 
 ## Step 5 — numerics, occupancy, determinism
@@ -99,15 +100,15 @@ Re-open one only with a probe showing its precondition changed.
 - **Dual-wave, 8-wave, warp specialisation or stagger at two workgroups per CU**: co-resident workgroups already overlap
   barrier-free; the rebuild adds a barrier tax (`registers_occupancy.md`).
 - **Pushing exp into MFMA shadows at two workgroups per CU** where the pipe is already full *(field, E16)*.
-- **Pure reordering on a power-capped kernel at high co-execution**: five reorders of identical instructions all read
-  slower *(field, E17)* (`attribution.md` §8).
+- **Pure reordering on a power-capped kernel at high co-execution**: on one forward five reorders of identical
+  instructions all read slower *(field, E17)* (`attribution.md` §8).
 - **K/V LDS double buffering at two workgroups per CU**: occupancy already hides the DMA and the prefetch writes compete
   with compute reads (`attribution.md` §5; one workgroup per CU: `schedule_sync.md` §10).
 - **A fixed reference max for the softmax shift** (silently wrong outside a window) and **lazy O-rescale in a P-store
   pipeline** (`softmax.md` §6.3).
 - **Q-outer or narrow-band fused dq+dkdv** (use KV-outer, wide band) and **fp32 atomic dQ** (`gradients.md` §2, §3,
   §7); **tiles past the register wall** (`registers_occupancy.md`).
-- **Tuning hand-written `vmcnt` drain levels**: removing them all priced at +0.3%; the barriers held the time
+- **Tuning hand-written `vmcnt` drain levels**: removing them all priced at +0.3% on one forward; the barriers held the time
   *(field, E23)*.
 
 ## Rules that save rounds
@@ -118,7 +119,7 @@ Re-open one only with a probe showing its precondition changed.
   helper kernels, host path, and name the last probe that priced each.
 - **Re-derive per head_dim** (`measurement.md` §8).
 - **Static proxies do not rank candidates**: −351 instructions was worth 0.0% and a zero-instruction scheduling change
-  +0.85% *(field, E25, E26)*. Rank with the counter that matches the change (`attribution.md` §2).
+  +0.85% on one body *(field, E25, E26)*. Rank with the counter that matches the change (`attribution.md` §2).
 
 ## Related
 `INDEX.md` · `../gemm/attribution.md` · `../flydsl/kernels/flydsl_authoring_method.md`

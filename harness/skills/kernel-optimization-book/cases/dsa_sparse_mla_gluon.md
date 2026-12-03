@@ -59,37 +59,37 @@ and 8) is of them, not of `kernel_5/`.
 - Path replaced: SGLang's `DeepseekSparseAttnBackend._forward_triton_decode` (sglang 0.5.22, no speculative decoding).
 - One kernel per head and token count: 64 heads at 8, 12, 16, 24, 32 tokens; 8 heads at 32, 128, 256 (plus the
   run-time-count texts above).
-- `bitwise`: no atomic; 40 runs of each kernel byte-identical *(field, E1)*; every size passed its error bound
+- `bitwise`: no atomic; 40 runs of each of the eight measured kernels byte-identical *(field, E1)*; every size passed its error bound
   *(field, E2)*.
 
 ## Counter-signals
 
 - **Thinnest measured margins:** 64 heads at 8 tokens 1.030, 8 heads at 256 tokens 1.050 and at 32 tokens 1.062
   *(field, E2)* (counted from 1.03 then; from 1.05 after 2026-11-12, [triton/tuning](../triton/tuning.md) §1).
-- **8 heads at 32, 128, 256: use the FlyDSL kernel of [dsa_sparse_mla_8_heads.md](dsa_sparse_mla_8_heads.md).** An
-  earlier build measured 1.536, 1.319, 1.198 over these Gluon kernels *(field, E4)*; the newer Gluon kernels (fp8 q read
+- **The three measured 8-head kernels (32, 128, 256 tokens) are not the fastest measured at their sizes.** An earlier
+  build of the FlyDSL kernel of [dsa_sparse_mla_8_heads.md](dsa_sparse_mla_8_heads.md) measured 1.536, 1.319, 1.198 over these Gluon kernels *(field, E4)*; the newer Gluon kernels (fp8 q read
   directly) 1.143 and 1.113 at 32 and 128 tokens and 0.925 at 256 *(field, E4)*. Repeat: 1.062, 1.196, 1.05 *(field, E3)*.
 - **`kernel_5/` (8 heads), 7 of 27 sizes under 1.05, 4 under 1** *(field, E15)* (baseline time estimated as stored
   speedup × stored time):
   - **12 and 24 tokens, 0.721 (20.9 µs) and 0.865 (22.8):** 4 splits of 512 keys in four serial steps on 48 and 96
     working programs for 256 CUs; stored time flat at 20.9–23.8 µs over 12–48 tokens while the baseline goes 15.1 µs →
-    19.7 → 25.9 at 40. **Try more, shorter splits:** delivered texts fill 256 programs with 16 splits of 128 keys at 16
+    19.7 → 25.9 at 40. **Try more, shorter splits** (not timed there): delivered texts fill 256 programs with 16 splits of 128 keys at 16
     tokens (11.2 µs, 1.431) and 8 of 256 at 32 (FlyDSL 11.9 µs, 1.677); on aiter's Gluon split-K decode at 8 heads,
     doubling splits under one workgroup per CU took 20–24% off (`../attention/split_kv.md` §5); the speculative-steps
     op stores 10.7 µs at 12 tokens with 16 splits (192 programs)
     ([dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md) § Mechanism).
   - **216–248 tokens, 1.044, 1.04, 1.002, 0.997, 0.978 (57.9, 56.0, 60.3, 59.0, 60.4 µs):** from 136 tokens a program
     runs 1024 keys in eight steps; time steps 32.5 µs at 120 → 48.1 at 136, then grows to 60.4 at 248 while the
-    baseline stays 56.6–60.4: the kernel moves. **Try one workgroup per token, no merge:** at 256 tokens the FlyDSL
-    kernel stored 48.4 µs (1.237) and the older Gluon one 57.0 (1.051), against 61.6 (0.973) for two splits
-    *(field, E4)*; the FlyDSL source runs one split from 129 tokens.
+    baseline stays 56.6–60.4: the kernel moves. **Try one workgroup per token, no merge** (not timed there): at 256 tokens
+    the FlyDSL kernel stored 48.4 µs (1.237) and the older Gluon one 57.0 (1.051), against 61.6 (0.973) for two splits
+    of the newer Gluon kernel *(field, E15)*, which measured 0.925 against the older one *(field, E4)*; the FlyDSL source runs one split from 129 tokens.
 - **`kernel_6/` (16 heads), 21 of 29 sizes under 1.05, 2 under 1** *(field, E17)*:
   - **12 and 24 tokens, 0.679 (23.3 µs) and 0.834 (23.9):** 48 and 96 producers of four serial tiles; flat 23.3–26.1 µs
     over 12–48 tokens; baseline 15.8 → 19.9 µs.
   - **56, 72, 112, 120 tokens, 1.016, 1.045, 1.047, 1.04:** time steps 27.5 µs at 56 (224 producers) → 31.3 at 72
-    (288); here the low ratio is the baseline's (32.7–36.8 µs at 16 heads against 40.0–43.2 at 8).
+    (288); here the low ratio is the baseline's (estimated 32.7–36.8 µs at 16 heads against 40.0–43.2 at 8).
   - **136–248 tokens, 1.014–1.036 (49.3–59.0 µs):** eight tiles per producer; step 35.4 µs at 128 → 49.3 at 136.
-  - **Try:** the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md) at every size (10.3 and 11.3
+  - **Try** (none timed): the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md) at every size (10.3 and 11.3
     µs at 12 and 24 tokens; `kernel_6/` takes 2.26 and 2.12 times that, 1.26–1.48 at the other weak sizes); else
     `kernel_5/`'s remedies (the split count is one host line, a constexpr of both launches); `kernel_7/` gives 12 and 24
     tokens its 16-token record (192, 384 producers); `kernel_8.py` gives 56 and 72 tokens 8 splits on 448 and 576.
@@ -105,11 +105,12 @@ and 8) is of them, not of `kernel_5/`.
   *(field, E2)*; larger caches take the 24-token kernel's `gl.load` path (§ Code 5); entry 4's `INT_MIN` holds only for
   1-byte elements.
 - **64-head grids are measured choices:** 192, 256, 256 producers beat 96, 128, 512 at 12, 16, 32 tokens (time ratios
-  1.414, 1.456, 1.098) *(field, E6)*; at 24 tokens 384 producers ran 1.08–1.09× slower than 192 *(field, E7)*.
+  1.414, 1.456, 1.098; the changed arms also changed tiles and merge width, at 16 and 32 tokens the P·V mode too)
+  *(field, E6)*; at 24 tokens 384 producers ran 1.08–1.09× slower than 192 *(field, E7)*.
   Residency was not measured ([triton/attention](../triton/attention.md) §3).
 - **Settings with no measured gain:** without `waves_per_eu=2` the 24-token call took 18.71 µs against 18.89
   *(field, E8)*; without the 32-token refill −0.7% to +0.7% *(field, E7)*; `allow_flush_denorm=True` changes no
-  instruction, B/A 0.9970–1.0033 *(field, E9)*.
+  instruction of the 12–32-token kernels, B/A 0.9970–1.0033 *(field, E9)*.
 - **Raw `vmcnt` waits (8 heads, 128 and 256 tokens)** go stale silently when the copies change: re-derive N from the
   compiled code ([triton/gluon/memory](../triton/gluon/memory.md) §11, [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §8).
 - **The 24-token kernel imports a sibling module relatively:** compile it inside a package
@@ -280,7 +281,7 @@ designs within a size. Stored, one run each: `kernel_5/` 0.721–1.457 *(field, 
 - E12 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, probe kernels reading one 4.5 GiB uint8 tensor with `buffer_load` and with `gl.load`] `buffer_load` returns the data up to byte 2147483645 and 0 from byte 2^31 − 2 on, where `gl.load` returns the data (a probe)
 - E13 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=3 repeats, `buffer_load` from three scalar bases] no width read data at or above 2^31 − 2; the edge moved with the scalar base (a probe)
 - E14 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler, stored speedup against the op's baseline] DSA sparse MLA decode: lowest 1.030 at 64 heads, 8 tokens, highest 2.188 at 64 heads, 24 tokens
-- E15 [2026-12, gfx950 (MI355X), Triton 3.8 or later and FlyDSL 0.3.2 or later, N=1, stored with each of the 13 kernel definitions of the 8-head shape, one run per definition; the ruler's settings are not stored] 8 heads, caches of max(tokens, 32) × 2048 rows; accuracy passed at every size; `kernel_5/`, tokens: speedup (µs): 12: 0.721 (20.9); 24: 0.865 (22.8); 40: 1.155 (22.4); 48: 1.134 (23.8); 72: 1.457 (28.0); 120: 1.33 (32.5); 136: 1.189 (48.1); 208: 1.081 (53.4); 216: 1.044 (57.9); 224: 1.04 (56.0); 232: 1.002 (60.3); 240: 0.997 (59.0); 248: 0.978 (60.4); the Gluon text for 16 tokens: 1.431 (11.2); the newer Gluon kernel for 128 and 256 tokens: 256: 0.973 (61.6); the older Gluon kernel: 256: 1.051 (57.0); the FlyDSL kernel of [dsa_sparse_mla_8_heads.md](dsa_sparse_mla_8_heads.md): 32: 1.677 (11.9); 256: 1.237 (48.4)
+- E15 [2026-12, gfx950 (MI355X), Triton 3.8 or later and FlyDSL 0.3.2 or later (the versions were not recorded), N=1, the speedup over SGLang's `triton_sparse_mla_decode_splitk` and the kernel time stored with each of the 13 kernel definitions of the 8-head shape as of this month, one run per definition; the ruler's settings are not stored with the values] 8 heads, top-k 2048, `sm_scale` 0.0625, caches of max(tokens, 32) × 2048 rows; the accuracy check stored with every size reads passed; `kernel_5/`, tokens: speedup (µs): 12: 0.721 (20.9); 24: 0.865 (22.8); 40: 1.155 (22.4); 48: 1.134 (23.8); 56: 1.084 (25.4); 72: 1.457 (28.0); 80: 1.405 (28.5); 88: 1.405 (29.0); 96: 1.382 (29.7); 104: 1.353 (30.2); 112: 1.316 (32.2); 120: 1.33 (32.5); 136: 1.189 (48.1); 144: 1.18 (48.4); 152: 1.176 (49.0); 160: 1.17 (49.3); 168: 1.126 (50.4); 176: 1.117 (50.7); 184: 1.147 (50.9); 192: 1.096 (51.7); 200: 1.126 (52.2); 208: 1.081 (53.4); 216: 1.044 (57.9); 224: 1.04 (56.0); 232: 1.002 (60.3); 240: 0.997 (59.0); 248: 0.978 (60.4); the Gluon texts for 1, 2, 4, 8, 16, 32 and 64 tokens, one each: 1: 1.432 (8.99); 2: 1.46 (8.95); 4: 1.501 (9.16); 8: 1.557 (9.39); 16: 1.431 (11.2); 32: 1.225 (16.4); 64: 1.24 (22.3); the newer Gluon kernel for 128 and 256 tokens: 128: 1.342 (33.0); 256: 0.973 (61.6); the three older Gluon kernels: 32: 1.079 (18.5); 128: 1.189 (36.9); 256: 1.051 (57.0); the FlyDSL kernel of [dsa_sparse_mla_8_heads.md](dsa_sparse_mla_8_heads.md): 32: 1.677 (11.9); 128: 1.589 (27.7); 256: 1.237 (48.4)
 - E16 [2026-12, gfx950 (MI355X), Triton 3.8 or later, N=1, stored with each of the four carried 64-head kernels, one run per kernel; the ruler's settings are not stored] `kernel_1/` 12 tokens: 1.757 (14.6); `kernel_4.py` 16: 1.887 (14.3); `kernel_2/` 24: 2.164 (19.0); `kernel_3.py` 32: 2.011 (21.8)
-- E17 [2026-12, gfx950 (MI355X), Triton 3.8 or later and FlyDSL 0.3.2 or later, N=1, stored with each of the 9 kernel definitions of the 16-head shape, one run per definition; the ruler's settings are not stored] 16 heads, caches of max(tokens, 32) × 2048 rows; accuracy passed at every size; `kernel_6/`, tokens: speedup (µs): 12: 0.679 (23.3); 24: 0.834 (23.9); 48: 1.05 (26.1); 56: 1.016 (27.5); 72: 1.045 (31.3); 112: 1.047 (34.2); 120: 1.04 (35.4); 128: 1.076 (35.4); 136: 1.014 (49.3); 248: 1.036 (59.0); 256: 1.064 (58.5); `kernel_7/`: 16: 1.44 (11.6); `kernel_8.py`: 64: 1.288 (22.4); the Gluon texts for 1, 2, 4, 8 and 32 tokens: 1: 1.311 (9.1); 2: 1.435 (8.91); 4: 1.53 (9.02); 8: 1.589 (9.75); 32: 1.251 (16.7); the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md): 12: 1.528 (10.3); 24: 1.761 (11.3)
+- E17 [2026-12, gfx950 (MI355X), Triton 3.8 or later and FlyDSL 0.3.2 or later (the versions were not recorded), N=1, the speedup over SGLang's `triton_sparse_mla_decode_splitk` and the kernel time stored with each of the 9 kernel definitions of the 16-head shape as of this month, one run per definition; the ruler's settings are not stored with the values] 16 heads, top-k 2048, `sm_scale` 0.0625, caches of max(tokens, 32) × 2048 rows; the accuracy check stored with every size reads passed; `kernel_6/`, tokens: speedup (µs): 12: 0.679 (23.3); 24: 0.834 (23.9); 40: 1.071 (25.1); 48: 1.05 (26.1); 56: 1.016 (27.5); 72: 1.045 (31.3); 80: 1.054 (31.7); 88: 1.058 (32.1); 96: 1.058 (32.4); 104: 1.057 (33.1); 112: 1.047 (34.2); 120: 1.04 (35.4); 128: 1.076 (35.4); 136: 1.014 (49.3); 144: 1.016 (50.0); 152: 1.025 (49.5); 160: 1.027 (50.5); 168: 1.029 (51.0); 176: 1.031 (51.2); 184: 1.029 (51.9); 192: 1.033 (52.3); 200: 1.032 (52.9); 208: 1.036 (53.3); 216: 1.035 (54.3); 224: 1.031 (55.3); 232: 1.03 (56.6); 240: 1.034 (57.8); 248: 1.036 (59.0); 256: 1.064 (58.5); `kernel_7/`: 16: 1.44 (11.6); `kernel_8.py`: 64: 1.288 (22.4); the Gluon texts for 1, 2, 4, 8 and 32 tokens, one each: 1: 1.311 (9.1); 2: 1.435 (8.91); 4: 1.53 (9.02); 8: 1.589 (9.75); 32: 1.251 (16.7); the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md): 1: 1.349 (8.72); 2: 1.437 (8.91); 4: 1.546 (8.96); 8: 1.664 (9.31); 12: 1.528 (10.3); 16: 1.554 (10.6); 24: 1.761 (11.3); 32: 1.642 (12.6); 40: 1.35 (19.9); 48: 1.343 (20.2); 56: 1.35 (20.6); 64: 1.36 (21.0); 72: 1.492 (21.7); 80: 1.506 (22.2); 88: 1.502 (22.5); 96: 1.451 (23.6); 104: 1.41 (24.7); 112: 1.357 (26.2); 120: 1.324 (27.9); 128: 1.31 (29.1); 136: 1.51 (32.9); 144: 1.509 (33.3); 152: 1.521 (33.6); 160: 1.491 (34.8); 168: 1.506 (34.7); 176: 1.491 (35.4); 184: 1.472 (36.2); 192: 1.447 (37.3); 200: 1.422 (38.3); 208: 1.395 (39.6); 216: 1.369 (41.0); 224: 1.343 (42.3); 232: 1.337 (43.6); 240: 1.326 (45.4); 248: 1.316 (46.6); 256: 1.304 (47.7)
 - S1 triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUToLLVM/BufferOpsEmitter.cpp:104 `num_records` = INT_MAX − 1; select unless `other` is a zero constant 121-122; DMA via async LDS intrinsic 126-149; 32-bit byte offset, masked lanes INT_MAX + 1 280-283

@@ -186,7 +186,8 @@ request-aligned one ([attention/split_kv](../attention/split_kv.md) §5).
 
 Per size in E1–E3. `kernel_1.py`: lowest 3.449 at batch 5, highest 8.76 at batch 24 (pools of 1.048–1.050 million
 pages); 4.06 at batch 8 to 9.165 at batch 24 (760,149 pages). `kernel_2.py`: 5.285 at batch 8 to 18.559 at 24.
-`kernel_3.py`: 1.734 at batch 1 down to 1.243 at 20. `kernel_4.py`: 1.248–1.354 over batch 24–64.
+`kernel_3.py`: 1.734 at batch 1 down to 1.243 at 20, `kernel_4.py`: 1.248–1.354 over batch 24–64, both at
+23,678 rows a request (longer requests: § Counter-signals).
 
 Not timed: the in-launch plan against a host plan, request-spanning against request-aligned chunks at one batch,
 the DMA ring against register gathers, fp8 against bf16 logits on one API, the combine apart from the partial

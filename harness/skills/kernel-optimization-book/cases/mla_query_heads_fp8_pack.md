@@ -45,8 +45,9 @@ The kernels this page describes are written whole under `sources/mla_query_heads
   repeat, slice and contiguous copy.
 - **Sizes.** `kernel_1.py`: 5 to 480 tokens in steps of 5. `kernel_2/`: 8 to 64 tokens in steps of 8, 80 to 256 in
   steps of 16, then 320, 352 and 384; every size has 96 heads a token.
-- **Accuracy.** `bitwise`: the output is held to the reference byte for byte (tolerance 0), which for the cast
-  tells −0 from +0 and one NaN code from another. The check stored with each of the 119 sizes reads passed.
+- **Accuracy.** `kernel_2/` (SGLang's contract) is held to the reference byte for byte, which for the cast tells −0
+  from +0 and one NaN code from another; `kernel_1.py` (vLLM's) at tolerance 0, a numeric bound that takes −0 for +0
+  and one NaN for another. The check stored with each of the 119 sizes reads passed.
 - **Toolchain.** `kernel_1.py` requires FlyDSL 0.4.2 or later, `kernel_2/` 0.4.0 or later; the version the stored
   runs used is not recorded. This page's `flydsl` field is the book's pin.
 

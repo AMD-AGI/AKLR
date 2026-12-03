@@ -56,27 +56,29 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
   ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md), cause 4): this family pays it at every size.
   Untried: the norm in the GEMM's launch, folded by the last split ([gemm/wait_free_fold](../gemm/wait_free_fold.md);
   a separate merge took 0.03–0.65 of such a fold's costliest form in toys, [triton/authoring](../triton/authoring.md)
-  §7; `../patterns/ops_in_one_launch.md`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
+  §7; `ops_in_one_launch`); split count: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
 - **bf16 weakest: 1.074 at 64 tokens and 1.078 at 16**, each on one of the two kernels there (the other 1.106 and
-  1.158); the rest 1.082–1.158, none under 1.05 *(field, E1)*. No cause visible in the sources: start from the other
-  kernel of the size.
+  1.158); the rest 1.082–1.158, none under 1.05 *(field, E1)*. No cause is visible in the sources read.
 - **fp8 36–64 tokens: 1.679–1.713** *(field, E2)*. The 64-row producer computes and stores all 64 rows whatever the
   count; stored times are flat per band (10.6–10.8 µs at 18–32, 14.8–15.1 at 36–64, 18.2 at 68–80 on 128 padded rows),
-  so 36 tokens pays for 64 (read from source and stored times; the band is the lever, not built).
+  so 36 tokens pays for 64 (read from source and stored times; not timed).
 - **fp8 2 tokens: 4.631, unexplained.** The kernel's own time sits between its neighbours'; the baseline side of that
   one run was about twice its neighbours' (estimated from the stored pairs) *(field, E2)*.
 - **Two kernels of a size are separate runs:** at 128 tokens the faster stored time has the lower speedup
   *(field, E1)*; stored speedups do not rank the two.
 - **Two launches near the floor of a profiled clock** (fp8 8.53–9.67 µs, bf16 10.8–12.0 up to 16 tokens *(field, E1,
-  E2)*): at about 4 µs a kernel, near that floor the ratio follows the launch counts ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
+  E2)*): at about 4 µs or more a kernel, near that floor the ratio follows the launch counts
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); which ruler the stored values were taken on
+  is not stored with them.
 - **The intermediate is wider than the latent:** 24 bytes a value at six splits, 12 at three, against 2 in bf16 (8.06 MB
   against 1.34 MB at 256 tokens); `torch.empty` every call ([triton/authoring](../triton/authoring.md) §6).
 - **Few entries check the shape.** `kernel_2.py` builds a 16-row tile for any count with the literal pitch 3072:
   above 16 tokens rows stay uncomputed and the finish reads unwritten scratch ([triton/gemm](../triton/gemm.md) §9).
   `kernel_3.py`'s finish holds 2048, 512, 64 as literals: other norm-weight lengths run the same split silently.
 - **The RoPE key becomes a copy** (a view in the baseline). **Untaken arms are not evidence** (`kernel_3.py` "tuned at TP4 for 64 tokens", delivered for 12–56; [triton/tuning](../triton/tuning.md) §14).
-- **`kernel_4.py` refills a shared LDS slot with no `gl.barrier()` in the loop**: the guard is the compiler's (binary not
-  read; [triton/gluon/memory](../triton/gluon/memory.md) §11). Read the compiled waits before changing slot counts.
+- **`kernel_4.py` refills a shared LDS slot one step after its last read with no `gl.barrier()` in the loop**: the guard
+  is the compiler's (binary not read; [triton/gluon/memory](../triton/gluon/memory.md) §11). Read the compiled waits
+  before changing slot counts.
 - **Not covered:** counts with no kernel (bf16 3, 5–7 and between stored ones, above 256; fp8 17, 19 and the skipped
   ones, above 80); a row-major fp8 weight; another hidden size or latent split.
 

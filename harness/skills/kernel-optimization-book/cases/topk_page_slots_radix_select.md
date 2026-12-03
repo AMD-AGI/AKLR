@@ -50,7 +50,7 @@ Scores from [cases/fp8_paged_mqa_logits](fp8_paged_mqa_logits.md); attention ove
   0.06, 0.20, 0.99, 0.43, 1.95 µs faster (estimated: baseline = speedup × time), each under the about 4 µs one launch
   reads on a profiled timer. What to try (none timed):
   - *The ruler first*: kernel and baseline in paired runs at 1, 6, 7, 12, 16 with 5 and 18 beside them and an empty
-    kernel for the floor (`../patterns/delivered_kernel_under_bar.md` § Rule out first). The baseline reads 37.9,
+    kernel for the floor (`delivered_kernel_under_bar` § Rule out first). The baseline reads 37.9,
     37.4, 37.9, 36.4 µs at 3–6 sequences, falling with one more row: one run's spread, or a step of its own. At 16 the
     kernel takes 44.5 µs, as at 18 (1.112): the baseline moved, not the kernel.
   - *One stream operation less*: run the refine in the scatter launch by a row's last slice to arrive (its own launch
@@ -70,13 +70,13 @@ Scores from [cases/fp8_paged_mqa_logits](fp8_paged_mqa_logits.md); attention ove
   row, 7.6 MiB at 48), a memset of 34,048 bytes a row, four kernels, three reading every live score: 31.4 µs at 1
   sequence. Each sits on the timer's floor ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md));
   the refine has the passes' grid and all but one workgroup a row return at once unless the row overflowed.
-- **Both: the stored inputs are the easy ones.** Scores are a permutation (no ties) and lengths uniform from 0, so
-  slices past the length return at once. HIP: no check of a length against the table's width (past 310,075 reads
+- **Both: the stored inputs are the easy ones.** Scores are a permutation (no ties) and lengths drawn from 0 (uniformly
+  in FlyDSL's), so slices past the length return at once. HIP: no check of a length against the table's width (past 310,075 reads
   beyond the row); more than 1024 keys on the 24-bit threshold in a workgroup keeps none and marks the row, past
   16,384 a row is rescanned by every refine workgroup. FlyDSL: the tie branch needs more than 512 equal scores in a
   chunk. Ties and all rows at full length: not timed ([pitfalls/degenerate_points](../pitfalls/degenerate_points.md)).
   HIP's one-launch path (≤ 16,384 scores, a 1024-thread workgroup a row, about 144 KiB of LDS) runs at no stored size.
-- **FlyDSL: one stored size**, 256 rows, 1.847 *(field, E1)*. The chunk grid is 17 workgroups a row here, so 17–136 workgroups at 1–8 rows, under the 256 CUs; the merge is one workgroup a row.
+- **FlyDSL: one stored size**, 256 rows, 1.847 *(field, E1)*. Read from the source: the chunk grid is 17 workgroups a row here, so 17–136 workgroups at 1–8 rows, under the 256 CUs; the merge is one workgroup a row.
 - **FlyDSL: host and memory per call**: a `@flyc.jit` launcher (graph-replay timing hides its host time,
   [pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)); the chunk count is a `Constexpr`, so a new
   one compiles at first call, which must not fall inside a capture (`../gemm/autotune.md` §6); scratch `torch.empty`
@@ -87,7 +87,7 @@ Scores from [cases/fp8_paged_mqa_logits](fp8_paged_mqa_logits.md); attention ove
 **Keys**: FlyDSL flips the low 31 bits of a negative float (signed order, padding the key of −∞); HIP `~bits` for
 negative, `bits | 0x80000000` otherwise. **FlyDSL, two launches** (one `@flyc.jit` launcher, `waves_per_eu` 4):
 - **Chunk**, grid (17, 256), 256 lanes. A lane loads 64 scores (vectors past the length point outside the buffer and
-  read −∞) and keeps its top two (`v_med3`); the smallest second-largest is a bound 512 scores reach. While more than
+  read −∞) and keeps its top two (`v_med3`); the smallest second-largest is a bound 512 scores reach in a full chunk. While more than
   1024 are at or above it, the bound moves up by interpolation on even steps and bisection on odd ones (§ Code 1);
   a count is a compare, ballot and popcount per wave, summed through LDS with one barrier. Compaction places kept
   scores by wave prefix + running count + `mbcnt`, no atomic (ties fill last), then copies keys and page slots out.

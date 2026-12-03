@@ -52,8 +52,8 @@ In FlyDSL: `../flydsl/attention.md` § registers_occupancy §1.
 - At the power cap part of an occupancy gain returns as clock: *(field, E8)* 3 → 4 waves/SIMD, sclk −3.3%, wall only
   0.5% faster. Report sclk with every occupancy arm (`measurement.md`).
 - A change that drops a step loses even when it removes traffic (GQA merging: `grid_dispatch.md` §9).
-- **Registers saved without crossing a step are worth 0 or less.** *(field, E9)* 14 registers freed: −0.80%;
-  *(field, E10)* 20 → 4 VGPRs of splat constants: −0.9%. Example: `../gemm/mainloop.md` §4.
+- **Registers saved without crossing a step are worth 0 or less.** *(field, E9)* 14 registers freed: −0.80% at batch 4
+  (noise at batch 1); *(field, E10)* 20 → 4 VGPRs of splat constants: −0.9% at 3 waves/SIMD. Example: `../gemm/mainloop.md` §4.
 - Exception: while spills or a private segment exist, moving a value out of the loop carry pays without a step.
   *(field, E11)* A 16-dword softmax seed rebuilt by scalar broadcast: private segment 188 → 16 B, +0.40%.
 
@@ -68,16 +68,19 @@ In FlyDSL: `../flydsl/attention.md` § registers_occupancy §1.
   *(field, E14)* moving 2 of them: spill 4 → 8.
 
 ## 5. Spill scale
-- Where the spills sit sets the cost, not their count: *(field, E16)* 5 or 10 spills −0.2–0.3%, 35 spills −19%;
+- Where the spills sit sets the cost, not their count: *(field, E16)* 5 or 10 spills −0.2–0.3%, 35 spills −19% (that
+  arm also unrolled 2× with a four-deep K/V ring, §6);
   *(field, E38)* 8 dwords reloaded in the hot loop 8.5%, 36 parked across prologue and epilogue 2.0%.
 - Spill 0 is not a goal: *(field, E14)* reaching it by dropping a K prefetch: −1.1%.
 - Gate every arm on the ISA spill count before timing.
 
 ## 6. Code shapes that spill
-- **A loop remainder is a third body instance.** *(field, E17)* 2× unroll plus a tail loop: spill 2 → 35, −19%;
+- **A loop remainder is a third body instance.** *(field, E17)* 2× unroll of a four-deep K/V ring plus a tail loop:
+  spill 2 → 35, −19%;
   removing the tail: 35 → 7. Write the remainder as a predicated second body under a workgroup-uniform condition
   (`j + 1 < end`), both branches producing the accumulators. A branch that passes the accumulators through unchanged
-  is harmless; one holding its own body copy is not; *(field, E18)* a conditional barrier inside a branch spilled 97.
+  is harmless; one holding its own body copy is not; *(field, E18)* a conditional barrier inside a branch, with K
+  held fully resident, spilled 97.
 - **Specialize with sequential branches, not nested ones,** each passing its accumulators through when not taken.
   *(field, E19)* Nested: 476 registers; sequential: 460, spill 0.
 - **A runtime branch around a large region keeps loop invariants live across it.** *(field, E20)* A per-wave
@@ -100,22 +103,25 @@ SIMD; an exp uses it twice as fast as a multiply. Read coexec and the stall pool
 
 **Two co-resident workgroups per CU: the overlap is already free.** They fill each other's barrier and drain bubbles;
 in-workgroup overlap trades that for a barrier tax. *(field, E25)* 8-wave single workgroup −11%; *(field, E26)*
-2-producer/2-consumer split 254–291 TF against ~1100; *(field, E27)* DMA double-buffer prefetch 31–42% slower. Check
+2-producer/2-consumer split 254 TF at occupancy 2 (spill 80), 291 TF at occupancy 1, against ~1100; *(field, E27)* DMA double-buffer prefetch 31–42% slower. Check
 whether the baseline already co-hosts two workgroups per CU first.
 
 **Hiding exp under MFMAs with two co-resident workgroups is worth ~0:** *(field, E28)* forced interleave 0.00%;
-*(field, E29)* `sched_group_barrier` MFMA:TRANS ratios +0.26% at most. Only removing instructions moves wall there
+*(field, E29)* `sched_group_barrier` MFMA:TRANS ratios +0.26% at most, all inside noise. Only removing instructions moves wall there
 (`../gemm/attribution.md` §8).
 
-**At two workgroups per CU every in-workgroup dual-wave form lost; at one it can pay.** FlyDSL v0.3.2's gfx950 forward
+**At two workgroups per CU every in-workgroup dual-wave form measured lost; at one it can pay, though not in every
+kernel.** FlyDSL v0.3.2's gfx950 forward
 is the reference: 8 waves in two groups by `wave_id // 4`; group B issues one extra `s_barrier` at entry and group A
 one at exit, so the groups run one cluster apart. Each iteration is 8 clusters separated by
 `sched_barrier(0); s_barrier; sched_barrier(0)`, alternating memory and compute, the P·V clusters wrapped in
-`s_setprio(1)`/`s_setprio(0)`. *(field, E40)* At one workgroup per CU the stagger cut the time 10–11%; *(field, E31)* at
-two it was 6.3% slower; *(field, E37)* a 12-wave MLA decode at 3 waves per SIMD lost 2.5–15% in all nine forms.
+`s_setprio(1)`/`s_setprio(0)`. *(field, E40)* At D = 64, causal, one workgroup per CU, the stagger cut its time 10–11%; *(field, E31)* on
+another 8-wave forward at two workgroups per CU it was 6.3% slower; *(field, E37)* a 12-wave MLA decode alone on its CU
+(3 waves per SIMD) lost 2.5–15% in all nine spill-free forms.
 
 **At one workgroup per CU a role split can beat the stagger.** *(field, E35)* On a dense fp8 MLA decode, staggered
-groups ran at 0.70–0.99×; three QK + softmax waves with five P·V waves a step behind were 9% faster, and moving the
+groups ran at 0.70–0.99×; three QK + softmax waves with five P·V waves a step behind were 9% faster, together with each K read shared by
+two head tiles, and moving the
 fp8 conversion onto the P·V waves added 4–6.5% *(field, E36)*.
 
 **Count what the shadow already hides before moving VALU into it.** *(field, E32)* 16 more exps in a P·V cluster

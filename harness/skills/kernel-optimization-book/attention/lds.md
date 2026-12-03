@@ -41,8 +41,9 @@ sources:
 - Inline asm only inside a hand-scheduled asm region with its own waits (`../gemm/datapath.md` §4): the compiler
   does not track an asm read's destination, so every consumer needs a hand-written `lgkmcnt` drain pinned with
   `sched_barrier(0)`, which fragments the P·V cluster. *(field, E1)* Swapping asm for the intrinsic cut the slowdown
-  of split K/V reads from 3.26% to 1.95%, and with a finer V split dropped spills from 14–105 to 2 and raised
-  occupancy from 2.985 to 3.978 waves/SIMD.
+  of split K/V reads at 3 waves/SIMD from 3.26% to 1.95%, and with a finer V split dropped spills at a 128-register
+  target from 14–105 to 2 and raised occupancy from 2.985 to 3.978 waves/SIMD; at the power cap the wall gained only
+  0.50%.
 
 In FlyDSL: `../flydsl/attention.md` § lds §2.
 
@@ -53,8 +54,8 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - **tr_b8** (S1): lane j supplies 8 bytes; addressing `(j//2)·W + (j%2)·8` (W = row bytes) transposes an 8-row ×
   16-byte block, lane j receiving column j. Four reads give the 32 B/lane operand of a 16x16x128 fp8 MFMA.
 - The wiring is fixed (`tr_b8`: byte k of output lane m is byte m % 8 of input lane 2k + m//8), but each lane's
-  address is free: the addresses choose the rows and which 4-element or 8-byte piece feeds each output group
-  *(field, E20)*.
+  address is free (any aligned address): the addresses choose the rows and which 4-element or 8-byte piece feeds
+  each output group *(field, E20)*.
 - **k order is free, but A and B must use the same one.** With block scales (one E8M0 per 32 k) the permutation must
   also keep every k inside its scale block, or move the scales with the data *(field, E21)*. A k-order mismatch
   between a `tr_b16` and a `tr_b8` operand is fixed by re-addressing either read, not by a new write layout.
@@ -64,8 +65,9 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - A swizzle phase in element bits 4–5 (`col ^ ((row & 7) << 4)` on a 128-element row) keeps transposed reads
   conflict-free; a non-transposed read down 16 rows of one column on that image is 4-way.
 - **Element bit 3 does not separate rows for a transposed read**: it only swaps 16 B halves inside a row's 32 B bank
-  window. *(field, E22)* `(row&7)<<3` was a 2-way conflict at 1.9× the time; *(field, E5)* in a kernel, conflict
-  ratio 16.4% → 46.5% and probe time +4.9% / +6.7%.
+  window. *(field, E22)* `(row&7)<<3` was a 2-way conflict at 1.9× the time; *(field, E5)* in a kernel,
+  `(row&7)<<3` and a split phase that kept the transposed reads' bank coverage both read
+  `SQ_LDS_BANK_CONFLICT / SQ_LDS_IDX_ACTIVE` 16.4% → 46.5%, probe time +4.9% / +6.7%.
 - Where a swizzle mask is combined with another address term by `+`, check the bit fields stay disjoint.
   *(field, E6)* An overlap gave finite, silently wrong dK/dV. Gate layout arms on bitwise-equal outputs
   (`correctness.md`).
@@ -73,7 +75,8 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 ## 5. Bank-conflict counters are usually a red herring
 - Compare `SQ_LDS_BANK_CONFLICT / SQ_LDS_IDX_ACTIVE` with a hand-computed floor (`../gemm/datapath.md` §3), then
   prove LDS bounds the kernel with a probe (`attribution.md`). *(field, E7)* On MFMA-latency-bound backward kernels,
-  conflicts 19% → 0% bought no speed.
+  conflicts 19% → 0% bought no speed (`LDSBankConflict`: `SQ_LDS_BANK_CONFLICT` per `GRBM_GUI_ACTIVE` cycle and CU,
+  not the ratio above; E8 uses the same counter).
 - bf16 `head_dim = 64` rows leave little room for an XOR phase: *(field, E8)* every XOR and padding variant stayed near
   19%; packing two logical rows into each 128-element row with `(row&7)<<4` reached 0% at the same LDS size.
 - Separate a second workgroup's LDS pressure from conflicts with a forced-occupancy-1 probe (a dead LDS buffer).
@@ -89,14 +92,16 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 - **A wider transposed read** does not exist (§1).
 - **Write-side pre-transpose through LDS DMA:** a `buffer_load_dwordx4 … lds` chunk is 8 consecutive d of one kv; a
   kv-contiguous image needs a 2-byte scatter.
-- **A register transpose** (`ds_bpermute`, about 8 permutes and 12 selects per operand) pays only where one transpose
-  is reused across many tiles: *(field, E11)* a sparse-MLA backward whose waves each own a d-tile and transpose Q once
-  gained +11.8% (kernel 1.21×), and 1.04–1.35× in isolation once the transpose burst overlapped the HBM loads.
+- **A register transpose** (`ds_bpermute`, about 8 permutes and 12 selects per operand) has paid where one transpose
+  is reused across many tiles: *(field, E11)* a sparse-MLA backward whose waves each own a d-tile and transpose Q once,
+  shipped with a dS/P register prefetch, gained +11.8% (kernel 1.21×, both changes together) on the one shape it was
+  first enabled for; with fewer rank tiles it lost to the tuned kernel until the transpose burst overlapped the HBM
+  loads, then won 1.04–1.35× in isolation.
   Per-tile transposes: *(field, E12)* a sparse-MLA forward's P·V −77%.
 - **Fewer LDS instructions is not the currency.** *(field, E14)* Collapsing transposed-read pairs into `ds_read_b128`
   ran 1.65–1.87% slower: `lgkmcnt(0)` waits 53 → 118–119. Count graded waits, not reads.
 - **One asm block for a run of reads, drained once,** helps where the compiler drains each read separately
-  (*(field, E15)* +0.6%).
+  (*(field, E15)* +0.6% on a sparse-MLA backward).
 
 ## 8. Addresses
 - **A runtime term applied after a constant offset loses the DS immediate offset**: `(base + 256) ^ k` gives a
@@ -107,8 +112,8 @@ In FlyDSL: `../flydsl/attention.md` § lds §2.
 In FlyDSL: `../flydsl/attention.md` § lds §8.
 
 ## 9. Keep LDS write bursts out of transposed-read bursts
-Moving the next head's `ds_write` burst into a transposed-read burst cost about 2.4%; schedule write bursts where the
-read family is idle.
+Moving the next head's `ds_write` burst into a transposed-read burst cost about 2.4% (estimated); schedule write
+bursts where the read family is idle.
 
 ## Verify
 - Transposed operands use only `ds_read_b64_tr_*` / `ds_read_b96_tr_b6`, from the intrinsic, with immediate offsets.

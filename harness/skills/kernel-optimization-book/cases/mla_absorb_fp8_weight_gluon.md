@@ -19,7 +19,7 @@ MLA multiplies each head's query by the key half of its KV up-projection before 
 the value half after it. With that projection in fp8 at one scale per tensor, SGLang quantizes each activation to fp8
 per 128-wide group and runs an fp8 batched GEMM. Here: six Gluon kernels for the value absorption and one for the
 query absorption fused with RoPE and the KV-pool write (GLM-5.2, 8 or 16 heads a rank). With a bf16 weight see
-[cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) and [cases/bmm_bf16_output_gate_gluon](bmm_bf16_output_gate_gluon.md).
+[cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) and `cases/bmm_bf16_output_gate_gluon`.
 
 | File under `sources/mla_absorb_fp8_weight_gluon/` | Kernel | Lines |
 |---|---|---|
@@ -39,13 +39,15 @@ The value kernels for 16 heads at 8 tokens and 8 heads at 2 and 4 tokens are not
 - **Query absorption with RoPE and pool write.** `q` bf16 (tokens × 16 × 256: 192 position-free, 64 rotary); `w_kc`
   fp8 (16 × 512 × 192); the token's latent bf16 (512) and rotary key (last 64 columns of a bf16 row of 2624); cos/sin
   bf16 (positions × 32); int64 positions and slots; pool fp8 (slots × 576). `q_cat` fp8 (tokens × 16 × 576) = the 192
-  absorbed (groups of 128 and 64), then the 64 rotated; the pool row takes latent and rotated key, fp8 unscaled. Slot 0
+  position-free values (quantized in groups of 128 and 64) absorbed through `w_kc` into 512 latent channels, then the
+  64 rotated; the pool row takes latent and rotated key, fp8 unscaled. Slot 0
   is padding: nothing written, `q_cat` 0.
 - **Baseline.** SGLang 0.5.22/0.5.23 `forward_absorb_rocm_core` on aiter:
   `batched_gemm_a8w8_a_per_token_group_prequant_w_per_batched_tensor_quant` (group 128) and
   `fused_fp8_bmm_rope_cat_and_cache_mla`.
 - **Accuracy.** `bitwise`. Against an fp32 reference quantizing the same way: value out 2⁻⁹ abs + 2⁻⁸ + 2⁻⁷ rel;
-  `q_cat` and pool rows 2⁻⁵ abs + 2⁻³ + 2⁻³ rel; passed at all eight sizes. Triton 3.8 or later.
+  `q_cat` and pool rows 2⁻⁵ abs + 2⁻³ + 2⁻³ rel; passed at all eight sizes. Triton 3.8 or later (the stored runs' version not
+  recorded).
 
 ## Counter-signals
 
@@ -79,8 +81,8 @@ The value kernels for 16 heads at 8 tokens and 8 heads at 2 and 4 tokens are not
 | value | 8 | 256 | 1.121 | 4.67 | 256 × 4 | `kernel_4.py` |
 | query, RoPE, pool | 16 | 256 | 1.176 | 10.2 | 512 × 4, then a torch cast | `kernel_5.py` |
 
-Values *(field, E1, E2)*. One Gluon launch, no atomic, no inter-program scratch; 256 programs, one round of 256 CUs
-(`../gemm/grid_pricing.md` §1), or 128 at 8 heads, 2–4 tokens.
+Values *(field, E1, E2)*. One Gluon launch, no atomic, no inter-program scratch; the value kernels launch 256 programs, one
+round of 256 CUs (`../gemm/grid_pricing.md` §1), or 128 at 8 heads, 2–4 tokens; the query step 512.
 
 **Quantization in the launch:** each program loads bf16 rows, takes each 128 group's max, forms
 `clamp(x * (1 / scale), ±448)` as e4m3; the group scale multiplies the group's fp32 partial after the MFMA, `w_scale`

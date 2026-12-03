@@ -178,7 +178,7 @@ Port from `sources/kda_conv_bf16_proj1536_width4/kernel_1.py`. Offsets are in 4-
 
 ## Result
 
-Stored speedup (kernel µs), one run per kernel *(field, E1)*; every size in E1.
+Stored speedup (kernel µs), one run per kernel, ruler settings not stored *(field, E1)*; every size in E1.
 
 | Tokens | 1 sequence | 2–4 sequences, range |
 |---|---|---|
