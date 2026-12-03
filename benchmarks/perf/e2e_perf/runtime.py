@@ -148,7 +148,7 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
                     if code:
                         raise RuntimeError(f"client exited with code {code}")
                     raw = read_json(result)
-                    requests = workload["num_prompts_per_conc"] * conc
+                    requests = client.num_prompts(workload, conc)
                     point.update(metrics_of(raw, recipe["gpus"], requests), raw=scalars(raw))
                 except CleanupError:
                     raise

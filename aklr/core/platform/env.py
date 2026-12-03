@@ -10,6 +10,7 @@ from pathlib import Path
 __all__ = [
     "DEFAULT_EXPORT_DIR",
     "DEFAULT_MIN_SPEEDUP",
+    "DEFAULT_SOFT_MIN_SPEEDUP",
     "ENV_AITER_PLUGIN",
     "ENV_DISABLE",
     "ENV_EXPORT",
@@ -18,6 +19,7 @@ __all__ = [
     "ENV_MEASURED_DIR",
     "ENV_MIN_SPEEDUP",
     "ENV_SGLANG_PLUGIN",
+    "ENV_SOFT_MIN_SPEEDUP",
     "ENV_TRACE",
     "ENV_VLLM_PLUGIN",
     "RuntimeEnv",
@@ -27,6 +29,7 @@ __all__ = [
 # RuntimeEnv() reads them
 ENV_DISABLE = "AKLR_DISABLE"
 ENV_MIN_SPEEDUP = "AKLR_MIN_SPEEDUP"
+ENV_SOFT_MIN_SPEEDUP = "AKLR_SOFT_MIN_SPEEDUP"
 ENV_KERNEL_CACHE_DIR = "AKLR_KERNEL_CACHE_DIR"
 ENV_EXPORT = "AKLR_EXPORT"
 ENV_EXPORT_DIR = "AKLR_EXPORT_DIR"
@@ -39,6 +42,20 @@ DEFAULT_EXPORT_DIR = "aklr_export"
 # the least published speedup over the baseline that validation admits a kernel at and
 # dispatch serves a workload at
 DEFAULT_MIN_SPEEDUP = 1.05
+# the least speedup over the baseline that validation keeps admitting a kernel at once the
+# base holds it; dispatch does not read it
+DEFAULT_SOFT_MIN_SPEEDUP = 1.03
+
+
+def _speedup(name: str, default: float) -> float:
+    text = os.environ.get(name) or str(default)
+    try:
+        speedup = float(text)
+    except ValueError as e:
+        raise ValueError(f"{name}={text!r}: {e}") from e
+    if not math.isfinite(speedup):
+        raise ValueError(f"{name}={text!r}: expected a finite number")
+    return speedup
 
 
 def trace_mode() -> str:
@@ -75,21 +92,24 @@ class RuntimeEnv:
         if plugin not in ("0", "1"):
             raise ValueError(f"{ENV_VLLM_PLUGIN}={plugin!r}: expected '1' or '0'")
         self.is_vllm_plugin_enabled = plugin == "1"
-        # AKLR_AITER_PLUGIN: "1" enables AKLR among the providers aiter asks for its routed ops
+        # AKLR_AITER_PLUGIN: "1" enables AKLR among the providers aiter asks for its routed ops;
+        # "capture" makes it a provider aiter asks only while sglang captures a decode CUDA graph, so
+        # that eager forwards skip aiter's routing
         plugin = os.environ.get(ENV_AITER_PLUGIN) or "0"
-        if plugin not in ("0", "1"):
-            raise ValueError(f"{ENV_AITER_PLUGIN}={plugin!r}: expected '1' or '0'")
-        self.is_aiter_plugin_enabled = plugin == "1"
+        if plugin not in ("0", "1", "capture"):
+            raise ValueError(f"{ENV_AITER_PLUGIN}={plugin!r}: expected '1', 'capture' or '0'")
+        self.is_aiter_plugin_enabled = plugin in ("1", "capture")
+        self.is_aiter_plugin_capture_only = plugin == "capture"
         self.trace_mode = trace_mode()
         self.export_dir = Path(os.environ.get(ENV_EXPORT_DIR) or DEFAULT_EXPORT_DIR).absolute()
         # AKLR_MIN_SPEEDUP: least speedup over aiter to serve; <= 0 also serves unmeasured
-        speedup = os.environ.get(ENV_MIN_SPEEDUP) or str(DEFAULT_MIN_SPEEDUP)
-        try:
-            self.min_speedup = float(speedup)
-        except ValueError as e:
-            raise ValueError(f"{ENV_MIN_SPEEDUP}={speedup!r}: {e}") from e
-        if not math.isfinite(self.min_speedup):
-            raise ValueError(f"{ENV_MIN_SPEEDUP}={speedup!r}: expected a finite number")
+        self.min_speedup = _speedup(ENV_MIN_SPEEDUP, DEFAULT_MIN_SPEEDUP)
+        # AKLR_SOFT_MIN_SPEEDUP: validation's Soft Entry, at most its Hard Entry
+        self.soft_min_speedup = _speedup(ENV_SOFT_MIN_SPEEDUP, DEFAULT_SOFT_MIN_SPEEDUP)
+        if self.soft_min_speedup > DEFAULT_MIN_SPEEDUP:
+            raise ValueError(
+                f"{ENV_SOFT_MIN_SPEEDUP}={self.soft_min_speedup}: expected at most {DEFAULT_MIN_SPEEDUP}"
+            )
         # AKLR_MEASURED_DIR: schemas laid out as the checkout that replace the committed
         # ones they name, e.g. the schemas/ directory a validation run writes
         directory = os.environ.get(ENV_MEASURED_DIR)

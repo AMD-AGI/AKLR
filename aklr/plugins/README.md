@@ -46,7 +46,7 @@ aklr/plugins/
 aiter routes some of its public functions through its kernel plugin interface (`aiter.plugin`, RFC ROCm/aiter#7240): before running its own kernel, aiter asks each enabled provider whether it serves the call. `aklr/plugins/aiter/provider` is AKLR's provider, declared by the `aiter.plugins` entry point. It replaces no function: aiter keeps the call, and the provider answers from AKLR's dispatch table without running anything.
 
 - sglang and vLLM call aiter's functions and nothing under `aklr/plugins/aiter`: aiter reaches AKLR through this provider, and runs its own kernel for a call the provider declines. A route replaces a framework segment that calls aiter only where its op fuses the framework's own work into the same launch (Muse Spark's pre-expert RMSNorm into its experts).
-- Enabling: with `AKLR_AITER_PLUGIN=1` the sglang and vLLM plugins call `aklr.plugins.aiter.provider.enable()` at start-up, which puts AKLR first among the providers aiter asks and keeps the others; another host calls it itself. aiter's `AITER_PLUGINS=0` turns all routing off. An aiter without the interface leaves its ops to aiter.
+- Enabling: with `AKLR_AITER_PLUGIN=1` the sglang and vLLM plugins call `aklr.plugins.aiter.provider.enable()` at start-up, which puts AKLR first among the providers aiter asks and keeps the others; another host calls it itself. With `AKLR_AITER_PLUGIN=capture` the sglang plugin instead keeps AKLR out of aiter's enabled providers (`aklr.plugins.aiter.provider.disable()`) and enables it only around each `DecodeCudaGraphRunner.capture_one_shape` (the decode graph's warm-ups and capture; `aklr/plugins/sglang/aiter_capture.py`), taking it out again afterwards even if the capture raises: an eager call of an aiter-routed op then takes aiter's own path without asking any provider, about 12-15 µs of Python less a call, while the decode graphs keep AKLR's kernels. The vLLM plugin has no such mode and ends the process on it. aiter's `AITER_PLUGINS=0` turns all routing off. An aiter without the interface leaves its ops to aiter.
 - Selecting: one selector per aiter op, registered with `@selector("<aiter op>", version=...)` at the version of aiter's contract. It unpacks the call by aiter's parameter names, declines what the AKLR contract does not take, and asks the op's api `serving(...)`: the kernel `dispatch` would run, or the `FallbackReason`, counted and traced as a fallback. Its `run` takes aiter's parameters exactly, since aiter checks them before the call, and returns what aiter's op returns.
 - Not falling back: once `run` starts, aiter does not fall back, so `run` asks the same table `select` asked and raises if it fell back. Inside a CUDA graph capture, a Point never run outside one is declined, so aiter's kernel is captured.
 - Validation: AKLR's baselines call aiter's functions, routed ones included, so validate runs with no provider enabled (it never calls `enable()`).
@@ -75,14 +75,7 @@ In addition, a route is hooked only on the SGLang releases it declares, and insi
 A monokernel runs a model's whole decode step as a few launches per decoder layer, through SGLang's `--enable-amd-monokernel` instead of routes. Each model has one package under `sglang/monokernels/`:
 
 - `glm53/`: GLM-5.3 FP8, one AKLR layer op a decoder layer;
-- `muse_spark_layer/`: Muse Spark's MXFP4 layer at TP8 on SGLang 1.0.0, one AKLR layer op a covered decoder layer;
 - `deepseek_v41/`: DeepSeek-V4.1-Flash on gfx950, TP2 / TP4, a decode or DSpark verify step of up to 48 rows and the DSpark draft's stages. Its kernels are sgl-amd-mono's, vendored (below).
-
-Muse Spark (`muse_spark_layer/`), on SGLang 1.0.0 (`lmsysorg/sglang:v1.0.0-rocm10-mi35x`):
-
-- Runs: DFlash's verify steps (8 draft tokens a request) of one or two requests, TP8 with EP8, the aiter backend, an E4M3 cache of 16 keys a page. Each layer with MXFP4 experts that has a layer after it is one launch; the first and last layers (bf16 experts), prefill, the draft model and every other step run SGLang's code.
-- The kernel has no measurement yet, so AKLR serves it only with `AKLR_MIN_SPEEDUP=0`; without it start-up stops and says so.
-- Each rank keeps its TP rows of every expert, about 0.85 GB a covered layer (51 GB a rank over the 60), taken at the first verify step from the memory outside `--mem-fraction-static`.
 
 Rules:
 

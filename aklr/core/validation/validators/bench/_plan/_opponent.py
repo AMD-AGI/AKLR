@@ -38,8 +38,8 @@ class Opponent(ABC):
     @abstractmethod
     def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None: ...
 
-    def admits(self, comparison: Comparison | None) -> bool:
-        return comparison is not None and comparison.speedup >= Threshold.ENTRY.bar
+    def admits(self, comparison: Comparison | None, admission: Threshold) -> bool:
+        return comparison is not None and comparison.speedup >= admission.bar
 
     @abstractmethod
     def baseline_speedup(self, comparison: Comparison | None) -> float | None: ...
@@ -116,7 +116,7 @@ class Unopposed(Opponent):
     def bind(self, bench: OpBench, inputs: dict[str, Any], key: WorkloadKey) -> Callable[[], Any] | None:
         return None
 
-    def admits(self, comparison: Comparison | None) -> bool:
+    def admits(self, comparison: Comparison | None, admission: Threshold) -> bool:
         return True
 
     def baseline_speedup(self, comparison: Comparison | None) -> float | None:

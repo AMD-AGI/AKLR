@@ -46,7 +46,7 @@ python -m aklr validate <schema>
   states (ids that may come in any order) is the op's own `check`
   ([Reference and baseline](#reference-and-baseline)).
 - **Fast**: a workload's `speedup` is a lower bound of the baseline's time over the kernel's, both in a
-  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the entry
+  CUDA graph (`harness/skills/read-validation/references/ruler.md`). A file needs one workload at the hard entry
   threshold (`DEFAULT_MIN_SPEEDUP`, 1.05 by default) or more; dispatch serves only the workloads at
   `AKLR_MIN_SPEEDUP` (1.05 by default) or more.
 
@@ -193,8 +193,7 @@ read through the op's `contract.py`); a schema file's `inputs` and `outputs` ite
   required input such as a KV cache) lets the kernel write it in place; it is not required to, and the input shares
   no byte with another input. The outputs and the mutable inputs are the op's mutable tensors
   (`OpContract.mutable_tensors`): each is checked against the reference after a call, under its `error_bounds`;
-  every other input must be left unchanged. `shared` (only when `true`, on an input of a `ranks` contract) says every
-  rank of the group passes the same values.
+  every other input must be left unchanged.
 - `storage_shape` is the shape of the bytes the kernel receives: const axes are ints, var axes stay names or
   expressions such as `ceil_div(m, 256) * 256`. A 4-bit dtype packs two values into one stored element along the
   last dimension. For integers, call `storage_shape_of(tensor, point)` on the op's contract; from the json alone,
@@ -513,10 +512,11 @@ Read only by `RuntimeEnv()` in `aklr/core/platform/env.py`.
 |---|---|---|
 | `AKLR_DISABLE` | `1`, `0`, unset, `<contract_id>,...` | emergency stop: every contract, or the listed ones, falls back |
 | `AKLR_MIN_SPEEDUP` | a finite number | the least measured `speedup` over the baseline that a workload needs to be served, default `1.05`; `0` or less also serves unmeasured workloads, never a `failed` one |
+| `AKLR_SOFT_MIN_SPEEDUP` | a finite number, at most `1.05` | validation only: the least speedup over its opponent at which a kernel file the base already holds stays admitted (Soft Entry), default `1.03`; dispatch does not read it |
 | `AKLR_KERNEL_CACHE_DIR` | a path | where kernels are materialized; default `${XDG_CACHE_HOME:-$HOME/.cache}/aklr/kernels` |
 | `AKLR_EXPORT` | `1`, `0`, unset | record calls; any other value is an error |
 | `AKLR_EXPORT_DIR` | a path | the export directory, default `./aklr_export`; setting it alone records nothing |
 | `AKLR_MEASURED_DIR` | a path | a directory laid out like the checkout whose schemas replace the committed ones they name |
 | `AKLR_SGLANG_PLUGIN` | `1`, `0`, unset | `1`: the sglang plugin hooks sglang's layers to its ops and registers its monokernel specs (`aklr/plugins/README.md`); any other value is an error |
-| `AKLR_AITER_PLUGIN` | `1`, `0`, unset | `1`: the sglang and vLLM plugins enable AKLR as a provider of aiter's kernel plugin interface (`aklr/plugins/README.md`), whatever `AKLR_SGLANG_PLUGIN` and `AKLR_VLLM_PLUGIN` say; any other value is an error |
+| `AKLR_AITER_PLUGIN` | `1`, `capture`, `0`, unset | `1`: the sglang and vLLM plugins enable AKLR as a provider of aiter's kernel plugin interface (`aklr/plugins/README.md`), whatever `AKLR_SGLANG_PLUGIN` and `AKLR_VLLM_PLUGIN` say; `capture` (sglang only; the vLLM plugin ends the process): AKLR stays out of aiter's enabled providers except while sglang captures a decode CUDA graph, its warm-ups included, so eager forwards (prefill) skip aiter's per-call routing and the decode graphs still run AKLR's kernels; any other value is an error |
 | `AKLR_TRACE` | `plugin`, `op`, `all`, `0`, unset | log, as warnings, each distinct hooked call once per process: `plugin` the vLLM and sglang routes (`[aklr plugin]` lines, logger `aklr.trace.plugin`), `op` every op api dispatch, including the ones aiter makes (`[aklr op]` lines, logger `aklr.trace.op`: the Point, and the kernel serving it or the fallback reason), `all` both; CUDA graph replays run no Python and log nothing; any other value is an error |

@@ -14,6 +14,15 @@ Your kernel PR or plugin PR must meet these criteria:
 - CI measures each workload and writes its speedup over the baseline into the kernel file.
 - A kernel file can be merged when at least one of its workloads is correct and 5% or more faster. Otherwise
   validation fails with `no_qualifying_workload`.
+- A kernel file already on the base branch stays when at least one workload the base already holds, with
+  the same kernel, axes and scalars, is correct and 3% or more faster (Soft Entry, 1.03 by default; `AKLR_SOFT_MIN_SPEEDUP`). A workload new
+  to the file still needs 5%. A speedup measured near 5% moves across it from run to run, and this keeps
+  such a kernel from failing the CI of PRs that do not touch it.
+  When validation has no base to compare with (no `--base`, as a run of everything on main), a workload
+  the file itself stores as correct at Soft Entry or more counts as held. The report lists the
+  files that passed this way under `Admitted at Soft Entry only`. Run time goes by the speedup stored in
+  the file, as the next two items say: main writes a measurement back when it differs from the stored one
+  by more than 2%, and a workload stored under `AKLR_MIN_SPEEDUP` is not served on its own.
 - At run time, an exact workload key is served only when it reaches `AKLR_MIN_SPEEDUP` (1.05 by default).
 - Workloads differing only in `any_size` axes share a key. The schema serves that key when at least one
   workload reaches the bar and none records failed accuracy. This covers all values of those axes within
