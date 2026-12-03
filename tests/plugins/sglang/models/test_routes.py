@@ -23,6 +23,7 @@ QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_n
 SPARSE_PREPARE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_prepare"]
 DCP_PARTIAL = ROUTES["sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial"]
 GLOBAL_TOPK = ROUTES["sglang.kernels.ops.attention.dsa.dcp_topk_hip.dcp_global_slots_hip"]
+POOL_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -115,11 +116,18 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
         get_attn_tp_context=lambda: SimpleNamespace(fetch_qkv_latent=lambda: latent),
         fused_qk_rmsnorm_bf16=lambda q, q_weight, q_eps, k, k_weight, k_eps: (q + 1, k + 2),
         a16w16_linear=lambda x, weight: (x.float() @ weight.float().T).to(torch.bfloat16),
+        get_kv_layers=lambda: SimpleNamespace(
+            layer=lambda layer_id: SimpleNamespace(
+                store_mla=lambda *args: calls.setdefault("store_mla", args)
+            )
+        ),
     )
     stand_ins = {
         "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm": module,
         "sglang.srt.model_executor.runner": SimpleNamespace(get_is_capture_mode=lambda: capturing),
-        "sglang.srt.runtime_context": SimpleNamespace(get_parallel=lambda: SimpleNamespace(attn_dcp_rank=3)),
+        "sglang.srt.runtime_context": SimpleNamespace(
+            get_parallel=lambda: SimpleNamespace(attn_dcp_rank=3, attn_dcp_size=8)
+        ),
         "sglang.srt.layers.attention.dsa": SimpleNamespace(
             dsa_backend_hip=SimpleNamespace(_gfx950_decode_enabled=lambda: True)
         ),
@@ -174,11 +182,12 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
         _skip_rope_for_dsa_tilelang_fused=lambda: False,
         _run_or_reuse_indexer=recorded("indexer", topk),
         _split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 16:].unsqueeze(1)),
-        attn_mqa_for_dcp_decode=SimpleNamespace(v_head_dim=128, scaling=0.0625),
+        attn_mqa_for_dcp_decode=SimpleNamespace(v_head_dim=128, scaling=0.0625, layer_id=7),
+        indexer=SimpleNamespace(),
     )
     state.update(changes)
     layer = SimpleNamespace(**state)
-    batch = SimpleNamespace(forward_mode=object())
+    batch = SimpleNamespace(forward_mode=object(), out_cache_loc=torch.arange(tokens))
     own = (
         torch.zeros(tokens, heads, 64, dtype=torch.bfloat16),
         "k_pe",
@@ -409,3 +418,63 @@ def test_inputs_made_from_another_top_k_are_not_the_decodes(monkeypatch):
     other = decode[1].clone()
     decoded((q_pe, k_pe, absorbed), (decode[0], other, decode[2]))
     assert calls["dsa_dcp_decode_absorb_prep"]["slots"] is other
+
+
+def fp8_ds_mla_pool(monkeypatch):
+    """An fp8_ds_mla KV pool of sglang 0.5.24 with power-of-two scales on DCP rank 3 of 8, a write of five tokens'
+    key parts (columns of wider projections, as sglang's) and what the store op was asked."""
+    asked = []
+    monkeypatch.setitem(
+        sys.modules,
+        "sglang.srt.runtime_context",
+        SimpleNamespace(get_parallel=lambda: SimpleNamespace(attn_dcp_rank=3, attn_dcp_size=8)),
+    )
+    monkeypatch.setattr(dsa_backend, "dsa_kv_store_fp8", lambda **operands: asked.append(operands))
+    pool = SimpleNamespace(
+        dsa_kv_cache_store_fp8=True,
+        kv_scale_ue8m0=True,
+        write_loc_is_dcp_resolved=False,
+        dcp_replicated=False,
+    )
+    latent = torch.zeros(5, 576, dtype=torch.bfloat16)
+    write = (torch.zeros(16, 656, dtype=torch.uint8), torch.arange(5), latent[:, :512], latent[:, 512:])
+    return pool, write, asked
+
+
+def test_a_kv_write_resolved_is_not_made_and_once_another_launch_makes_it_the_pool_skips_it(monkeypatch):
+    """kv_store_operands runs the store with the pool's route resolving: the store op's operands come back and
+    nothing is written. Once kv_store_done reports the write made, the pool's next call of that write is
+    skipped; the one after, and any other write, are the op's."""
+    pool, write, asked = fp8_ds_mla_pool(monkeypatch)
+    resolved = dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write))
+    operands = resolved[0]
+    assert (
+        not asked and operands["loc"] is write[1] and (operands["cp_world_size"], operands["rank"]) == (8, 3)
+    )
+    assert operands["k_nope"].shape == (5, 1, 512) and operands["storage"] == "strided_rows"
+    dsa_backend.kv_store_done(resolved)
+    assert POOL_WRITE(pool, *write) is None and not asked
+    POOL_WRITE(pool, *write)
+    assert len(asked) == 1
+    dsa_backend.kv_store_done(resolved)
+    POOL_WRITE(pool, write[0], write[1], write[2].clone(), write[3])
+    assert len(asked) == 2
+
+
+def test_a_write_that_is_not_the_pool_routes_resolves_to_nothing(monkeypatch):
+    pool, write, asked = fp8_ds_mla_pool(monkeypatch)
+    pool.kv_scale_ue8m0 = False
+    assert dsa_backend.kv_store_operands(lambda: POOL_WRITE(pool, *write)) is None
+    assert not asked
+
+
+def test_a_sparse_layers_prepare_resolves_its_kv_write_while_the_indexer_runs_and_makes_none(monkeypatch):
+    """The prepare runs the layer's store_mla of its key with the pool's route resolving: sglang's store is called
+    with the backend's layer, the batch's slots and the key's parts, and the indexer runs after it."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    calls.clear()
+    q_pe, k_pe, absorbed, k_nope, *_ = prepared(layer, batch, prepare)
+    stored = calls["store_mla"]
+    assert stored[0] is layer.attn_mqa_for_dcp_decode and stored[1] is batch.out_cache_loc
+    assert stored[2] is k_nope and stored[3] is k_pe and "indexer" in calls

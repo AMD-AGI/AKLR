@@ -9,7 +9,12 @@ import sys
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
-from aklr.plugins.sglang.layers.dsa_backend.api import absorb_seen, leave_absorb, offer_absorb
+from aklr.plugins.sglang.layers.dsa_backend.api import (
+    absorb_seen,
+    kv_store_operands,
+    leave_absorb,
+    offer_absorb,
+)
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
@@ -592,9 +597,20 @@ def _forward_absorb_rocm_prepare(
     q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
     # the queries before absorption, for the global top-k's route to absorb and quantize in its launch
     offer_absorb(layer, q_nope, q_pe, self.w_kc_qrep)
+    # The layer's KV write, which the attention backend makes of this key once it is reached: resolved here, for
+    # the indexer's prologue route to take into its tail's launch (it then tells the pool's route the write is
+    # made); not taken, it is the backend's as ever.
+    self.indexer._aklr_kv_write = kv_store_operands(
+        lambda: (
+            module.get_kv_layers()
+            .layer(layer.layer_id)
+            .store_mla(layer, forward_batch.out_cache_loc, k_nope, k_pe)
+        )
+    )
     topk_indices = self._run_or_reuse_indexer(
         hidden_states, q_lora, positions, forward_batch, prev_topk_indices
     )
+    self.indexer._aklr_kv_write = None
     offer_absorb(layer)
     q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
     leave_absorb(layer, mode, q_nope_out, q_nope, self.w_kc_qrep)

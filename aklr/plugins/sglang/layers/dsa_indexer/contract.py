@@ -16,6 +16,7 @@ from aklr.core.contract.semantics import (
     LogUniformDistribution,
     Preshuffle,
     SqnrBound,
+    StridedRows,
     ToleranceBound,
 )
 from aklr.core.contract.spec import (
@@ -33,6 +34,7 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.layers.dsa_indexer.baseline import (
     DsaIndexerKeyPrepareBaseline,
     DsaIndexerNopeTailBaseline,
+    DsaIndexerNopeTailKvStoreBaseline,
     DsaIndexerPrepareBaseline,
     DsaIndexerPrepareFp8Baseline,
 )
@@ -43,6 +45,7 @@ from aklr.plugins.sglang.layers.dsa_indexer.reference import (
     ROPE_DIM,
     SCALE_FLOOR,
     DsaIndexerKeyPrepareReference,
+    DsaIndexerNopeTailKvStoreReference,
     DsaIndexerNopeTailReference,
     DsaIndexerPrepareFp8Reference,
     DsaIndexerPrepareReference,
@@ -52,6 +55,7 @@ __all__ = [
     "CONTRACTS",
     "DSA_INDEXER_KEY_PREPARE",
     "DSA_INDEXER_NOPE_TAIL",
+    "DSA_INDEXER_NOPE_TAIL_KV_STORE",
     "DSA_INDEXER_PREPARE",
     "DSA_INDEXER_PREPARE_FP8",
 ]
@@ -478,4 +482,86 @@ DSA_INDEXER_NOPE_TAIL = OpContract(
     baseline=DsaIndexerNopeTailBaseline(),
 )
 
-CONTRACTS = (DSA_INDEXER_PREPARE, DSA_INDEXER_KEY_PREPARE, DSA_INDEXER_PREPARE_FP8, DSA_INDEXER_NOPE_TAIL)
+_KV_ROW_BYTES = 512 + 4 * 4 + 2 * ROPE_DIM
+
+
+def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="storage", expected_value=value),)
+
+
+# Not dsa_indexer_nope_tail@1.0 with more operands: its baseline is sglang's five launches
+DSA_INDEXER_NOPE_TAIL_KV_STORE = OpContract(
+    contract_id="dsa_indexer_nope_tail_kv_store@1.0",
+    description=(
+        "dsa_indexer_nope_tail with its layer's MLA KV-cache write in the same call (dsa_backend's "
+        "dsa_kv_store_fp8: sglang 0.5.24 runs that write's two launches when the layer's attention backend is "
+        "reached, after the indexer): each token's fp8_ds_mla row, its k_nope per 128 values as fp8 at the scale "
+        "2^ceil(log2(max(amax / 448, 1e-4))), those four scales in float32, then its k_rope in bf16, is stored at "
+        "row s // cp_world_size of kv_buffer for this rank's tokens (widened slot s, s % cp_world_size == rank), "
+        "the slots out_cache_loc's, slot 0 (sglang's graph padding) not written. Everything else as "
+        "dsa_indexer_nope_tail's."
+    ),
+    op_type="dsa_indexer",
+    axes={
+        **DSA_INDEXER_NOPE_TAIL.axes,
+        "n_slots": axis("Rows of this rank's KV buffer.", 1, 2**26, is_var=True, any_size=True),
+    },
+    attrs=DSA_INDEXER_NOPE_TAIL.attrs,
+    # every slot the index-K cache takes has a KV row
+    constraints=(*DSA_INDEXER_NOPE_TAIL.constraints, f"{PAGE_SIZE} * n_pages <= cp_world_size * n_slots"),
+    inputs={
+        **{
+            name: spec
+            for name, spec in DSA_INDEXER_NOPE_TAIL.inputs.items()
+            if name not in ("rank", "k_norm_eps")
+        },
+        "k_nope": TensorSpec(
+            description="Each token's compressed key, 512 values (rows any distance apart; the 1 a heads dimension).",
+            shape=("n_tokens", 1, 512),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "k_rope": TensorSpec(
+            description=f"Each token's RoPE key, {ROPE_DIM} values (rows any distance apart).",
+            shape=("n_tokens", 1, ROPE_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "kv_buffer": TensorSpec(
+            description=(
+                f"This rank's KV rows of the layer, {_KV_ROW_BYTES} bytes each: 512 fp8 values, four float32 "
+                f"scales, {ROPE_DIM} bf16 values. The tokens' rows are stored into it."
+            ),
+            shape=("n_slots", _KV_ROW_BYTES),
+            dtype=DTypeSpec(any_of=(DType.UINT8,)),
+            distribution=_FINITE,
+            mutable=True,
+            # a value at a rounding tie may land on the next fp8 code of the reference's
+            error_bounds=ToleranceBound(absolute_tolerance=1, relative_tolerance=0),
+        ),
+        "rank": DSA_INDEXER_NOPE_TAIL.inputs["rank"],
+        "k_norm_eps": DSA_INDEXER_NOPE_TAIL.inputs["k_norm_eps"],
+    },
+    outputs=DSA_INDEXER_NOPE_TAIL.outputs,
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_storage_facts("row_major")),
+            # sglang's: k_rope a column slice of the kv_a projection's output
+            "strided_rows": LayoutVariant(
+                layouts={"k_nope": StridedRows(), "k_rope": StridedRows()},
+                detect_facts=_storage_facts("strided_rows"),
+            ),
+        }
+    ),
+    compare=CompareSpec(determinism="bitwise"),
+    reference=DsaIndexerNopeTailKvStoreReference(),
+    baseline=DsaIndexerNopeTailKvStoreBaseline(),
+)
+
+CONTRACTS = (
+    DSA_INDEXER_PREPARE,
+    DSA_INDEXER_KEY_PREPARE,
+    DSA_INDEXER_PREPARE_FP8,
+    DSA_INDEXER_NOPE_TAIL,
+    DSA_INDEXER_NOPE_TAIL_KV_STORE,
+)

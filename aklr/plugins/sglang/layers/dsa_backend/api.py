@@ -27,6 +27,8 @@ __all__ = [
     "dsa_sparse_mla_decode",
     "dsa_sparse_mla_prefill",
     "dsa_topk_transform",
+    "kv_store_done",
+    "kv_store_operands",
     "leave_absorb",
     "offer_absorb",
 ]
@@ -435,17 +437,18 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         and dst_buffer.is_contiguous()
         and dst_buffer.shape[-1] == KV_ROW_BYTES
     ):
-        return FallbackReason.OUT_OF_CONTRACT
+        # a write being resolved is not made: sglang's own is left to its own call
+        return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     n_tokens = loc.shape[0]
     k_nope, k_rope = (_token_rows(t, n_tokens) for t in (cache_k_nope, cache_k_rope))
     if k_nope is None or k_rope is None:
-        return FallbackReason.OUT_OF_CONTRACT
+        return None if _KV_RESOLVING is not None else FallbackReason.OUT_OF_CONTRACT
     # as _scatter_mla_rows picks its kernel's owner rule
     if self.write_loc_is_dcp_resolved or self.dcp_replicated:
         world, rank = 1, 0
     else:
         world, rank = get_parallel().attn_dcp_size, get_parallel().attn_dcp_rank
-    out = dsa_kv_store_fp8(
+    operands = dict(
         k_nope=k_nope,
         k_rope=k_rope,
         loc=loc,
@@ -454,8 +457,45 @@ def _write_mla_kv_buffer(self, dst_buffer, loc, cache_k_nope, cache_k_rope):
         storage="row_major" if k_nope.is_contiguous() and k_rope.is_contiguous() else "strided_rows",
         rank=rank,
     )
+    if _KV_RESOLVING is not None:
+        _KV_RESOLVING.append((operands, self, dst_buffer, cache_k_nope))
+        return None
+    made, self._aklr_kv_stored = getattr(self, "_aklr_kv_stored", None), None
+    if (
+        made is not None
+        and made[0].data_ptr() == dst_buffer.data_ptr()
+        and made[1].data_ptr() == cache_k_nope.data_ptr()
+        and made[1].numel() == cache_k_nope.numel()
+    ):
+        # this write went with an earlier launch (kv_store_done)
+        return None
+    out = dsa_kv_store_fp8(**operands)
     # _write_mla_kv_buffer returns nothing
     return out if isinstance(out, FallbackReason) else None
+
+
+# What the route above is resolving sglang's store_mla calls into instead of making them (kv_store_operands).
+_KV_RESOLVING: list | None = None
+
+
+def kv_store_operands(store):
+    """dsa_kv_store_fp8's operands for the write ``store()`` makes (a call of sglang's store_mla on an fp8_ds_mla
+    pool), with the pool, its buffer and the key that identify the write to kv_store_done; None when the write
+    is not this route's. Nothing is stored: ``store`` runs with the route resolving instead of writing."""
+    global _KV_RESOLVING
+    _KV_RESOLVING = resolved = []
+    try:
+        store()
+    finally:
+        _KV_RESOLVING = None
+    return resolved[0] if len(resolved) == 1 else None
+
+
+def kv_store_done(write) -> None:
+    """Note on its pool that ``write`` (kv_store_operands' result) was made by another launch: the route skips
+    sglang's next call of that same write."""
+    _, pool, dst_buffer, cache_k_nope = write
+    pool._aklr_kv_stored = (dst_buffer, cache_k_nope)
 
 
 def _token_rows(t, n_tokens):

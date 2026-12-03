@@ -278,6 +278,27 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"cp_world_size": 8},
         layout_variant_name="row_major",
     ),
+    # the same with the layer's MLA KV write in its launch: k_nope and k_rope columns of the latent projection, a
+    # KV buffer of 64 rows for this rank
+    PointSpec(
+        contract_id="dsa_indexer_nope_tail_kv_store@1.0",
+        axes={"n_tokens": 5, "n_heads": 32, "n_pages": 2, "n_slots": 64},
+        dtypes={
+            "key_gate": "bfloat16",
+            "query": "bfloat16",
+            "k_norm_weight": "float32",
+            "k_norm_bias": "float32",
+            "out_cache_loc": "int64",
+            "index_k_cache": "float8_e4m3fn",
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "kv_buffer": "uint8",
+            "q_fp8": "float8_e4m3fn",
+            "head_weights": "float32",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
+    ),
     # the sparse MLA decode's inputs under DCP 8 at the kernel's top-k, a head group: q the column halves of
     # [nope | rope] heads, a head a row
     PointSpec(
