@@ -457,6 +457,8 @@ QWEN2_MOE_MXFP4_ROUTER_EXPERTS = OpContract(
             128,
             default=0,
             param_name="intermediate_pad",
+            # the schemas committed before it keep their text and their kernels' parameters
+            optional=True,
         ),
     },
     constraints=(
