@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import math
 import operator
@@ -87,7 +88,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
 
     def __init__(self, schema_file: str, schema_path: str, directory: str, first: str, count: str) -> None:
         super().__init__(schema_file, schema_path, directory, first, count)
-        self._calls: list[tuple[list[Any], list[tuple[str, Path]]]] = []
+        self._calls: list[list[Any]] = []
         self._dump = Path(self.environment("", self._directory)["FLYDSL_DUMP_DIR"])
 
     @staticmethod
@@ -108,26 +109,38 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         wrapped = JitFunction._compile_or_execute
         dump = self._dump
 
-        def recording(function: Any, args: Any, kwargs: Any, **options: Any) -> Any:
-            if ir.Context.current is not None:
-                return wrapped(function, args, kwargs, **options)
-            own_args = function._split_self(args)[1]
+        def runtime_of(function: Any, own_args: Any, kwargs: Any) -> list[Any]:
             bound = function._sig.bind(*own_args, **kwargs)
             bound.apply_defaults()
-            runtime = [
+            return [
                 value
                 for name, value in bound.arguments.items()
                 if not Constexpr.is_constexpr_annotation(function._sig.parameters[name].annotation)
             ]
+
+        def recording(function: Any, args: Any, kwargs: Any, **options: Any) -> Any:
+            if ir.Context.current is not None:
+                return wrapped(function, args, kwargs, **options)
+            recorded: list[Any] = [runtime_of(function, function._split_self(args)[1], kwargs), []]
             function._mem_cache.clear()
             shutil.rmtree(dump, ignore_errors=True)
             try:
                 compiled = wrapped(function, args, kwargs, **options)
-                if compiled is None and options.get("return_compiled"):
-                    return lambda *args, **kwargs: None
-                return compiled
+                if not options.get("return_compiled"):
+                    return compiled
+                served: list[bool] = []
+
+                def call(*call_args: Any, **call_kwargs: Any) -> Any:
+                    runtime = runtime_of(function, call_args, call_kwargs)
+                    if served:
+                        self._calls.append([runtime, recorded[1]])
+                    else:
+                        recorded[0] = runtime
+                    served.append(True)
+                    return None if compiled is None else compiled(*call_args, **call_kwargs)
+
+                return call
             finally:
-                modules = []
                 for module_directory in sorted(dump.glob("*")):
                     stage_zero = sorted(module_directory.glob("00_*.mlir"))
                     isa_files = sorted(module_directory.glob("*_final_isa.s"))
@@ -136,8 +149,8 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                         name = f"{module_directory.name}-{hashlib.sha256(isa).hexdigest()[:12]}.s"
                         self._where.mkdir(parents=True, exist_ok=True)
                         (self._where / name).write_bytes(isa)
-                        modules.append((stage_zero[0].read_text(encoding="utf-8"), self._where / name))
-                self._calls.append((runtime, modules))
+                        recorded[1].append((stage_zero[0].read_text(encoding="utf-8"), self._where / name))
+                self._calls.append(recorded)
 
         JitFunction._compile_or_execute = recording
 
@@ -196,13 +209,15 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             offset, width, kind = explicit.pop(0)
             if kind_text.startswith(("!fly.ptr", "!fly.memref")):
                 tensor = getattr(value, "torch_tensor", value)
-                address = getattr(getattr(value, "pointer", None), "value", None)
-                if kind != "global_buffer" or not (hasattr(tensor, "data_ptr") or isinstance(address, int)):
+                pointer = getattr(value, "pointer", None)
+                if kind != "global_buffer" or not (
+                    hasattr(tensor, "data_ptr") or isinstance(pointer, ctypes.c_void_p)
+                ):
                     raise ValueError(f"{name}: a {kind} kernel argument for {type(value).__name__}")
                 if hasattr(tensor, "data_ptr"):
                     launch.tensor(offset, tensor)
-                elif not launch.address(offset, address):
-                    raise ValueError(f"{name}: the pointer {address:#x} is in no tensor")
+                elif pointer.value and not launch.address(offset, pointer.value):
+                    raise ValueError(f"{name}: the pointer {pointer.value:#x} is in no tensor")
                 layout = re.search(r"global,\s*(\([^)]*\)|[^:,>]+)\s*:\s*(\([^)]*\)|[^,>]+)", kind_text)
                 if layout is not None:
                     shape_text, stride_text = (
