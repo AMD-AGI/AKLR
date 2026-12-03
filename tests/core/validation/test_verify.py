@@ -858,7 +858,7 @@ _COMPILED_ONCE_FLYDSL = _RAW_POINTER_FLYDSL.replace(
 )
 
 
-def test_a_flydsl_launcher_compiled_on_examples_is_extracted_at_the_call_it_serves(tmp_path):
+def test_a_flydsl_launcher_compiled_on_examples_is_extracted_at_its_compile_and_at_its_call(tmp_path):
     pytest.importorskip("flydsl")
     assert "compiled(_pointer(out)" in _COMPILED_ONCE_FLYDSL
     schema = OpCase.of("gemm@1.0").schema(_COMPILED_ONCE_FLYDSL)
@@ -866,10 +866,14 @@ def test_a_flydsl_launcher_compiled_on_examples_is_extracted_at_the_call_it_serv
     (tmp_path / schema_path).parent.mkdir(parents=True)
     (tmp_path / schema_path).write_text(schema.schema_text())
 
-    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+    at_compile, at_call = Extraction.of_schema(
+        tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None
+    )
 
-    assert extraction.failure == ""
-    assert extraction.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+    # flyc.compile launches on live pointers: the examples, then the call's own tensors.
+    assert (at_compile.failure, at_call.failure) == ("", "")
+    assert [a["name"] for a in at_compile.launch["arrays"]] == ["workspace0", "workspace8"]
+    assert at_call.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
 
 
 # A null raw pointer, as a launcher passes for an absent optional tensor.
@@ -892,3 +896,52 @@ def test_a_null_raw_pointer_is_passed_as_zero_bytes_and_no_array(tmp_path):
     assert extraction.failure == ""
     assert extraction.launch["params"][:3] == [{"ptr": "out"}, {"int": 0}, {"int": 0}]
     assert [array["name"] for array in extraction.launch["arrays"]] == ["out"]
+
+
+# A raw pointer to a scratch tensor the call frees before it returns.
+_FREED_SCRATCH_FLYDSL = _RAW_POINTER_FLYDSL.replace(
+    """def run(*, a, out, **_):
+    launch(_pointer(out), _pointer(a), fx.Stream(torch.cuda.current_stream(a.device)))""",
+    """def run(*, a, out, **_):
+    scratch = torch.empty(4096, dtype=torch.bfloat16, device=a.device)
+    launch(_pointer(out), _pointer(scratch), fx.Stream(torch.cuda.current_stream(a.device)))
+    del scratch""",
+)
+
+
+def test_a_raw_pointer_is_resolved_to_the_tensor_it_points_at_when_launched(tmp_path):
+    pytest.importorskip("flydsl")
+    assert "del scratch" in _FREED_SCRATCH_FLYDSL
+    schema = OpCase.of("gemm@1.0").schema(_FREED_SCRATCH_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    (scratch,) = (array for array in extraction.launch["arrays"] if array["name"] != "out")
+    assert (scratch["dtype"], scratch["shape"]) == ("bf16", [4096])
+
+
+# Compiled on null pointers alone, which FlyDSL treats as placeholders, and never called.
+_COMPILED_ON_PLACEHOLDERS_FLYDSL = _RAW_POINTER_FLYDSL.replace(
+    """def run(*, a, out, **_):
+    launch(_pointer(out), _pointer(a), fx.Stream(torch.cuda.current_stream(a.device)))""",
+    """def run(*, a, out, **_):
+    null = from_c_void_p(fx.BFloat16, 0, assumed_align=16)
+    flyc.compile(launch, null, null, fx.Stream(torch.cuda.current_stream(a.device)))""",
+)
+
+
+def test_a_flydsl_launcher_compiled_on_placeholders_and_never_called_launches_nothing(tmp_path):
+    pytest.importorskip("flydsl")
+    assert "flyc.compile(launch, null, null" in _COMPILED_ON_PLACEHOLDERS_FLYDSL
+    schema = OpCase.of("gemm@1.0").schema(_COMPILED_ON_PLACEHOLDERS_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == "extract: the call launched no FlyDSL kernel"

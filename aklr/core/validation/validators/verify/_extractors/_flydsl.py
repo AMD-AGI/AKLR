@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ctypes
+import gc
 import hashlib
 import math
 import operator
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from aklr.core.validation.validators.verify._extractors._extractor import IsaExtractor
-from aklr.core.validation.validators.verify._extractors._launch import KernelLaunch
+from aklr.core.validation.validators.verify._extractors._launch import KernelLaunch, allocations
 
 if TYPE_CHECKING:
     from aklr.core.contract.op import OpContract
@@ -104,39 +105,72 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
 
     def _install(self, schema: OpContract) -> None:
         from flydsl._mlir import ir
+        from flydsl.compiler import jit_function
         from flydsl.compiler.jit_function import Constexpr, JitFunction
 
         wrapped = JitFunction._compile_or_execute
         dump = self._dump
 
-        def runtime_of(function: Any, own_args: Any, kwargs: Any) -> list[Any]:
+        def bound_values(function: Any, own_args: Any, kwargs: Any) -> dict[str, Any]:
             bound = function._sig.bind(*own_args, **kwargs)
             bound.apply_defaults()
-            return [
+            return dict(bound.arguments)
+
+        def launched(function: Any, own_args: Any, kwargs: Any) -> list[Any]:
+            import torch
+
+            values = bound_values(function, own_args, kwargs)
+            runtime = [
                 value
-                for name, value in bound.arguments.items()
+                for name, value in values.items()
                 if not Constexpr.is_constexpr_annotation(function._sig.parameters[name].annotation)
             ]
+            addresses = [
+                pointer.value
+                if isinstance(pointer := getattr(value, "pointer", None), ctypes.c_void_p)
+                else None
+                for value in runtime
+            ]
+            if not any(addresses):
+                return [runtime, None, allocations()]
+            live = [o for o in gc.get_objects() if isinstance(o, torch.Tensor) and o.numel()]
+            pointed = [
+                max((t for t in live if t.data_ptr() == address), key=lambda t: t.numel(), default=None)
+                if address
+                else None
+                for address in addresses
+            ]
+            return [
+                [value if tensor is None else tensor for value, tensor in zip(runtime, pointed, strict=True)],
+                None,
+                allocations(),
+            ]
+
+        def compile_launches(function: Any, own_args: Any, kwargs: Any) -> bool:
+            values = tuple(bound_values(function, own_args, kwargs).values())
+            live = any(jit_function._has_live_device_argument(value) for value in values)
+            return not any(
+                jit_function._is_compile_placeholder(value, allow_null_pointers=live) for value in values
+            )
 
         def recording(function: Any, args: Any, kwargs: Any, **options: Any) -> Any:
             if ir.Context.current is not None:
                 return wrapped(function, args, kwargs, **options)
-            recorded: list[Any] = [runtime_of(function, function._split_self(args)[1], kwargs), []]
+            own_args = function._split_self(args)[1]
+            record = launched(function, own_args, kwargs)
+            modules: list[tuple[str, Path]] = []
+            record[1] = modules
             function._mem_cache.clear()
             shutil.rmtree(dump, ignore_errors=True)
             try:
                 compiled = wrapped(function, args, kwargs, **options)
                 if not options.get("return_compiled"):
                     return compiled
-                served: list[bool] = []
 
                 def call(*call_args: Any, **call_kwargs: Any) -> Any:
-                    runtime = runtime_of(function, call_args, call_kwargs)
-                    if served:
-                        self._calls.append([runtime, recorded[1]])
-                    else:
-                        recorded[0] = runtime
-                    served.append(True)
+                    served = launched(function, call_args, call_kwargs)
+                    served[1] = modules
+                    self._calls.append(served)
                     return None if compiled is None else compiled(*call_args, **call_kwargs)
 
                 return call
@@ -149,8 +183,9 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
                         name = f"{module_directory.name}-{hashlib.sha256(isa).hexdigest()[:12]}.s"
                         self._where.mkdir(parents=True, exist_ok=True)
                         (self._where / name).write_bytes(isa)
-                        recorded[1].append((stage_zero[0].read_text(encoding="utf-8"), self._where / name))
-                self._calls.append(recorded)
+                        modules.append((stage_zero[0].read_text(encoding="utf-8"), self._where / name))
+                if not options.get("return_compiled") or compile_launches(function, own_args, kwargs):
+                    self._calls.append(record)
 
         JitFunction._compile_or_execute = recording
 
@@ -159,11 +194,11 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             self._launch_fields(
                 found["kernel"],
                 isa_path,
-                lambda found=found, isa_path=isa_path, runtime=runtime: self._launch(
-                    found, isa_path, runtime, tensors, mutable
+                lambda found=found, isa_path=isa_path, runtime=runtime, allocated=allocated: self._launch(
+                    found, isa_path, runtime, allocated, tensors, mutable
                 ),
             )
-            for runtime, modules in self._calls
+            for runtime, modules, allocated in self._calls
             for module, isa_path in modules
             for found in _LAUNCH.finditer(module)
         ]
@@ -176,6 +211,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         found: re.Match[str],
         isa_path: Path,
         runtime: list[Any],
+        allocated: list[tuple[int, int]],
         tensors: dict[str, Any],
         mutable: set[str],
     ) -> dict[str, Any]:
@@ -196,6 +232,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             tensors,
             mutable,
             self._workspaces,
+            allocated,
         )
         explicit = list(launch.explicit)
         for operand in re.split(r",\s*(?=%)", found["args"]):
