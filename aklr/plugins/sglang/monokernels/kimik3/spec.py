@@ -578,6 +578,10 @@ SPEC = MonoSpec(
             "speculative_algorithm": frozenset({"DSPARK"}),
             # the launches record no expert distribution
             "expert_distribution_recorder_mode": frozenset({None}),
+            # the launches read the router's ids as the experts' rows: no logical-to-physical map
+            "init_expert_location": frozenset({"trivial"}),
+            "enable_eplb": frozenset({False}),
+            "ep_num_redundant_experts": frozenset({0}),
         },
         env={
             # the launches route with the model's own router
