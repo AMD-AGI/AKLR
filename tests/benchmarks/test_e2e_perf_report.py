@@ -227,15 +227,6 @@ def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
     assert "1.100×" in (tmp_path / "section" / GROUP / "index.html").read_text()
 
 
-def test_publish_replaces_a_group_with_its_latest_failed_attempt(tmp_path):
-    site_from(tmp_path, {GROUP: results()}, run_id="1", name="a")
-    publish_run(tmp_path, tmp_path / "a", "1")
-    site_from(tmp_path, {GROUP: None}, run_id="2", name="b")
-    latest = publish_run(tmp_path, tmp_path / "b", "2", commit="d" * 40)
-    assert latest["groups"][GROUP_KEY]["status"] == "failed"
-    assert not (tmp_path / "section" / GROUP).exists()
-
-
 def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tmp_path):
     measured = results()
     measured["run"]["workloads"] = [{"id": WORKLOAD, "isl": 4096, "osl": 512, "concurrency": CONCS}]

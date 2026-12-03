@@ -171,8 +171,8 @@ jobs:
     if: ${{ needs.plan.outputs.count != '0' && needs.plan.outputs.attempt == github.run_attempt }}
     strategy:
       fail-fast: false
-      # One group at a time: one 8-GPU SaFE node at most, beside ci.yaml's jobs.
-      max-parallel: 1
+      # Up to four groups at a time, each on its own 8-GPU SaFE node, beside ci.yaml's jobs.
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: aklr-safe
     timeout-minutes: 1080
