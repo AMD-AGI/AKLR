@@ -184,8 +184,7 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         contract_id="dsa_sparse_mla_fp8_ds_prefill@1.0",
         axes={"n_tokens": 4, "n_heads": 4, "topk": 64, "n_slots": 512},
         dtypes={
-            "q_nope": "bfloat16",
-            "q_rope": "bfloat16",
+            "q": "bfloat16",
             "kv_cache": "uint8",
             "indices": "int32",
             "output": "bfloat16",

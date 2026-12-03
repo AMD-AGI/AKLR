@@ -37,9 +37,11 @@ def _op():
 
 
 class DsaSparseMlaFp8DsPrefillBaseline(OpBaseline):
-    def baseline(self, *, q_nope, q_rope, kv_cache, indices, sm_scale=192**-0.5, output=None, lse=None):
-        """sglang's wrapper's call: its own output and LSE, the pool's rows and the indices as they come."""
-        n_tokens, n_heads, _ = q_nope.shape
+    def baseline(self, *, q, kv_cache, indices, sm_scale=192**-0.5, output=None, lse=None):
+        """sglang's wrapper's call: q_nope and q_rope the views of q it hands the kernel, its own output and LSE,
+        the pool's rows and the indices as they come."""
+        q_nope, q_rope = q[..., :512], q[..., 512:]
+        n_tokens, n_heads, _ = q.shape
         out = torch.empty(n_tokens, n_heads, 512, dtype=torch.bfloat16, device=q_nope.device)
         token_lse = torch.empty(n_tokens, n_heads, dtype=torch.float32, device=q_nope.device)
         _op()(q_nope, q_rope, kv_cache, indices, out, token_lse, float(sm_scale), 1, _STAGES)

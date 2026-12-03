@@ -18,11 +18,11 @@ _NOPE, _GROUP, _ROPE_START = 512, 128, 528
 
 
 class DsaSparseMlaFp8DsPrefillReference(OpReference):
-    def reference(self, *, q_nope, q_rope, kv_cache, indices, sm_scale, **_):
+    def reference(self, *, q, kv_cache, indices, sm_scale, **_):
         """Each head's softmax over the scores q . key * sm_scale of the keys its token's indices name (-1
         none), weighing the keys' NoPE values, and the natural log of the sum of exp(score); 0 and -inf for a
         token that reads no key."""
-        q = torch.cat((q_nope.float(), q_rope.float()), -1)
+        q = q.float()
         pool = kv_cache.view(torch.uint8)
         slots = indices.long()
         is_read = slots >= 0

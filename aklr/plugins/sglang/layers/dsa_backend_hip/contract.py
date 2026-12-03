@@ -10,10 +10,10 @@ A model is a scenario: Kimi-K3.1-Pro at TP8 has 12 heads a rank and a top-k of 2
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
+    CausalTopkDistribution,
     DType,
     FiniteDistribution,
     Fp8DsMlaRowsDistribution,
-    IntRangeDistribution,
     SqnrBound,
     ToleranceBound,
 )
@@ -49,9 +49,10 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
         "sglang's ROCm sparse MLA prefill on Kimi-K3.1's fp8_ds_mla pool (sparse_mla_prefill_gfx950, which "
         "triton_sparse_mla_fwd runs for a prefill or extend wider than the GPU's CUs): each head of each token "
         "attends the pool rows its top-k slots name (-1: none), a key being the row's 512 NoPE values, fp8 times "
-        "their 128-group's fp32 scale, then its 64 bf16 RoPE values, with scores (q_nope, q_rope) . key * "
-        "sm_scale; output is the softmax-weighted sum of the keys' NoPE values and lse the natural log of the sum "
-        "of exp(score); a token that reads no key gets 0 and -inf."
+        "their 128-group's fp32 scale, then its 64 bf16 RoPE values, with scores q . key * sm_scale, q a "
+        "token's 512 latent-basis values then its 64 RoPE'd ones per head; output is the softmax-weighted sum "
+        "of the keys' NoPE values and lse the natural log of the sum of exp(score); a token that reads no key "
+        "gets 0 and -inf."
     ),
     op_type="dsa_backend_hip",
     axes={
@@ -61,17 +62,16 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
         "topk": axis("Entries per token of indices: the indexer's top-k.", 1, 65536),
         "n_slots": axis("Rows of this rank's KV pool.", 1, _POOL_ROWS, is_var=True, any_size=True),
     },
-    constraints=("topk <= n_slots",),
+    # a token has a slot of its own
+    constraints=("topk <= n_slots", "n_tokens <= n_slots"),
     inputs={
-        "q_nope": TensorSpec(
-            description="Each token's query per head in the latent's basis: q_nope times W_UK.",
-            shape=("n_tokens", "n_heads", 512),
-            dtype=_BF16,
-            distribution=_FINITE,
-        ),
-        "q_rope": TensorSpec(
-            description="Each token's RoPE'd query part per head.",
-            shape=("n_tokens", "n_heads", 64),
+        # sglang hands its kernel q_nope and q_rope as views of this one tensor, which it reads in place
+        "q": TensorSpec(
+            description=(
+                "Each token's query per head: 512 values in the latent's basis (q_nope times W_UK), then its 64 "
+                "RoPE'd values."
+            ),
+            shape=("n_tokens", "n_heads", 576),
             dtype=_BF16,
             distribution=_FINITE,
         ),
@@ -86,10 +86,13 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
             distribution=Fp8DsMlaRowsDistribution(),
         ),
         "indices": TensorSpec(
-            description="Each token's top-k slots in the pool; -1 names no key (a token with fewer candidates).",
+            description=(
+                "Each token's top-k slots in the pool; -1 names no key. Drawn as sglang's indexer picks them for a "
+                "new sequence: a token's positions while it has at most topk, then -1, else topk of them."
+            ),
             shape=("n_tokens", "topk"),
             dtype=DTypeSpec(any_of=(DType.INT32,)),
-            distribution=IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True),
+            distribution=CausalTopkDistribution(hi="n_slots - 1"),
         ),
         "sm_scale": ScalarSpec(
             description="Multiplies every score: Kimi-K3.1's 192**-0.5.",
@@ -110,7 +113,9 @@ DSA_SPARSE_MLA_FP8_DS_PREFILL = OpContract(
             description="Natural log of each head's sum of exp(score).",
             shape=("n_tokens", "n_heads"),
             dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
-            error_bounds=ToleranceBound(absolute_tolerance=0.25, relative_tolerance=0.0),
+            # the float32 standard of an attention's LSE (mla_decode_fwd@1.0's): q's two-term fp8 rounding per
+            # (head, 128), as aiter's FlyDSL sparse MLA does it, moves the LSE by under 1e-6 (CPU, these inputs)
+            error_bounds=ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=1e-3),
         ),
     },
     layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
