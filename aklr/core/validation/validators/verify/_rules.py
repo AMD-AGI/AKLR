@@ -213,10 +213,13 @@ class _GlobalBoundsRule(_AbortRule):
 
     def is_defect(self, run: VoltaRun) -> bool:
         access = re.search(
-            r": 4-byte (?:read|write) at 0x([0-9a-f]+) is not an element of an (?:input|output) array$",
+            r": 4-byte (read|write) at 0x([0-9a-f]+) is not an element of an (?:input|output) array$",
             run.abort,
         )
-        return access is not None and run.is_past_an_array(int(access[1], 16))
+        if access is None:
+            return False
+        address = int(access[2], 16)
+        return run.is_past_an_array(address) or (access[1] == "write" and run.runs_past_an_array(address, 4))
 
 
 ISA_RULES: Final[tuple[IsaRule, ...]] = (

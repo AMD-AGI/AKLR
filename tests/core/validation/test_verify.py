@@ -153,8 +153,9 @@ class _Extractor:
     """The FlyDSL ISA extraction, mocked: each workload yields one kernel whose ISA is beside the log
     volta prints for it, or yields none, for the reason given."""
 
-    def __init__(self, tmp_path: Path, log: str = "", failure: str = "") -> None:
+    def __init__(self, tmp_path: Path, log: str = "", failure: str = "", launch: dict | None = None) -> None:
         self.directory, self.log, self.failure = tmp_path, log, failure
+        self.launch = launch or _LAUNCH
         self.extracted: list[tuple[str, int, int, str | None]] = []
 
     def __call__(self, root, schema_path, schema, directory, first, count, device) -> list[Extraction]:
@@ -175,7 +176,7 @@ class _Extractor:
                     axes=workload.axes,
                     kernel="exchange",
                     isa_path=str(isa),
-                    launch=_LAUNCH,
+                    launch=self.launch,
                 )
             )
         return extractions
@@ -495,6 +496,36 @@ def test_a_run_that_stops_at_a_defect_rejects_its_rule_and_leaves_the_others_unc
     stopped = abort.removeprefix("wave 0 aborted at ").removeprefix("wave 1 aborted at ")
     assert finding.detail == f"VR{number} {rule} exchange: {stopped}"
     assert all(d.startswith("aborted: ") for r, d in _details(report).items() if r != rule)
+
+
+# `in` and `out` are 129 bf16 each, 258 bytes: at 0x10000..0x10102 and 0x20000..0x20102
+_ODD_BF16_LAUNCH = _LAUNCH | {
+    "arrays": [
+        {"name": "in", "kind": "in", "dtype": "bf16", "shape": [129]},
+        {"name": "out", "kind": "out", "dtype": "bf16", "shape": [129]},
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    ("abort", "status"),
+    [
+        pytest.param(
+            "wave 0 aborted at instruction 6: 4-byte write at 0x20100 is not an element of an output array",
+            "rejected",
+            id="a_store_running_past_its_array_is_rejected",
+        ),
+        # Volta reads whole words: a 16-bit load of the last element stops here too.
+        pytest.param(
+            "wave 0 aborted at instruction 6: 4-byte read at 0x10100 is not an element of an input array",
+            "unchecked",
+            id="a_load_running_past_its_array_is_unchecked",
+        ),
+    ],
+)
+def test_a_global_access_that_starts_in_an_array_and_runs_past_its_end(tmp_path, volta, abort, status):
+    report = _verify(tmp_path, _Extractor(tmp_path, _log(abort=abort), launch=_ODD_BF16_LAUNCH))
+    assert _statuses(report)["global_bounds"] == status
 
 
 @pytest.mark.parametrize(

@@ -54,6 +54,9 @@ class VoltaRun:
             end <= address < (end // ARRAY_ALIGNMENT + 1) * ARRAY_ALIGNMENT for _, end in self.arrays.values()
         )
 
+    def runs_past_an_array(self, address: int, n_bytes: int) -> bool:
+        return any(base <= address < end < address + n_bytes for base, end in self.arrays.values())
+
 
 class Volta:
     _MEMORY_TIERS: ClassVar[tuple[int, ...]] = (4 << 30, 16 << 30, 48 << 30)
