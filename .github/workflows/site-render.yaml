@@ -1,11 +1,16 @@
-name: AKLR-site-rerender
+name: AKLR-site-render
 
 # Re-renders site-data's sections with main's code after a front-end change, without measuring anything:
 # agentx/ and e2e/ from the results they already hold, kernels/ from main's committed measurements as
 # publish-kernels does. Each section is rewritten by the bot that publishes it, through
-# commit_site_data.sh; AKLR-site then deploys the new site-data tip. Every job checks out main's tip,
-# not the dispatched commit, so re-running an old run cannot publish older code or measurements.
+# commit_site_data.sh; AKLR-site then deploys the new site-data tip.
 on:
+  push:
+    branches: [main]
+    paths:
+      - benchmarks/**
+      - .github/scripts/commit_site_data.sh
+      - .github/workflows/site-render.yaml
   workflow_dispatch:
     inputs:
       sections:
@@ -17,9 +22,14 @@ on:
 permissions:
   contents: read
 
+# Pushes in quick succession re-render one after another; each reads main's tip when it starts.
+concurrency:
+  group: site-render
+  cancel-in-progress: false
+
 jobs:
   agentx:
-    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "agentx"]'), inputs.sections)
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "agentx"]'), inputs.sections || 'all')
     runs-on: ubuntu-latest
     environment: agentx-bot
     timeout-minutes: 15
@@ -57,7 +67,7 @@ jobs:
             python3 -m agentx rerender
 
   e2e:
-    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "e2e"]'), inputs.sections)
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["all", "e2e"]'), inputs.sections || 'all')
     runs-on: ubuntu-latest
     environment: e2e-perf-bot
     timeout-minutes: 15
@@ -94,8 +104,8 @@ jobs:
 
   kernels:
     if: >-
-      github.ref == 'refs/heads/main' && contains(fromJSON('["all", "kernels"]'), inputs.sections) &&
-      vars.AKLR_BOT_LOGIN != ''
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["all", "kernels"]'), inputs.sections) && vars.AKLR_BOT_LOGIN != ''
     runs-on: ubuntu-latest
     environment: bot
     timeout-minutes: 15
