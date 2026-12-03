@@ -29,6 +29,7 @@ class WorkloadPlan:
     key: WorkloadKey
     opponent: Opponent
     threshold: Threshold
+    admission: Threshold = Threshold.HARD_ENTRY
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,12 @@ class SchemaPlan:
             if incumbent is not None and incumbent.stored_speedup is None:
                 incumbent = None
             opponent = incumbent or BaselineOpponent(pool.baseline)
-            threshold = Threshold.ENTRY if incumbent or (is_released and not defends) else Threshold.RETAIN
+            threshold = (
+                Threshold.HARD_ENTRY if incumbent or (is_released and not defends) else Threshold.RETAIN
+            )
+            admission = Threshold.SOFT_ENTRY if pool.holds(workload) else Threshold.HARD_ENTRY
             key = WorkloadKey.from_workload(workload)
-            workloads.append(WorkloadPlan(key=key, opponent=opponent, threshold=threshold))
+            workloads.append(
+                WorkloadPlan(key=key, opponent=opponent, threshold=threshold, admission=admission)
+            )
         return cls(path=path, schema=pool.schema, workloads=tuple(workloads))
