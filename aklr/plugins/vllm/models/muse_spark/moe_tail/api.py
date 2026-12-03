@@ -8,7 +8,8 @@ the all-reduce in ``MoERunner._maybe_reduce_final_output`` and the unpooler in `
 make them one op call:
 
 - ``_forward`` (``MuseSparkMoE.forward``) is the scope: for a step the op may serve it opens a context and runs
-  vLLM's own forward up to the experts, so the router, the pooler and the experts run as they do without this op;
+  vLLM's own forward up to the experts, so the router, the pooler and the experts run as they do without this op
+  (or, where the front op serves the step, ``moe_front.front`` in place of the router and the pooler);
 - ``_finalize`` and ``_all_reduce``, inside an open context, launch nothing: the first keeps the routes' outputs, the
   router weights and the norm for the scope and returns vLLM's output buffer unwritten, the second hands that buffer
   on without a collective;
@@ -41,6 +42,7 @@ from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm import ranks
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark.moe_front import api as moe_front
 from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE_TAIL
 
 __all__ = ["committed_rows", "forget", "muse_spark_moe_tail"]
@@ -139,12 +141,13 @@ def _same_buffer(a: torch.Tensor, b: torch.Tensor) -> bool:
     group=_GROUP,
 )
 def _forward(self, hidden_states):
-    """Muse Spark's MoE block of a step the tail op may serve: vLLM's router, pooler and experts as they are, then
-    the finalize, the all-reduce and the unpooler as one op call. Returns what vLLM's forward does, the MoE's output
-    [n, hidden], the same on every rank."""
+    """Muse Spark's MoE block of a step its fused ops may serve: the front op (``moe_front``) or vLLM's router and
+    pooler, vLLM's experts as they are, then the finalize, the all-reduce and the unpooler as one op call. Returns
+    what vLLM's forward does, the MoE's output [n, hidden], the same on every rank."""
     n = hidden_states.shape[0]
-    if n not in committed_rows():
-        _once(f"{n} rows, not the committed schemas' {sorted(committed_rows())}")
+    tail_rows, front_rows = n in committed_rows(), n in moe_front.committed_rows()
+    if not (tail_rows or front_rows):
+        _once(f"{n} rows, not the committed schemas' {sorted(committed_rows() | moe_front.committed_rows())}")
         return FallbackReason.NO_WORKLOAD
     checks = (
         ("sequence-parallel MoE", bool(getattr(self, "is_sequence_parallel", False))),
@@ -160,15 +163,22 @@ def _forward(self, hidden_states):
     if failed:
         _once(f"out of contract ({', '.join(failed)})")
         return FallbackReason.OUT_OF_CONTRACT
-    context = _Context(self.unpooler.weight)
-    _CONTEXTS.append(context)
+    context = _Context(self.unpooler.weight) if tail_rows else None
+    if context is not None:
+        _CONTEXTS.append(context)
     try:
-        router_logits = self._router_logits(hidden_states)
-        pooled = self._pool(hidden_states)
-        experts_out = self.experts(hidden_states=pooled, router_logits=router_logits)
+        front = moe_front.front(self, hidden_states) if front_rows else FallbackReason.NO_WORKLOAD
+        if isinstance(front, FallbackReason):
+            router_logits = self._router_logits(hidden_states)
+            pooled = self._pool(hidden_states)
+            experts_out = self.experts(hidden_states=pooled, router_logits=router_logits)
+        else:
+            with front.routing():
+                experts_out = self.experts(hidden_states=front.pooled, router_logits=front.router_logits)
     finally:
-        _CONTEXTS.pop()
-    if context.args is None:
+        if context is not None:
+            _CONTEXTS.pop()
+    if context is None or context.args is None:
         # the finalize was not deferred: vLLM's own finalize and all-reduce ran
         out, _ = self.unpooler(experts_out)
         return out
