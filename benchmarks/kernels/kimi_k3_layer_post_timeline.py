@@ -180,9 +180,16 @@ def launched(torch, built, schema, inputs: list[dict]):
 
 
 def sqnr_db(ours, theirs) -> float:
-    error = float((ours.float() - theirs.float()).square().sum())
-    signal = float(theirs.float().square().sum())
-    return float("inf") if error == 0.0 else 10.0 * math.log10(signal / error)
+    """How close ``ours`` is to ``theirs``, in dB, summed in float64: inf where the two are the same, -inf where
+    either holds a value that is not finite (no launch's output does)."""
+    ours, theirs = ours.double(), theirs.double()
+    if not (bool(ours.isfinite().all()) and bool(theirs.isfinite().all())):
+        return float("-inf")
+    error = float((ours - theirs).square().sum())
+    if error == 0.0:
+        return float("inf")
+    signal = float(theirs.square().sum())
+    return 10.0 * math.log10(signal / error) if signal > 0.0 else float("-inf")
 
 
 def by_workgroup(record) -> dict[int, list]:

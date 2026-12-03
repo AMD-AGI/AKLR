@@ -27,8 +27,8 @@ What is new in a run is the timeline alone; the rest is validation's code (aklr.
 rows (``ContractWorkload``: its distributions, vLLM's state pool of rows a slot, the slots apart by more than
 their rows); the kernel is the schema's (n_blocks 8, no bank write) as AKLR builds it (``BuiltKernel``). A run
 first launches that kernel as validation does, through AKLR's dispatch, then the timeline build once on the same
-operands, and stops unless its outputs (core, the stream, the state pool) agree with the first's to 20 dB; it
-prints how close they are (the committed sources': equal).
+operands, and stops unless its outputs (core, the stream, the state pool's two states, each in its own type)
+agree with the first's to 20 dB; it prints how close they are (the committed sources': equal).
 
 A sample is a CUDA graph's replay, as a served step is: the launch of every input set in turn (two sets, so that a
 launch's in-projection weights are not the ones the launch before it left in the caches), back to back, and the
@@ -259,15 +259,32 @@ def launched(torch, built, schema, inputs: list[dict]):
 
 
 def sqnr_db(ours, theirs) -> float:
-    """How close ``ours`` is to ``theirs``, in dB; inf where every element is the same, NaN where NaN (the state
-    pool's slots no launch writes hold whatever was there, NaN among it)."""
-    ours, theirs = ours.float(), theirs.float()
-    differ = ~((ours == theirs) | (ours.isnan() & theirs.isnan()))
-    if not bool(differ.any()):
+    """How close ``ours`` is to ``theirs``, in dB, summed in float64: inf where the two are the same, -inf where
+    either holds a value that is not finite (no launch's output does)."""
+    ours, theirs = ours.double(), theirs.double()
+    if not (bool(ours.isfinite().all()) and bool(theirs.isfinite().all())):
+        return float("-inf")
+    error = float((ours - theirs).square().sum())
+    if error == 0.0:
         return float("inf")
-    error = float((ours[differ].nan_to_num(nan=1e30) - theirs[differ].nan_to_num(nan=0.0)).square().sum())
-    signal = float(theirs.nan_to_num(nan=0.0).square().sum())
+    signal = float(theirs.square().sum())
     return 10.0 * math.log10(signal / error) if signal > 0.0 else float("-inf")
+
+
+def closeness(ours: dict, theirs: dict) -> dict[str, float]:
+    """``sqnr_db`` of each tensor of ``theirs`` (validation's launch's) against ``ours``, each value in its own type
+    (the reference's ``typed``): the state pool's convolution inputs (bf16) and recurrent states (float32, two of
+    the pool's words a value) apart."""
+    from aklr.plugins.vllm.models.kimi_k3.kda_pre.reference import KimiK3KdaPreReference
+
+    typed = KimiK3KdaPreReference().typed
+    heads = theirs["core"].shape[1] // 128
+    mine, wanted = typed({name: ours[name] for name in theirs}, heads), typed(theirs, heads)
+    return {
+        name if what is None else f"{name} ({what})": sqnr_db(a, b)
+        for name in theirs
+        for (what, a), (_, b) in zip(mine[name], wanted[name], strict=True)
+    }
 
 
 def by_workgroup(record) -> dict[int, list]:
@@ -441,7 +458,7 @@ def run(args) -> None:
     # the timeline build on the same operands: its outputs against validation's launch's
     kernel.run(**calls[0])
     torch.cuda.synchronize()
-    close = {name: sqnr_db(calls[0][name], plain[name]) for name in plain}
+    close = closeness(calls[0], plain)
     print(
         f"{args.rows} rows, {args.variant}: the timeline build's first launch against validation's launch of the "
         "committed kernel on the same operands: "
@@ -491,7 +508,7 @@ def run(args) -> None:
         calls[0][name].copy_(tensor)
     kernel.run(**calls[0])
     torch.cuda.synchronize()
-    again = {name: sqnr_db(calls[0][name], plain[name]) for name in plain}
+    again = closeness(calls[0], plain)
     print(
         f"the first set again after {args.launches} samples: "
         + ", ".join(f"{name} {'equal' if c == math.inf else f'{c:.1f} dB'}" for name, c in again.items()),
