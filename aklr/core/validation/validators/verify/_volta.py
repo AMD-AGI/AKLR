@@ -42,6 +42,7 @@ class VoltaRun:
     abort: str = ""
     deadlock: str = ""
     arrays: dict[str, tuple[int, int]] = field(default_factory=dict)
+    half_word_outputs: tuple[tuple[int, int], ...] = ()
 
     @property
     def incomplete(self) -> str:
@@ -54,8 +55,8 @@ class VoltaRun:
             end <= address < (end // ARRAY_ALIGNMENT + 1) * ARRAY_ALIGNMENT for _, end in self.arrays.values()
         )
 
-    def runs_past_an_array(self, address: int, n_bytes: int) -> bool:
-        return any(base <= address < end < address + n_bytes for base, end in self.arrays.values())
+    def overruns_a_half_word_output(self, address: int) -> bool:
+        return any(base <= address < end < address + 4 for base, end in self.half_word_outputs)
 
 
 class Volta:
@@ -105,22 +106,26 @@ class Volta:
         return self._binary[1]
 
     @classmethod
-    def laid_out(cls, launch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, tuple[int, int]]]:
-        arrays, extents, base = [], {}, ARRAY_ALIGNMENT
+    def laid_out(
+        cls, launch: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, tuple[int, int]], tuple[tuple[int, int], ...]]:
+        arrays, extents, half_word_outputs, base = [], {}, [], ARRAY_ALIGNMENT
         for array in launch.get("arrays", ()):
             n_bytes = cls._DTYPE_BYTES.get(array["dtype"], 1)
+            if n_bytes == 2 and array["kind"] == "out":
+                half_word_outputs.append(array["name"])
             for extent in array["shape"]:
                 n_bytes *= extent
             arrays.append(array | {"base": f"0x{base:x}"})
             extents[array["name"]] = (base, base + n_bytes)
             base = ((base + n_bytes) // ARRAY_ALIGNMENT + 1) * ARRAY_ALIGNMENT
-        return launch | {"arrays": arrays}, extents
+        return launch | {"arrays": arrays}, extents, tuple(extents[name] for name in half_word_outputs)
 
     def run(self, extraction: Extraction, directory: Path) -> VoltaRun:
         volta, description = self._binary
         if volta is None:
             return VoltaRun(failure=f"no-volta: {description}")
-        launch, arrays = self.laid_out(extraction.launch or {})
+        launch, arrays, half_word_outputs = self.laid_out(extraction.launch or {})
         directory.mkdir(parents=True, exist_ok=True)
         launch_path = directory / "launch.json"
         launch_path.write_text(json.dumps(launch, indent=1), encoding="utf-8")
@@ -183,6 +188,7 @@ class Volta:
             abort=aborted[1].strip() if aborted else "",
             deadlock=f"the trace deadlocked, {deadlock[1].strip()}" if deadlock else "",
             arrays=arrays,
+            half_word_outputs=half_word_outputs,
         )
 
     @staticmethod

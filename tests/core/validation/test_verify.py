@@ -498,11 +498,12 @@ def test_a_run_that_stops_at_a_defect_rejects_its_rule_and_leaves_the_others_unc
     assert all(d.startswith("aborted: ") for r, d in _details(report).items() if r != rule)
 
 
-# `in` and `out` are 129 bf16 each, 258 bytes: at 0x10000..0x10102 and 0x20000..0x20102
+# `in` and `out` are 129 bf16 each, 258 bytes: at 0x10000..0x10102 and 0x20000..0x20102; `ws` 64 i32 at 0x30000..0x30100
 _ODD_BF16_LAUNCH = _LAUNCH | {
     "arrays": [
         {"name": "in", "kind": "in", "dtype": "bf16", "shape": [129]},
         {"name": "out", "kind": "out", "dtype": "bf16", "shape": [129]},
+        {"name": "ws", "kind": "out", "dtype": "i32", "shape": [64]},
     ],
 }
 
@@ -514,6 +515,12 @@ _ODD_BF16_LAUNCH = _LAUNCH | {
             "wave 0 aborted at instruction 6: 4-byte write at 0x20100 is not an element of an output array",
             "rejected",
             id="a_store_running_past_its_array_is_rejected",
+        ),
+        # Volta reports a 16-bit store it cannot place with the same words: this one is in bounds.
+        pytest.param(
+            "wave 0 aborted at instruction 6: 4-byte write at 0x300fe is not an element of an output array",
+            "unchecked",
+            id="a_16_bit_store_to_the_last_half_of_a_word_array_is_unchecked",
         ),
         # Volta reads whole words: a 16-bit load of the last element stops here too.
         pytest.param(
