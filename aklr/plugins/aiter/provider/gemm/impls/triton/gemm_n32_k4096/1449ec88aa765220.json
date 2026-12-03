@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 256
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nSingle-launch projections specialized for M = 64 and M = 256 (one launch each).\nAt M = 256 every two-wave workgroup owns a 4 x 8 output tile: it loads permuted\n256-wide K chunks of four activation rows and eight weight rows, accumulates\nfour K slices with tl.dot in FP32, folds the slices in registers and stores the\ntile once in BF16. Each output is one fixed-order reduction.\n\"\"\"\n\nimport torch\nimport triton\nimport triton.language as tl\n\n\n@triton.jit\ndef _projection_m64(x_ptr, weight_ptr, out_ptr):\n    BK: tl.constexpr = 64\n    # A wave computes a 4x4 tile with four interleaved local K slices.\n    tile_id = tl.program_id(0).to(tl.uint32)\n    tile_row = tile_id % 16\n    tile_col = tile_id // 16\n    # Spread consecutive workgroups across input rows and weight tiles.\n    tile_row = tile_row * 2 % 16 + tile_row // 8\n    tile_col ^= (tile_row // 4) % 8\n    x_ptr += tile_row * 16384\n    weight_ptr += tile_col * 16384\n\n    rows = tl.arange(0, 16)\n    k_vectors = tl.arange(0, BK // 8)\n    vector_elements = tl.arange(0, 8)\n    # Eight contiguous BF16 elements per lane, directly in MFMA layout.\n    offsets = (\n        rows[None, :, None] // 4 * 4096\n        + rows[None, :, None] % 4 * 8\n        + k_vectors[:, None, None] * 32\n        + vector_elements[None, None, :]\n    )\n    acc = tl.zeros((16, 16), tl.float32)\n    for step in tl.range(1024 // BK, loop_unroll_factor=1):\n        x = tl.load(x_ptr + offsets + step * BK * 4)\n        weight = tl.load(weight_ptr + offsets + step * BK * 4)\n        x = tl.reshape(tl.permute(x, (1, 0, 2)), (16, BK))\n        weight = tl.reshape(tl.permute(weight, (1, 0, 2)), (16, BK))\n        acc = tl.dot(x, tl.trans(weight), acc)\n\n    # Sum the matching K-slice diagonal in registers.\n    chunks = tl.reshape(acc, (4, 4, 4, 2, 2))\n    even, odd = tl.split(chunks)\n    v0, v2 = tl.split(even)\n    v1, v3 = tl.split(odd)\n    v1 = tl.reshape(v1, (4, 2, 2, 4))\n    v3 = tl.reshape(v3, (4, 2, 2, 4))\n    low_pair = v0 + tl.reshape(tl.flip(v1, 2), (4, 4, 4))\n    high_pair = v2 + tl.reshape(tl.flip(v3, 2), (4, 4, 4))\n    low_pair = tl.reshape(low_pair, (4, 2, 2, 4))\n    high_pair = tl.reshape(high_pair, (4, 2, 2, 4))\n    partial = tl.reshape(low_pair + tl.flip(high_pair, 1), (4, 4, 4))\n    distributed = tl.reshape(tl.permute(partial, (2, 0, 1)), (64,))\n    lanes = tl.arange(0, 64)\n    row_lanes = lanes % 16\n    output_rows = tile_row * 4 + row_lanes // 4\n    output_cols = tile_col * 4 + lanes // 16\n    tl.store(\n        out_ptr + output_rows * 32 + output_cols,\n        distributed.to(out_ptr.type.element_ty),\n        mask=row_lanes % 4 == 0,\n    )\n\n\n@triton.jit\ndef _projection_m256(x_ptr, weight_ptr, out_ptr):\n    # The larger projection uses a two-wave 4x8 output tile and four slices.\n    tile_id = tl.program_id(0).to(tl.uint32)\n    tile_row = tile_id % 64\n    tile_col = tile_id // 64\n    tile_row = tile_row * 8 % 64 + tile_row // 8\n    tile_col ^= tile_row % 4\n    matrix_rows = tl.arange(0, 16)\n    matrix_cols = tl.arange(0, 32)\n    ks = tl.arange(0, 256)\n    row_chunk = matrix_rows % 4\n    col_chunk = matrix_cols % 4\n    # Apply the same slice-bit permutation to both dot operands.\n    row_chunk = row_chunk % 2 * 2 + row_chunk // 2\n    col_chunk = col_chunk % 2 * 2 + col_chunk // 2\n    x_ptr += tile_row * 4 * 4096\n    weight_ptr += tile_col * 8 * 4096\n    x_offsets = (\n        matrix_rows[:, None] // 4 * 4096\n        + row_chunk[:, None] * 512\n        + ks[None, :]\n    )\n    weight_offsets = (\n        matrix_cols[None, :] // 4 * 4096\n        + col_chunk[None, :] * 512\n        + ks[:, None]\n    )\n    acc = tl.zeros((16, 32), tl.float32)\n    for step in tl.range(4, loop_unroll_factor=1):\n        step_offset = step // 2 * 2048 + step % 2 * 256\n        x = tl.load(x_ptr + x_offsets + step_offset)\n        weight = tl.load(weight_ptr + weight_offsets + step_offset)\n        acc = tl.dot(x, weight, acc)\n\n    chunks = tl.reshape(acc, (4, 4, 8, 2, 2))\n    even, odd = tl.split(chunks)\n    v0, v2 = tl.split(even)\n    v1, v3 = tl.split(odd)\n    v1 = tl.reshape(v1, (4, 2, 2, 8))\n    v3 = tl.reshape(v3, (4, 2, 2, 8))\n    low_pair = v0 + tl.reshape(tl.flip(v1, 2), (4, 4, 8))\n    high_pair = v2 + tl.reshape(tl.flip(v3, 2), (4, 4, 8))\n    low_pair = tl.reshape(low_pair, (4, 2, 2, 8))\n    high_pair = tl.reshape(high_pair, (4, 2, 2, 8))\n    partial = tl.reshape(low_pair + tl.flip(high_pair, 1), (4, 4, 8))\n    distributed = tl.reshape(tl.permute(partial, (2, 0, 1)), (128,))\n    lanes = tl.arange(0, 128)\n    row_lanes = lanes % 16\n    output_rows = tile_row * 4 + row_lanes // 4\n    output_cols = tile_col * 8 + lanes // 16\n    tl.store(\n        out_ptr + output_rows * 32 + output_cols,\n        distributed.to(out_ptr.type.element_ty),\n        mask=row_lanes % 4 == 0,\n    )\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n    out: torch.Tensor,\n) -> None:\n    \"\"\"Compute x @ weight.T with FP32 accumulation and BF16 output.\"\"\"\n    assert x.ndim == weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m in (64, 256) and n == 32 and k == weight_k == 4096\n    assert x.dtype == weight.dtype == torch.bfloat16\n    assert x.device == weight.device\n    assert x.stride() == weight.stride() == (k, 1)\n    if m == 64:\n        _projection_m64[(128,)](\n            x,\n            weight,\n            out,\n            num_warps=1,\n            num_stages=1,\n            matrix_instr_nonkdim=16,\n            waves_per_eu=2,\n            llvm_fn_attrs=([\"amdgpu-sched-strategy\", \"iterative-ilp\"],),\n        )\n    else:\n        _projection_m256[(256,)](\n            x,\n            weight,\n            out,\n            num_warps=2,\n            num_stages=3,\n            matrix_instr_nonkdim=16,\n            waves_per_eu=3,\n            llvm_fn_attrs=([\"amdgpu-sched-strategy\", \"iterative-ilp\"],),\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out=out)\n"
+      }
+    ]
+  }
+}
