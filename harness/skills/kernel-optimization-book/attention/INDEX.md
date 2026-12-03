@@ -2,6 +2,7 @@
 title: "Attention on gfx950 — package map"
 kind: index
 pinned_source: ROCm/FlyDSL@dd8373349 (v0.3.2; kernels/attention)
+basis: measured N=3, graph-timed with the cache flushed
 ---
 
 # Attention — package map
@@ -21,6 +22,8 @@ section it serves.
   simulator); their conditions are listed under Evidence at the end of each card. The mechanisms are stated in ISA
   and LLVM terms; each number was measured in one language and not re-checked in the others. Read them as
   magnitudes: they show how large an effect was where it was measured, not what it will be on your kernel.
+- The rulers the evidence lines name (per-kernel CUDA-graph timer, lower-bound speedup, bench harness, ablation
+  ladder) are defined once, in `../gemm/measurement.md` §1.
 - Signed percentages of wall time, throughput or a benchmark score are speed changes (+ = faster) unless the
   sentence says faster or slower or the card states otherwise; a sign next to a named quantity (cycles, sclk, a
   counter, bytes, registers, an error norm) is the change of that quantity.
@@ -58,7 +61,16 @@ The same mechanisms apply wherever the shape occurs; pick the rows that describe
 | The dQ workspace, its reduce or an atomic alternative dominates | `gradients.md` §2–§6 |
 | A causal, windowed or rectangular shape is slower than its FLOPs suggest | `grid_dispatch.md` §4–§6; `gradients.md` §8 |
 | NaN or inf, one output wrong while the others are right, or a metric at exactly 1.000 | `correctness.md` §1–§8; `softmax.md` §4, §6.1 |
-| A delta under ~1%, a noisy cell, or two rulers that disagree | `measurement.md` §1–§4, §6 |
+| A delta under 2%, a noisy cell, or two rulers that disagree | `measurement.md` §1–§4, §6 |
+
+A delta under 2% is no difference: runs of the same comparison on another GPU do not keep such a winner. A gap of
+2–5% is small and is timed again at your own shape before it is relied on. Inside one process on one GPU, both arms
+graph-timed with the cache flushed, the floor is lower: on a paged split-KV GQA attention kernel in Triton (8 query
+rows per sequence, 16 q heads on 2 KV heads, head dim 64, 16-token pages, a 65,536-page pool, window 2047) at batch
+1, 16 and 64 (10.5, 15.2 and 27.5 µs), the same kernel timed twice on the same tensors differed by at most 0.03%, and
+the same inputs re-allocated after a 4 GiB filler moved the time by 0.65%, 0.30% and 0.10% *(field, E1)*. A gap that
+size comes from where the inputs sit in memory, largest at the shortest call, not from the change under test: time
+both arms on the same tensors in one process before reading anything under 2%.
 
 ## Start here
 
@@ -98,3 +110,7 @@ In FlyDSL: `../flydsl/attention.md` § INDEX FlyDSL's own attention code (v0.3.2
 | `split_kv.md` | few query rows per head: combine as a fixed cost, cooperative rendezvous, the CTA/CU cliff, split-K rules, gather locality |
 | `measurement.md` | attention-specific A/B protocol, FLOP accounting, host-bound small shapes, coverage traps |
 | `correctness.md` | SNR + determinism gates, spike inputs, shared-LSE end-to-end gates, window conventions, probes |
+
+## Evidence
+
+- E1 [2026-11, gfx950 (MI355X), FlyDSL 0.5.0, Triton 3.8.0, N=3, kernel time over CUDA-graph replays with the cache flushed before each call, arms paired by round, run again on a second GPU] same-kernel floor: control (same kernel, same tensors) ratio 1.0001 / 1.0002 / 1.0000, inputs re-allocated after a 4 GiB filler 0.9935 / 0.9970 / 0.9990, all ties; kernel time 10.52 / 15.18 / 27.51 µs (paged split-KV GQA attention in Triton, batch 1 / 16 / 64, 8 query rows per sequence, 16 q heads / 2 KV heads, head dim 64, page size 16, 65,536 pages, up to 2048 pages per sequence, window 2047) check: checks/attention__INDEX__01_route_by_symptom/check_1.py

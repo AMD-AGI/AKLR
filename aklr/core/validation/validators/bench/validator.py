@@ -91,10 +91,12 @@ class BenchValidator(Validator, name="bench"):
                     ): task
                     for task in tasks
                 }
-                for future in as_completed(futures):
+                width = len(str(len(futures)))
+                for done, future in enumerate(as_completed(futures), start=1):
                     task = futures[future]
                     task_results = task.results(future)
                     results[task.schema_path] += task_results
-                    self.progress.write(task.summary(task_results))
+                    counted = f"[{done:>{width}}/{len(futures)} {100 * done // len(futures):>3}%]"
+                    self.progress.write(f"{counted} {task.summary(task_results)}")
         verdicts = [SchemaVerdict.judge(p, results[p.path], self.profile) for p in plans]
         return BenchReport.from_verdicts(verdicts, self.profile)

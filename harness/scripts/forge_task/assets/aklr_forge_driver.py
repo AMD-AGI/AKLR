@@ -13,6 +13,7 @@ import ast
 import faulthandler
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import signal
@@ -31,7 +32,8 @@ LANGUAGE = "@LANGUAGE@"
 VALIDATE_DIR = Path("@VALIDATE_DIR@")
 WORKSPACE = Path(__file__).resolve().parent
 KERNEL = WORKSPACE / "kernel.py"
-# The package the candidate's sources are imported into, as AKLR imports a kernel's: a package made in memory.
+# The package the candidate's sources are imported into, a package made in memory, after the prefix AKLR's builder
+# gives a kernel of the language.
 CANDIDATE_PACKAGE = "forge_candidate"
 
 # Findings that mean a workload's output cannot be trusted; not_faster and regressed only grade speed.
@@ -362,14 +364,24 @@ def _calls(device: str) -> dict[str, dict]:
 
 
 def _load_candidate():
-    """``kernel.py`` imported as a module of a package over the workspace, as AKLR imports it, so that its relative
-    imports find the files beside it."""
-    for name in [n for n in sys.modules if f"{n}.".startswith(f"{CANDIDATE_PACKAGE}.")]:
+    """``kernel.py`` imported as AKLR's builder imports a kernel of the language: a module of a package over the
+    workspace, so that its relative imports find the files beside it, named with the builder's prefix and, for
+    FlyDSL, behind AKLR's launch cache. The candidate is then launched as validate and serving launch it: on
+    FlyDSL's own path a kernel of a few microseconds reads up to 6% off validate's time, either way."""
+    _aklr()
+    from aklr.core.runtime.builder.builder import KERNEL_PACKAGE_PREFIX
+
+    if LANGUAGE == "flydsl" and importlib.util.find_spec("flydsl") is not None:
+        from aklr.core.jit import flydsl_cache
+
+        flydsl_cache.install()
+    package_name = f"{KERNEL_PACKAGE_PREFIX}{LANGUAGE}_{CANDIDATE_PACKAGE}"
+    for name in [n for n in sys.modules if f"{n}.".startswith(f"{package_name}.")]:
         del sys.modules[name]
-    package = types.ModuleType(CANDIDATE_PACKAGE)
+    package = types.ModuleType(package_name)
     package.__path__ = [str(WORKSPACE)]
-    sys.modules[CANDIDATE_PACKAGE] = package
-    return importlib.import_module(f"{CANDIDATE_PACKAGE}.{KERNEL.stem}")
+    sys.modules[package_name] = package
+    return importlib.import_module(f"{package_name}.{KERNEL.stem}")
 
 
 def _run_profile() -> int:

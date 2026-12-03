@@ -24,17 +24,18 @@ An optimizing agent works in rounds: plan a change, write the kernel, check it i
 - **123 pages**: by operator (GEMM; MoE and grouped GEMM; attention), 16 case studies of delivered kernels, recurring performance patterns and pitfalls, profiling, notes on writing kernels in FlyDSL, Triton and HIP, and 36 pages on the gfx950 GPU and its CDNA4 instruction set (ISA);
 - **1,204 findings**, each recording how it was measured and where it came from.
 
-**Existing kernels** (178 in the GEMM test below, 168 in the MoE test), which the knowledge base points agents to, let an agent adapt working code when a new task resembles an old one.
+**Existing kernels** (178 in the GEMM test below, 168 in the MoE test) let an agent adapt working code when a new task resembles an old one. The knowledge base describes kernels by operator and shape and shows the code a technique needs as examples; the `aklr-kernel-rules` skill says where AKLR keeps the kernels themselves.
 
 **Skills** in `harness/skills/`:
 
 | Skill | What it does for you |
 |---|---|
 | `kernel-optimization-book` | Gives your agent the knowledge base, with how to write it in FlyDSL, Triton (and Gluon) and HIP in its `flydsl/`, `triton/` and `hip/` folders; KernelForge runs set up by `forge_task` load it by default (see below) |
+| `aklr-kernel-rules` | What the knowledge base leaves out because it holds only for AKLR: what a kernel must do to be served, how AKLR times it, how to validate one; `forge_task` loads it beside the knowledge base |
 | `forge-loop-campaign` | Has an agent run a whole KernelForge optimization of one AKLR task: prepare, run, watch, stop or resume, review, deliver |
 | `geak-campaign` | Runs such a campaign with GEAK (`AMD-AGI/GEAK`), another agent-driven optimizer, instead of KernelForge |
 
-FlyDSL's own skills, kernel code cleanup among them, are linked from `kernel-optimization-book/flydsl/guides.md`. Both results below were measured with the knowledge base as it was before it was reorganized into `kb`.
+FlyDSL's own skills, kernel code cleanup among them, are linked from `kernel-optimization-book/flydsl/guides.md`. Both results below were measured with the knowledge base as it was before it was reorganized into `kernel-optimization-book`, when its pages still pointed at AKLR's kernel files.
 
 ## What it saved on two tasks
 

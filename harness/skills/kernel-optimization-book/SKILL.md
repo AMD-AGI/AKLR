@@ -1,14 +1,15 @@
 ---
 name: kernel-optimization-book
 description: >
-  What makes a kernel fast on gfx950 (MI350/MI355X) inside AKLR, and how to write it in FlyDSL, Triton/Gluon or
+  A book on optimizing operators for AMD GPUs: what makes a kernel fast on gfx950 (MI350/MI355X), why, when it
+  does not apply, and how to write it in FlyDSL, Triton/Gluon or
   HIP (the flydsl/, triton/ and hip/ folders: limits, errors, debugging, each language's own guides). Includes
   a dense-GEMM package (fp8, MXFP4, MXFP8, bf16/fp16, int8, small-M shapes included): dispatch rounds
   and split-K, main-loop pipelines, LDS/swizzle/DMA data paths, XCD tile order and scheduling hints,
   epilogues, autotuning, attribution, correctness gates and A/B measurement. Also a MoE package (fused MoE at
   any token count, and the expert grouped GEMM: tile-to-group mapping, order under token skew, sorted-token
   rows, transposed operands and K varying per group, in bf16, fp8, MXFP8 and MXFP4), an attention package,
-  symptom pages, pitfalls and delivered kernels, trace capture and analysis,
+  symptom pages, pitfalls and worked cases, trace capture and analysis,
   perf-regression bisection, the CDNA4 (gfx950) ISA reference guide with guides to looking things up in it,
   and gfx942 (MI300X) GEMM notes. Use when optimizing a kernel in any of these languages, or finding out why one
   is slow or wrong.
@@ -16,36 +17,68 @@ allowed-tools: Read Edit Bash Grep Glob Agent
 gens: [gfx950, gfx942]
 ---
 
-# AKLR kernel knowledge base
+# Kernel optimization book
 
-What makes a kernel fast on AMD GPUs inside AKLR, by op and by symptom. The op cards (`gemm/`, `moe/`,
-`attention/`) and the cases come from FlyDSL kernels: their mechanisms carry to other languages, their numbers were
-measured on FlyDSL code unless a sentence says otherwise (re-derive them: § Rules that hold everywhere). How to write
+What makes a kernel fast on AMD GPUs, by op and by symptom. The op cards (`gemm/`, `moe/`,
+`attention/`) come from FlyDSL kernels: their mechanisms carry to other languages, their numbers were
+measured on FlyDSL code unless a sentence says otherwise (re-derive them: § Rules that hold everywhere). Kernel
+code is in the cases (`cases/`, FlyDSL, Triton and Gluon kernels): a page that needs code points to an entry of a
+case's `## Code`, as `cases/<page>.md §<n>`. How to write
 it in a language is in that language's folder: `flydsl/SKILL.md` (with the FlyDSL side of each op card in
 `flydsl/<op>.md`), `triton/SKILL.md`, `hip/SKILL.md`.
 
-Paths below are relative to this folder, except those starting with `aklr/`, relative to the repository root, and
-`aiter/` or `csrc/`, relative to aiter's. File and line citations are to ROCm/FlyDSL `v0.3.2` (`dd8373349`),
-AMD-AGI/Primus-Turbo main `7615a5a2` (`ca1fdd67` for the expert GEMM in `moe/`) and ROCm/aiter `dbd8bf5`
-(`aiter` in `stack.json`); check out those revisions to follow them. FlyDSL's own skills are linked at `v0.3.2`, not
-copied: `flydsl/guides.md` and `profile.md` give each link with what this repository corrects in it; a
-`§` marked as FlyDSL's is that skill's own numbering.
+Paths below are relative to this folder, except those starting with `aiter/` or `csrc/`, relative to aiter's.
+File and line citations are to ROCm/FlyDSL `v0.3.2`, AMD-AGI/Primus-Turbo `7615a5a2` (`ca1fdd67` in `moe/`) and
+ROCm/aiter `dbd8bf5`. A task runs aiter 0.1.30: there, find a cited aiter name with grep, not by its line.
+FlyDSL's own skills are linked at `v0.3.2`, not copied: `flydsl/guides.md` and `profile.md` give each link with
+what this book corrects in it; a `§` marked as FlyDSL's is that skill's own numbering.
 
-## Stop: what a AKLR kernel cannot do
+## Start with the task's numbers
 
-`aklr/plugins/aiter/README.md` § The kernel section and ABI is the authority; where this skill disagrees, the README
-wins. Check a plan against this table before writing code.
+Before a plan or a line of kernel code, ask the book about the task's own shapes:
 
-| Rule | What it rules out here |
-|---|---|
-| Outputs pass the definition's `compare` block; under `determinism: bitwise`, the default, two runs are byte-identical (`find_nondeterminism`, `aklr/core/validation/stages/_bench/_evaluation/_comparison.py`) | Reducing in arrival order (atomic split-K, stream-K fix-ups): reduce in a fixed order (`gemm/correctness.md` §8, `gemm/grid_pricing.md` §2) |
-| A Point is served by the file with the best measured `speedup` over the baseline, and only from `AKLR_MIN_SPEEDUP` (1.05) | Judging on a mean: compare each Point with the faster of the kernel AKLR serves there and the baseline |
-| Launch code (`run` and what it calls) does not synchronize, call `.item()` / `.cpu()`, print, read a clock or the environment, or change torch state (SA3) | Timing or racing configurations in `run` |
-| Compilation and the choice of configuration happen in a module-level `@functools.cache` function on a Point's first call; later calls may be inside a CUDA graph capture | The first-call race of `gemm/autotune.md` §1 as written: choose from the shape, with a table raced offline |
-| Inputs other than the mutable ones are read-only (SA2); nothing derived from an argument is kept across calls, and there is no `global` or `nonlocal` (SA1) | Caching a repacked weight: repack on every call, or serve the contract's shuffled layout variant where it has one |
-| Scratch is allocated in the call (`torch.empty`: contents undefined) or once per shape in the compile function and rewritten before it is read; no call depends on what an earlier call left | Counters that live across calls: zero workspaces in each call before any read (`gemm/small_m.md` §4). A slot stamped with this launch's 64-bit tag, queue bits included, needs no zeroing as long as no leftover word equals the tag: such a split-K fold is one launch on a `torch.empty` workspace (`gemm/wait_free_fold.md` § Folding without a counter) |
-| Not in the README or its audit, but keep to it: no workgroup waits for another without a way out: a launch's workgroups need not all be resident (a stream limited to part of the CUs, another kernel holding CUs), so a wait on a flag another workgroup writes is bounded, and on timeout hands its share to the last to arrive (`attention/split_kv.md` §2 Bounded wait); the driver's `--stress` passes at every Point the file lists | A split-K fold or split-KV merge whose owner polls its partners with no bound, or gives up and writes: merge in a separate launch, have each publish and count in on an atomic counter and the last to arrive merge, or wait bounded with hand-off, in a fixed order |
-| `run(*, <kernel_call_keys>)` writes the preallocated outputs and returns nothing; the entry file's docstring describes the kernel, with no history or speedup (SA4) | Allocating outputs; importing sibling files other than relatively (the package name is a hash) |
+    python analysis/advise.py <schema.json> [--times <times.json>]
+
+Run it from this folder with absolute file paths. It prints, for the op and workloads of the task's schema:
+
+1. each workload's floor on this GPU and the term that sets it (bytes, compute, launches), from probe kernels on
+   the timer the task is judged by (`analysis/roofline.py`); with `--times`, how near each workload is to it;
+2. the case pages of the same op and dtype nearest to these shapes: read them before any kernel source;
+3. the delivered kernels of the same op nearest to these shapes, each with its case page, and what differs;
+4. the comparisons measured near these shapes, each with the page that states it, and the decisions still open.
+
+Use it like this:
+
+- Spend the rounds on the workloads farthest from their floor; a speedup over the baseline says nothing about what
+  is left. The floor is the probes' time, not a bound (at small m real kernels read under it): stop on a workload
+  only near what you measured at its shape: a kernel that only reads the call's bytes and aiter's own kernels
+  of the op (`advise.py` part 3 lists them), on the same ruler. An op without a floor gets none: part 1 says so.
+- A decision with a measurement near this shape: start from the winner, then confirm it with a paired reading at
+  your own shape. One listed as open, or not listed: build both and time them; a page about another shape does
+  not decide it.
+- A number marked *(field, E<n>)* whose evidence line ends in `check: checks/...` has a test case: it was
+  measured again on a second GPU. A marked number without one was not: take it as a hypothesis, as is
+  everything under a page's `## Unverified records`.
+
+## The book over a run
+
+**While rounds still gain a lot:** start from the book. Read the cases `advise.py` lists (when a structure applies,
+why it is fast, what lost), then port the kernels they describe and aiter's own (part 3); time them side by side.
+
+**The largest structural change comes first, in either phase.** When the analysis or the plan names a structure
+as the largest remaining gain, the next round builds it as its first and main step, not as a note. Its first build
+is expected to lose to a tuned kernel: save it (last bullet), continue it in the next rounds, and route a workload
+to it as soon as it wins there. The loop allows three rounds in a row without a new best before it changes mode.
+
+**From the first round that gains under 3% over the best so far, for the rest of the run:** the book no longer
+chooses the route. Design the structure from your own evidence (trace, final ISA, counters, each workload's floor).
+
+- The structure the run started from is one candidate, not the default: what would one written from scratch do?
+- A sentence saying a route lost or gained nothing was measured on another structure, shape or placement: it does
+  not close the route here, nor does one lost comparison in an earlier round of this run. Build it and time it.
+- A round that does not beat the best is reverted, its kernel files with it. Before it ends, save an unfinished
+  structure's sources and a note (time per workload, the cost it still pays, the next step) under
+  `forge_experiments/wip/<name>/`, which is not reverted; a later round reads that folder first.
 
 ## How to look things up
 
@@ -54,10 +87,10 @@ wins. Check a plan against this table before writing code.
 - Pick one page and one section with the tables below, and read that, not the folder.
 - Then note what changed in the plan, and leave one line in the round's notes: `Book: matched <page> §<n>` or
   `Book: no-match <question>`. The no-match lines are what this skill is missing.
-- Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by the total
-  time alone.
-- Before starting on an op, look in [cases/INDEX.md](cases/INDEX.md) for a delivered kernel of the same op and
-  regime, and in [pitfalls/INDEX.md](pitfalls/INDEX.md) for its traps.
+- Confirm a change by what its page says to check (final ISA, kernel descriptor, a counter), not by time alone.
+- Before starting on an op, look in [cases/INDEX.md](cases/INDEX.md) for a case of the same op and
+  regime, written with your toolchain or another: it has the kernel's code, with counter-examples. Look in
+  [pitfalls/INDEX.md](pitfalls/INDEX.md) for the op's traps.
 
 ## By task
 
@@ -73,7 +106,7 @@ wins. Check a plan against this table before writing code.
 | EP dispatch/combine against TP for a MoE layer at a few tokens per GPU, or a collective's time in a multi-GPU trace | `communication/INDEX.md` |
 | What an instruction, encoding, counter, wait state or hardware limit really is | `hardware/gfx950/INDEX.md` → `hardware/gfx950/lookup.md`, `hardware/gfx950/matrix_core.md`, `hardware/gfx950/memory_and_sync.md`; gfx942 (MI300X): `hardware/gfx942/INDEX.md` |
 | The language: its API, compile errors, debugging, its own guides | the language's folder: `flydsl/SKILL.md`, `triton/SKILL.md`, `hip/SKILL.md` |
-| A Triton or Gluon kernel: authoring, debugging, tuning, numerics, Gluon layouts, memory, MFMA and inline asm, AKLR's Triton kernels by family, its GEMM, MoE, attention and GatedDeltaNet kernels | `triton/SKILL.md` → the page its task table names |
+| A Triton or Gluon kernel: authoring, debugging, tuning, numerics, Gluon layouts, memory, MFMA and inline asm, Triton kernels by family, GEMM, MoE, attention and GatedDeltaNet kernels | `triton/SKILL.md` → the page its task table names |
 
 ## By symptom
 
@@ -91,6 +124,7 @@ wins. Check a plan against this table before writing code.
 | A fixed cost per tile: time not proportional to K | `gemm/attribution.md` §7, `gemm/grid_pricing.md` §6 |
 | Clocks drop under load; slower than the instruction count says | `gemm/attribution.md` §4 |
 | A gain that does not reproduce, or an A/B inside the noise | `gemm/measurement.md` §1, §4 |
+| A kernel and its baseline of a few µs read about the same, near 4 µs | `pitfalls/profiled_timer_floor.md`; `gemm/small_m.md` §1 |
 | Outputs that differ between runs | `gemm/correctness.md` §3, §8 |
 | A change wins on some shapes and loses on others | `gemm/autotune.md` §1–2; `patterns/shape_divergence.md` |
 
@@ -101,26 +135,15 @@ wins. Check a plan against this table before writing code.
   wait counts, adoption margins, cache thresholds) were tuned on specific shapes.
 - Numbers marked *(field)* are measured values: use them for direction and order of magnitude, not as
   targets. *(field, E1)* points to the line under the page's `## Evidence` that gives the conditions.
-
-## Also in AKLR
-
-- **The aiter these cards describe is the baseline**, ROCm/aiter at the commit `aiter`
-  in `stack.json`: AKLR does not ship, patch or fall back to it, so its `aiter/` paths are that
-  revision's, read as reference code. Price aiter through the contract's baseline class
-  (`aklr/plugins/aiter/provider/<op>/baseline.py`), the call bench times. At a Point no kernel serves, the api returns a
-  `FallbackReason` and its caller runs its own path. AKLR's plugins route a model to plugin ops and to some
-  `aklr/plugins/aiter` ops (vLLM's GEMM and MoE layers, sglang's DSA paged MQA logits; `aklr/plugins/README.md`), so an
-  `aklr/plugins/aiter` kernel runs in a model only where such a route or the engine calls its api.
-- **Workflow** (`aklr/plugins/aiter/README.md` § Workflow): export the Points, fill `kernel.sources`, then
-  `python -m aklr export check` and `python -m aklr validate --base origin/main`. The local result does not
-  count; CI measures. A `platform_fault` whose detail says `tracer:` is a tracer fault, already read once
-  more: rerun (`aklr/core/validation/validators/bench/_measure/_op_bench.py`, `pitfalls/profiler_misses_kernels.md`).
-- **A short kernel sits on AKLR's timing floor.** Up to measurement profile 18 (Kineto, with
-  `GPU_FORCE_QUEUE_PROFILING` forced) AKLR read about 4 µs per kernel however little it did, so a short kernel and
-  its baseline read about the same. Main's profile 19 (its own rocprofiler-sdk tracer, queue profiling not forced)
-  still has that floor, about 4.4 µs: a bmm candidate 1.50× faster back to back read 1.13× on it. Time an empty
-  kernel, the baseline and your candidate on current main before deciding a Point has no headroom
-  (`pitfalls/aklr_dispatch_floor.md` § Root cause).
+- **Judge each size against the baseline**, never the mean over sizes.
+- **A wait on another workgroup has a way out.** A launch's workgroups need not all be resident (a stream limited
+  to part of the CUs, another kernel holding CUs): bound the wait, and on timeout hand the share to the last to
+  arrive (`attention/split_kv.md` §2).
+- **Scratch holds nothing until this call writes it.** `torch.empty` is undefined bytes: zero or stamp a workspace
+  in the call before any read, and keep no counter across calls; some delivered kernels do (`gemm/small_m.md` §4).
+- **A caller may capture the call into a CUDA graph.** Then launch code does not synchronize, read back to the
+  host or time anything: choose the configuration from the shape, with a table raced offline
+  (`gemm/autotune.md` §6).
 
 ## Folders and adding a page
 

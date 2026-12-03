@@ -432,7 +432,18 @@ class TestVerdict:
     ) -> None:
         path = repo.write(_schema(), "2", name="gemm_n2048_k2048")
         repo.run(_Tasks({1: _timed(1.5)}), None, path)
-        assert "bench: triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
+        assert "bench: [1/1 100%] triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
+
+    def test_each_finished_task_is_counted_against_the_tasks_submitted(
+        self, repo: _Repo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        paths = [repo.write(_schema(), uuid, name=f"gemm_{uuid}") for uuid in ("2", "3")]
+        repo.run(_Tasks({1: _timed(1.5)}), None, *paths)
+        lines = [line for line in capsys.readouterr().err.splitlines() if "workloads," in line]
+        assert [line.split("bench: ")[1].split(" triton/")[0] for line in lines] == [
+            "[1/2  50%]",
+            "[2/2 100%]",
+        ]
 
     def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo) -> None:
         path = repo.write(_schema(n=2), "2")
