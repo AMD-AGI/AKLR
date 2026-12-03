@@ -61,6 +61,9 @@ tools:
   edit:
   github:
     toolsets: [repos, issues, pull_requests, actions]
+    # The progress comment is the shepherd App's: without this the gateway withholds it from the doctor.
+    min-integrity: approved
+    trusted-users: ["aklr-shepherd[bot]"]
 
 safe-outputs:
   github-app:
