@@ -59,7 +59,7 @@ class Linear:
 
 
 class Layer:
-    def __init__(self, gate="sigmoid"):
+    def __init__(self, gate="sigmoid", packed=False):
         self.in_proj_qkvz, self.in_proj_ba, self.out_proj = (
             Linear(CONV + HEADS * DIM),
             Linear(2 * HEADS),
@@ -73,7 +73,7 @@ class Layer:
         )
         self.head_v_dim = DIM
         self.A_log, self.dt_bias = torch.zeros(HEADS), torch.zeros(HEADS)
-        self._fused_in_proj_weight = None
+        self._fused_in_proj_weight = torch.zeros(1) if packed else None
         self.projections = torch.randn(ROWS, CONV + HEADS * DIM), torch.randn(ROWS, 2 * HEADS)
         self.input_proj_calls = 0
 
@@ -236,6 +236,47 @@ def test_other_rings_and_layers_stay_on_sglang(sglang, replay_op, case):
     assert verify(layer) is FallbackReason.OUT_OF_CONTRACT
     assert replay_op.asked == 0 and not replay_op.calls
     assert not sglang.gemms and layer.input_proj_calls == 0
+
+
+@pytest.mark.parametrize(
+    "case", ["tree_draft", "out_proj_input_scale", "block_fp8_out_proj", "dense_window", "sharded_out_proj"]
+)
+def test_other_drafts_windows_and_out_projs_stay_on_sglang(sglang, replay_op, case):
+    """A tree draft, an out_proj with a static input scale or without per-token activations, a conv
+    window sglang keeps per draft token, or an out_proj sharded over ranks (its own forward reduces
+    the ranks' outputs): the replay op is not asked."""
+    layer = Layer()
+    if case == "tree_draft":
+        sglang.forward_metadata.retrieve_parent_token = torch.zeros(3, 4, dtype=torch.int64)
+    elif case == "out_proj_input_scale":
+        layer.out_proj.input_scale = torch.ones(1)
+    elif case == "block_fp8_out_proj":
+        layer.out_proj.scheme.per_token = False
+    elif case == "dense_window":
+        sglang.cache.intermediate_conv_window = sglang.cache.intermediate_conv_window * 2
+    elif case == "sharded_out_proj":
+        layer.out_proj.tp_group = SimpleNamespace(rank_in_group=0, world_size=2)
+    assert verify(layer) is FallbackReason.OUT_OF_CONTRACT
+    assert replay_op.asked == 0 and not replay_op.calls
+    assert not sglang.gemms and layer.input_proj_calls == 0
+
+
+@pytest.mark.parametrize("case", ["fp32_rows", "packed_weight", "static_input_scale", "block_fp8_ba"])
+def test_other_input_projections_stay_sglangs_own(sglang, replay_op, case):
+    """Rows that are not BF16, a packed input-projection weight, or a projection with a static input
+    scale or without per-token activations: sglang's own projections run, nothing is quantized here."""
+    layer = Layer(packed=case == "packed_weight")
+    hidden = None
+    if case == "fp32_rows":
+        hidden = torch.zeros(ROWS, 2560)
+    elif case == "static_input_scale":
+        layer.in_proj_qkvz.input_scale = torch.ones(1)
+    elif case == "block_fp8_ba":
+        layer.in_proj_ba.scheme = SimpleNamespace(per_token=False, weight_qscheme="per_channel")
+    verify(layer, hidden)
+    assert layer.input_proj_calls == 1 and not sglang.quantized
+    (call,) = replay_op.calls
+    assert call["projected_qkvz"] is layer.projections[0] and call["projected_ba"] is layer.projections[1]
 
 
 def test_a_declined_call_runs_nothing(sglang, monkeypatch):

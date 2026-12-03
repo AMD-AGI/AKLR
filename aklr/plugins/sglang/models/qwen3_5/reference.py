@@ -407,12 +407,15 @@ class GdnReplayVerifyTokenFp8QuantReference(OpReference):
         rows = projected_qkvz.shape[0]
         indices = cache_indices.tolist()
         live = [i for i in indices if i != -1]
+        # a padding request names no row of its own (sglang zero-fills its request slot)
+        live_rings = [r for r, i in zip(replay_indices.tolist(), indices) if i != -1]
+        live_windows = [r for r, i in zip(inter_indices.tolist(), indices) if i != -1]
         if (
             rows != draft_tokens * len(indices)
             or len(set(live)) != len(live)
             or any(i < -1 or i >= slots for i in indices)
-            or len(set(replay_indices.tolist())) != len(indices)
-            or len(set(inter_indices.tolist())) != len(indices)
+            or len(set(live_rings)) != len(live_rings)
+            or len(set(live_windows)) != len(live_windows)
             or heads % key_heads
         ):
             raise ValueError("invalid state-slot metadata")

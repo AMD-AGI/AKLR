@@ -553,6 +553,9 @@ def _replay_verify(layer, hidden_states, hidden, forward_batch, backend):
         or not _per_token_fp8(layer.out_proj)
         or getattr(layer.out_proj, "input_scale", None) is not None
         or getattr(layer.out_proj, "bias", None) is not None
+        # the FP8 GEMMs below run without the linears' own forward, which splits its input and
+        # reduces its output over the ranks of a sharded linear
+        or any(_sharded(p) for p in (layer.in_proj_qkvz, layer.in_proj_ba, layer.out_proj))
     ):
         return FallbackReason.OUT_OF_CONTRACT
     cache, pool, (ring_d, ring_d_lo, ring_k, ring_k_lo, ring_g) = _replay_ring(backend, layer)
@@ -676,6 +679,13 @@ def _packed_projections(layer, rows) -> bool:
     """Whether sglang may hand the input projections as column slices of one packed GEMM's
     output: a layer with the packed weight, up to 64 rows (Qwen3_5GatedDeltaNet._forward_input_proj)."""
     return getattr(layer, "_fused_in_proj_weight", None) is not None and 0 < rows <= 64
+
+
+def _sharded(linear) -> bool:
+    """Whether ``linear`` is one rank's shard of a tensor-parallel linear (sglang's
+    get_group_rank_size: no group is an unsharded layout)."""
+    group = getattr(linear, "tp_group", None)
+    return group is not None and group.world_size != 1
 
 
 def _per_token_fp8(linear) -> bool:
