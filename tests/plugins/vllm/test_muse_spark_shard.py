@@ -63,9 +63,8 @@ def ranks(monkeypatch):
     hands back the other ranks' columns (``others``: the whole projection, which a test sets) around the shard it
     was given, and keeps that shard by rank (``shards``). No graph is being captured. aiter's GEMM and vLLM's own
     projection are ``project``; ``gemms`` keeps the weight each aiter call was handed, ``own`` the rows of vLLM's
-    calls and ``own_weights`` their weights. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project`` too: ``skinny`` keeps the weight
-    and the compute units of each call,
-    ``fits`` is what vLLM's dispatch says of a shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch."""
+    calls and ``own_weights`` their weights. vLLM's skinny GEMM (what AKLR's route on it replaced) is ``project``
+    too: ``skinny`` keeps the weight and the compute units of each call, ``fits`` is what vLLM's dispatch says of a shape (``asked`` keeps the shapes), ``skinny_on`` vLLM's own switch."""
     tp = SimpleNamespace(
         rank_in_group=0,
         world_size=TP,
@@ -124,8 +123,8 @@ def ranks(monkeypatch):
 
 
 def whole_weights(tp):
-    """Whether every aiter GEMM so far was handed a whole weight (no rank sharded)."""
-    return all(b.shape == (OUT, IN) for b in tp.gemms)
+    """Whether every GEMM so far, aiter's and vLLM's own, was handed a whole weight (no rank sharded)."""
+    return all(b.shape == (OUT, IN) for b in tp.gemms + tp.own_weights)
 
 
 def test_the_pooler_of_tp8_is_sharded_from_72_rows():
@@ -143,15 +142,20 @@ def test_the_pooler_of_tp8_is_also_sharded_at_16_to_32_rows_with_vllms_skinny_ge
 
 
 def test_from_the_served_row_count_each_rank_multiplies_its_eighth_and_the_ranks_gather_the_whole(ranks):
+    """The eighth goes through vLLM's own projection, not aiter's GEMM: aiter's tuned table has kernels of its own
+    for the shard's shape at some row counts (FlyDSL ones from 2049 rows), and the text served with them was not
+    always the text served without the route."""
     layer, x = pooler(), rows(FIRST_ROWS)
     ranks.others = project(x, layer.weight)
     for rank in range(TP):
         ranks.rank_in_group = rank
-        ranks.gemms.clear()
+        ranks.own_weights.clear()
         assert torch.equal(LINEAR(None, layer, x), ranks.others)
-        (shard,) = ranks.gemms
-        assert torch.equal(shard, layer.weight[rank * SHARD : (rank + 1) * SHARD])
+        shard = layer.weight[rank * SHARD : (rank + 1) * SHARD]
+        assert [w.shape for w in ranks.own_weights if w is not layer.weight] == [shard.shape]
+        assert any(torch.equal(w, shard) for w in ranks.own_weights)
         assert torch.equal(ranks.shards[rank], ranks.others[:, rank * SHARD : (rank + 1) * SHARD])
+    assert not ranks.gemms
 
 
 def test_below_the_served_row_count_every_rank_multiplies_the_whole_weight(ranks):
@@ -238,7 +242,7 @@ def test_a_layers_first_call_of_a_row_bucket_is_checked_against_vllms_projection
     ranks.others = project(x, layer.weight)
     LINEAR(None, layer, x)
     LINEAR(None, layer, x)
-    assert len(ranks.own) == 1 and ranks.own[0] is x
+    assert [w is layer.weight for w in ranks.own_weights].count(True) == 1 and all(a is x for a in ranks.own)
 
 
 def test_where_the_ranks_hold_other_rows_the_bucket_stays_on_the_whole_projection(ranks):
@@ -247,7 +251,7 @@ def test_where_the_ranks_hold_other_rows_the_bucket_stays_on_the_whole_projectio
     layer, x = pooler(), rows(FIRST_ROWS)
     ranks.others = project(2 * x, layer.weight)
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
-    ranks.gemms.clear(), ranks.shards.clear()
+    ranks.gemms.clear(), ranks.own_weights.clear(), ranks.shards.clear()
     assert torch.equal(LINEAR(None, layer, x), project(x, layer.weight))
     assert whole_weights(ranks) and not ranks.shards
 
@@ -265,9 +269,9 @@ def test_a_checked_bucket_is_sharded_inside_a_graph_capture(ranks, monkeypatch):
     ranks.others = project(x, layer.weight)
     LINEAR(None, layer, x)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    ranks.gemms.clear()
+    ranks.own_weights.clear()
     assert torch.equal(LINEAR(None, layer, x), ranks.others)
-    assert [b.shape for b in ranks.gemms] == [(SHARD, IN)]
+    assert [w.shape for w in ranks.own_weights] == [(SHARD, IN)] and not ranks.gemms
 
 
 @pytest.mark.parametrize(
@@ -354,9 +358,9 @@ def test_a_first_call_on_all_zero_rows_is_checked_on_rows_of_the_routes_own(rank
     gathers_from_the_shard(ranks, layer.weight, rolled=True)
     assert not LINEAR(None, layer, x).any()
     live = rows(FIRST_ROWS)
-    ranks.gemms.clear()
+    ranks.gemms.clear(), ranks.own_weights.clear()
     assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
-    assert whole_weights(ranks)
+    assert whole_weights(ranks) and [b is layer.weight for b in ranks.gemms] == [True]
 
 
 def test_all_zero_rows_that_check_out_on_the_routes_own_rows_are_sharded(ranks):
@@ -364,6 +368,6 @@ def test_all_zero_rows_that_check_out_on_the_routes_own_rows_are_sharded(ranks):
     gathers_from_the_shard(ranks, layer.weight)
     assert not LINEAR(None, layer, x).any()
     live = rows(FIRST_ROWS)
-    ranks.gemms.clear()
+    ranks.own_weights.clear()
     assert torch.equal(LINEAR(None, layer, live), project(live, layer.weight))
-    assert [b.shape for b in ranks.gemms] == [(SHARD, IN)]
+    assert [w.shape for w in ranks.own_weights] == [(SHARD, IN)] and not ranks.gemms

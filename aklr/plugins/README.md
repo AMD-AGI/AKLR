@@ -145,10 +145,10 @@ and by running the model. Each has a switch.
 
 `vllm/models/muse_spark/_tp_shard.py`, reached from the pooler's route (`_torch_linear`, vLLM 0.34.0). Under TP8
 vLLM gives every rank the whole 4096 x 8192 pooler and the same rows, so the eight ranks compute the same
-projection. From 72 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view; aiter's
-GEMM, which AKLR's provider answers) and the TP group's all-gather along the columns hands every rank the whole
-projection. It changes which of aiter's GEMMs and of vLLM's collectives run, not what they compute, so it has no
-contract and no `aklr validate`: it is checked against vLLM's own projection in its tests
+projection. From 72 rows the route has rank r multiply rows `512 r` to `512 r + 511` of the weight (a view) with
+vLLM's own projection, and the TP group's all-gather along the columns hands every rank the whole projection. It
+changes which GEMMs and which of vLLM's collectives run, not what they compute, so it has no contract and no
+`aklr validate`: it is checked against vLLM's own projection in its tests
 (`tests/plugins/vllm/test_muse_spark_shard.py`), at each layer's first call (below) and by running the model.
 
 - Measured on MI355X x8 across the eight ranks, in captured graphs of 62 distinct weights, the slowest rank, us
@@ -168,6 +168,11 @@ contract and no `aklr validate`: it is checked against vLLM's own projection in 
   counts) and the ranks gather: 25.5 us whole against 23.2 at 192 rows, 29.3 against 25.9 at 256, 37.7 against
   32.7 at 384, 39.2 against 36.7 at 416; at 128 and 160 rows and from 432 rows the gain is under 5% and the
   unpooler stays whole.
+- A shard is not handed to aiter's tuned GEMM. Its table has kernels of its own for the pooler's 512 x 8192 shard
+  at some row counts (FlyDSL ones from 2049 rows, 74 us against 87 for vLLM's projection at 8192 rows); with them
+  at the prefill steps one long-prompt text in 64 was not the text served without the route, in a build that
+  carried other changes too and on two machines, and with vLLM's projection for the shard it was. Why is not
+  known; the times above are with vLLM's projection.
 - The shards go through aiter's own all-gather where vLLM's TP communicator has it (it reads a captured graph's
   shard in place; vLLM's `tp.all_gather` stages it through a copy), and through vLLM's otherwise.
 - Every rank must take the same path, so the route decides from what the ranks have alike (the rows, the weight's

@@ -17,7 +17,7 @@ too where the call's are all zero, as in a capture's warm-up) and the ranks exch
 any rank's differed (the ranks do not hold the same rows, as under sequence parallelism, or the collective is not
 one over the output columns) the bucket stays on the whole projection on every rank.
 
-This is a route with no op behind it: it changes which of aiter's GEMMs and of vLLM's collectives run, not what they
+This is a route with no op behind it: it changes which GEMMs and which of vLLM's collectives run, not what they
 compute, so it has no contract and no ``aklr validate``; it is checked against vLLM's own projection at each
 layer's first call and in its tests. ``AKLR_MUSE_TP_SHARD=0`` turns it off."""
 

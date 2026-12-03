@@ -61,29 +61,27 @@ def muse_spark_moe(
 def _torch_linear(self, layer, x, bias=None):
     """The MoE pooler and unpooler, which vLLM runs through F.linear, as aiter's GEMM, which AKLR's aiter
     provider answers; a call it declines runs aiter's tuned GEMM (its split-K kernels for these shapes
-    accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more is this rank's eighth of
-    that GEMM and vLLM's TP all-gather, and of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM;
-    the unpooler from SHARDED_ROWS' to LAST_ROWS' rows is this rank's eighth through vLLM's own projection and
-    the all-gather (_tp_shard)."""
+    accumulate in bf16). Under TP8 the pooler of a step of SHARDED_ROWS' rows or more, and the unpooler from
+    SHARDED_ROWS' to LAST_ROWS' rows, is this rank's eighth through vLLM's own projection and vLLM's TP
+    all-gather; the pooler of SKINNY_ROWS' rows this rank's eighth through vLLM's skinny GEMM (_tp_shard)."""
     from aiter.tuned_gemm import gemm_a16w16
 
     def own(rows):
         return original(_torch_linear)(self, layer, rows, bias)
 
     def own_shard(rows, shard, bias):
-        # vLLM's projection reads only the layer's weight: the unpooler with this rank's rows of it
+        # vLLM's projection reads only the layer's weight: the layer with this rank's rows of it
         return original(_torch_linear)(self, SimpleNamespace(weight=shard), rows, bias)
 
-    # aiter's tuned GEMM for the unpooler's shard is its split-K kernel at most row counts: vLLM's own is exact.
-    # The pooler's shard (512 x 8192) goes through aiter's: from 72 rows its tuned table (aiter a6c759b1) has that
-    # shape at 4096 and 8192 rows only, both exact, and torch's kernel elsewhere. A table that gave it a kernel
-    # accumulating in bf16 would still pass the first-call check: take the shard through vLLM's own then too.
-    unpools = layer.weight.shape[0] > layer.weight.shape[1]
+    # A shard is not handed to aiter's tuned GEMM: for the unpooler's it is the split-K kernel at most row counts,
+    # and for the pooler's (512 x 8192) its table (aiter a6c759b1) has FlyDSL kernels from 2049 rows, with which
+    # one long-prompt text in 64 was not the text served without this route. vLLM's own is exact, and what the
+    # shard's times were measured with.
     out = sharded(
         x,
         layer.weight,
         bias,
-        own_shard if unpools else gemm_a16w16,
+        own_shard,
         own,
         # vLLM's own skinny GEMM, not the route that hands it to aiter
         skinny=lambda a, b, cu_count, bias: original(_wv_split_krc)(a, b, cu_count, bias),
