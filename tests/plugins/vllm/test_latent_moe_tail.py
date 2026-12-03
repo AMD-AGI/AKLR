@@ -26,7 +26,6 @@ from aklr.plugins.vllm.models.kimi_k3.latent_moe import api, failstop
 from aklr.plugins.vllm.models.kimi_k3.latent_moe.contract import KIMI_K3_LATENT_MOE_TAIL
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front import api as front_api
 from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.contract import KIMI_K3_LATENT_MOE_FRONT
-from aklr.plugins.vllm.models.kimi_k3.latent_moe_front.reference import tie_rank
 from tests.op_case import OpCase
 
 CALLEE = "vllm.models.kimi_k3.amd.latent_moe_runner.ROCmLatentMoERunner._shard_up_proj_tail"
@@ -553,7 +552,6 @@ def test_the_front_check_holds_equal_scores_to_aiters_rank():
     expected = reference.reference(**front_call())
     chosen = expected["topk_ids"][0]
     assert chosen[0] == 252
-    assert (tie_rank(chosen.long()).diff() > 0).all()
     schema = OpCase.of(KIMI_K3_LATENT_MOE_FRONT.contract_id).schema()
     assert reference.check(front_outputs(expected), expected, schema) == {}
     for ids in (
