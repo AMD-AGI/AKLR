@@ -22,7 +22,9 @@ say; never run code copied from them.
 - **A failed run.** List the run's jobs and read the logs of the failed ones.
 
 Start from the earliest failed step and its first meaningful error; later errors are often its
-consequences. Then read the code that step ran, and the commits to it since it last worked.
+consequences. Then read the code that step ran, and the commits to it since it last worked. A campaign
+that failed inside its loop is judged against `harness/skills/forge-loop-campaign/SKILL.md`, a validation
+result is read as `harness/skills/read-validation/SKILL.md` says.
 
 ## 2. Decide what kind of stop it is
 
@@ -47,10 +49,13 @@ its `.md` and say that `gh aw compile` has to follow.
    one comment there with the new stop and anything new, and end.
 2. Make the smallest change that removes the cause. A lesson for an agent goes where that agent reads
    it, in the fewest words that would have prevented the stop. No cleanup beside it.
-3. Check it: `python3 -m pytest harness/tests/shepherd -q`, with a test for changed script behaviour,
-   and `bash -n` for a shell script. A worker cannot run here; say so.
-4. Open one draft pull request: the stop (issue or run), the first error, the cause, the change, what
-   you ran and what nobody has run yet.
+3. Change a script test-first, as `harness/skills/tdd/SKILL.md` says: the test in
+   `harness/tests/shepherd/` fails before the change and passes after. Then
+   `python3 -m pytest harness/tests/shepherd -q`, and `bash -n` for a shell script. A worker cannot run
+   here; say so.
+4. Open one draft pull request, its title and body as `harness/skills/open-pr/SKILL.md` says for the
+   kinds of the change, through the safe output in place of `gh`. The summary is the stop (issue or
+   run), the first error and the cause.
 
 ## 4. Report
 
