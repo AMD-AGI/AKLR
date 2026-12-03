@@ -6,6 +6,8 @@
 casts of the key it is handed): aiter's cached RoPE of both channels in one launch, a concatenation each for q
 and for the key window, and a cast each for the key's two parts."""
 
+import types
+
 import torch
 from torch.utils.weak import WeakTensorKeyDictionary
 
@@ -14,6 +16,7 @@ from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
 __all__ = [
     "DflashCommitStepsBaseline",
+    "DflashConvKernelProjectionBaseline",
     "MlaKvStoreFp8CastBaseline",
     "MlaQkAbsorbRopeCatBaseline",
     "MlaQkRopeCatBaseline",
@@ -163,3 +166,16 @@ class DflashCommitStepsBaseline(OpBaseline):
             torch.full_like(to_track_ith, -1, dtype=torch.int64),
         )
         return {"last_steps": last_correct_step_indices, "track_steps": mamba_steps_to_track}
+
+
+class DflashConvKernelProjectionBaseline(OpBaseline):
+    def baseline(self, *, hidden_states, weight, coefficients=None):
+        """UnquantizedLinearMethod.apply, as the ReplicatedLinear kernel_projection's forward calls it without
+        a bias (sglang's table of tuned Kimi-K3.1 GEMMs has no entry of this shape: hipBLASLt's)."""
+        from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+        return {
+            "coefficients": UnquantizedLinearMethod().apply(
+                types.SimpleNamespace(weight=weight), hidden_states
+            )
+        }

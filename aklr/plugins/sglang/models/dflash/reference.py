@@ -12,6 +12,7 @@ __all__ = [
     "NOPE_DIM",
     "ROPE_DIM",
     "DflashCommitStepsReference",
+    "DflashConvKernelProjectionReference",
     "MlaKvStoreFp8CastReference",
     "MlaQkAbsorbRopeCatReference",
     "MlaQkRopeCatReference",
@@ -87,3 +88,9 @@ class DflashCommitStepsReference(OpReference):
             "last_steps": commit - 1,
             "track_steps": torch.where(crossed & (step < commit), step, torch.full_like(step, -1)),
         }
+
+
+class DflashConvKernelProjectionReference(OpReference):
+    def reference(self, *, hidden_states, weight, **_):
+        """Rounding point: each product rounds once to bf16."""
+        return {"coefficients": (hidden_states.float() @ weight.float().T).to(hidden_states.dtype)}

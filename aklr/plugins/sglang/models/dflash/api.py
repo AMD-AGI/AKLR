@@ -12,6 +12,7 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.dflash.contract import (
     DFLASH_COMMIT_STEPS,
+    DFLASH_CONV_KERNEL_PROJECTION,
     MLA_KV_STORE_FP8_CAST,
     MLA_QK_ABSORB_ROPE_CAT,
     MLA_QK_ROPE_CAT,
@@ -19,7 +20,13 @@ from aklr.plugins.sglang.models.dflash.contract import (
 )
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["dflash_commit_steps", "mla_kv_store_fp8_cast", "mla_qk_absorb_rope_cat", "mla_qk_rope_cat"]
+__all__ = [
+    "dflash_commit_steps",
+    "dflash_conv_kernel_projection",
+    "mla_kv_store_fp8_cast",
+    "mla_qk_absorb_rope_cat",
+    "mla_qk_rope_cat",
+]
 
 _ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
@@ -477,3 +484,47 @@ def _update_target_mamba_state_after_verify(
         req_pool_indices=batch.req_pool_indices[: commit_lens.shape[0]],
     )
     return None
+
+
+@api(DFLASH_CONV_KERNEL_PROJECTION)
+def dflash_conv_kernel_projection(hidden_states, weight, coefficients=None): ...
+
+
+@sglang_route("sglang.srt.models.dflash.DFlashGroupedConv.prepare", versions=_VERSIONS)
+def _conv_prepare(self, hidden_states):
+    """DFlashGroupedConv.prepare with its kernel projection as the op (sglang's linear runs hipBLASLt at this
+    shape); the convolution of the input, and the coefficients handed to finish, are the module's own."""
+    weight = _plain_bf16_weight(self.kernel_projection)
+    if (
+        weight is None
+        or hidden_states.dim() != 2
+        or hidden_states.dtype != torch.bfloat16
+        or not hidden_states.is_contiguous()
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    coefficients = dflash_conv_kernel_projection(hidden_states=hidden_states, weight=weight)
+    if isinstance(coefficients, FallbackReason):
+        return coefficients
+    coefficients = coefficients.reshape(hidden_states.shape[0], 2, self.taps, self.num_groups)
+    return self._convolve(hidden_states, coefficients[..., 0, :, :], side=0), coefficients[..., 1, :, :]
+
+
+def _plain_bf16_weight(linear):
+    """``linear``'s weight where its forward is UnquantizedLinearMethod.apply on that contiguous bf16 tensor
+    without a bias and nothing after it; else None."""
+    from sglang.srt.layers.linear import ReplicatedLinear
+    from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod
+
+    if (
+        type(linear) is not ReplicatedLinear
+        or "forward" in vars(linear)
+        or type(linear.quant_method) is not UnquantizedLinearMethod
+        or linear.bias is not None
+        or getattr(linear, "use_intel_amx_backend", False)
+        or getattr(linear, "set_lora", False)
+        or type(linear.weight.data) is not torch.Tensor
+        or linear.weight.dtype != torch.bfloat16
+        or not linear.weight.is_contiguous()
+    ):
+        return None
+    return linear.weight

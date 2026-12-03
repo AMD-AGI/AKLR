@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
+    GEMM_BF16_SNR,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -32,6 +33,7 @@ from aklr.core.contract.spec import (
 )
 from aklr.plugins.sglang.models.dflash.baseline import (
     DflashCommitStepsBaseline,
+    DflashConvKernelProjectionBaseline,
     MlaKvStoreFp8CastBaseline,
     MlaQkAbsorbRopeCatBaseline,
     MlaQkRopeCatBaseline,
@@ -40,6 +42,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
     NOPE_DIM,
     ROPE_DIM,
     DflashCommitStepsReference,
+    DflashConvKernelProjectionReference,
     MlaKvStoreFp8CastReference,
     MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
@@ -48,6 +51,7 @@ from aklr.plugins.sglang.models.dflash.reference import (
 __all__ = [
     "CONTRACTS",
     "DFLASH_COMMIT_STEPS",
+    "DFLASH_CONV_KERNEL_PROJECTION",
     "MLA_KV_STORE_FP8_CAST",
     "MLA_QK_ABSORB_ROPE_CAT",
     "MLA_QK_ROPE_CAT",
@@ -374,4 +378,56 @@ DFLASH_COMMIT_STEPS = OpContract(
     baseline=DflashCommitStepsBaseline(),
 )
 
-CONTRACTS = (MLA_QK_ROPE_CAT, MLA_QK_ABSORB_ROPE_CAT, MLA_KV_STORE_FP8_CAST, DFLASH_COMMIT_STEPS)
+DFLASH_CONV_KERNEL_PROJECTION = OpContract(
+    contract_id="dflash_conv_kernel_projection@1.0",
+    description=(
+        "The kernel projection of a DFLASH draft's grouped convolution (DFlashGroupedConv.kernel_projection, "
+        "before each sublayer of a draft layer): hidden_states . weight^T, the per-token coefficients of the "
+        "convolutions around the sublayer, an unbiased bf16 linear."
+    ),
+    op_type="dflash",
+    axes={
+        "n_tokens": axis("Tokens in this call.", 1, 65536, is_var=True),
+        "hidden_size": axis("The draft's hidden size.", 128, 16384, multiple_of=64),
+        "n_coefficients": axis(
+            "Coefficients a token: 2 sides x the convolution's taps x its channel groups.",
+            64,
+            16384,
+            multiple_of=64,
+        ),
+    },
+    inputs={
+        "hidden_states": TensorSpec(
+            description="Each token's hidden states, the sublayer's normalized input.",
+            shape=("n_tokens", "hidden_size"),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "weight": TensorSpec(
+            description="kernel_projection's weight.",
+            shape=("n_coefficients", "hidden_size"),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in="hidden_size"),
+            lifetime="weight",
+        ),
+    },
+    outputs={
+        "coefficients": TensorSpec(
+            description="hidden_states . weight^T.",
+            shape=("n_tokens", "n_coefficients"),
+            dtype=_BF16,
+            error_bounds=GEMM_BF16_SNR,
+        )
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    reference=DflashConvKernelProjectionReference(),
+    baseline=DflashConvKernelProjectionBaseline(),
+)
+
+CONTRACTS = (
+    MLA_QK_ROPE_CAT,
+    MLA_QK_ABSORB_ROPE_CAT,
+    MLA_KV_STORE_FP8_CAST,
+    DFLASH_COMMIT_STEPS,
+    DFLASH_CONV_KERNEL_PROJECTION,
+)

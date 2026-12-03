@@ -1006,6 +1006,14 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         )
         for commit_lens in ("int32", "int64")
     ),
+    # a DFLASH draft conv's kernel projection, shrunk: a token count off the kernel's tile
+    PointSpec(
+        contract_id="dflash_conv_kernel_projection@1.0",
+        axes={"n_tokens": 7, "hidden_size": 128, "n_coefficients": 64},
+        dtypes={"hidden_states": "bfloat16", "weight": "bfloat16", "coefficients": "bfloat16"},
+        attrs={},
+        layout_variant_name="row_major",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

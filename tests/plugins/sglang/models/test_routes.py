@@ -25,6 +25,7 @@ DRAFT_ROPE_IN_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention._app
 DRAFT_KV_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 DRAFT_CORE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_core"]
 DRAFT_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_prepare"]
+DRAFT_CONV = ROUTES["sglang.srt.models.dflash.DFlashGroupedConv.prepare"]
 DFLASH_COMMIT = ROUTES[
     "sglang.srt.speculative.dflash_worker_v2.DFlashWorkerV2._update_target_mamba_state_after_verify"
 ]
@@ -611,3 +612,79 @@ def test_a_dflash_verifys_commit_the_route_does_not_restate_is_sglangs(
     DFLASH_COMMIT(own, worker, batch=batch, **lens)
     assert calls["own"] == ((worker,), dict(batch=batch, **lens))
     assert "commit" not in calls and ("op" in calls) == declines
+
+
+class ReplicatedLinear:
+    """sglang's ReplicatedLinear as the conv's kernel projection is built: a bf16 weight, no bias."""
+
+    def __init__(self, weight=None, **changes):
+        self.weight = torch.randn(24, 64, dtype=torch.bfloat16) if weight is None else weight
+        self.bias = None
+        self.quant_method = UnquantizedLinearMethod()
+        vars(self).update(changes)
+
+
+class UnquantizedLinearMethod:
+    pass
+
+
+def grouped_conv(monkeypatch, linear=None):
+    """A DFLASH draft's grouped convolution (3 taps, 4 channel groups, hidden size 64) on stand-ins of sglang
+    0.5.24's linear layers; its convolution records what it is handed."""
+    for name, attr in (
+        ("sglang.srt.layers.linear", "ReplicatedLinear"),
+        ("sglang.srt.layers.quantization.unquant", "UnquantizedLinearMethod"),
+    ):
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace(**{attr: globals()[attr]}))
+    convolved = []
+    conv = SimpleNamespace(
+        taps=3,
+        num_groups=4,
+        kernel_projection=linear or ReplicatedLinear(),
+        _convolve=lambda hidden, delta, side: convolved.append((hidden, delta, side)) or "convolved",
+    )
+    return conv, convolved
+
+
+def test_a_draft_convs_kernel_projection_is_one_op_call(monkeypatch):
+    """The coefficients are the op's on the module's weight; the input's convolution takes their first
+    side, and the second goes back for finish."""
+    conv, convolved = grouped_conv(monkeypatch)
+    hidden = torch.randn(5, 64, dtype=torch.bfloat16)
+    coefficients = torch.randn(5, 24, dtype=torch.bfloat16)
+    asked = {}
+    monkeypatch.setattr(
+        dflash, "dflash_conv_kernel_projection", lambda **op: asked.update(op) or coefficients
+    )
+    out, later = DRAFT_CONV(conv, hidden)
+    assert asked["hidden_states"] is hidden and asked["weight"] is conv.kernel_projection.weight
+    assert out == "convolved" and convolved[0][0] is hidden and convolved[0][2] == 0
+    sides = coefficients.reshape(5, 2, 3, 4)
+    assert torch.equal(convolved[0][1], sides[:, 0]) and torch.equal(later, sides[:, 1])
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"bias": torch.zeros(24)},
+        {"quant_method": object()},
+        {"forward": lambda x: x},
+        {"weight": torch.randn(24, 64)},
+    ],
+    ids=["bias", "quantized", "own_forward", "float32_weight"],
+)
+def test_a_draft_conv_whose_projection_is_not_a_plain_bf16_linear_stays_on_sglang(monkeypatch, changes):
+    conv, convolved = grouped_conv(monkeypatch, ReplicatedLinear(**changes))
+    monkeypatch.setattr(dflash, "dflash_conv_kernel_projection", lambda **_: pytest.fail("the op was asked"))
+    assert DRAFT_CONV(conv, torch.randn(5, 64, dtype=torch.bfloat16)) is FallbackReason.OUT_OF_CONTRACT
+    assert not convolved
+
+
+def test_draft_conv_inputs_outside_the_op_or_an_op_that_declines_stay_on_sglang(monkeypatch):
+    conv, convolved = grouped_conv(monkeypatch)
+    monkeypatch.setattr(dflash, "dflash_conv_kernel_projection", lambda **_: FallbackReason.NO_WORKLOAD)
+    hidden = torch.randn(5, 64, dtype=torch.bfloat16)
+    assert DRAFT_CONV(conv, hidden) is FallbackReason.NO_WORKLOAD
+    for outside in (hidden.float(), hidden.view(1, 5, 64), torch.randn(64, 5, dtype=torch.bfloat16).T):
+        assert DRAFT_CONV(conv, outside) is FallbackReason.OUT_OF_CONTRACT
+    assert not convolved
