@@ -141,7 +141,7 @@ def moe(**changes):
 @pytest.fixture
 def op(monkeypatch):
     """The op, serving 8 and 16 rows; vLLM's TP group (TP 8, no CPU group) and one pipeline stage; no graph being
-    captured; the op's memory of earlier calls cleared; no step watch."""
+    captured; the op's memory of earlier calls cleared before and after; no step watch."""
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     fake = Op()
     fake.setups = []
@@ -162,7 +162,8 @@ def op(monkeypatch):
     monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
     monkeypatch.setattr(plugin, "AFTER_STEP", [])
     api.forget()
-    return fake
+    yield fake
+    api.forget()
 
 
 def rows(n=8):
@@ -172,16 +173,12 @@ def rows(n=8):
 def test_the_contract_states_vllms_block():
     assert MUSE_SPARK_MOE_BLOCK.ranks == "tp_size"
     assert set(MUSE_SPARK_MOE_BLOCK.outputs) == {"out"}
-    shared = {name for name, spec in MUSE_SPARK_MOE_BLOCK.inputs.items() if getattr(spec, "shared", False)}
-    # what every rank holds alike; its experts and their mask are its own
-    assert shared == {
-        "x", "router_weight", "expert_bias", "pool_weight", "pre_norm_weight", "post_norm_weight", "up_weight"
-    }  # fmt: skip
 
 
 def test_the_ranks_draw_the_shared_inputs_alike():
     """What every rank passes alike (the rows, the replicated weights) is drawn once for the group; a rank's
-    experts are its own draw (its mask too, which has one value at the small Point's single rank)."""
+    experts are its own draw (its mask too, which has one value at the small Point's single rank); the rest is
+    what every rank holds alike."""
     case = OpCase.of(MUSE_SPARK_MOE_BLOCK.contract_id)
     first, second = case.inputs("numeric/0", rank=0), case.inputs("numeric/0", rank=1)
     inputs = case.schema().model_dump(mode="json")["inputs"]
@@ -243,6 +240,18 @@ def test_other_row_counts_are_declined_before_anything(op):
         {"post_expert_norm.applies_weight_before_norm": False},
         {"post_expert_norm": None},
     ],
+    ids=[
+        "sequence-parallel",
+        "no-pooler",
+        "no-unpooler",
+        "experts-not-one-row-a-route",
+        "routed-scaling-factor",
+        "router-output-multiplier",
+        "softmax-scores",
+        "pre-norm-weight-before",
+        "post-norm-weight-after",
+        "no-post-norm",
+    ],
 )
 def test_a_layer_the_op_does_not_state_is_declined(op, change):
     """The BF16 experts of the first and last layers, and anything else vLLM's forward would do otherwise."""
@@ -261,6 +270,7 @@ def test_a_layer_the_op_does_not_state_is_declined(op, change):
         ("expert_mask", None),
         ("moe_config.intermediate_pad", 64),
     ],
+    ids=["bf16", "biases", "gelu", "no-ep", "no-expert-mask", "padded"],
 )
 def test_experts_the_op_does_not_state_are_declined(op, path, value):
     layer = moe()
@@ -442,4 +452,4 @@ def test_the_scope_asks_the_block_first(op, monkeypatch):
     layer.ran.clear()
     assert SCOPE(layer, x).shape == (8, HIDDEN) and layer.ran == []
     # declined: the scope goes on as without the block (here: no committed rows of its own either)
-    assert SCOPE(layer, rows(24)) is FallbackReason.NO_WORKLOAD
+    assert SCOPE(layer, rows(20)) is FallbackReason.NO_WORKLOAD
