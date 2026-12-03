@@ -30,7 +30,7 @@ consequences. Then read the code that step ran, and the commits to it since it l
 |---|---|---|
 | The request itself: a question to its owner, a goal out of reach, its own limit reached | one-off | end with `noop` |
 | The moment: a node lost, a queue, a quota, an outage, a flake | one-off | report, unless a check in the shepherd's files would have caught it before it cost a batch: then that check is the fix |
-| A file the shepherd follows, and you may change (below) | durable | fix it (3) |
+| A file of the shepherd's, which you may change (below) | durable | fix it (3) |
 | Anything else in the repository, or upstream | durable | report the change it needs (4) |
 
 Give the diagnosis a confidence: high, medium or low. Low is a report that says what evidence would
@@ -38,9 +38,10 @@ settle it, never a fix.
 
 ## 3. Fix a durable cause
 
-You may change the playbooks (`playbooks/**`: skills, scripts, workers), the foreman's documents
-(`foreman/*.md`), `runner/` and `harness/tests/shepherd/`. Not `policy.yaml`, `foreman/scripts/`,
-`playbooks.yaml`, a workflow, or `doctor/`: those bound the shepherd, and changing them is a person's.
+You may change anything under `harness/automations/shepherd/`, `harness/tests/shepherd/` and
+`.github/workflows/`. A change that loosens a check or a limit (`policy.yaml`, `foreman/scripts/`, a
+workflow's permissions) says so in the pull request's first line. You cannot compile a workflow: change
+its `.md` and say that `gh aw compile` has to follow.
 
 1. Search open pull requests and issues titled `[shepherd-doctor]` for the same cause. One exists: add
    one comment there with the new stop and anything new, and end.

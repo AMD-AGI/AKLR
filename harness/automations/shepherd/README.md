@@ -52,10 +52,9 @@ request's GPU CI is the independent check.
 gets the `shepherd:needs-owner` label and when a shepherd run fails. The doctor reads the progress comment,
 the batches' returns and the failed jobs' logs, and tells a stop that belongs to the request or the moment
 from one the next request would hit too. For the second kind it opens one draft pull request, titled
-`[shepherd-doctor]`, that changes what the shepherd follows (`playbooks/`, `foreman/*.md`, `runner/`); a cause
-anywhere else it reports in a comment. It cannot change `policy.yaml`, `foreman/scripts/`, `playbooks.yaml`,
-a workflow or itself, and it never touches the request: the owner labels the issue `shepherd` again once the
-fix is merged.
+`[shepherd-doctor]`, that changes the shepherd (anything under this folder, its tests, its workflows); a cause
+anywhere else it reports in a comment. It never touches the request: the owner labels the issue `shepherd`
+again once the fix is merged.
 
 ## Who can ask, and what
 
