@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -648,3 +650,73 @@ def test_a_kernel_targeting_only_hardware_is_extracted_for_no_architecture(tmp_p
     (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
     assert extraction.kernel is None
     assert extraction.failure == "target: the kernel names no architecture to extract its ISA for"
+
+
+# Two pointers and the work dimension, so its code object lists `hidden_grid_dims`.
+_TWO_POINTERS_HIP = """\
+#include <hip/hip_runtime.h>
+extern "C" __device__ unsigned __ockl_get_work_dim(void);
+extern "C" __global__ void copy(const float *a, float *b) {
+    b[threadIdx.x] = a[threadIdx.x] + (float)__ockl_get_work_dim();
+}
+"""
+# One scratch tensor at both pointers, on a one-dimensional grid; kept alive for the extractor to find.
+_ONE_SCRATCH_TWICE = """\
+import struct
+
+import torch
+
+from aklr.core.jit import hsaco
+
+from .codeobjects import COPY
+
+_COPY = hsaco.Kernel(COPY, "copy")
+_SCRATCH = []
+
+
+def run(*, a, **_):
+    _SCRATCH.append(torch.zeros(64, dtype=torch.float32, device=a.device))
+    pointer = _SCRATCH[-1].data_ptr()
+    _COPY.launch((4,), (64,), struct.pack("<QQ", pointer, pointer), device=a.device)
+"""
+
+
+def _word_at(params, offset):
+    at = 0
+    for param in params:
+        if at == offset:
+            return param
+        at += 8 if "ptr" in param else 4
+    raise LookupError(offset)
+
+
+@pytest.mark.skipif(shutil.which("hipcc") is None, reason="needs ROCm's hipcc to build the code object")
+def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
+    source = tmp_path / "copy.hip"
+    source.write_text(_TWO_POINTERS_HIP)
+    built = tmp_path / "copy.co"
+    subprocess.run(
+        ["hipcc", "--offload-arch=gfx950", "--offload-device-only", "--no-gpu-bundle-output", "-O1"]
+        + ["-o", str(built), str(source)],
+        check=True,
+        capture_output=True,
+    )
+    schema = OpCase.of("gemm@1.0").schema(
+        _ONE_SCRATCH_TWICE,
+        language="hsaco",
+        other_sources={"codeobjects.py": f'"""The copy kernel."""\n\nCOPY = {built.read_bytes()!r}\n'},
+    )
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/hsaco/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    params = extraction.launch["params"]
+    # One address is one array, wherever it is passed.
+    assert _word_at(params, 0) == _word_at(params, 8)
+    assert len(extraction.launch["arrays"]) == 1
+    # The HIP runtime launches every kernel as a three-dimensional NDRange (ROCm/clr hipamd/src/hip_module.cpp)
+    # and passes its dimension count as `hidden_grid_dims`, at offset 80 of this kernel's arguments.
+    assert _word_at(params, 80) == {"int": 3}

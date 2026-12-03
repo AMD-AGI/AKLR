@@ -89,6 +89,7 @@ class KernelLaunch:
         self._arrays: dict[str, dict[str, Any]] = {}
         self._fresh: set[int] = set()
         self._pointers: dict[int, str] = {}
+        self._unnamed: dict[int, str] = {}
         self._live: list[Any] | None = None
         self._blocks = allocated
         counts = dict(zip("xyz", grid, strict=True))
@@ -100,7 +101,7 @@ class KernelLaunch:
             elif kind.startswith("hidden_group_size_"):
                 value = sizes[kind[-1]]
             elif kind == "hidden_grid_dims":
-                value = sum(extent > 1 for extent in grid) or 1
+                value = 3
             elif kind == "hidden_dynamic_lds_size":
                 value = dynamic_shared_bytes
             if value is not None:
@@ -110,7 +111,7 @@ class KernelLaunch:
         known = next((n for n, t in self._tensors.items() if t.data_ptr() == tensor.data_ptr()), None)
         if known is None and tensor.data_ptr() not in self._workspaces:
             self._fresh.add(tensor.data_ptr())
-        array = known or f"workspace{offset}"
+        array = known or self._unnamed_array(tensor.data_ptr(), offset)
         dtype = self._DTYPES.get(str(tensor.dtype).removeprefix("torch."))
         if dtype is None:
             raise ValueError(f"array `{array}` is {tensor.dtype}, which has no verify dtype")
@@ -119,12 +120,16 @@ class KernelLaunch:
             if tensor.is_contiguous()
             else [1 + sum((n - 1) * step for n, step in zip(tensor.shape, tensor.stride(), strict=True))]
         )
-        self._arrays[array] = {
-            "name": array,
-            "kind": "out" if known in self._mutable or (known or tensor.data_ptr()) in self._fresh else "in",
-            "dtype": dtype,
-            "shape": shape,
-        }
+        self._add_array(
+            {
+                "name": array,
+                "kind": "out"
+                if known in self._mutable or (known or tensor.data_ptr()) in self._fresh
+                else "in",
+                "dtype": dtype,
+                "shape": shape,
+            }
+        )
         words = math.prod(shape)
         if (
             known is not None
@@ -160,9 +165,9 @@ class KernelLaunch:
             return False
         if address not in self._workspaces:
             self._fresh.add(address)
-        name = f"workspace{offset}"
+        name = self._unnamed_array(address, offset)
         kind = "out" if address in self._fresh else "in"
-        self._arrays[name] = {"name": name, "kind": kind, "dtype": "i32", "shape": [(end - address) // 4]}
+        self._add_array({"name": name, "kind": kind, "dtype": "i32", "shape": [(end - address) // 4]})
         self._pointers[offset] = name
         struct.pack_into("<Q", self.data, offset, address)
         return True
@@ -198,6 +203,15 @@ class KernelLaunch:
             "arrays": list(self._arrays.values()),
             "params": params,
         }
+
+    def _unnamed_array(self, address: int, offset: int) -> str:
+        return self._unnamed.setdefault(address, f"workspace{offset}")
+
+    def _add_array(self, array: dict[str, Any]) -> None:
+        seen = self._arrays.get(array["name"])
+        if seen is not None and (seen["dtype"], seen["shape"]) != (array["dtype"], array["shape"]):
+            raise ValueError(f"array `{array['name']}` is passed as two different arrays")
+        self._arrays[array["name"]] = seen | array if seen is not None else array
 
     def _allocations(self) -> list[tuple[int, int]]:
         if self._blocks is None:
