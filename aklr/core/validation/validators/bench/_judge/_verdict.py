@@ -97,8 +97,12 @@ class WorkloadJudgement:
     def is_demoted(self) -> bool:
         return bool(self.findings) and FindingCode(self.findings[0].code).is_demotion
 
-    def is_admitting(self) -> bool:
-        return self.is_measured and self.is_accurate and self.plan.opponent.admits(self.comparison)
+    def is_admitting(self, admission: Threshold | None = None) -> bool:
+        return (
+            self.is_measured
+            and self.is_accurate
+            and self.plan.opponent.admits(self.comparison, admission or self.plan.admission)
+        )
 
     def evaluation(self, workload: WorkloadSpec) -> WorkloadSpec:
         if not self.is_accurate:
@@ -134,6 +138,7 @@ class SchemaVerdict:
     records: tuple[WorkloadRecord, ...]
     evaluations: dict[str, WorkloadSpec] | None
     skipped: str | None = None
+    is_soft_admitted: bool = False
 
     @classmethod
     def judge(
@@ -159,8 +164,19 @@ class SchemaVerdict:
         demotions = [f for f in findings if plan.is_timed and FindingCode(f.code).is_demotion]
         deciding = [*plan.findings, *(f for f in findings if f not in demotions)]
         is_admitted = any(j.is_admitting() for j in judgements)
+        is_soft_admitted = (
+            plan.is_timed
+            and plan.skipped is None
+            and not deciding
+            and is_admitted
+            and not any(j.is_admitting(Threshold.HARD_ENTRY) for j in judgements)
+        )
         if plan.is_timed and plan.skipped is None and not deciding and not is_admitted:
-            detail = f"no workload passed accuracy and cleared Entry ({Threshold.ENTRY.bar})"
+            soft = Threshold.SOFT_ENTRY
+            detail = (
+                f"no workload passed accuracy and cleared Hard Entry ({Threshold.HARD_ENTRY.bar}),"
+                f" or Soft Entry ({soft.bar}) where the base holds this kernel"
+            )
             deciding.append(
                 Finding(
                     code=FindingCode.NO_QUALIFYING_WORKLOAD,
@@ -189,4 +205,5 @@ class SchemaVerdict:
                 else None
             ),
             skipped=plan.skipped,
+            is_soft_admitted=is_soft_admitted,
         )

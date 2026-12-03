@@ -208,7 +208,7 @@ class TestPlan:
             repo.write(_schema(), "1", name="another_schema")
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
-        assert _baseline(workload) == ("baseline", "entry" if is_released else "retain", _BASELINE)
+        assert _baseline(workload) == ("baseline", "hard_entry" if is_released else "retain", _BASELINE)
 
     def test_without_a_base_the_baseline_is_timed_at_retain(self, repo: _Repo) -> None:
         workload = _only(repo.plans(None, repo.write(_schema(), "2")))
@@ -227,16 +227,16 @@ class TestPlan:
         repo.write(_schema(_OTHER_KERNEL), "1")
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
-        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+        assert _baseline(workload) == ("baseline", "hard_entry", _BASELINE)
 
-    def test_another_incumbent_is_timed_at_entry_with_its_stored_speedup(self, repo: _Repo) -> None:
+    def test_another_incumbent_is_timed_at_hard_entry_with_its_stored_speedup(self, repo: _Repo) -> None:
         repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
         opponent = workload.opponent
         assert (opponent.label, workload.threshold, opponent.stored_speedup, opponent.baseline) == (
             "incumbent",
-            "entry",
+            "hard_entry",
             2.0,
             _BASELINE,
         )
@@ -292,20 +292,20 @@ class TestPlan:
         repo.write(_schema(_OTHER_KERNEL, speedup=1.0), "1")  # below AKLR_MIN_SPEEDUP's 1.05
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
-        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+        assert _baseline(workload) == ("baseline", "hard_entry", _BASELINE)
 
     def test_a_base_kernel_the_change_deletes_is_no_incumbent(self, repo: _Repo) -> None:
         deleted = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
         base = repo.commit()
         deleted.unlink()
         workload = _only(repo.plans(base, repo.write(_schema(), "2")))
-        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+        assert _baseline(workload) == ("baseline", "hard_entry", _BASELINE)
 
     def test_a_base_kernel_the_change_replaces_in_its_file_is_no_incumbent(self, repo: _Repo) -> None:
         repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
         base = repo.commit()
         workload = _only(repo.plans(base, repo.write(_schema(), "1")))
-        assert _baseline(workload) == ("baseline", "entry", _BASELINE)
+        assert _baseline(workload) == ("baseline", "hard_entry", _BASELINE)
 
     def test_a_base_kernel_the_change_moves_to_another_file_is_still_the_incumbent(self, repo: _Repo) -> None:
         moved = repo.write(_schema(_OTHER_KERNEL, speedup=2.0), "1")
@@ -432,7 +432,18 @@ class TestVerdict:
     ) -> None:
         path = repo.write(_schema(), "2", name="gemm_n2048_k2048")
         repo.run(_Tasks({1: _timed(1.5)}), None, path)
-        assert "bench: triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
+        assert "bench: [1/1 100%] triton/gemm_n2048_k2048/00000000: 1 workloads" in capsys.readouterr().err
+
+    def test_each_finished_task_is_counted_against_the_tasks_submitted(
+        self, repo: _Repo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        paths = [repo.write(_schema(), uuid, name=f"gemm_{uuid}") for uuid in ("2", "3")]
+        repo.run(_Tasks({1: _timed(1.5)}), None, *paths)
+        lines = [line for line in capsys.readouterr().err.splitlines() if "workloads," in line]
+        assert [line.split("bench: ")[1].split(" triton/")[0] for line in lines] == [
+            "[1/2  50%]",
+            "[2/2 100%]",
+        ]
 
     def test_an_inaccurate_workload_is_demoted_without_a_speedup(self, repo: _Repo) -> None:
         path = repo.write(_schema(n=2), "2")
@@ -447,7 +458,7 @@ class TestVerdict:
         ("is_released", "ratio", "code"),
         [
             pytest.param(False, 0.98, "regressed", id="retain"),
-            pytest.param(True, 1.05, "not_faster", id="entry"),
+            pytest.param(True, 1.05, "not_faster", id="hard_entry"),
         ],
     )
     def test_a_ratio_at_or_below_its_threshold_is_a_performance_demotion(
@@ -470,7 +481,133 @@ class TestVerdict:
         report = repo.run(_Tasks({1: _timed(speedup)}), None, repo.write(_schema(), "2"))
         assert _codes(report.findings) == codes
 
-    def test_passing_retain_without_clearing_entry_admits_nothing(self, repo: _Repo) -> None:
+    @pytest.mark.parametrize(("speedup", "codes"), [(1.029, ["no_qualifying_workload"]), (1.03, [])])
+    def test_a_kernel_the_base_already_holds_stays_admitted_at_the_soft_entry(
+        self, repo: _Repo, speedup: float, codes: list[str]
+    ) -> None:
+        """A kernel measured near Hard Entry moves across it from run to run: once in, it stays down to Soft
+        Entry."""
+        path = repo.write(_schema(speedup=1.06), "2")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(speedup)}), base, path)
+        assert report.demotions == ()
+        assert _codes(report.findings) == codes
+        assert _written(report)["m=1"].speedup == speedup
+
+    def test_a_kernel_new_to_a_released_base_is_not_admitted_at_the_soft_entry(self, repo: _Repo) -> None:
+        repo.write(_schema(), "1", name="another_schema")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(), "2"))
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    @pytest.mark.parametrize(("speedup", "codes"), [(1.009, ["no_qualifying_workload"]), (1.01, [])])
+    def test_the_soft_entry_is_the_environments(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch, speedup: float, codes: list[str]
+    ) -> None:
+        monkeypatch.setenv("AKLR_SOFT_MIN_SPEEDUP", "1.01")
+        path = repo.write(_schema(speedup=1.06), "2")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(speedup)}), base, path)
+        assert _codes(report.findings) == codes
+        assert report.bars == {"hard_entry": 1.05, "soft_entry": 1.01, "retain": 0.99}
+        assert [f.detail for f in report.findings] == [
+            "no workload passed accuracy and cleared Hard Entry (1.05),"
+            " or Soft Entry (1.01) where the base holds this kernel"
+        ] * len(codes)
+
+    def test_a_kernel_new_to_a_released_base_is_not_admitted_at_the_environments_soft_entry(
+        self, repo: _Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("AKLR_SOFT_MIN_SPEEDUP", "1.01")
+        repo.write(_schema(), "1", name="another_schema")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(), "2"))
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    @pytest.mark.parametrize(
+        ("stored", "codes"),
+        [
+            pytest.param(1.06, [], id="stored_at_hard_entry"),
+            pytest.param(1.03, [], id="stored_at_soft_entry"),
+            pytest.param(1.029, ["no_qualifying_workload"], id="stored_below_soft_entry"),
+            pytest.param(None, ["no_qualifying_workload"], id="unmeasured"),
+        ],
+    )
+    def test_without_a_base_a_workload_stored_at_the_soft_entry_is_admitted_there(
+        self, repo: _Repo, stored: float | None, codes: list[str]
+    ) -> None:
+        """A run of everything, as main's after a cancelled run, has no base to say what was held: the
+        file's own stored measurement says it."""
+        report = repo.run(_Tasks({1: _timed(1.04)}), None, repo.write(_schema(speedup=stored), "2"))
+        assert _codes(report.findings) == codes
+        assert len(report.soft_admissions) == (0 if codes else 1)
+
+    def test_with_a_base_a_stored_speedup_does_not_admit_a_new_kernel_at_the_soft_entry(
+        self, repo: _Repo
+    ) -> None:
+        repo.write(_schema(), "1", name="another_schema")
+        base = repo.commit()
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, repo.write(_schema(speedup=1.06), "2"))
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            pytest.param({"requires": ">=1"}, id="requires"),
+            pytest.param({"source": _OTHER_KERNEL}, id="sources"),
+        ],
+    )
+    def test_a_kernel_the_change_edits_is_not_admitted_at_the_soft_entry(
+        self, repo: _Repo, changed: dict
+    ) -> None:
+        path = repo.write(_schema(speedup=1.06), "2")
+        base = repo.commit()
+        path.write_text(_schema(speedup=1.06, **changed).schema_text(), encoding="utf-8")
+        report = repo.run(_Tasks({1: _timed(1.04)}), base, path)
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    def test_a_workload_the_change_measures_at_other_scalars_is_not_admitted_at_the_soft_entry(
+        self, repo: _Repo
+    ) -> None:
+        held = _norm_schema(1e-3, speedup=1.06)
+        path = repo.write(held, "2")
+        base = repo.commit()
+        path.write_text(_norm_schema(1e-4, speedup=1.06).schema_text(), encoding="utf-8")
+        size = next(iter(held.workloads[0].axes.values()))
+        report = repo.run(_Tasks({size: _timed(1.04)}), base, path)
+        assert _codes(report.findings) == ["no_qualifying_workload"]
+
+    @pytest.mark.parametrize(
+        ("outcomes", "listed", "line"),
+        [
+            pytest.param(
+                {1: _timed(1.04), 2: _timed(1.04)},
+                1,
+                ["1 schemas admitted at Soft Entry only: no workload reached Hard Entry (1.05)"],
+                id="soft",
+            ),
+            pytest.param(
+                {1: _timed(1.04), 2: "numeric_mismatch"},
+                1,
+                ["1 schemas admitted at Soft Entry only: no workload reached Hard Entry (1.05)"],
+                id="soft_and_a_demotion",
+            ),
+            pytest.param({1: _timed(1.04), 2: _timed(1.2)}, 0, [], id="soft_and_hard"),
+            pytest.param({1: _timed(1.06), 2: _timed(1.06)}, 0, [], id="hard"),
+            pytest.param({1: _timed(1.029), 2: _timed(1.029)}, 0, [], id="not_admitted"),
+            pytest.param({1: _timed(1.04), 2: "platform_fault"}, 0, [], id="soft_and_a_platform_fault"),
+        ],
+    )
+    def test_a_schema_admitted_only_at_the_soft_entry_is_listed(
+        self, repo: _Repo, outcomes: dict, listed: int, line: list[str]
+    ) -> None:
+        path = repo.write(_schema(speedup=1.06, n=2), "2")
+        base = repo.commit()
+        report = repo.run(_Tasks(outcomes), base, path)
+        assert [p.endswith("0000000000000002.json") for p in report.soft_admissions] == [True] * listed
+        assert [text for text in report.console_lines() if "Soft Entry only" in text] == line
+
+    def test_passing_retain_without_clearing_hard_entry_admits_nothing(self, repo: _Repo) -> None:
         report = repo.run(_Tasks({1: _timed(1.0)}), None, repo.write(_schema(), "2"))
         assert report.demotions == ()
         assert _codes(report.findings) == ["no_qualifying_workload"]
@@ -551,7 +688,7 @@ class TestVerdict:
 
     def test_the_report_records_the_thresholds_it_judged_by(self, repo: _Repo) -> None:
         report = repo.run(_Tasks({1: _timed(1.5)}), None, repo.write(_schema(), "2"))
-        assert report.bars == {"entry": 1.05, "retain": 0.99}
+        assert report.bars == {"hard_entry": 1.05, "soft_entry": 1.03, "retain": 0.99}
 
     def test_a_workload_without_a_result_is_the_platforms(self, repo: _Repo) -> None:
         report = repo.run(_Tasks({1: None}), None, repo.write(_schema(), "2"))

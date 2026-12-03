@@ -126,13 +126,34 @@ def install_aklr(
     audit_detail: str = "",
 ) -> Path:
     """Plant the AKLR stand-in at ``root``, a checkout `--aklr-root` can name."""
-    contract = root / "aklr" / "core" / "contract"
-    platform = root / "aklr" / "core" / "platform"
-    validators = root / "aklr" / "core" / "validation" / "validators"
-    for package in (root / "aklr", root / "aklr" / "core", contract, platform, validators.parent, validators):
+    core = root / "aklr" / "core"
+    contract, platform, builder = core / "contract", core / "platform", core / "runtime" / "builder"
+    validators = core / "validation" / "validators"
+    for package in (
+        root / "aklr",
+        core,
+        contract,
+        platform,
+        validators.parent,
+        validators,
+        builder.parent,
+        builder,
+        core / "jit",
+        core / "utils",
+    ):
         package.mkdir(parents=True, exist_ok=True)
         (package / "__init__.py").write_text("", encoding="utf-8")
     (validators / "workload_key.py").write_text(FAKE_WORKLOAD_KEY, encoding="utf-8")
+    # what the driver loads and times a candidate with: the builder's package prefix, and the launch cache and
+    # the timer's module, each of which notes its use in the checkout
+    (builder / "builder.py").write_text('KERNEL_PACKAGE_PREFIX = "_aklr_"\n', encoding="utf-8")
+    (core / "jit" / "flydsl_cache.py").write_text(
+        f"import pathlib\n\n\ndef install():\n    pathlib.Path({str(root / 'cache_installed')!r}).touch()\n    return True\n",
+        encoding="utf-8",
+    )
+    (core / "utils" / "testing.py").write_text(
+        f"import pathlib\n\npathlib.Path({str(root / 'timer_imported')!r}).touch()\n", encoding="utf-8"
+    )
     for module in ("registry", "op", "locate"):
         (contract / f"{module}.py").write_text(FAKE_CONTRACT, encoding="utf-8")
     (platform / "env.py").write_text(

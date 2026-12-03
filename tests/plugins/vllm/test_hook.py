@@ -11,13 +11,13 @@ import pkgutil
 import sys
 import tomllib
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
 
 import aklr.plugins.vllm as plugin
-from aklr.core.platform.env import ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
+from aklr.core.platform.env import ENV_AITER_PLUGIN, ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.vllm import hook
 
@@ -353,6 +353,55 @@ def test_only_1_turns_the_routes_on(monkeypatch, worker, fake, env, hooked):
     assert calls[-1] == "step"
 
 
+@pytest.mark.parametrize(
+    ("model", "graphs", "sequence_parallel", "left"),
+    [
+        ("vllm.models.kimi_k3.amd.linear", [5, 10], False, True),
+        ("vllm.models.kimi_k3.amd.linear", [], False, False),
+        ("vllm.models.kimi_k3.amd.linear", [5, 10], True, False),
+        ("vllm.models.deepseek_v2", [5, 10], False, False),
+    ],
+    ids=[
+        "kimi_k3_with_graphs",
+        "kimi_k3_without_graphs",
+        "kimi_k3_sequence_parallel_prefill",
+        "another_model",
+    ],
+)
+def test_aklr_leaves_aiters_providers_once_kimi_k3s_graphs_are_captured(
+    monkeypatch, worker, model, graphs, sequence_parallel, left
+):
+    """vLLM's warm-up captures a worker's CUDA graphs. Kimi-K3's steps past them are bound by the host: AKLR, asked
+    by aiter until then, leaves its providers, the others staying; a worker without graphs, or of another model,
+    keeps it, and so does one whose vLLM runs the large prefill batches sequence-parallel (Kimi-K3.1's image):
+    those eager steps are the GPU's."""
+    Worker, _ = worker
+    enabled = ["another"]
+    if sequence_parallel:
+        envs = ModuleType("vllm.envs")
+        envs.VLLM_K3_SP_PREFILL = True
+        monkeypatch.setitem(sys.modules, "vllm.envs", envs)
+
+    def configure(*, source, enable=()):
+        enabled[:] = enable
+
+    aiter = ModuleType("aiter")
+    aiter.plugin = SimpleNamespace(status=lambda: {"enabled": tuple(enabled)}, configure=configure)
+    monkeypatch.setitem(sys.modules, "aiter", aiter)
+    monkeypatch.setenv(ENV_VLLM_PLUGIN, "1")
+    monkeypatch.setenv(ENV_AITER_PLUGIN, "1")
+    plugin.register()
+    assert enabled == ["aklr", "another"]
+    serving = Worker()
+    serving.init_device()
+    manager = SimpleNamespace(captured_token_counts=lambda: graphs)
+    serving.model_runner = SimpleNamespace(
+        model=type("Model", (), {"__module__": model})(), cudagraph_manager=manager
+    )
+    assert serving.compile_or_warm_up_model() == 1.25
+    assert enabled == (["another"] if left else ["aklr", "another"])
+
+
 def test_no_warmup_where_no_route_hooked(monkeypatch, worker, fake):
     """On a vLLM no route was tested on, AKLR leaves vLLM's model runner alone."""
     Worker, calls = worker
@@ -396,3 +445,13 @@ def test_any_other_switch_value_ends_the_process(monkeypatch, worker):
     monkeypatch.setenv(ENV_VLLM_PLUGIN, "true")
     with pytest.raises(SystemExit, match=ENV_VLLM_PLUGIN):
         plugin.register()
+
+
+def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
+    """AKLR_AITER_PLUGIN=capture is the sglang plugin's (its decode graph captures): vLLM's plugin neither
+    enables AKLR for every call nor leaves it off silently."""
+    monkeypatch.setenv(ENV_AITER_PLUGIN, "capture")
+    aiter_plugin.configure(source="framework", enable=["other"])
+    with pytest.raises(SystemExit, match="no capture-only mode"):
+        plugin.register()
+    assert aiter_plugin.status()["enabled"] == ("other",)
