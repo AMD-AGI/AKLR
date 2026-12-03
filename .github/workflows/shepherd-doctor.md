@@ -74,7 +74,7 @@ safe-outputs:
   create-pull-request:
     draft: true
     max: 1
-    title-prefix: "[shepherd-doctor] "
+    # No title prefix: the title is a Conventional Commit (harness/skills/open-pr). gh-aw marks the body.
     # DEBUG: this branch, since main has no shepherd files yet. `main` otherwise.
     base-branch: zhenhuang12/shepherd-gh-aw
     # All of the shepherd, its policy, its workflows and the doctor included (owner, 2026-12-03): the pull

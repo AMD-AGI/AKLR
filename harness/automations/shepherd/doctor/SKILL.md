@@ -45,17 +45,20 @@ You may change anything under `harness/automations/shepherd/`, `harness/tests/sh
 workflow's permissions) says so in the pull request's first line. You cannot compile a workflow: change
 its `.md` and say that `gh aw compile` has to follow.
 
-1. Search open pull requests and issues titled `[shepherd-doctor]` for the same cause. One exists: add
-   one comment there with the new stop and anything new, and end.
+1. Search pull requests whose body has `gh-aw-workflow-id: shepherd-doctor`, and issues titled
+   `[shepherd-doctor]`, for the same cause. An open one exists: add one comment there with the new stop
+   and anything new, and end. A merged one that did not prevent this stop is evidence, not a duplicate.
 2. Make the smallest change that removes the cause. A lesson for an agent goes where that agent reads
    it, in the fewest words that would have prevented the stop. No cleanup beside it.
 3. Change a script test-first, as `harness/skills/tdd/SKILL.md` says: the test in
    `harness/tests/shepherd/` fails before the change and passes after. Then
-   `python3 -m pytest harness/tests/shepherd -q`, and `bash -n` for a shell script. A worker cannot run
-   here; say so.
+   `python3 -m pytest harness/tests/shepherd -q` (`python3 -m pip install pytest pyyaml` when they are
+   missing; a test you could not run with pytest is reported as not run), and `bash -n` for a shell
+   script. A worker cannot run here; say so.
 4. Open one draft pull request, its title and body as `harness/skills/open-pr/SKILL.md` says for the
    kinds of the change, through the safe output in place of `gh`. The summary is the stop (issue or
-   run), the first error and the cause.
+   run), the first error and the cause. No commit trailer and no line in the body credits a model or
+   a tool.
 
 ## 4. Report
 
