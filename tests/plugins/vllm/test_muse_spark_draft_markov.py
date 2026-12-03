@@ -111,6 +111,7 @@ def speculator(tp, **changed):
     )
     lm_head = SimpleNamespace(
         tp_size=TP,
+        org_vocab_size=VOCAB,
         num_embeddings_per_partition=COLS,
         shard_indices=SimpleNamespace(org_vocab_start_index=tp.rank_in_group * COLS, num_org_elements=COLS),
     )
@@ -304,7 +305,7 @@ def test_a_draft_to_target_map_first_met_inside_a_graph_capture_is_vllms(ops, ra
 
 @pytest.mark.parametrize(
     "case",
-    ["no_transform", "no_soft_cap", "recurrent_head", "own_sequential", "no_local_logits", "padded_shard"],
+    ["no_transform", "no_soft_cap", "recurrent_head", "own_sequential", "no_local_logits"],
 )
 def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
     spec = speculator(ranks)
@@ -317,10 +318,20 @@ def test_another_draft_model_goes_back_to_vllm(ops, ranks, case):
         model.has_recurrent_markov_head = True
     elif case == "own_sequential":
         model.sample_sequential = lambda *args: True
-    elif case == "no_local_logits":
-        del model.compute_draft_logits_local
     else:
-        model.lm_head.shard_indices.num_org_elements = COLS - 1
+        del model.compute_draft_logits_local
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
+    assert ops.rounds == [] and ranks.own == []
+
+
+@pytest.mark.parametrize("rank", [0, TP - 1])
+def test_a_vocabulary_padded_on_the_last_rank_goes_back_to_vllm_on_every_rank(ops, ranks, rank):
+    """vLLM pads the head's columns past the vocabulary, so only the last rank holds fewer of them."""
+    ranks.rank_in_group = rank
+    spec = speculator(ranks)
+    head = spec.model.lm_head
+    head.org_vocab_size = VOCAB - 1
+    head.shard_indices.num_org_elements = COLS - (rank == TP - 1)
     assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.OUT_OF_CONTRACT
     assert ops.rounds == [] and ranks.own == []
 

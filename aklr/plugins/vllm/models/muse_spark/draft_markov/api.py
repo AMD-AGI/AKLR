@@ -163,7 +163,7 @@ def _sharded_draft(speculator) -> SimpleNamespace | None:
         tp.world_size < 2
         or head.tp_size != tp.world_size
         # the ranks' columns side by side are the vocabulary, in order, with no padding between
-        or head.shard_indices.num_org_elements != n_cols
+        or head.org_vocab_size != n_cols * tp.world_size
         or n_cols * tp.world_size != markov.markov_w2.weight.shape[0]
     ):
         return None
