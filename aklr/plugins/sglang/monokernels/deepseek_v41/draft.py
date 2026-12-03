@@ -271,6 +271,8 @@ def _build(model, hf_config, ctx) -> _Draft:
         # K1 with and without an owed post; K2 on the window: no index source, no top-k
         runner.precompile(m, k1={(False, False), (True, False)}, k2={(False, False)})
     draft_sampler.install(model, ctx.deadline_s)
+    if DRAFT_TAIL:
+        fused.prewarm_tail(model.stages[-1], model.stages[-1].norm, model.hc_mult)  # aklr
     return _Draft(model, runner, stages)
 
 

@@ -343,7 +343,9 @@ def finish_loads(c, a, t, t0, per_req, owns_k):
     wo = pos % ring
     rrow = req * ring + (wo == 0).select(ring - 1, wo - 1)
     L |= dict(wo=wo, ko=_ring_pair(a, rrow, d0), so=_ring_pair(a, rrow, DIM + d0))
-    fb = (pos - 1) * ROPE_D + 2 * fx.max(tx - NOPE_T, 0)
+    # aklr: a row at position 0 (padding, a capture's warmup) uses none of these loads but issues them, and a
+    # negative index is an unsigned buffer offset some 4 GiB past the table: it loads position 0's instead
+    fb = fx.max(pos - 1, 0) * ROPE_D + 2 * fx.max(tx - NOPE_T, 0)
     L |= dict(fre=ld_f32(a["comp_freqs"], fb), fim=ld_f32(a["comp_freqs"], fb + 1))
     if const_expr(owns_k):
         lane32 = lane % 32

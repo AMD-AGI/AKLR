@@ -156,6 +156,8 @@ def post_combine_norm(layer, pending, pre, hc: int, norm):
     """``post_combine`` and ``norm`` (an RMSNorm with ``weight`` / ``variance_epsilon``) of its
     combine in one launch -> (streams, combine, normed), or None (the caller keeps the separate
     launches): the normed rows must stay within bf16 rounding of ``norm(combine)`` on every rank."""
+    from sglang.kernels.ops.layernorm.mhc import mhc_combine
+
     from aklr.plugins.sglang.monokernels.deepseek_v41.glue import agreed
 
     x, residual, post, comb = pending
@@ -175,7 +177,9 @@ def post_combine_norm(layer, pending, pre, hc: int, norm):
 
     def why():
         out, y, n = _post_combine_norm(x, residual, post, comb, pre, w, eps)
-        want_out, want_y = _post_combine(x, residual, post, comb, pre)
+        # aklr: against SGLang's post and combine, as ``post_combine``'s verdict, not its kernel
+        want_out = layer.hc_post(x, residual, post, comb)
+        want_y = mhc_combine(want_out.flatten(1), pre, hc, want_out.dtype)
         if not (_same(out, want_out) and _same(y, want_y)):
             return "combine bits differ"
         want_n = norm(want_y).float()
@@ -318,8 +322,31 @@ def prewarm(model, rows: int = 6) -> None:
         return
     m = model.model
     dev = m.layers[m.end_layer - 1].input_layernorm.weight.device
-    g = torch.Generator(device=dev).manual_seed(0)
     hc, h = m.hc_mult, m.layers[m.end_layer - 1].input_layernorm.weight.shape[0]
+    rand, pending = _random_rows(dev, rows, hc, h)
+    post_combine(m.layers[m.end_layer - 1], pending, rand(rows, hc), hc)
+    for i in range(m.start_layer + 1, m.end_layer):
+        engram = m.layers[i].engram
+        if engram is not None:
+            kv = rand(rows, (hc + 1) * h, dtype=torch.bfloat16, normal=True)
+            ids = torch.zeros(rows, dtype=torch.int64, device=dev)
+            post_gate(engram, m.layers[i - 1], pending, kv, ids)
+            break
+
+
+def prewarm_tail(stage, norm, hc: int, rows: int = 6) -> None:
+    """aklr: ``post_combine_norm``'s verdict on random rows at the draft's build, as ``prewarm``'s:
+    the draft's first eager calls are a capture's warmup too."""
+    if not enabled():
+        return
+    w = norm.weight
+    rand, pending = _random_rows(w.device, rows, hc, w.shape[0])
+    post_combine_norm(stage, pending, rand(rows, hc), hc, norm)
+
+
+def _random_rows(dev, rows: int, hc: int, h: int):
+    """A seeded draw (``rand(*shape, dtype, normal)``) and a random owed post (x, residual, post, comb)."""
+    g = torch.Generator(device=dev).manual_seed(0)
 
     def rand(*shape, dtype=torch.float32, normal=False):
         f = torch.randn if normal else torch.rand
@@ -332,11 +359,4 @@ def prewarm(model, rows: int = 6) -> None:
         rand(rows, hc) * 2,
         rand(rows, hc, hc),
     )
-    post_combine(m.layers[m.end_layer - 1], pending, rand(rows, hc), hc)
-    for i in range(m.start_layer + 1, m.end_layer):
-        engram = m.layers[i].engram
-        if engram is not None:
-            kv = rand(rows, (hc + 1) * h, dtype=bf, normal=True)
-            ids = torch.zeros(rows, dtype=torch.int64, device=dev)
-            post_gate(engram, m.layers[i - 1], pending, kv, ids)
-            break
+    return rand, pending

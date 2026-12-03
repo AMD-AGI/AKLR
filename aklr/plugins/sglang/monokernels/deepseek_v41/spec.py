@@ -228,10 +228,12 @@ SGLANG_READS = {
         "w2_weight",
         "w13_weight_scale_inv",
         '"w2_weight_scale_inv"',
+        "block_fp8_mxfp8_ready",  # aklr: one key a file (sgl-amd-mono#221 repeats it, dropping these)
     ),
     "srt/layers/quantization/fp8_hip.py": (
         "mxfp8_native_ready",
         "mxfp8_aiter_preshuffled",
+        '"weight_scale_mx_e8m0"',
     ),
     "srt/layers/quantization/mxfp4.py": ("is_shuffled",),
     "srt/layers/layer_boundary/adapters/attention.py": (
@@ -347,11 +349,6 @@ SGLANG_READS = {
         "aiter_mxfp8_blockscaled_linear(weight_preshuffled)",
         "aiter_preshuffle_supported",
     ),
-    "srt/layers/quantization/fp8_hip.py": (
-        '"weight_scale_mx_e8m0"',
-        "mxfp8_aiter_preshuffled",
-    ),
-    "srt/layers/quantization/fp8.py": ("block_fp8_mxfp8_ready",),
     # a token-parallel step's rows from their owners (``_gather_rows``)
     "srt/distributed/parallel_state.py": (
         "get_tp_group",

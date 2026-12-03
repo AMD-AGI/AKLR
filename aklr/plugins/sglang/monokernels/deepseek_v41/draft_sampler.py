@@ -113,7 +113,8 @@ def _mxfp8_weight(weight: torch.Tensor, chunk: int = 4096):
         r1 = min(n, r0 + chunk)
         blk = weight[r0:r1].float().view((r1 - r0) // 32, 32, k // 32, 32)
         amax = blk.abs().amax(dim=(1, 3)).clamp(min=2.0**-120)
-        e = torch.ceil(torch.log2(amax / 448.0))
+        # aklr: a zero block's exponent would be -128, code 255 (E8M0's NaN): the smallest normal scale instead
+        e = torch.ceil(torch.log2(amax / 448.0)).clamp(min=-126)
         q[r0:r1] = (
             (blk / torch.exp2(e)[:, None, :, None])
             .clamp(-448.0, 448.0)
