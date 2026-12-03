@@ -21,6 +21,7 @@ sources:
   - cases/bf16_k4096_splitk_hgemm.md
   - cases/bf16_large_m_whole_k_tiles.md
   - cases/bmm_bf16_one_launch.md
+  - cases/fp8_paged_mqa_logits.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
