@@ -295,16 +295,10 @@ jobs:
           [[ $tests == 0 ]] || { echo "::error::Unit tests failed (exit $tests)"; exit "$tests"; }
 
           [[ ${VALIDATE:-} == true ]] || exit 0
-          # The vllm image ships no Rust; the sglang image's own cargo builds the cargo tools.
-          if ! command -v cargo > /dev/null; then
-            export RUSTUP_HOME=$state/rustup CARGO_HOME=$state/cargo
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y -q --no-modify-path --profile minimal --default-toolchain 1.100.0
-            export PATH=$CARGO_HOME/bin:$PATH
-          fi
-          CARGO_FEATURE_C_NO_TESTS=1 cargo install -q --locked --root "$state/cargo-tools" --git https://github.com/francois141/ptx_verifier \
-            --rev 886c9fd117cc2969a8a0709fd2f860dbf8d32f19 volta_cli
-          export PATH=$state/cargo-tools/bin:$PATH
+          echo '::group::Install Volta'
+          bash scripts/install_volta.sh "$state/volta"
+          export PATH=$state/volta/bin:$PATH
+          echo '::endgroup::'
           # The exit code is the conclusion; report.md's first line says which failure.
           flags=(${BASE:+--base "$BASE"})
           [[ ${MEASURED_BY_BOT:-} != true ]] || flags+=(--allow-measured-edits)
