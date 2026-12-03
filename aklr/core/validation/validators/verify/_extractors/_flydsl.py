@@ -142,9 +142,13 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             offset, width, kind = explicit.pop(0)
             if kind_text.startswith(("!fly.ptr", "!fly.memref")):
                 tensor = getattr(value, "torch_tensor", value)
-                if kind != "global_buffer" or not hasattr(tensor, "data_ptr"):
+                address = getattr(getattr(value, "pointer", None), "value", None)
+                if kind != "global_buffer" or not (hasattr(tensor, "data_ptr") or isinstance(address, int)):
                     raise ValueError(f"{name}: a {kind} kernel argument for {type(value).__name__}")
-                launch.tensor(offset, tensor)
+                if hasattr(tensor, "data_ptr"):
+                    launch.tensor(offset, tensor)
+                elif not launch.address(offset, address):
+                    raise ValueError(f"{name}: the pointer {address:#x} is in no tensor")
                 layout = re.search(r"global,\s*(\([^)]*\)|[^:,>]+)\s*:\s*(\([^)]*\)|[^,>]+)", kind_text)
                 if layout is not None:
                     shape_text, stride_text = (

@@ -751,3 +751,55 @@ def test_a_launch_is_laid_out_as_the_hip_runtime_passes_it(tmp_path):
     # The HIP runtime launches every kernel as a three-dimensional NDRange (ROCm/clr hipamd/src/hip_module.cpp)
     # and passes its dimension count as `hidden_grid_dims`, at offset 80 of this kernel's arguments.
     assert _word_at(params, 80) == {"int": 3}
+
+
+# A FlyDSL kernel handed raw pointers (`from_c_void_p`), as the committed GEMMs are: out[:8] = a[:8].
+_RAW_POINTER_FLYDSL = """\
+import flydsl.compiler as flyc
+import flydsl.expr as fx
+import torch
+from flydsl.compiler import from_c_void_p
+from flydsl.expr import rocdl
+from flydsl.expr.typing import T
+
+
+def _rsrc(pointer):
+    return rocdl.get_buffer_rsrc(rocdl.make_buffer_ptr(pointer, 16))
+
+
+@flyc.kernel(known_block_size=[64, 1, 1])
+def copy8(out: fx.Pointer, a: fx.Pointer):
+    data = rocdl.raw_ptr_buffer_load(T.bf16x8, _rsrc(a), 0, 0)
+    rocdl.raw_ptr_buffer_store(fx.arith.unwrap(data), _rsrc(out), fx.Int32(0).ir_value(), fx.Int32(0).ir_value())
+
+
+@flyc.jit
+def launch(out: fx.Pointer, a: fx.Pointer, stream: fx.Stream = fx.Stream(None)):
+    copy8(out, a).launch(grid=(1, 1, 1), block=(64, 1, 1), stream=stream)
+
+
+def _pointer(tensor):
+    return from_c_void_p(fx.BFloat16, tensor.data_ptr(), assumed_align=16)
+
+
+def run(*, a, out, **_):
+    launch(_pointer(out), _pointer(a), fx.Stream(torch.cuda.current_stream(a.device)))
+"""
+
+
+def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_point_at(tmp_path):
+    pytest.importorskip("flydsl")
+    schema = OpCase.of("gemm@1.0").schema(_RAW_POINTER_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert extraction.kernel.startswith("copy8")
+    assert extraction.launch["params"][:2] == [{"ptr": "out"}, {"ptr": "a"}]
+    assert {array["name"]: array["kind"] for array in extraction.launch["arrays"]} == {
+        "out": "out",
+        "a": "in",
+    }
