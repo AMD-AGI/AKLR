@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n5120_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 5120,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 11264
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"CDNA4 BF16 GEMM: explicit fragment recipes and a one-step K64 pipeline.\n\nEach recipe lists the power-of-two MFMA pieces of A and B. An eager A\nprefix and all of B use one LDS slot: read, barrier, then refill. Deferred A\npieces use two slots so their current reads can overlap the next copy.\nThe final K step streams one A piece at a time directly into output stores.\n\nTune _TILE_* for fragment/copy geometry, _WALK_* for CTA order, and\n_PROJECTION_BANDS for disjoint row bands and their priority/store policies.\n\"\"\"\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy, buffer_store, mfma\n\n\n_COPY = gl.constexpr(gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0]))\n_LDS = gl.constexpr(gl.SwizzledSharedLayout(8, 2, 8, [1, 0]))\n_FLAT_LDS = gl.constexpr(gl.SwizzledSharedLayout(8, 1, 1, [1, 0]))\n\n\n@gluon.jit\ndef _tile_id(pid, M_TILES: gl.constexpr, N_TILES: gl.constexpr,\n             GROUP_M: gl.constexpr, STRIPE: gl.constexpr = 1,\n             COHORT: gl.constexpr = 1):\n    if STRIPE > 1:\n        pid = pid // COHORT * COHORT + pid % STRIPE * (COHORT // STRIPE) + pid % COHORT // STRIPE\n    first = pid // (GROUP_M * N_TILES) * GROUP_M\n    local = pid % (GROUP_M * N_TILES)\n    if M_TILES % GROUP_M == 0:\n        return first + local % GROUP_M, local // GROUP_M\n    size = gl.minimum(M_TILES - first, GROUP_M)\n    return first + local % size, local // size\n\n\n@gluon.jit\ndef _priority(level: gl.constexpr):\n    # inline_asm requires a result; the dummy scalar is deliberately unused.\n    gl.inline_asm_elementwise(\"s_setprio $1\", constraints=\"=s,n\", args=[level],\n                              dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _store_output(C, acc, row, col, N: gl.constexpr,\n                  M: gl.constexpr = None, TAIL_CACHE: gl.constexpr = \".cs\"):\n    \"\"\"Convert once; supplying M enables the general-path bounds mask.\"\"\"\n    if acc.shape[1] == 32:\n        layout: gl.constexpr = gl.BlockedLayout([1, 8], [16, 4], [4, 1], [1, 0])\n    else:\n        layout: gl.constexpr = gl.BlockedLayout([1, 8], [4, 16], [4, 1], [1, 0])\n    rm = row + gl.arange(0, acc.shape[0], gl.SliceLayout(1, layout))\n    rn = col + gl.arange(0, acc.shape[1], gl.SliceLayout(0, layout))\n    out = gl.convert_layout(acc.to(gl.bfloat16), layout)\n    if M is not None:\n        gl.store(C + rm[:, None].to(gl.int64) * N + rn[None, :], out,\n                 (rm[:, None] < M) & (rn[None, :] < N))\n    else:\n        cache: gl.constexpr = TAIL_CACHE if acc.shape[1] == 32 else \".cs\"\n        buffer_store(out, C, rm[:, None] * N + rn[None, :], cache=cache)\n\n\n@gluon.jit\ndef _load_operand(ptr, rows, ks, R: gl.constexpr, K: gl.constexpr,\n                   SR: gl.constexpr, SK: gl.constexpr):\n    return gl.load(ptr + rows[:, None].to(gl.int64) * SR + ks[None, :].to(gl.int64) * SK,\n                   (rows[:, None] < R) & (ks[None, :] < K), other=0)\n\n\n@gluon.jit\ndef _gemm_strided(A, B, C, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                  AM: gl.constexpr, AK: gl.constexpr,\n                  BN_S: gl.constexpr, BK_S: gl.constexpr, BN: gl.constexpr):\n    pm, pn = _tile_id(gl.program_id(0), gl.cdiv(M, 64), gl.cdiv(N, BN), 8)\n    layout: gl.constexpr = _COPY\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[2, 2])\n    rows = gl.arange(0, 64, gl.SliceLayout(1, layout))\n    cols = gl.arange(0, BN, gl.SliceLayout(1, layout))\n    ks = gl.arange(0, 32, gl.SliceLayout(0, layout))\n    acc = gl.zeros((64, BN), gl.float32, mma)\n    for k0 in range(gl.cdiv(K, 32)):\n        a = _load_operand(A, pm * 64 + rows, k0 * 32 + ks, M, K, AM, AK)\n        b = _load_operand(B, pn * BN + cols, k0 * 32 + ks, N, K, BN_S, BK_S)\n        acc = mfma(\n            gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8)),\n            gl.convert_layout(b.permute((1, 0)), gl.DotOperandLayout(1, mma, 8)), acc)\n    _store_output(C, acc, pm * 64, pn * BN, N, M)\n\n\nclass _Tile(NamedTuple):\n    \"\"\"Power-of-two pieces; the first eager_a A pieces are read before refill.\n\n    Geometry is derived from a/b, never specified a second time. panel_a/b\n    control copy granularity, independently of the MFMA fragment sizes.\n    \"\"\"\n    a: tuple[int, ...]\n    eager_a: int\n    b: tuple[int, ...] = (128, 32)\n    panel_a: int = 64\n    panel_b: int = 64\n    scalar_k: bool = False\n    b_first: bool = False\n    waves_m: int = 2\n\n    @property\n    def m(self):\n        return sum(self.a)\n\n    @property\n    def n(self):\n        return sum(self.b)\n\n\nclass _Traversal(NamedTuple):\n    \"\"\"Grouped-M order, striped within each complete cohort of CTAs.\"\"\"\n    group_m: int\n    stripe: int\n    cohort: int = 512\n\n\nclass _Band(NamedTuple):\n    \"\"\"Disjoint row extent and its tile, traversal, and load/drain priorities.\"\"\"\n    height: int\n    tile: _Tile\n    traversal: _Traversal\n    priorities: tuple[int, int] = (0, 0)\n    tail_cache: str = \".cs\"\n    waves_per_eu: int = 2\n\n\n@gluon.aggregate\nclass _Fragment:\n    \"\"\"One operand piece owns LDS slots, copy addresses, and MFMA read layout.\"\"\"\n    shared: gl.shared_memory_descriptor\n    offsets: gl.tensor\n    row: gl.constexpr\n    stride: gl.constexpr\n    dot_layout: gl.constexpr\n\n    @gluon.jit\n    def create(ROW: gl.constexpr, ROWS: gl.constexpr, SLOTS: gl.constexpr,\n               PANEL: gl.constexpr, K: gl.constexpr, DOT: gl.constexpr):\n        width: gl.constexpr = min(ROWS, PANEL)\n        gl.static_assert(ROWS % width == 0 and width % 16 == 0)\n        r = gl.arange(0, width, gl.SliceLayout(1, _COPY))[:, None]\n        k = gl.arange(0, 64, gl.SliceLayout(0, _COPY))[None, :]\n        # Copy to flat LDS using the self-inverse XOR on global K addresses.\n        # Reading through _LDS then recovers the logical [rows, 64] operand.\n        offsets = (r * K + ((k // _LDS.vec) ^ (r // _LDS.per_phase % _LDS.max_phase))\n                   * _LDS.vec + k % _LDS.vec)\n        shared = gl.allocate_shared_memory(gl.bfloat16, [SLOTS, ROWS, 64], _LDS)\n        return _Fragment(shared, offsets, ROW, K, DOT)\n\n    @gluon.jit\n    def copy(self, ptr, slab, step):\n        writer = self.shared._reinterpret(layout=_FLAT_LDS).index(slab % self.shared.shape[0])\n        height: gl.constexpr = self.shared.shape[1]\n        width: gl.constexpr = self.offsets.shape[0]\n        ptr += self.row * self.stride\n        for start in gl.static_range(0, height, width):\n            async_copy.buffer_load_to_shared(\n                writer.slice(start, width, 0), ptr + start * self.stride, self.offsets + step)\n\n    @gluon.jit\n    def read(self, slab):\n        reader = self.shared.index(slab % self.shared.shape[0])\n        if self.dot_layout.operand_index == 1:\n            reader = reader.permute((1, 0))\n        return async_copy.load_shared_relaxed(reader, self.dot_layout)\n\n\n@gluon.constexpr_function\ndef _prefix_sum(parts, end):\n    return sum(parts[:end])\n\n\n@gluon.jit\ndef _operand(PARTS: gl.constexpr, EAGER: gl.constexpr, PANEL: gl.constexpr,\n             K: gl.constexpr, DOT: gl.constexpr):\n    gl.static_assert(0 <= EAGER and EAGER <= len(PARTS))\n    fragments = ()\n    for i in gl.static_range(len(PARTS)):\n        gl.static_assert(PARTS[i] >= 32 and PARTS[i] & (PARTS[i] - 1) == 0)\n        fragments += (_Fragment.create(_prefix_sum(PARTS, i), PARTS[i], 1 if i < EAGER else 2,\n                                       PANEL, K, DOT),)\n    return fragments\n\n\n@gluon.jit\ndef _read_eager(fragments):\n    values = ()\n    for i in gl.static_range(len(fragments)):\n        if fragments[i].shared.shape[0] == 1:\n            values += (fragments[i].read(0),)\n    return values\n\n\n@gluon.jit\ndef _prefetch(a, b, A, B, slab, SCALAR_K: gl.constexpr):\n    step = slab * 64\n    if SCALAR_K:\n        A += step\n        B += step\n        step = 0\n    for i in gl.static_range(len(a)):\n        a[i].copy(A, slab, step)\n    for i in gl.static_range(len(b)):\n        b[i].copy(B, slab, step)\n    async_copy.commit_group()\n\n\n@gluon.jit\ndef _accumulate(fragments_a, a, b, acc, slab):\n    \"\"\"Consume the eager register prefix, then the deferred A slot.\"\"\"\n    updated = ()\n    for i in gl.static_range(len(fragments_a)):\n        ai = a[i] if i < len(a) else fragments_a[i].read(slab)\n        updated_row = ()\n        for j in gl.static_range(len(b)):\n            updated_row += (mfma(ai, b[j], acc[i][j]),)\n        updated += (updated_row,)\n    return updated\n\n\n@gluon.jit\ndef _drain(fragments_a, fragments_b, b, acc, slab, C, row, col, N: gl.constexpr,\n           TAIL_CACHE: gl.constexpr):\n    \"\"\"Finish and store each accumulator before reading the next A piece.\"\"\"\n    for i in gl.static_range(len(fragments_a)):\n        ai = fragments_a[i].read(slab)\n        # Finish the LDS readers before the store's layout conversion.\n        gl.barrier()\n        for j in gl.static_range(len(b)):\n            value = mfma(ai, b[j], acc[i][j])\n            _store_output(C, value, row + fragments_a[i].row, col + fragments_b[j].row,\n                          N, TAIL_CACHE=TAIL_CACHE)\n\n\n@gluon.jit\ndef _gemm_region(A, B, C, N: gl.constexpr, K: gl.constexpr,\n                 ROW_OFFSET: gl.constexpr, BAND: gl.constexpr, PID_OFFSET: gl.constexpr = 0):\n    T: gl.constexpr = BAND.tile\n    W: gl.constexpr = BAND.traversal\n    # Named-tuple fields serialize through compile warmup; Python properties\n    # do not survive Gluon's tuple lowering, so derive these from the fields.\n    BM: gl.constexpr = _prefix_sum(T.a, len(T.a))\n    BN: gl.constexpr = _prefix_sum(T.b, len(T.b))\n    gl.static_assert(BAND.height % BM == 0 and N % BN == 0 and K % 64 == 0)\n    gl.static_assert(W.cohort % W.stripe == 0)\n    gl.static_assert(W.stripe == 1 or (BAND.height // BM * (N // BN)) % W.cohort == 0)\n    pm, pn = _tile_id((gl.program_id(0) - PID_OFFSET).to(gl.uint32), BAND.height // BM, N // BN,\n                      W.group_m, W.stripe, W.cohort)\n    row, col = ROW_OFFSET + pm * BM, pn * BN\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True,\n        warps_per_cta=[T.waves_m, 4 // T.waves_m])\n    sa = _operand(T.a, T.eager_a, T.panel_a, K, gl.DotOperandLayout(0, mma, 8))\n    sb = _operand(T.b, len(T.b), T.panel_b, K, gl.DotOperandLayout(1, mma, 8))\n    acc = ()\n    for i in gl.static_range(len(sa)):\n        acc_row = ()\n        for j in gl.static_range(len(sb)):\n            acc_row += (gl.zeros((sa[i].shared.shape[1], sb[j].shared.shape[1]), gl.float32, mma),)\n        acc += (acc_row,)\n    A += row * K\n    B += col * K\n    _prefetch(sa, sb, A, B, 0, T.scalar_k)\n    for ki in range(K // 64 - 1):\n        _priority(BAND.priorities[0])\n        async_copy.wait_group(0)\n        if T.b_first:\n            b = _read_eager(sb)\n            a = _read_eager(sa)\n        else:\n            a = _read_eager(sa)\n            b = _read_eager(sb)\n        # Retire one-slot reads before refill; deferred A reads the other slot.\n        # This also retires the previous iteration's deferred reads before\n        # their two-slot buffer is reused for ki + 1.\n        gl.barrier()\n        _prefetch(sa, sb, A, B, ki + 1, T.scalar_k)\n        _priority(2)\n        acc = _accumulate(sa, a, b, acc, ki)\n    # The peeled drain bounds operand and accumulator live ranges.\n    _priority(BAND.priorities[1])\n    async_copy.wait_group(0)\n    b = _read_eager(sb)\n    _drain(sa, sb, b, acc, K // 64 - 1, C, row, col, N, BAND.tail_cache)\n\n\n@gluon.jit\ndef _gemm_fused(A, B, C, N: gl.constexpr, K: gl.constexpr,\n                BAND0: gl.constexpr, BAND1: gl.constexpr, FIRST_CTAS: gl.constexpr):\n    # The CTA branch is uniform; the two row regions have disjoint outputs.\n    if gl.program_id(0) < FIRST_CTAS:\n        _gemm_region(A, B, C, N, K, 0, BAND0)\n    else:\n        _gemm_region(A, B, C, N, K, BAND0.height, BAND1, FIRST_CTAS)\n\n\n_TILE_192 = _Tile((128, 64), eager_a=2, panel_a=32)\n_TILE_224 = _Tile((128, 64, 32), eager_a=3)\n# Narrow-first fragments keep both short-projection recipes at 250 VGPRs.\n_TILE_224_SHORT = _Tile((128, 64, 32), eager_a=3, b=(32, 128))\n_TILE_224_MEDIUM = _Tile((32, 128, 64), eager_a=3, b=(32, 128), panel_a=32)\n_TILE_256 = _Tile((128, 128), eager_a=1, panel_b=128, scalar_k=True, b_first=True)\n_TILE_DENSE = _Tile((256,), eager_a=1, b=(128,), panel_a=128, waves_m=4)\n_WALK_DENSE = _Traversal(32, 1)\n_WALK_SMALL = _Traversal(4, 16)\n_WALK_MEDIUM = _Traversal(16, 4)\n_WALK_LARGE = _Traversal(8, 8, 1024)\n_PROJECTION_BANDS = {\n    # Cacheable narrow stores are local to the two short projections.\n    10240: (_Band(7168, _TILE_224_SHORT, _WALK_SMALL, (1, 3), tail_cache=\"\", waves_per_eu=0),\n            _Band(3072, _TILE_192, _WALK_SMALL, (1, 3), tail_cache=\"\")),\n    # Launch the larger 224-row band before the 256-row band at M11264.\n    11264: (_Band(7168, _TILE_224_MEDIUM, _WALK_MEDIUM, (0, 3), tail_cache=\"\", waves_per_eu=0),\n            _Band(4096, _TILE_256, _WALK_MEDIUM, tail_cache=\"\")),\n    14336: (_Band(14336, _TILE_224, _WALK_SMALL),),\n    15360: (_Band(7168, _TILE_224, _WALK_LARGE, (1, 3)),\n            _Band(8192, _TILE_256, _WALK_LARGE, (1, 3))),\n    16384: (_Band(16384, _TILE_256, _WALK_LARGE),),\n}\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> torch.Tensor:\n    \"\"\"Return contiguous BF16 x @ weight.T; block arguments are tuning hints.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, wk = weight.shape\n    assert m > 0 and n > 0 and k > 0 and wk == k\n    assert x.dtype == torch.bfloat16 and weight.dtype == torch.bfloat16\n    assert x.device == weight.device\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and block & (block - 1) == 0\n    # Buffer addressing requires dense K, 16-byte alignment, and byte offsets\n    # within signed int32. The masked path below keeps full int64 addressing.\n    dense = (m % 256 == 0 and n % 128 == 0 and k % 64 == 0\n             and x.stride() == (k, 1) and weight.stride() == (k, 1)\n             and x.storage_offset() % 8 == 0 and weight.storage_offset() % 8 == 0\n             and max(m * k, n * k, m * n) < 2**30)\n    if dense:\n        bands = (_PROJECTION_BANDS[m] if (n, k) == (5120, 4096) and m in _PROJECTION_BANDS\n                 else (_Band(m, _TILE_DENSE, _WALK_DENSE),))\n        assert sum(band.height for band in bands) == m\n        if m == 10240 and len(bands) == 2:\n            # These bands fit one spill-free 48-KiB-LDS kernel at waves_per_eu=0.\n            band0, band1 = bands\n            first_ctas = band0.height // band0.tile.m * (n // band0.tile.n)\n            last_ctas = band1.height // band1.tile.m * (n // band1.tile.n)\n            _gemm_fused[(first_ctas + last_ctas,)](\n                x, weight, out, n, k, band0, band1, first_ctas,\n                num_warps=4, waves_per_eu=0)\n            return out\n        row_offset = 0\n        for band in bands:\n            _gemm_region[(band.height // band.tile.m * (n // band.tile.n),)](\n                x, weight, out, n, k, row_offset, band,\n                num_warps=4, waves_per_eu=band.waves_per_eu)\n            row_offset += band.height\n    else:\n        bn = 128 if m >= 1024 and m * n >= 2**22 and n % 128 == 0 and k >= 256 else 64\n        _gemm_strided[(triton.cdiv(m, 64) * triton.cdiv(n, bn),)](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(), bn, num_warps=4)\n    return out\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}

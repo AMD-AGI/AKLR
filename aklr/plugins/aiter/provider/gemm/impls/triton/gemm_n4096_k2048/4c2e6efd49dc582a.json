@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n4096_k2048",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 4096,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 2048,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 3072
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 x @ weight.T on CDNA4, with K64 copy rings and ordered FP32 MFMA.\n\nProfiles select geometry, copy scheduling and epilogues. Every profile uses\nthe same [1, 4] MFMA ownership and matching vector-store layout. No tensor\ndata or device-side state survives an invocation or changed-input replay.\n\"\"\"\nfrom typing import NamedTuple\n\nimport torch\nimport triton\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy\nfrom triton.language.core import range as loop_range\n\n\nclass _Profile(NamedTuple):\n    \"\"\"Compile-time policy; ``heights`` partitions the CTA's row tile.\n\n    pipeline    A/B slots   pending groups   refill policy\n    balanced       3/3           2          B then A, separate commits\n    fragments      3/2       len(heights)    each A fragment around its MFMA\n    weight         2/3           1          A between MFMAs, then B ahead\n\n    Slot zero always holds the next panel to consume. A/B rings rotate\n    independently; a refill writes their last slot after a publication wait\n    and CTA barrier. Slot counts and wait depth are derived, not tunables.\n\n    ``drain`` stores each fragment immediately after its last MFMA;\n    ``rows`` finishes all MFMAs before storing. Keep their operation and\n    address ordering: it affects register lifetimes and compiler scheduling.\n    ``pid_bound`` is an exclusive compiler bound, checked at launch.\n    \"\"\"\n\n    heights: tuple[int, ...]\n    bn: int = 256\n    warps: tuple[int, int] = (2, 4)\n    group: int = 2\n    store: str = \".cs\"\n    pipeline: str = \"weight\"\n    scheduler: str = \"iterative-ilp\"\n    phase: int = 2\n    unroll: int = 30\n    pid_bound: int = 0\n    epilogue: str = \"drain\"\n\n\n# Wide 256-row tiles use LLVM's default schedule to avoid accumulator spills.\n# Grouping four row tiles reuses each weight panel; 192-row tiles use two\n# 15-panel scheduling regions. The remaining profiles retain full unrolling.\n_PROFILES = {\n    1024: _Profile((128,), bn=128, warps=(4, 2), store=\".wt\",\n                   pipeline=\"balanced\", scheduler=\"\", epilogue=\"rows\"),\n    2048: _Profile((128, 128), bn=128, warps=(4, 2), store=\".wt\",\n                   pipeline=\"fragments\", pid_bound=256, epilogue=\"rows\"),\n    3072: _Profile((64, 64, 64), store=\".wt\", unroll=15, pid_bound=256),\n    4096: _Profile((128, 64, 64), group=4, store=\".wt\",\n                   scheduler=\"\", pid_bound=256),\n    5120: _Profile((64, 64, 32), pid_bound=512),\n    6144: _Profile((64, 64, 64), unroll=15, pid_bound=512),\n    7168: _Profile((64, 64, 64, 32), phase=1, epilogue=\"rows\"),\n    8192: _Profile((128, 64, 64), group=4, scheduler=\"\", pid_bound=512),\n}\n\n\n@gluon.jit\ndef _panel_offsets(ROWS: gl.constexpr, K: gl.constexpr, NW: gl.constexpr,\n                   PHASE: gl.constexpr, rowbase=0):\n    # Copy into plain LDS at swizzled offsets; readers reinterpret the layout.\n    layout: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [NW, 1], [1, 0])\n    rr = gl.arange(0, ROWS, gl.SliceLayout(1, layout))\n    kk = gl.arange(0, 64, gl.SliceLayout(0, layout))\n    offsets = (rr[:, None] + rowbase) * K + (kk[None, :] ^ (rr[:, None] // PHASE % 8 * 8))\n    return gl.max_contiguous(gl.multiple_of(offsets, [1, 8]), [1, 8])\n\n\n@gluon.jit\ndef _stage_activations(buffers, ptr, offsets, ki, COMMIT_EACH: gl.constexpr = False):\n    for j in gl.static_range(len(buffers)):\n        async_copy.buffer_load_to_shared(buffers[j], ptr, offsets[j] + ki)\n        if COMMIT_EACH:\n            async_copy.commit_group()\n\n\n@gluon.jit\ndef _priority(LEVEL: gl.constexpr, TRIM: gl.constexpr = False):\n    # The dummy assembly result is never used. The priority-only form needs no\n    # instruction to initialize it; the annotation has no arithmetic outputs.\n    if TRIM:\n        gl.inline_asm_elementwise(f\"s_setprio {LEVEL}\", \"=s\", [],\n                                  dtype=gl.int32, is_pure=False, pack=1)\n    else:\n        gl.inline_asm_elementwise(f\"s_setprio {LEVEL}; s_mov_b32 $0, 0\", \"=s\", [],\n                                  dtype=gl.int32, is_pure=False, pack=1)\n\n\n@gluon.jit\ndef _update_fragment(a, b, accs, J: gl.constexpr):\n    acc = gl.amd.cdna4.mfma(a, b, accs[J])\n    return accs[:J] + (acc,) + accs[J + 1:]\n\n\n@gluon.jit\ndef _read_panel(buffer, shared: gl.constexpr, dot: gl.constexpr,\n                TRANSPOSE: gl.constexpr):\n    panel = buffer._reinterpret(layout=shared)\n    if TRANSPOSE:\n        panel = panel.permute((1, 0))\n    return async_copy.load_shared_relaxed(panel, dot)\n\n\n@gluon.jit\ndef _consume_fragments(aa, bb, accs, shared: gl.constexpr,\n                       da: gl.constexpr, db: gl.constexpr):\n    b = _read_panel(bb, shared, db, True)\n    for j in gl.static_range(len(accs)):\n        a = _read_panel(aa[j], shared, da, False)\n        accs = _update_fragment(a, b, accs, j)\n    return accs\n\n\n@gluon.jit\ndef _prime_pipeline(aa, bb, xp, wp, ao, bo, P: gl.constexpr):\n    \"\"\"Queue panel zero and lookahead; return the next copy bases.\"\"\"\n    BK: gl.constexpr = 64\n    BALANCED: gl.constexpr = P.pipeline == \"balanced\"\n    FRAGMENTED: gl.constexpr = P.pipeline == \"fragments\"\n    _stage_activations(aa[0], xp, ao, 0)\n    async_copy.buffer_load_to_shared(bb[0], wp, bo)\n    async_copy.commit_group()\n    x_next = xp + (BK if BALANCED else 0)\n    if FRAGMENTED:\n        _stage_activations(aa[1], x_next, ao, BK, COMMIT_EACH=True)\n    elif BALANCED:\n        _stage_activations(aa[1], x_next, ao, 0)\n        async_copy.commit_group()\n    if BALANCED:\n        async_copy.buffer_load_to_shared(bb[1], wp + BK, bo)\n    elif P.pipeline == \"weight\":\n        async_copy.buffer_load_to_shared(bb[1], wp, bo + BK)\n    if not FRAGMENTED:\n        async_copy.commit_group()\n        xp += (len(aa) - 1) * BK\n    wp += (len(bb) - 1) * BK\n    return xp, wp\n\n\n@gluon.jit\ndef _pipeline_step(aa, bb, accs, xp, wp, ao, bo, ai,\n                   shared: gl.constexpr,\n                   da: gl.constexpr, db: gl.constexpr, P: gl.constexpr):\n    \"\"\"Consume ring slot zero, refilling only slots retired by the barrier.\"\"\"\n    NP: gl.constexpr = len(aa[0])\n    BALANCED: gl.constexpr = P.pipeline == \"balanced\"\n    FRAGMENTED: gl.constexpr = P.pipeline == \"fragments\"\n    if BALANCED:\n        async_copy.buffer_load_to_shared(bb[2], wp, bo)\n        async_copy.commit_group()\n        a = _read_panel(aa[0][0], shared, da, False)\n        b = _read_panel(bb[0], shared, db, True)\n        _stage_activations(aa[2], xp, ao, ai)\n        accs = _update_fragment(a, b, accs, 0)\n        async_copy.commit_group()\n    elif FRAGMENTED:\n        async_copy.buffer_load_to_shared(bb[1], wp, bo)\n        async_copy.commit_group()\n        a0 = _read_panel(aa[0][0], shared, da, False)\n        b = _read_panel(bb[0], shared, db, True)\n        for j in gl.static_range(NP):\n            if j == 0:\n                a = a0\n            else:\n                a = _read_panel(aa[0][j], shared, da, False)\n            _priority(3, True)\n            async_copy.buffer_load_to_shared(aa[2][j], xp, ao[j] + ai)\n            async_copy.commit_group()\n            accs = _update_fragment(a, b, accs, j)\n            _priority(0, True)\n    else:  # Weight-ahead 2A/3B pipeline.\n        _priority(3)\n        b = _read_panel(bb[0], shared, db, True)\n        for j in gl.static_range(NP):\n            a = _read_panel(aa[0][j], shared, da, False)\n            async_copy.buffer_load_to_shared(aa[1][j], xp, ao[j] + ai)\n            accs = _update_fragment(a, b, accs, j)\n        _priority(0)\n        async_copy.commit_group()\n        async_copy.buffer_load_to_shared(bb[2], wp, bo)\n        async_copy.commit_group()\n    return accs\n\n\n@gluon.jit\ndef _store_fragments(Y, accs, pm, pn, N: gl.constexpr, BM: gl.constexpr,\n                     P: gl.constexpr):\n    ol: gl.constexpr = gl.BlockedLayout(\n        [2, 8], [8, 8], P.warps, [1, 0])\n    BALANCED: gl.constexpr = P.pipeline == \"balanced\"\n    if P.pipeline == \"fragments\":\n        Y += pm * BM * N + pn * P.bn\n        pm = 0\n        pn = 0\n    on = pn * P.bn + gl.arange(0, P.bn, gl.SliceLayout(0, ol))\n    rowbase = 0\n    for j in gl.static_range(len(accs)):\n        if BALANCED:\n            out = gl.convert_layout(accs[j].to(gl.bfloat16), ol)\n        om = pm * BM + rowbase + gl.arange(0, P.heights[j], gl.SliceLayout(1, ol))\n        if not BALANCED:\n            out = gl.convert_layout(accs[j].to(gl.bfloat16), ol)\n        gl.amd.cdna4.buffer_store(ptr=Y, offsets=om[:, None] * N + on[None, :],\n                                 stored_value=out, cache=P.store)\n        rowbase += P.heights[j]\n\n\n@gluon.jit\ndef _drain_and_store(aa, bb, accs, xp, wp, ao, bo, Y, pm, pn,\n                     N: gl.constexpr, BM: gl.constexpr, P: gl.constexpr,\n                     shared: gl.constexpr, da: gl.constexpr, db: gl.constexpr,\n                     WAIT: gl.constexpr):\n    \"\"\"Publish the last two panels, finish accumulation, and retire outputs.\"\"\"\n    # Penultimate panel: only the shorter ring still needs a final refill.\n    async_copy.wait_group(WAIT)\n    gl.barrier()\n    if P.pipeline == \"weight\":\n        _stage_activations(aa[1], xp, ao, 0)\n        async_copy.commit_group()\n    elif P.pipeline == \"fragments\":\n        async_copy.buffer_load_to_shared(bb[1], wp, bo)\n        async_copy.commit_group()\n    accs = _consume_fragments(aa[0], bb[0], accs, shared, da, db)\n\n    # Final panel: all copies must finish before either epilogue reads LDS.\n    async_copy.wait_group(0)\n    gl.barrier()\n    if P.epilogue == \"drain\":\n        ol: gl.constexpr = gl.BlockedLayout([2, 8], [8, 8], P.warps, [1, 0])\n        b = _read_panel(bb[1], shared, db, True)\n        rowbase = 0\n        for j in gl.static_range(len(accs)):\n            a = _read_panel(aa[1][j], shared, da, False)\n            acc = gl.amd.cdna4.mfma(a, b, accs[j])\n            value = gl.convert_layout(acc.to(gl.bfloat16), ol)\n            mm = gl.arange(0, P.heights[j], gl.SliceLayout(1, ol))\n            nn = gl.arange(0, P.bn, gl.SliceLayout(0, ol))\n            base = Y + (pm * BM + rowbase) * N + pn * P.bn\n            gl.amd.cdna4.buffer_store(\n                ptr=base, offsets=mm[:, None] * N + nn[None, :],\n                stored_value=value, cache=P.store)\n            rowbase += P.heights[j]\n    else:\n        accs = _consume_fragments(aa[1], bb[1], accs, shared, da, db)\n        _store_fragments(Y, accs, pm, pn, N, BM, P)\n\n\n@gluon.jit\ndef _tiled_gemm(X, W, Y, N: gl.constexpr, K: gl.constexpr, BM: gl.constexpr,\n                P: gl.constexpr):\n    BK: gl.constexpr = 64\n    gl.static_assert(K >= 2 * BK and K % BK == 0)\n    NP: gl.constexpr = len(P.heights)\n    NW: gl.constexpr = P.warps[0] * P.warps[1]\n    BALANCED: gl.constexpr = P.pipeline == \"balanced\"\n    WEIGHT: gl.constexpr = P.pipeline == \"weight\"\n    FRAGMENTED: gl.constexpr = P.pipeline == \"fragments\"\n    A_SLOTS: gl.constexpr = 2 if WEIGHT else 3\n    B_SLOTS: gl.constexpr = 3 if (WEIGHT or BALANCED) else 2\n    WAIT: gl.constexpr = 2 if BALANCED else (NP if FRAGMENTED else 1)\n    PHASE: gl.constexpr = P.phase\n    gl.static_assert(BALANCED or WEIGHT or FRAGMENTED)\n    gl.static_assert(P.epilogue == \"drain\" or P.epilogue == \"rows\")\n    gl.static_assert(not FRAGMENTED or (P.bn == 128 and P.warps[0] == 4 and P.warps[1] == 2))\n    gl.static_assert(not BALANCED or (NP == 1 and P.heights[0] == 128 and P.bn == 128))\n    pid = gl.program_id(0)\n    if BALANCED or P.pid_bound:\n        pid = pid.to(gl.uint32)\n    if P.pid_bound:\n        gl.assume(pid < P.pid_bound)\n    nt: gl.constexpr = N // P.bn\n    pm = pid // (P.group * nt) * P.group + pid % P.group\n    pn = pid % (P.group * nt) // P.group\n    pa: gl.constexpr = gl.SwizzledSharedLayout(1, 1, 1, [1, 0])\n    shared: gl.constexpr = gl.SwizzledSharedLayout(8, PHASE, 8, [1, 0])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=P.warps,\n        tiles_per_warp=[1, 4])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    B_SHAPE: gl.constexpr = [P.bn, BK]\n    bo = _panel_offsets(P.bn, K, NW, PHASE)\n    ao = ()\n    accs = ()\n    rowbase = 0\n    for j in gl.static_range(NP):\n        ao += (_panel_offsets(P.heights[j], K, NW, PHASE, rowbase),)\n        accs += (gl.zeros((P.heights[j], P.bn), gl.float32, mma),)\n        rowbase += P.heights[j]\n    aa = ()\n    bb = ()\n    for s in gl.static_range(A_SLOTS):\n        buf = ()\n        for j in gl.static_range(NP):\n            buf += (gl.allocate_shared_memory(gl.bfloat16, [P.heights[j], BK], pa),)\n        aa += (buf,)\n        if BALANCED:\n            bb += (gl.allocate_shared_memory(gl.bfloat16, B_SHAPE, pa),)\n    if not BALANCED:\n        for s in gl.static_range(B_SLOTS):\n            bb += (gl.allocate_shared_memory(gl.bfloat16, B_SHAPE, pa),)\n    xp = X + pm * BM * K\n    wp = W + pn * P.bn * K\n    xp, wp = _prime_pipeline(aa, bb, xp, wp, ao, bo, P)\n    # The wait publishes copies; the CTA barrier also retires old readers\n    # before ring slots are reused. Rotation renames descriptors, not data.\n    for i in loop_range(K // BK - 2, loop_unroll_factor=P.unroll):\n        async_copy.wait_group(WAIT)\n        gl.barrier()\n        ai = 0 if not FRAGMENTED else (i + A_SLOTS - 1) * BK\n        accs = _pipeline_step(aa, bb, accs, xp, wp, ao, bo, ai,\n                              shared, da, db, P)\n        aa = aa[1:] + aa[:1]\n        bb = bb[1:] + bb[:1]\n        if not FRAGMENTED:\n            xp += BK\n        wp += BK\n    _drain_and_store(aa, bb, accs, xp, wp, ao, bo, Y, pm, pn,\n                     N, BM, P, shared, da, db, WAIT)\n\n\n\n@gluon.jit\ndef _strided_gemm(X, W, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr,\n                  XM: gl.constexpr, XK: gl.constexpr, WN: gl.constexpr, WK: gl.constexpr):\n    \"\"\"Masked, 64-bit-addressed fallback for other shapes, strides and offsets.\"\"\"\n    BM: gl.constexpr = 64\n    BN: gl.constexpr = 128\n    BK: gl.constexpr = 64\n    pid = gl.program_id(0)\n    pm = pid // gl.cdiv(N, BN)\n    pn = pid % gl.cdiv(N, BN)\n    ll: gl.constexpr = gl.BlockedLayout([1, 8], [8, 8], [4, 1], [1, 0])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32], transposed=True, warps_per_cta=[2, 2])\n    da: gl.constexpr = gl.DotOperandLayout(0, mma, 8)\n    db: gl.constexpr = gl.DotOperandLayout(1, mma, 8)\n    rm = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, ll))\n    rn = pn * BN + gl.arange(0, BN, gl.SliceLayout(1, ll))\n    rk = gl.arange(0, BK, gl.SliceLayout(0, ll))\n    acc = gl.zeros((BM, BN), gl.float32, mma)\n    for i in range(gl.cdiv(K, BK)):\n        kk = rk + i * BK\n        a = gl.load(X + rm.to(gl.int64)[:, None] * XM + kk.to(gl.int64)[None, :] * XK,\n                    mask=(rm[:, None] < M) & (kk[None, :] < K), other=0)\n        w = gl.load(W + rn.to(gl.int64)[:, None] * WN + kk.to(gl.int64)[None, :] * WK,\n                    mask=(rn[:, None] < N) & (kk[None, :] < K), other=0)\n        acc = gl.amd.cdna4.mfma(gl.convert_layout(a, da), gl.convert_layout(w.permute((1, 0)), db), acc)\n    om = pm * BM + gl.arange(0, BM, gl.SliceLayout(1, mma))\n    on = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, mma))\n    gl.store(Y + om.to(gl.int64)[:, None] * N + on[None, :], acc.to(gl.bfloat16),\n              mask=(om[:, None] < M) & (on[None, :] < N))\n\n\n\ndef bf16_gemm(x: torch.Tensor, weight: torch.Tensor, out: torch.Tensor, *, block_m: int = 64,\n              block_n: int = 128, block_k: int = 32) -> torch.Tensor:\n    \"\"\"Write contiguous BF16 x @ weight.T into out without changing inputs.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    n, weight_k = weight.shape\n    assert m > 0 and n > 0 and k > 0 and weight_k == k\n    for block in (block_m, block_n, block_k):\n        assert block > 0 and block & (block - 1) == 0\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    optimized = (m in _PROFILES and n == 4096 and k == 2048\n                 and x.stride() == (k, 1) and weight.stride() == (k, 1)\n                 and x.storage_offset() % 8 == 0 and weight.storage_offset() % 8 == 0)\n    if optimized:\n        p = _PROFILES[m]\n        tile_m = sum(p.heights)\n        programs = m // tile_m * (n // p.bn)\n        assert m % (tile_m * p.group) == 0\n        assert not p.pid_bound or programs <= p.pid_bound\n        _tiled_gemm[(programs,)](\n            x, weight, out, n, k, tile_m, p,\n            num_warps=p.warps[0] * p.warps[1],\n            llvm_fn_attrs=[[\"amdgpu-sched-strategy\", p.scheduler]] if p.scheduler else [])\n    else:\n        _strided_gemm[(triton.cdiv(m, 64) * triton.cdiv(n, 128),)](\n            x, weight, out, m, n, k, *x.stride(), *weight.stride(), num_warps=4)\n    return out\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out)\n"
+      }
+    ]
+  }
+}
