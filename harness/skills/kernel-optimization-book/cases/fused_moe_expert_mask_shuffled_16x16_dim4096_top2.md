@@ -51,7 +51,7 @@ stores a token's output directly when it has exactly one local route; three plan
   24576 tokens. Kernel 240.0, 304.0, 358.0, 360.0 µs, baseline about 280, 314, 363, 417 (computed): the kernel
   steps when the second tile starts, stays within 358.0–367.0 µs to 28672 tokens (223 rows, 1.286) while the
   baseline rises to about 472, and steps again at 32768 (255 rows, 434.0 µs) *(field, E1)*.
-- **896–1280 tokens: the last seven sizes of the 16-row plan; race the switch to 32-row tiles earlier.** At 1344
+- **896–1280 tokens: the last seven sizes of the 16-row plan.** At 1344
   the plan moves to 32-row tiles whose waves no longer split K and stored 1.078 (152.0 µs after 157.0 at 1280)
   *(field, E1)*; where the switch pays best was not timed, and `_config` gives no reason for 1344.
 - **192–4096 tokens: route-and-gather reads every id in every workgroup** (8 routes a workgroup, routes / 256 ids
@@ -107,7 +107,7 @@ local route, a packed-bf16 atomic add otherwise (§ Code 5); rows with no or two
   complete groups of 4 row tiles of one expert walked column block by column block; K steps of 256 through LDS,
   next weights loading under compute; MXFP4 bytes through LDS so one lane "writes one complete packed scale group".
   From 16384 tokens it also zeroes `out` (≤ 64 rows a workgroup, "clearing them here overlaps the stores with the
-  GEMM"); below, the gather does.
+  GEMM"); below, and where the live workgroups at 64 rows each do not cover the tokens, the gather does.
 - **Stage 2**, tiles × 2 × 32: 64 rows × 128 columns, "SPLIT row tiles of BM share one activation tile", next
   activation step in registers under compute; results through LDS as bf16, one 16-byte store or four atomics.
 

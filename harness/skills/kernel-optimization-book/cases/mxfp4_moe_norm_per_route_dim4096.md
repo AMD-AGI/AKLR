@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 MoE experts with the pre-expert RMSNorm inside, one unweighted bf16 row per route: model dim 4096, intermediate dim 4096, top-8, 32 of 256 experts on the rank — four FlyDSL kernels by token count from 1 to 8192: three launches (a norm-and-quantize gather that places rows with an atomic counter, two split-K GEMMs on 16- or 32-row tiles) up to 1691 tokens, five launches on 128-row tiles above"
+title: "MXFP4 MoE experts with the pre-expert RMSNorm inside, one unweighted bf16 row per route: model dim 4096, intermediate dim 4096, top-8, 32 of 256 experts on the rank — four FlyDSL kernels by token count from 1 to 8192: three launches (a norm-and-quantize gather that places rows with an atomic counter, two split-K GEMMs on 16- or 32-row tiles) up to 1691 tokens in one file and up to 512 in another; five launches above 512 tokens in the files that reach 8192, on 128-row tiles from 1024 or 1504"
 kind: case
 ops: [moe, fused_moe, grouped_gemm, norm]
 dtypes: [mxfp4, bf16]
@@ -63,16 +63,16 @@ Each file has its host entry `run` at its end; `kernel_2.py` is 50 diff lines fr
   from 4048 (highest at each of its 29; at 4096 1.622 against 1.445 in both others). From 2016 to 3584 only
   `kernel_2.py` and `kernel_3.py` store values, close to each other: 1.345 and 1.332 at 2048, 1.511 and 1.505 at 3072
   *(field, E1, E2, E3, E4)*.
-- **Weakest of each file**, where to look first: `kernel_1.py` 1.178 at 112, 1.184 at 96, 1.185 at 80 (16-row tiles,
-  down on 4 waves of two 16-column groups, 64–160 tokens); `kernel_3.py` 1.147 at 528, 1.16 at 568, 1.161 at 520 (the
-  small stages above 512); `kernel_4.py` 1.542 at 4184, 1.544 at 4560 and 4568 *(field, E1, E3, E4)*. Each is one run.
+- **Weakest of each file:** `kernel_1.py` 1.178 at 112, 1.184 at 96, 1.185 at 80; `kernel_3.py` 1.147 at 528, 1.16
+  at 568, 1.161 at 520; `kernel_4.py` 1.542 at 4184, 1.544 at 4560 and 4568 *(field, E1, E3, E4)*. Each is one run.
 - **The ratio steps at 1026 tokens, and the step is the baseline's.** `kernel_1.py` 1.278 at 1024 (172.0 µs), 1.533
   at 1026 (173.0 µs); `kernel_2.py` 1.067 (207.0) and 1.264 (208.0) *(field, E1, E2)*. The kernel times barely move:
   the baseline goes from about 220 to 265 µs (estimated: ratio × kernel time). Do not put ratios from 1026 on one curve
   with those below.
 - **`kernel_1.py` keeps a counter tensor between calls** (per device; the down launch zeroes it): calls on one device
   must not overlap; untested (§ Code 9; `../pitfalls/state_kept_across_calls.md`). The other files keep nothing.
-- **Row order within an expert is arrival order** (atomics); no sum depends on it (read from the source); bitwise
+- **Row order within an expert is arrival order** (atomics) in `kernel_1.py` and above 512 tokens in the other
+  three; no sum depends on it (read from the source); bitwise
   repeatability across runs was not checked.
 - **The bf16 atomic add into `out` is never reached:** a row has one real id and the mask's last slot, so one local
   route or none; `kernel_1.py` passes the constant 1 for the count.

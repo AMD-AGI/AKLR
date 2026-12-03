@@ -44,7 +44,7 @@ At 512 tokens and more with 257 experts start from `kernel_5/` or `kernel_6/`, n
 - Accuracy `bounded`: SQNR ≥ 10 dB on the whole output against a bf16 reference; atomics allowed. Model: GLM-5.2's
   MXFP4 MoE (inter 256 and 512 are its 2048 split 8 and 4 ways, 65 and 33 experts 64 or 32 routed plus the shared).
 - Yardstick: aiter's `fused_moe` per token count, a count won from 1.03 (the book's entry page and
-  `../patterns/delivered_kernel_under_bar.md` count from 1.05, so 1.03 to under 1.05 is named); where two kernels of
+  `delivered_kernel_under_bar` count from 1.05, so 1.03 to under 1.05 is named); where two kernels of
   a layer cover a count, the faster is the other's yardstick. By § Result *(field, E1, E4, E5, E6, E7, E8)*:
 
   | Layer | At or above 1.03 | Below 1.03, or not measured |
@@ -175,13 +175,13 @@ adding a token's 9 weighted rows in LDS in route order; of each 16-row MFMA tile
 **256–4096 tokens: sorted row tiles whose route rows a separate launch sums in a fixed order, or an atomic stage 2.**
 - 257/256 large-m, m 512–4096: a routing launch sorts and quantizes in token order (prefetching W1 at 512, 1024);
   stage 1 builds sorted A-scale tiles in LDS; stage 2 (aiter's a4w4 down GEMM, ported) writes MXFP4 route rows,
-  256-column tiles sharing w2 in L2 at 2048, 4096; a route sum per token in route order. Paired: MXFP4 rows with the FlyDSL sum
-  +5.0, +6.1, +7.8% at 1024–4096; in-LDS scale tiles +2.2% to +4.2% *(field, E9)*.
+  256-column tiles sharing w2 in L2 at 2048, 4096; a route sum per token in route order. Paired (a step may bundle
+  more than the change named): MXFP4 rows with the FlyDSL sum +5.0, +6.1, +7.8% at 1024–4096; in-LDS scale tiles +2.2% to +4.2% *(field, E9)*.
 - 257/512 large-m, m 512–4096: a routing kernel (and at 512 the zeroing of `out`); stage 1 by three edited copies of
   aiter's builder (at 1024–4096 a head launch fused with the scale re-sort, then whole dispatch rounds; 192-row tiles
   at 4096); stage 2 at 512 aiter's v2 atomic kernel, at 1024–4096 its own persistent expert-stationary kernel on 512
   workgroups (a w2 panel in registers, the expert's rows streamed 32 at a time, experts in descending route count at
-  2048, 4096: `../moe/grouped_scheduling.md` §5), then a route sum: +1.5, +6.1, +4.7% *(field, E10)*.
+  2048, 4096: `../moe/grouped_scheduling.md` §5), then a route sum; the persistent stage 2, paired: +1.5, +6.1, +4.7% *(field, E10)*.
 - 65-expert large-m: the 33-expert pipeline at its 2048-token constants with 65-expert branches: tiles from the
   expert counts, stage-1 LDS panels filled from the routed rows, short-tile copies (`../moe/grouped_tile_pricing.md`
   §5), a software-pipelined stage 2 writing MXFP4 route rows. The direct LDS copy with the first weight slice a step ahead: +7.0, +7.2% at 2048, 4096 *(field, E13)*.

@@ -43,19 +43,21 @@ sources:
   (`grouped_variable_k.md` §3).
 - **Activations and gradients quantize every call; weights once per update.** A benchmark that passes
   high-precision weights times the quantizer, not the kernel. *(field, E1)* Quantizing bf16 w1 and w2 to MXFP4 every
-  call added 695–1394 µs at any token count, 52.8× the pre-quantized call at 8 tokens and 2.0× at 65536. Estimate
-  the per-call cost as bf16 weight bytes / ~4.6 TB/s (about 0.23 µs per MiB).
+  call added 695–711 µs (3 GiB of bf16 weights) and 1389–1394 µs (6 GiB) at any token count, 52.8× the
+  pre-quantized call at 8 tokens and 2.0× at 65536, without the weight preshuffle. Estimate the per-call cost as bf16 weight bytes / ~4.6 TB/s (about 0.23 µs per MiB).
 
 ## 2. The scale preshuffle is a per-call helper kernel
 Scales arrive per call, so the repack into the MFMA layout runs every call. Launch it from the GEMM's host launcher
 (MX8:1101-1120; `../gemm/datapath.md` §11), then find what bounds it.
 - **E8M0 repack (MXFP8) is dispatch- and latency-bound.** *(field, E2)* 0.8–1.5% of the call at a third of HBM
-  bandwidth. *(field, E3)* Only cutting the workgroup count paid (two 64-row slabs per workgroup, +1.04%); more
-  threads per workgroup read 7–28% slower; *(field, E32)* dword → dwordx4 reads were net zero. The binding budget is
+  bandwidth. *(field, E3)* Only cutting the workgroup count paid (two 64-row slabs per workgroup, +1.04%, 0.45 points
+  of it from a change of machine; a palindrome probe read within its 1.3% spread); more threads per workgroup read
+  7–28% slower on that build, dword → dwordx4 reads net zero; *(field, E32)* an MXFP4 repack with no LDS barrier
+  was not slower at 512 threads. The binding budget is
   LDS per resident workgroup (20 KB at eight per CU): pair slabs only while eight still fit, and re-sweep the k-tile
   after a pitch change.
-- **Widen a gather's stores until VALU hides them: count VALU per useful dword.** *(field, E35)* Two
-  `buffer_store_dwordx4` in place of eight scattered `buffer_store_dword`: 1.65–2.00× at 1.6–25.6 VALU per useful
+- **Widen a gather's stores until VALU hides them: count VALU per useful dword.** *(field, E35)* Eight
+  scattered `buffer_store_dword` took 1.65–2.00× the time of two `buffer_store_dwordx4` at 1.6–25.6 VALU per useful
   dword, no difference at 514.9. Below ~130 VALU per useful dword widen the stores first; from ~250 cut the VALU.
 - **Price it in the stream, over many rounds.** *(field, E5, E36)* Turning the repack off read inside the noise both
   ways: do not count on it warming L2. *(field, E6)* A trace overstated such kernels 2–3× (`grouped_host_autotune.md`
@@ -72,12 +74,12 @@ In FlyDSL: `../flydsl/moe.md` § grouped_lowprec §2.
   regions disjoint). The work moves into the repack; the GEMM adds one integer add.
 - **Packing buys nothing where scales already load one K step ahead.** *(field, E11)* Reusing the first k-tile's
   scales showed no difference at 16–32768 tokens; *(field, E43)* loading them at use instead was 2.4% slower at 16
-  tokens (*(field, E44)* that GEMM is 13.5–34% of the call). Prefetch one step ahead first; pack only where a
+  tokens, no different at 256–32768 (*(field, E44)* that GEMM is 13.5–34% of the call). Prefetch one step ahead first; pack only where a
   k0-scales probe shows the scale loads exposed.
 
 ## 4. Scale delivery in NT: the floor for its scale-slab layout
 - **A scaled MFMA costs about one issue slot back to back, far more with VALU between.** *(field, E41)* Scaled /
-  unscaled 1.027–1.043 back to back at one wave per SIMD, no difference at four; with 4 `v_fma_f32` after each
+  unscaled 1.027–1.043 or no difference back to back at one wave per SIMD, no difference at four; with 4 `v_fma_f32` after each
   `16x16x128` MFMA 1.054–1.215; `32x32x64` loses less. Keep dequantization, address and epilogue VALU out of a
   `16x16x128` scaled-MFMA stream, or use `32x32x64`.
 - MX tile heights are fixed by the scale layout: with an A-scale repack of 64 rows and 128-row wave regions,
@@ -91,7 +93,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_lowprec §2.
   ~42 µs; one prologue thread per M block, launched from the quantizer's launcher, fixed it, while moving the search
   to host torch ops added 80–120 µs in ~10 tiny launches.
 - **Quantize all expert weights in one launch** over `[G, N, K]`, each expert's packed scale base dword-aligned.
-  *(field, E31)* A loop of G launches took 1.31–17.4× the one launch; price the loop at ~3.5 µs × (G − 1). The one
+  *(field, E31)* A loop of G launches took 1.31–17.4× the one launch; price the loop at ~3.5 µs × (G − 1)
+  (estimated). The one
   launch already runs near HBM bandwidth: little left but fusion and fewer launches.
 
 In FlyDSL: `../flydsl/moe.md` § grouped_lowprec §5.
@@ -100,7 +103,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_lowprec §5.
 - A row pitch ≡ 64 mod 128 B makes every other row straddle two lines (`../gemm/datapath.md` §6, §10). The N pad
   matters for dgrad, where N is the contraction. Count FLOPs with the real dims.
 - **On a library GEMM the pad is not a rule.** *(field, E45, E46)* aiter's bf16 GEMM, K = 2880 against zero-padded
-  2944: padded up to 4.6% faster at some m, unpadded up to 4.7% faster at others, following neither m nor N (the
+  2944: padded up to 4.6% faster at some m; at K = 7232 against 7296 unpadded up to 4.7% faster at others; neither
+  followed m or N (the
   library picks another solution per K). Time both K for your kernel and shape before committing a stored layout.
 - Never re-pad a weight per call: `grouped_host_autotune.md` §4. Free-dim padding for wgrad outputs:
   `grouped_variable_k.md` §12.
@@ -112,7 +116,7 @@ a store form, not a split-K fold.
   1.05–1.09×. Delete the stores in a copy before tuning the epilogue's VALU: that bounds any store change.
 - **Cache-policy bits on C (grouped MX, beta=0): only `nt`, only on whole-row stores, measured per kernel.**
   *(field, E47, E48)* `sc0`: no difference. `nt`: no difference in the call, 2.2% faster in the stage-2 launch at
-  32768 tokens (1.9 GB written). `sc1` alone: 2.3–4.2% slower from 9397 tokens; `nt sc1`: no gain. Race `nt` per
+  32768 tokens (1.9 GB written). `sc1` alone against `nt`: 2.6–4.2% slower in the launch from 9397 tokens; `nt sc1`: no gain. Race `nt` per
   kernel and output size, on the whole call.
 - **E8M0 scale stores stay temporal, even beside an `nt` data store.** *(field, E47, E48)* `nt` on the scale store:
   launch 1.064–1.164× slower. The scale writes are partial lines that L2 merges (`../gemm/epilogue.md` §5).
@@ -137,7 +141,7 @@ a store form, not a split-K fold.
 - **Accept on fused total against unfused total**, not on the fused kernel against a bare GEMM
   (`../gemm/epilogue.md` §8). *(field, E50)* The fused forward glu tied the bare GEMM at most places (2.4% slower at
   K = 512) and beat bare + separate SwiGLU by up to 1.23×; the fused dglu, reading the pre-activation after the K
-  loop, lost to bare dgrad + separate dSwiGLU (fused / unfused up to 1.88). A faster main loop leaves less time to
+  loop, lost to bare dgrad + separate dSwiGLU (fused / unfused up to 1.88; no difference at m = 256). A faster main loop leaves less time to
   hide a forward epilogue in. Sweep `waves_per_eu` (4 took 4.84× the time).
 - *(field, E50)* Storing only the activation, where the pre-activation is not needed later, was up to 8.5% faster
   than the bare GEMM storing `[M, 2I]`.
@@ -179,7 +183,8 @@ Recorded once on kernels not in this repository; measure before acting.
   the floor for that slab layout (one dword serves four MFMAs); lower needs a re-laid slab.
 - §4: *(field, E14)* In Turbo's MXFP8 kernels the scaled MFMA itself cost nothing measurable; the cost is load issue
   and registers.
-- §5: *(field, E15)* MX quantization was 35–42% of the forward's time, yet 60–90% of the gaps sat in the GEMMs: a
+- §5: *(field, E15)* MX quantization was 35–42% of the forward's time, yet 60% of the forward's gap and 90% of the
+  backward's sat in the GEMMs: a
   share of time is not a share of the gap.
 - §6: *(field, E18)* Padding to 128 a fused SwiGLU MLP whose widths are ≡ 64 mod 128: forward 8.2%, backward 2.6%
   less time.
@@ -192,13 +197,15 @@ Recorded once on kernels not in this repository; measure before acting.
   of 12 configurations).
 - §7: *(field, E22)* Narrow folded 2-byte stores with `nt`: −4.5% on one build; 32 B pieces merge into 64 B writes
   only in L2.
-- §7: *(field, E23)* Whole-row folded stores with `nt` at G=32 thin groups: wgrad +2.1–2.4%; *(field, E39)* on NT it
+- §7: *(field, E23)* Whole-row folded stores with `nt` at G=32 thin groups: wgrad +2.1–2.4% (at G=4, large M, flat or slightly negative);
+  *(field, E39)* on NT it
   paid from G = 2 to 32, more at small G. MX4 keeps a thin-group entry with `nt` (`_GMXFP4_NT_CFG_THIN`,
   MX4:1100-1101; selector MX4:1164-1170).
 - §8: **Find what the gap is made of before attacking it**: memory instructions per MFMA, steady-state time per K
-  iteration, sync instructions per MFMA, K iterations per tile. *(field, E25)* The 8-wave barriers that lost keep the
-  waves in phase (`grouped_tile_pricing.md` §2, §6).
-- §8: *(field, E26)* Cutting the MXFP4 loop from 442 to 419 instructions, all SALU, changed wall time by 0 at a demand of 0.25–0.28 of the
+  iteration, sync instructions per MFMA, K iterations per tile. *(field, E25)* An MXFP8 8-wave NT kernel led the tensorwise
+  4-wave wgrad on the first two and lost on the last two; its extra barriers keep the waves in phase
+  (`grouped_tile_pricing.md` §2, §6).
+- §8: *(field, E26)* Cutting the MXFP4 loop from 442 to 419 instructions (NT), all SALU, changed wall time by 0 at a demand of 0.25–0.28 of the
   MFMA shadow.
 - §10: *(field, E28)* Turbo's fused fp8 glu ran ~14–15% and dglu ~28–29% slower than a bare GEMM, both net wins on
   the total; dglu moves about twice the HBM traffic. *(field, E33)* `waves_per_eu` 2/3/4 changed nothing on that glu.

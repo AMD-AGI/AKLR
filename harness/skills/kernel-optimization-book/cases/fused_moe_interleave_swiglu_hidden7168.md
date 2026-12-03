@@ -9,7 +9,9 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: measured N=4 (on earlier builds; the kernels as described here are not measured yet)
 measured:
+  - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 16, 32; a fixed-scale fp8 intermediate at m 1, 2): one-sided lower bound of the aiter / kernel time ratio over 16 rounds of CUDA-graph replays, L2 flushed before each call", value: "1.129–5.140; 4 of 4 token counts ≥ 1.03 (m 1, 2, 16, 32)", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts, gate/up interleaved, SwiGLU limit 10, hidden 7168, top-6, 96 local of 384 experts under an expert mask, intermediate 3072; m 1, 2, 16, 32", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code at m 1–64), the same ruler", value: "1.081–3.808; 7 of 7 token counts ≥ 1.03 (m 1, 2, 4, 8, 16, 32, 64); also 1.030 at m 128, which the kernel does not take", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 384; m 1, 2, 4, 8, 16, 32, 64, 128", date: "2026-11-09"}
+  - {metric: "speedup over aiter's fused MoE, per token count, of the measured build (the kernel's GPU code), the same ruler", value: "1.151–3.295; 6 of 6 token counts ≥ 1.03 (m 1, 2, 4, 16, 32, 64)", gpu: MI355X, workload: "the same operand formats, hidden 7168, top-6, all 384 experts local, intermediate 768; m 1, 2, 4, 16, 32, 64", date: "2026-11-09"}
   - {metric: "speedup over aiter's fused MoE, as stored with each kernel, one run per kernel, of the inter-384 kernel's GPU code at hidden 5120", value: "129 experts, top-4: 1.239–1.92 at 9 token counts from 5 to 50; 385 experts, top-7: 1.358–2.964 at m 1, 4, 6, 8, 12; none under 1.05", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 5120, intermediate 640, 129 experts with top-4 and 385 experts with top-7", date: "2026-12"}
   - {metric: "speedup over aiter's fused MoE, as stored with the kernel, one run, of the inter-384 kernel's GPU code with 385 experts and top-7", value: "0.954–1.193 at 9 token counts from 7 to 70; under 1.05 at m 21, 28, 42, 49, 56 and 70, under 1 at m 56 and 70", gpu: MI355X, workload: "the same operand formats, SwiGLU limit 10, hidden 7168, 385 experts, top-7, intermediate 384; m 7, 14, 21, 28, 35, 42, 49, 56, 70", date: "2026-12"}
 ---
@@ -19,8 +21,8 @@ measured:
 DeepSeek-V4-Pro's MoE (hidden 7168, 384 experts, top-6) in three layer shapes: all 384 local at inter 384 (the
 inter-384 kernel) and 768 (the inter-768 kernel), and 96 local of 384 at inter 3072 (the 96-local kernel). "m" is the
 tokens in the call; a route is one (token, expert) pair. Weight layout, gate mode, clamp and baseline are those of the
-hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md) § Applies when). The numbers of
-§ Result are of earlier builds ("measured builds": same GPU code, except the 96-local kernel at m 1, 2, see
+hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swiglu.md) § Applies when). The kernels as described
+are not measured; the numbers of § Result are of earlier builds ("measured builds": same GPU code, except the 96-local kernel at m 1, 2, see
 § Counter-signals); single-change gains (E5–E7) are steps of the optimization ladders, not ablations of the final kernel.
 
 | File under `sources/fused_moe_interleave_swiglu_hidden7168/` | Kernel | Lines |
@@ -44,8 +46,9 @@ hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swigl
 - Accuracy: bounded, whole-output SQNR ≥ 10 dB (13 dB when measured); the reference keeps activations unrounded, all
   three kernels quantize them to MX-fp8.
 - Token counts: m 1, 2, 4, 8, 16, 32, 64 (inter 384); 1, 2, 4, 16, 32, 64 (inter 768); 1, 2, 16, 32 (96 local); won from
-  1.03 in this page's runs, 1.05 in stored values. Other counts raise in these three kernels (inter 768 also
-  takes m 3, neither measured nor checked).
+  1.03 in this page's runs, 1.05 in stored values. The 96-local kernel takes up to 32 tokens, inter 384 up to 64,
+  inter 768 m 1, 2, 3, 4, 16, 32, 64; other calls raise. m 3 and the counts between the measured ones were neither
+  measured nor checked for accuracy.
 - 385 experts, top-7, inter 384, m 7–70 (steps of 7, no 63): `kernel_5.py`, weak (§ Counter-signals); from m 84 no
   delivered kernel.
 - Hidden 5120, inter 640 (`kernel_5.py` unchanged): stored 1.92, 1.571, 1.457, 1.537, 1.38, 1.312, 1.29, 1.239, 1.269 at
@@ -76,8 +79,8 @@ hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swigl
     (`../moe/grouped_sorted_tokens.md` §4).
   - `w2` read once per group, as `w1` (1.19–1.76 routes per touched expert, estimated by `../moe/few_tokens.md`
     § Counter-signals); `kernel_4.py` has such a stage 2 (atomic).
-  - Stage 1's LDS: 41,088 B a workgroup, 128 B over a quarter of 160 KiB: 3 workgroups a CU, not 4
-    (`../gemm/grid_pricing.md` §4; registers not read).
+  - Stage 1's LDS: 41,088 B a workgroup, 128 B over a quarter of 160 KiB: 3 workgroups a CU, not 4, if the
+    registers allow 4 (`../gemm/grid_pricing.md` §4; registers not read).
 - **m 128, 256 at inter 384 not covered**; the measured build read only 1.030 at m 128 *(field, E2)*.
 - **Atomics:** the inter-768 kernel adds into `out` with packed bf16 atomics at m 1, 2, 16–64, and ranks groups by LDS
   counter at 32, 64 (arrival order); the others sum routes in a fixed order. For bitwise runs use a fixed-order stage 2
@@ -86,7 +89,7 @@ hidden-4096 kernels ([fused_moe_interleave_swiglu.md](fused_moe_interleave_swigl
   requantized to MX-fp8 in stage 2 (except the 96-local kernel at 16, 32 tokens, bf16), each scale from its own 32
   values, so none depends on `swiglu_limit` (7 up to fp32 max). The 96-local measured build instead used one
   limit-derived scale at m 1, 2, which rounds values below about limit² · 2⁻¹⁷ to zero (estimated); every earlier
-  build passed at limit 10, the only limit run *(field, E1, E2, E3, E4, E9, E10)*.
+  build passed at limit 10, the only limit run (SQNR not recorded) *(field, E1, E2, E3, E4, E9, E10)*.
 - **Scratch per shape is shared by concurrent calls.** The per-shape-scratch builds gave wrong output in most tries
   from 2–8 tokens up with two streams on different inputs *(field, E11)*; the kernels here allocate scratch every call,
   and the measured builds (same allocation) passed every stress condition, no hang *(field, E8)*. Not tested: these
@@ -123,8 +126,9 @@ stage-1 grid size *(field, E5)* (not re-timed; why so large not established).
   at m 1, 2 *(field, E7)*.
 - 96 local, m 1, 2: stage 1 packs live routes first (ballot), a row per live route, 4 waves on K; stage 2 one
   workgroup per 16 columns walks every live route with 12 waves (`waves_per_eu` 6), quantizing the intermediate to
-  MX-fp8 in LDS (`_quant_fp8`, amax over two lanes). Per-wave K ranges with the intermediate in LDS: +5.9, +20.4%; one
-  workgroup per column block over every token: +0.9, +4.6% *(field, E5)*.
+  MX-fp8 in LDS (`_quant_fp8`, amax over two lanes). Per-wave K ranges with the intermediate in LDS, in a per-token stage 2:
+  +5.9, +20.4% at m 1, 2; one workgroup per column block over every token a further +0.9, +4.6% *(field, E5)*; the
+  per-32 scales are not measured yet.
 
   ```python
       ex = am >> 23
@@ -196,7 +200,7 @@ Every count passed accuracy at limit 10. The 96-local m 1, 2 ran the fixed-scale
 Three more runs of the per-shape-scratch builds (same GPU code) reached 1.03 at every covered count *(field, E10, E9,
 E4)*; a count's bound moved by up to 5.6% across runs (inter 768 m 1: 3.295, 3.331, 3.155, 3.154), at the smallest
 margin by at most 0.01 (inter 384 m 64: 1.081, 1.086, 1.091, 1.087). At one token: 10.69, 9.55, 12.13 µs against
-aiter's 55.09, 36.55, 40.01 *(field, E1, E2, E3)*.
+aiter's 55.09, 36.55, 40.01 (medians of the rounds, table order) *(field, E1, E2, E3)*.
 
 ## Evidence
 

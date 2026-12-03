@@ -89,23 +89,24 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   `(tokens·topk + active·(BM − 1) + BM − 1) // BM`, `gemm1.py:59-67`); surplus workgroups exit on the valid count
   (`moe_gemm_2stage/gemm2.py:384`, `gemm1.py:394`) or a device-computed bound (`mxfp_moe/gemm1.py:748-750`). No host
   read of the counts.
-- **Under expert parallelism, sort and size by the local experts.** aiter pads the sort buffers and stage 1's grid for
-  every global expert (`aiter/fused_moe.py:767-769`, `:983`, padding `:221`; grid
+- **Under expert parallelism, sort and size by the local experts.** aiter pads the sort buffers and stage 1's grid
+  for every global expert (`aiter/fused_moe.py:767-769`, `:983`, padding `:221`; grid
   `aiter/ops/flydsl/moe_kernels.py:1625`): at 112 of 896 experts local only 95 of 953 padded M-blocks hold routes.
-  Remapping routes to local ids plus one discard slot made a FlyDSL fused MoE 4.9–8.2% faster at every token count;
-  with 448 of 896 local it made no difference to the call though the sort ran 1.51× faster, and aiter's own sort can
-  lose (1.47× slower at 40 tokens, its one-kernel path) *(field, E49)*. Time the whole call when you change the expert
-  count; expect little once half the experts are local.
+  Remapping routes to local ids plus one discard slot made a FlyDSL fused MoE 4.9–8.2% faster at every token count
+  measured (40–2732, 112 of 896 local); with 448 of 896 local it made no difference to the call at 112 tokens though
+  the sort ran 1.51× faster, and aiter's own sort can lose (1.47× slower at 40 tokens, its one-kernel path)
+  *(field, E49)*. Time the whole call when you change the expert count; expect little once half the experts are
+  local.
 - **Seed every readable slot of the LDS sorted-id buffer with the out-of-range id M** before writing the real ids:
   the gather and scatter layouts read more than BM rows when BM is small, and an unseeded slot decodes to token 0 and
   piles garbage onto it (`gemm1.py:412-423`).
 - **Exit on the raw id, then remap; race the remap against the hardware order.** `mxfp_moe` tests `bx < bound` first,
   then maps `bx` through a bijection over `[0, bound)` giving each XCD a contiguous slice, then an M-group swizzle
   (stage 1 only with `xcd_swizzle > 0`; stage 2 always). Remapping before the exit would put all dead ids on one XCD
-  (`grouped_group_mapping.md` §4). A bijection over the valid M-blocks with M-groups of 4 was 7.5% faster at 2732
-  tokens and about 2× faster at 9397 and 16384 where most padded M-blocks were valid, and 14–21% slower with 112 of
-  896 experts local, where few were *(field, E50)*. Race it where most padded M-blocks are valid. Dense case:
-  `../gemm/small_m.md` §6.
+  (`grouped_group_mapping.md` §4). On aiter's FlyDSL stage 1, a bijection over the valid M-blocks with M-groups of 4,
+  against the hardware order, was 7.5% faster at 2732 tokens and about 2× faster at 9397 and 16384 where most padded
+  M-blocks were valid, and 14–21% slower with 112 of 896 experts local, where few were *(field, E50)*. Race it where
+  most padded M-blocks are valid. Dense case: `../gemm/small_m.md` §6.
 - **A dense GEMM body reused for a grouped GEMM brings a remap over the whole launch grid,** part of it dead: give it
   the live tile count read on the device, or take it out, in the first grouped build.
 - **aiter's mixed builders remap across XCDs before the validity test, and not one-to-one**
@@ -119,12 +120,13 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §1.
   cost almost nothing *(field, E51)*. A barrier-free persistent loop (3–5% on a dense GEMM, `../gemm/grid_pricing.md`
   §10) and `mxfp_moe`'s form were not timed: race them before ruling persistence out.
 - **The non-persistent atomic stage 2 streams its weights near HBM speed only while routes per expert are few:**
-  5.0–5.9 TB/s at 0.3–16 routes per expert, 3.6 TB/s at 49, 0.78 TB/s at 168 *(field, E51)*. Past a few tens of
+  aiter's port of `mxfp_moe`'s fp8 × MXFP4 stage 2 moved 5.0–5.9 TB/s at 0.3–16 routes per expert and 3.6 TB/s at 49;
+  the `a16wmix` stage 2 4.6–5.2 TB/s at 0.3–16 and 0.78 TB/s at 168 (peak 8 TB/s) *(field, E51)*. Past a few tens of
   routes per expert the tile and the atomic epilogue set its time. `mxfp_moe` applies the XCD remap to balance HBM
   channels (`gemm2.py:262-289`).
 - **Mask the padding rows out of the atomic scatter:** padding ids decode to token M, so their atomics all land on
-  one row; letting them through cost 1.23–14.1× the time, following the padding share of the
-  sorted rows *(field, E51)*. FlyDSL 0.3.2 dropped the guard silently when its helper lacked `@flyc.jit`
+  one row; on aiter's `a16wmix` copy letting them through cost 1.23–14.1× the time, following the padding share of
+  the sorted rows *(field, E51)*. FlyDSL 0.3.2 dropped the guard silently when its helper lacked `@flyc.jit`
   (`moe_2stage_a16wmix/gemm2.py:39-41`); FlyDSL 0.5.0 refuses to trace that form.
 - Per-expert 64-bit bases: `grouped_group_mapping.md` §7.
 
@@ -139,14 +141,16 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §2.
   tile-N gave over 860 workgroups). Race 64 against 256 below and above it.
 - **An in-block K split (`k_wave`) lost with a full grid and paid only at few routes per expert.** A 2-way split made
   a full-grid call 9.0% slower *(field, E5)*; at 0.34 routes per expert it made stage 1 5.3% faster, no difference at
-  1.9–11; 4-way was 7.6–10.4% slower than 2-way everywhere *(field, E44)*. Race a 2-way split where few live expert
-  blocks leave few waves resident. Check its output: aiter's stage-1 `k_wave` path in the 896-expert builder returned
-  non-finite output at 16 and 2048 tokens.
+  1.9–11; 4-way was 7.6–10.4% slower than 2-way at every count from 16 to 512 on the one MoE timed (time it on
+  another tile or a longer K) *(field, E44)*. Race a 2-way split where few live expert blocks leave few waves
+  resident. Check its output: aiter's stage-1 `k_wave` path in the 896-expert builder returned non-finite output at
+  16 and 2048 tokens.
 - **Keep the grid N-fastest, but expect little from it** (both FlyDSL grids are: `moe_gemm_2stage/gemm1.py:518-535`,
   `mxfp_moe/gemm1.py:120-121`): M-fastest cost 2.0% at one of five token counts *(field, E6)*.
 - **Deal M-blocks round-robin over the XCDs, all of an M-block's N tiles on one XCD, once experts hold tens of
-  routes:** no difference up to 15.9 routes per expert, 5.0% faster at 48.8 *(field, E21)*. aiter's contiguous-chunk +
-  `GROUP_M` remap (`xcd_swizzle` 8) was 12.0–19.7% behind it from 893 tokens up *(field, E21)*: leave it off.
+  routes:** against the hardware order, no difference up to 15.9 routes per expert, 5.0% faster at 48.8
+  *(field, E21)*. aiter's contiguous-chunk + `GROUP_M` remap (`xcd_swizzle` 8) was 12.0–19.7% behind it from 893
+  tokens up *(field, E21)*: leave it off.
 - **Padding rows that all read one row cost nothing to read:** sending them out of range was within 0.2%
   *(field, E48)*. Distinct-row padding: § Unverified records.
 
@@ -162,17 +166,19 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §3.
 - **aiter's mixed stage 2 ignores the tuned row's `b_nt`:** a `_bnt2` row loads w2 cached like `_bnt0`
   (`../flydsl/moe.md` § grouped_sorted_tokens §4); restoring `nt` made a call 1.18× faster at 512 tokens
   *(field, E46)*.
-- **Non-temporal is a property of each load, not of the operand.** Per M-block, cached when a sorted neighbour has the
-  same expert (`sorted_expert_ids[blk ± 1] == expert`), non-temporal otherwise: never slower than all-cached or
-  all-non-temporal w2 at 8 places, 4.4–6.6% ahead of all-non-temporal where most blocks repeat *(field, E8)*.
+- **Non-temporal is a property of each load, not of the operand.** Per M-block, cached when a sorted neighbour has
+  the same expert (`sorted_expert_ids[blk ± 1] == expert`), non-temporal otherwise: never slower than all-cached or
+  all-non-temporal w2 at 8 places, 4.4–6.6% ahead of all-non-temporal where most blocks repeat; all-cached w2 did as
+  well at all 8 on this kernel *(field, E8)*.
   - Same-expert neighbours need not share an XCD (the MALL is shared): do not choose tile-N for it *(field, E53)*.
   - One neighbour on each side is enough.
   - The duplicated GEMM body cost nothing where no block repeats *(field, E9)*: a host gate saves code, not time.
 - **A skip-the-block probe overstates the gain of caching** (it bounded 30–246 µs where caching gained 1.2–32 µs)
   *(field, E10)*. Time the cached build itself.
-- **Keep loads cached where several waves read parts of one 128 B line:** split across 4 waves, non-temporal loads
-  ran 1.54–1.96× slower; read whole by one wave they were 2.5–9.2% faster *(field, E54)*. Marking w2-scale loads
-  non-temporal made no difference *(field, E55)*. A and its scales stay cached: all N-blocks of a row share them.
+- **Keep loads cached where several waves read parts of one 128 B line:** in a microbenchmark, split across 4 waves,
+  non-temporal loads ran 1.54–1.96× slower; read whole by one wave they were 2.5–9.2% faster *(field, E54)*. Marking
+  w2-scale loads non-temporal made no difference *(field, E55)*. A and its scales stay cached: all N-blocks of a row
+  share them.
 - **Three alternatives that lost or tied on one kernel:** one workgroup walking two M-blocks of an expert (up to 8.7%
   slower), aiter's XCD swizzle with group 1 (2.3–11.6% slower), L1 bypass on cached w2 (no difference: the reuse is
   across CUs) *(field, E55)*. Time them on another stage 2 or tile before dropping them.
@@ -182,8 +188,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
 ## 5. Tile-M equals the sort unit
 
 - A stage-2 tile-M smaller than the sort block makes every M-tile stream the expert's weight slab again (traffic ∝
-  M-tiles × N-tiles × tile-N · K): tile-M 32 in a 64-row unit made the call 9.6–15.2% slower with cached weights and
-  18.7–22.7% with non-temporal *(field, E56)*.
+  M-tiles × N-tiles × tile-N · K): on one fused MoE (112 of 896 experts local) tile-M 32 in a 64-row unit made the
+  call 9.6–15.2% slower with cached weights and 18.7–22.7% with non-temporal *(field, E56)*.
 - **Tile-M and the B cache policy move together:** non-temporal lost on the split tile at every count; with tile-M
   equal to the unit it made no difference up to 36.6 routes per local expert and lost 6.5% at 146 *(field, E56)*. A
   256-deep K tile made no difference. Mark weights non-temporal only where each byte is read once, and sweep tile-M
@@ -194,9 +200,9 @@ In FlyDSL: `../flydsl/moe.md` § grouped_sorted_tokens §4.
 - **A tile-M the stage-1 builder was not run at brings a wait count that was not run either: gate it before keeping
   it.** aiter's mixed stage-1 builder computes the partial wait from `tile_m // 32 // fp4_ratio` plus a tile-N term
   (S1), which rounds down unless tile-M is a multiple of 64 with MXFP4 activations (32, 96, 160…; the 257-expert
-  kernels of [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) run 32, S2). Recount the wait and
-  repeat the call a few hundred times, alone and under contention, before keeping it (`../gemm/correctness.md` §4,
-  `grouped_correctness.md` §8, §11).
+  kernels of [fused_moe_shuffled_16x16.md](../cases/fused_moe_shuffled_16x16.md) run 32, S2). Whether the rounded
+  count holds there was read, not run. Recount the wait and repeat the call a few hundred times, alone and under
+  contention, before keeping it (`../gemm/correctness.md` §4, `grouped_correctness.md` §8, §11).
 - **Skipping the padding rows a capped sort leaves gained little at 8–32 tokens** (16-row strided stage-2 tile: no
   difference; skipped stage-1 MFMAs: 2.5% at 16 tokens) *(field, E57)*. In aiter's MXFP4 stage 2 a 16-row tile owns a
   whole 32-row scale chunk and computes wrong output unstrided.

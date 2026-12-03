@@ -64,7 +64,8 @@ The 32-local, 64-local and inter-512 kernels (several files each, with their ait
 - **Scratch is allocated once per shape and shared by concurrent calls.** Two calls of one shape on two streams with
   different inputs gave wrong output on shared CUs: 32 local m 1, 2 in 2 and 20 of 20 tries; inter 256 m 2, 4, 8 in
   1, 3, 20; inter 512 m 2–8 in 15–20 (and m 8 in 15 of 20 on unrestricted streams); 64 local in none *(field, E14)*.
-  Fix: allocate in the launch closure as `kernel_2.py` does (§ Code 1).
+  That is consistent with the shared scratch, not shown by a per-call-allocation control on this kernel, and does
+  not explain why 64 local did not fail. To try: allocate in the launch closure as `kernel_2.py` does (§ Code 1).
 
 **16–256 tokens (the sorted-block kernels)**
 
@@ -108,7 +109,7 @@ The 32-local, 64-local and inter-512 kernels (several files each, with their ait
   (`../gemm/small_m.md` §4); wave 0 clamps, SiLU with `exp2`/`rcp`, stores bf16.
 - Cache bit: non-temporal under expert parallelism, cached otherwise (`../moe/grouped_sorted_tokens.md` §4). At m 8
   with L2 flushed, non-temporal was 9.5–13% slower in five of six cases where 6 or 8 experts took all 48 routes and
-  within 2.4% under random routing; L2 hit rates 7–26% either way *(field, E19, E20)*.
+  within 2.4% under random routing; a HIP copy's L2 hit rates 7–26% either way *(field, E19, E20)*.
 - Stage 2, grid (4096 / 16, m), 6 waves, one per route; walk unrolled in blocks of 4 chunks while m × inter / 128 ≤ 8
   (runtime loop above: inter 256 at m 8, inter 512 at m 4, 8). Routes × routing weight added in LDS in route order
   (`../gemm/correctness.md` §8). Launch count at these sizes: `../moe/few_tokens.md` §1; the same plan as the
@@ -132,13 +133,14 @@ into `out`.**
   intermediate as MX-fp8 (inter-256: bf16, requantized in stage 2).
 - **Blocks cut to the routes**: 64-local 16-row blocks; inter-512 at most 8 routes (16 at m 256) per 32-row block,
   rows 16–31 skipped; 32-local blocks bounded by the routes. Padding rows read past the activations return zeros
-  without a memory request.
-- **Weights non-temporal, K starts staggered.** Workgroups start their K loop at different tiles and wrap, so experts
+  without a memory request (32-local; 64-local at m 16, 64, 128).
+- **Weights non-temporal in most stages, K starts staggered.** Workgroups start their K loop at different tiles and wrap, so experts
   streamed at once do not hit the same address bits; each block's order stays fixed (`../gemm/small_m.md` §6). The
-  32-local rotation in both GEMMs: +2.8% to +7.7% at m 16–256 *(field, E10)*. Cached w1 was 2–4% faster only when many
-  routes shared an expert *(field, E19, E20)*.
+  32-local rotation in both GEMMs, paired against the version before it (the step may bundle more): +2.8% to +7.7% at
+  m 16–256 *(field, E10)*. The inter-256 per-route stage 1 at m 16 reads w1 cached; with L2 flushed cached was 2–4%
+  faster only when many routes shared an expert *(field, E19, E20)*.
 - **Stage 2 adds into `out`** with packed bf16 atomics. The inter-256 kernel from m 64: one workgroup per (expert, 256
-  or, at m 256, 512 columns); at m 16, 32 per (token, 32 columns) with a fixed-order LDS sum. Per-expert stage 1 with
+  or, at m 256, 512 columns); at m 16, 32 per (token, 32 columns) with a fixed-order LDS sum. Paired steps of its GPU code (a step may bundle more): per-expert stage 1 with
   expert-major stage 2: +10.4% to +21.5% at m 32–256; atomics in place of a combine kernel: +4.0% to +5.6% at m
   64–256 *(field, E11)*.
 - **Occupancy and placement**: inter-256 and inter-512 preload 16 kernel arguments into SGPRs (`../gemm/small_m.md`

@@ -38,7 +38,8 @@ sources:
 - **Every distribution is a column:** balanced; mild random skew (`grouped_correctness.md` §2); heavy skew (one group
   holds about half the tokens); one-hot; empty groups; the deployment's measured histogram.
 - **Time each skew column at each token count; one count does not give the direction at another.** *(field, E28)*
-  Half the tokens on one expert read 102.2 against 135.2 µs balanced at 512 tokens, 177.5 against 172.3 µs at 4096.
+  On a fused MoE (256 experts, top-1), half the tokens on one expert read 102.2 against 135.2 µs balanced at 512
+  tokens, 177.5 against 172.3 µs at 4096 (a 3% gap, to be timed at your own shape).
 - Report every cell and each pass's skew-to-balanced ratio, not only the geomean (`../gemm/measurement.md` §4).
 
 ## 2. Lock the deployment's operating point
@@ -55,14 +56,15 @@ Copy these from the deployment, not from a previous bench:
 | Every argument the call site passes | one optional argument can select another body |
 
 - **Bench at the deployed G, and check the output there first.** *(field, E24)* A fused MoE built for 32 local
-  experts gave 0.3–3.7 dB SNR at 64; the one built for 64 ran correctly at 32 at no time difference.
+  experts gave 0.3–3.7 dB SNR at 64; the one built for 64 ran correctly at 32 at no time difference at 16, 64 and 256 tokens. That is one pair
+  of kernels: time both at the deployed G.
 - **Per call, not per step** (`../gemm/measurement.md` §7): with micro-batches each call sees one micro-batch's
   tokens. Confirm the size by matching each kernel's launched grid in a trace exactly.
 - **Pad the contraction axis the way the deployment does** (`grouped_lowprec.md` §6); count useful FLOPs unpadded.
 - **Accumulator dtype:** time a wgrad with the deployed accumulator dtype; the beta=1 read-back is priced in
   `grouped_variable_k.md` §10.
-- **Graph replay hides host enqueue, not kernel boundaries.** *(field, E5)* One extra small kernel still cost a full
-  launch per call under replay (`grouped_sorted_tokens.md` §7).
+- **Graph replay hides host enqueue, not kernel boundaries.** *(field, E5)* One extra small kernel on the dependency chain
+  (64 and 128 tokens per call) still cost a full launch per call under replay (`grouped_sorted_tokens.md` §7).
 
 ## 3. Reading a model's trace: per-call sizes and FLOPs
 
@@ -74,8 +76,9 @@ Copy these from the deployment, not from a previous bench:
 - **A call that overlaps another stream's kernels reads long, in the tail, not the median.** *(field, E29)* Under a
   full-bandwidth HBM copy on a second stream a fused MoE took 1.94–1.97× its alone time; with 1 call in 4 overlapped
   the overlapped calls were 89–100% of those above 1.3× the median while the median barely moved. Mark the
-  overlapped calls and compare a bench with the others, minimum with minimum. A ruler summing every kernel of a
-  captured graph counts the other stream's work too.
+  overlapped calls and compare a bench with the others, minimum with minimum. A copy uses every CU and all of HBM, a
+  collective's kernels few CUs, so these slowdowns are an upper end. A ruler summing every kernel of a captured graph
+  counts the other stream's work too.
 - A trace and a bench differing by an order of magnitude: check the FLOP accounting (layers, top-k, padding) first.
 
 ## 4. Timing hygiene
@@ -84,14 +87,14 @@ Copy these from the deployment, not from a previous bench:
 - **Keep the host out of the GPU window** (`../gemm/measurement.md` §6) and assert `t_host < 0.9 · t_gpu`.
 - **Give beta=1 a fresh accumulator every repetition.** *(field, E25)* After 100 repetitions C held 99.6–100.4× one pass. A
   bf16 C stops growing silently (no inf); an fp16 C overflows. Re-zero or re-copy C each repetition and check the
-  last output against one pass.
+  last output against one pass. These are the accumulator's contents; their effect on time was not measured.
 - **Freeze the denominator.** When a score compares two operating points of one kernel, a live denominator rewards
   slowing it down: use a frozen copy of the base kernel in the same interleaved window plus a live guard. Set the
   guard's tolerance from its reading on unchanged code: *(field, E10)* never below 0.9956 (min of four) or 0.9972
-  (geomean of four), so a 0.99 guard passes the baseline; prefer the geometric mean.
+  (geomean of four), on interleaved graph-timed rounds of one fused MoE, so a 0.99 guard passes the baseline on that ruler; prefer the geometric mean.
 - **Version A/B in one process** (`../gemm/measurement.md` §1): load each arm as its own module from its own folder
-  *(field, E26)*. Bit-identical outputs do not show two binaries ran: two K splits gave identical bits and 1.235× the
-  time. When the ratio also reads ~1.0, prove two binaries (ISA hash, kernel name, a knob that must move the time).
+  *(field, E26)*. Bit-identical outputs do not show two binaries ran: two K splits gave identical bits at m = 4 and 1.235×
+  the time. When the ratio also reads ~1.0, prove two binaries (ISA hash, kernel name, a knob that must move the time).
 
 In FlyDSL: `../flydsl/moe.md` § grouped_measurement §4.
 
@@ -100,7 +103,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_measurement §4.
 - **The floor belongs to the cell.** *(field, E12)* A code-identical control read −0.02% on a balanced cell and +1.39%
   on a skewed one. Set thresholds per cell; keep the draw and the autotuned configuration identical across arms.
 - **On a paired, graph-timed ruler skew does not widen the floor:** *(field, E28)* a control read 0.9998–1.0003 on
-  every cell. A floor near 1% on a skewed cell points at the ruler first.
+  balanced, heavy and one-hot cells of a fused MoE. A floor near 1% on a skewed cell points at the ruler first.
 - **Decide on paired ratios of arms that share tensors.** *(field, E13)* Two builds on the same tensors read
   0.9998–1.0002; a ratio against an arm with its own inputs is no tighter than one arm's absolute time.
 - **Detrend with an in-run control arm:** *(field, E14)* a control drifted 1.8% over six runs; normalize each run by
@@ -121,7 +124,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_measurement §4.
 ## 7. Power, clocks, and comparisons across precisions
 
 - **Read board power and sclk over a sustained pass before pricing a cycle-saving lever.** Being at the cap does not
-  by itself hand a saving back: *(field, E27)* a grouped wgrad at the 1400 W cap, tensorwise fp8 against bf16, kept
+  by itself hand a saving back: *(field, E27)* a grouped wgrad at the 1400 W cap, torch tensorwise fp8 against bf16 (not FlyDSL kernels), kept
   the clock within 1% and 0.94–0.98 of its cycle saving reached wall time. How much returns depends on the lever
   (`../gemm/attribution.md` §4): compare cycles (time × sclk) and wall of both arms over sustained passes. Below the
   cap a clock reading does not price time.
@@ -129,7 +132,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_measurement §4.
 
 ## 8. The race is a ruler too
 
-*(field, E30)* Race points at two token counts do not bound the counts between them: group_m 4 over 8 read 0.964 at
+*(field, E30)* Race points at two token counts do not bound the counts between them: on a Triton fp8 blockwise dense GEMM (N 3072, K 1536, m standing for
+tokens per group; not a grouped kernel) group_m 4 over 8 read 0.964 at
 m = 2048 and 0.942 at 5120, no difference at 3072, 4096 and 8192. Race at the deployed tokens per group and histogram
 (`../gemm/autotune.md` §2); remedies in `grouped_host_autotune.md`.
 
@@ -153,9 +157,10 @@ Recorded once on kernels not in this repository; measure before acting.
 
 - §1 **The extreme cells are real:** *(field, E1)* a one-hot cell reproduced the slowest trace wgrad call within 1%.
 - §2 **Copy the call site's arguments, not only its shapes.** *(field, E2)* A bench passing a CU count ran the
-  persistent body, the deployment the other: every bench win was a loss deployed (4.3% bench, 0.84% training).
-- §2 **Screen with kernel-only, decide in the step:** *(field, E6)* kernel time converted to step time at 81%; a probe
-  0.5% faster was 0.71% slower in training.
+  persistent body, the deployment the other: every bench win was a loss on the deployed body; with two smaller causes, the bench's 4.3%
+  saving was 0.84% in training.
+- §2 **Screen with kernel-only, decide in the step:** *(field, E6)* kernel time converted to step time at 81% over one
+  series of changes; a probe 0.5% faster on the deployed grid was 0.71% slower in training.
 - §3 **A running model's trace carries contention:** *(field, E7)* the median read 4–8% low; *(field, E8)* the
   long-tail calls overlapped collectives.
 - §4 **A probe tree goes stale when the tree under test is refactored** *(field, E11)*: re-measure on the tree that

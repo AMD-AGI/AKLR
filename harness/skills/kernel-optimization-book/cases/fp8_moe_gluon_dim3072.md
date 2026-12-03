@@ -55,7 +55,7 @@ written in ([cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md)).
   §2, [triton/tuning](../triton/tuning.md) §14). Repeat runs move a ratio 2% at the median and 6% at p90 *(field, E5)*, so
   gaps of that order say nothing about designs ([triton/moe](../triton/moe.md) §11). MM256-FP8 at 1 token: 4.115,
   re-measured 3.855.
-- **MM64-FP8 at 4, 8, 16 tokens: add `.cg` to the weight loads.** It loads them with no cache hint; `.cg` was faster in
+- **MM64-FP8 at 4, 8, 16 tokens: weight loads without `.cg`.** It loads them with no cache hint; `.cg` was faster in
   every pair, time without / with 1.023, 1.062, 1.096, one run *(field, E10)*
   ([triton/gluon/memory](../triton/gluon/memory.md) §6).
 - **Router accuracy is shown on samples and selected inputs only.** Sampled projections matched an exact sum at all
@@ -70,14 +70,14 @@ written in ([cases/fp8_moe_gluon_dim7168](fp8_moe_gluon_dim7168.md)).
   §6); MM64-FP8's down on fp8 `mfma` at 64 tokens vs `mfma_scaled` at 32 ([triton/gluon/mfma](../triton/gluon/mfma.md)
   §2); MM256-FP8's program orders, derived from the formulas ([triton/moe](../triton/moe.md) §7).
 - **`expert_offset`**: a constexpr in MM64-FP8, one value per process ([triton/authoring](../triton/authoring.md) §5);
-  timed at 192, accuracy at 0. A 64-expert rank still writes every token's row (about 10% have no held route,
+  timed at 192, every accuracy input set but one at 0. A 64-expert rank still writes every token's row (about 10% have no held route,
   estimated) and its 32–64 combine loops over all 8 slots ([triton/moe](../triton/moe.md) §12).
 - **The DPP asm scan showed no gain** over `gl.associative_scan` (MM64-FP8, 128–256): B/A 0.994–1.007, no consistent
-  sign over 3 runs *(field, E11)* ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §9).
+  sign over 3 runs and no paired A/A of the noise *(field, E11)* ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §9).
 - **All-FlyDSL kernels of the layer were slower at both shapes timed** (§ Result): 1.160–1.520 and 1.531–1.726 times
   MM64-FP8's unchanged kernel at 64 experts / intermediate 384 *(field, E19)*; 1.182–2.193 and 1.482–2.153 times
-  MM256-FP8's at its shape, 0.6404–0.6838 against the baseline from 2048 tokens *(field, E20)*. They (not carried) run a
-  launch per stage, 16 × 16 scaled-MFMA tiles straight from global with no LDS, and quantize SwiGLU in its own launch;
+  MM256-FP8's at its shape, 0.6404–0.6838 against the baseline from 2048 tokens *(field, E20)*. Read from their sources (not carried by the
+  book), they run a launch per stage, 16 × 16 scaled-MFMA tiles straight from global with no LDS, and quantize SwiGLU in its own launch;
   the Gluon files put 64 or 128 routes on a four-wave program through LDS. Which difference costs was not measured.
 - **MM256-FP8's 1024–16384 kernel needs every routed expert on the rank** (one expert count for logits, selection and
   sort; no `expert_offset`; 8-bit ids). On a partial rank start from MM64-FP8's file.
@@ -193,7 +193,8 @@ if packed & 1 << 24 != 0:
         # ... (19 arguments, the same in both calls; ".ca" here, ".cg" in the else branch)
 ```
 
-Not this: `.cg` on weights another XCD re-reads: it lost at DS512 256 tokens by 0.2–0.7% (4 runs), MM256-FP4 16384 by
+Not this: `.cg` on weights another XCD re-reads: at the two re-read sizes measured, both on other kernels, it lost at
+DS512 256 tokens by 0.2–0.7% (4 runs), MM256-FP4 16384 by
 17% (one run) *(field, E10)* ([triton/gluon/memory](../triton/gluon/memory.md) §6, [triton/moe](../triton/moe.md) §7).
 
 ### 5. Three K steps' operands in registers, rotated in a rolled loop (MM64-FP8, 8 tokens)

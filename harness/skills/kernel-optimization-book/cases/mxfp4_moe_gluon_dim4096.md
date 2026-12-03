@@ -45,8 +45,10 @@ Of the other twenty kernels only the host entry was read.
   16 × 16 shuffle, scales in its shuffled order ([triton/gluon/mfma](../triton/gluon/mfma.md) §7); first op's shared
   gate-up (512 × 4096) and down (4096 × 256) bf16.
 - **Baselines** (SGLang on aiter, one stream). First op: the shared expert's two bf16 GEMMs with `SiluAndMul`, the
-  gate, `fused_topk`, the experts (SGLang's gfx950 small-M MoE kernel where it accepts the call, else aiter's
-  `fused_moe` at `per_1x32`) and the fused sigmoid-gate add. Second op: `_forward_router_experts`.
+  gate, `fused_topk`, the experts (SGLang's gfx950 small-M MoE kernel with bf16 activations where it accepts the
+  call, else aiter's `fused_moe` at `per_1x32`) and the fused sigmoid-gate add. Second op: `_forward_router_experts`:
+  SGLang's gfx950 small-M router where it accepts the call, else the gate, `fused_topk` and the shared-expert append
+  with its fused gate, then the same experts step.
 - **Sizes.** 32 token counts for the first op, 10 for the second (§ Mechanism); another count has no kernel.
 - **Accuracy.** `bounded`: SQNR floor 11 dB (first op; reference leaves the expert inputs unquantized) and 10 dB
   (second; reference quantizes both inputs to MXFP4); the check stored with each of the 42 sizes reads passed

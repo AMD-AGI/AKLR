@@ -34,7 +34,8 @@ sources:
 
 ## 1. Why the gap sits where K varies per group
 - M-split layouts (forward, dgrad) keep a tile's cost fixed under skew; in wgrad skew moves each tile's cost. Forward
-  and dgrad held 0.91–1.01 of balanced speed while a tensorwise fp8 wgrad ran one-hot at 0.33 *(field, E1)*.
+  and dgrad held 0.91–1.01 of balanced speed while a tensorwise fp8 wgrad ran one-hot at 0.33 on the down projection
+  *(field, E1)*.
 - The token axis is the contraction axis: tensorwise/bf16 operands `[M_total, OUT]` are K-row on both sides and need
   transpose reads (`../gemm/datapath.md` §9). MX wgrad takes column-quantized `[OUT, M_total]` operands, K-contiguous
   (MX8:1459-1460), at the price of §3.
@@ -43,7 +44,8 @@ sources:
 - **Runtime chunk loop**: an outer run-time loop over unrolled chunks of the pipeline body. Keep CHUNK even so the
   buffers are back in their roles at every chunk boundary (MX8:1428; BF16 CHUNK=4, BF16:277-343; FP8 8,
   FP8:2264-2300). The remainder runs on descriptor zeros (§3) or as an unrolled tail under a wave-uniform
-  `k_abs < k_iters` guard (MX8:1574-1615). Chunk size 8, 4 or 2 was neutral *(field, E3)*.
+  `k_abs < k_iters` guard (MX8:1574-1615). Chunk size 8, 4 or 2 was neutral on a tensorwise masked wgrad
+  *(field, E3)*.
 - **Whole loop with a run-time count**: one inline-asm region (`../gemm/mainloop.md` §3) takes the trip count in an
   SGPR; FP8's 4-wave wgrad runs the largest multiple of 6 K blocks and a 0–5 tail in the same asm block, a short group
   only the tail (FP8:2797-2798, 3434-3437). MX4 passes the raw 256-block count (MX4:1887).
@@ -76,33 +78,36 @@ In FlyDSL: `../flydsl/moe.md` § grouped_variable_k §4.
 ## 5. Dispatch order: variable-K tiles are not equivalent
 With K varying per group, skew changes what each tile costs, not how many a group has. XCD mechanics:
 `grouped_scheduling.md`.
-- **Hardware round-robin plus a longest-first walk makes skew free**: a 472:1 skew ran 4957.8 µs against 5051.9 µs
-  balanced *(field, E37)*. Build that order first.
+- **Hardware round-robin plus a longest-first walk makes skew free**: on a bf16 Triton wgrad at 990 tiles per group a
+  472:1 skew ran 4957.8 µs against 5051.9 µs balanced *(field, E37)*. Build that order first.
 - **Keep the hardware round-robin (`bid % 8`, `num_xcd = 1`) under skew**; take L2 reuse from a `group_m`/`group_n`
   band inside a group (Turbo's candidates are all `num_xcd = 1`, FP8:4654-4656; its XCD-affine variant sizes the
   super-block to one group, FP8:3897-3902). **Trap:** contiguous XCD slicing hands whole groups to one XCD: under the
-  472:1 skew `num_xcd` 2 / 4 / 8 took 1.54× / 2.79× / 4.33× the round-robin time *(field, E6)*. A remap won only on
-  balanced loads with few dispatch rounds (0.861× at G=4, 2.25 rounds of 256 CUs); at 123.75 rounds `num_xcd` 8 lost
-  (1.075×). Race remaps on every histogram the deployment sees, skewed ones included.
+  472:1 skew `num_xcd` 2 / 4 / 8 took 1.54× / 2.79× / 4.33× the round-robin time at 990 tiles per group
+  *(field, E6)*. A remap won only on balanced loads (0.861× at G=4, 2.25 rounds of 256 CUs; 2.2–3.0% for `num_xcd` 2
+  and 4 at 123.75 rounds, where `num_xcd` 8 lost, 1.075×). Race remaps on every histogram the deployment sees, skewed
+  ones included.
 - **Group-major order is longest-first only if the histogram decreases with the group index**: choose the walk
   direction or rank groups on the device (`grouped_scheduling.md` §5). The wrong direction took 1.20–1.30× under skew,
   nothing when balanced *(field, E37)*.
 - **Group-interleaved band order** helped under skew at `num_xcd = 1` and caused the skew collapse on top of a
   contiguous XCD remap (`grouped_scheduling.md` §3).
 - **Do not copy NT dispatch defaults to the variable-K path** (`grouped_scheduling.md` §1): the NT default of eight
-  contiguous XCD slices is the 4.28–4.69× loss above *(field, E6)*.
+  contiguous XCD slices is the 4.33× loss above (4.28–4.69× at 144 tiles per group) *(field, E6)*; only the XCD remap
+  was measured on this path.
 
 ## 6. Short contractions turn store-bound
 - The output `[G, OUT_M, OUT_N]` is the same size whatever the tokens: an MXFP4 wgrad fell from 0.94 to 0.22 of a
   large-M reference at 159:1 skew *(field, E7)*.
-- Switch blocking for short contractions and store C non-temporally (`_GMXFP4_WGRAD_CFG_SHORT`, MX4:1124): 916 → 3969
-  TF/s at 159:1 skew *(field, E8)*.
+- Switch blocking for short contractions and store C non-temporally (`_GMXFP4_WGRAD_CFG_SHORT`, MX4:1124): gate_up
+  916 → 3969 TF/s at 159:1 skew *(field, E8)*.
 
 ## 7. Two K-loop bodies: choose by per-group M, not by M_total
-- **Build the exact-trip body first** (unmasked chunks and one masked tail): it was never slower than a masked chunked
-  body *(field, E38)*. With a register-bound 256×256 tile the masked body took 1.343–1.365×; with 128×128 tiles no
-  difference at any M_g, ragged groups included. Neither M_total nor M_g needed a gate; gate on M_total / G only where
-  two bodies are measured to cross over.
+- **Build the exact-trip body first** (unmasked chunks and one masked tail): on a Triton fp8 tensorwise grouped wgrad
+  it was never slower than a masked chunked body *(field, E38)*. With a register-bound 256×256 tile the masked body
+  took 1.343–1.365×; with 128×128 tiles no difference at any M_g, ragged groups included, except two small gains of
+  the exact body. On that kernel neither M_total nor M_g needed a gate; gate on M_total / G only where two bodies are
+  measured to cross over.
 - A single whole-loop body with a run-time count and a fused tail (§2) removes the choice; FP8 keeps the masked kernel
   as a fallback for 64-bit traversal and failed builds.
 
@@ -110,16 +115,18 @@ With K varying per group, skew changes what each tile costs, not how many a grou
 - On a 256×256 tile 4 waves issue one operand row read per 16×16 MFMA, 8 waves 1.5 (estimated); that matters most with
   both operands transpose-read, as in wgrad. Check LDS-read and bank-conflict counters on your kernel.
 - The wave count does not carry over to NT *(field, E39)*: on a dense fp8 NT GEMM the 8-wave 256×256 kernel took
-  2.913× the 4-wave time at M 256 (25 workgroups on 256 CUs) and won from M 2048 (0.724×). Below one round of tiles its
-  time is set by the K walk. Race both at your M, contraction and tile count.
+  2.913× the 4-wave time at M 256 (25 workgroups on 256 CUs) and won from M 2048 (0.724×); the arms differ in tile
+  size and B path as well as in waves. Below one round of tiles its time is set by the K walk. Race both at your M,
+  contraction and tile count.
 
 ## 9. Deep groups: deterministic split-K
 - **Layout.** The piece at K=0 writes C; later pieces write scratch bands at C's pitch, so the store only swaps the
   descriptor base (FP8:3425-3433). A reduce kernel on the same stream folds the bands into C in ascending order, in
   fp32, no atomics: bit-reproducible (`kernel_grouped_tn_wgrad_reduce`, FP8:4450; launch FP8:4617).
-- **Band store cache bits** *(field, E34)*: `nt` loses while C plus bands fit the 256 MiB MALL (default 0.81–0.91 of
-  `nt`'s time) and wins above it (default 1.13–1.19×); `sc1` was never slower than default. Near 256 MiB, or beside a
-  GEMM's own traffic, race them. Dense split-K: `../gemm/epilogue.md` §5.
+- **Band store cache bits** *(field, E34)*, in a HIP microbenchmark with no GEMM in the writer: `nt` loses while C
+  plus bands fit the 256 MiB MALL (default 0.81–0.91 of `nt`'s time) and wins above it (default 1.13–1.19×); `sc1`
+  was never slower than default. Near 256 MiB, or beside a GEMM's own traffic, race them. Dense split-K:
+  `../gemm/epilogue.md` §5.
 - **Dense split-K forms worth racing**: reduce in the same launch by the last arrival on a per-tile counter
   (`../gemm/grid_pricing.md` §2); counters zeroed per call and 24-bit packed partials (`../gemm/small_m.md` §4); each
   XCD on a contiguous run of one split's tiles (`../gemm/schedule_and_locality.md` §2).
@@ -138,9 +145,9 @@ In FlyDSL: `../flydsl/moe.md` § grouped_variable_k §9.
 - The read-back scales with the accumulator dtype (fp32 twice 16-bit). Keep it out of the main loop at one wave per
   SIMD (64 fp32 VGPRs, `grouped_tile_pricing.md` §1); pipeline it in the epilogue (`../gemm/epilogue.md` §7).
 - **Race at the caller's beta when contractions are short**: the beta=0 time was 0.58–0.70 of beta=1's at K = 128 and
-  0.80–0.98 at K = 8192 *(field, E40)*, and at K ≤ 512 that reordered tile configurations (128×128 led at beta=0,
-  64×128 at beta=1); at K ≥ 2048 both betas picked the same winner. FP8 ranks at the caller's beta and keeps its numeric
-  gate at beta=0 (FP8:4934-4945; `grouped_host_autotune.md` §6).
+  0.80–0.98 at K = 8192 *(field, E40)*, and at 2880×2880, K = 512 that reordered tile configurations (128×128 led at
+  beta=0, 64×128 at beta=1); at K ≥ 2048 both betas picked the same winner. FP8 ranks at the caller's beta and keeps
+  its numeric gate at beta=0 (FP8:4934-4945; `grouped_host_autotune.md` §6).
 - beta changes code paths beyond the epilogue: the empty-group zero pass exists only at beta=0 (§11).
 
 ## 11. Empty groups
@@ -148,15 +155,17 @@ In FlyDSL: `../flydsl/moe.md` § grouped_variable_k §9.
   pass (`_zero_fill`, FP8:4558; FP8:4001). A separate zero-fill launch costs about max(4.5 µs, MiB × 0.135 µs)
   (estimated from *(field, E41)*): small write-only passes are launch-bound. Inside an existing pass only the bytes term
   applies.
-- At beta=1 an empty group's output is left as it was, so FP8 keeps its tiles; store zeros and skip the fetch
-  pipeline for an empty group (BF16:256-275). Descriptor clamps: `grouped_group_mapping.md` §8.
+- At beta=1 an empty group's output is left as it was, so FP8 keeps its tiles. BF16 runs its prologue only when
+  `group_tokens > 0` and then stores the zero accumulators (BF16:256-275). Descriptor clamps:
+  `grouped_group_mapping.md` §8.
 
 ## 12. Output layout
 - **Pad free dims in the producer, to the tile.** A free dim 64 mod 128 leaves every other 1-byte row straddling two
   lines (`../gemm/datapath.md` §10) and the last tile ragged; padding in the quantizer and slicing the result is
-  byte-correct. Where the pad makes every tile whole the unpadded kernel took 1.070× (2880 → 2944 at 128×128×128);
-  where it does not (128×256×128) dropping a store bound lost (0.883–0.899) *(field, E29)*. Drop a bound only where the
-  pad completes the last tile for your tile, and time both arms.
+  byte-correct. Where the pad makes every tile whole the unpadded kernel took 1.070× (2880 → 2944 at 128×128×128,
+  store bounds compiled out, 4096 tokens per expert); where it does not (128×256×128) dropping a store bound lost
+  (0.883–0.899) *(field, E29)*. Drop a bound only where the pad completes the last tile for your tile, and time both
+  arms.
 - **`trans_c` is a different store path** (BF16:350-369): benchmark the layout each caller requests.
 
 ## Verify
@@ -180,8 +189,9 @@ Recorded once, no test case; measure before acting.
 
 - §1. MXFP8 wgrad took 1.16–1.35× a dense wgrad of equal FLOPs with no memory stalls: MFMA idle at group boundaries
   (prologues, epilogues, pipeline restarts) *(field, E2)*.
-- §4. Prefetching MXFP8 wgrad scales one step ahead of their MFMAs gained about 9% *(field, E4)*; scale loads must be
-  few and wide (16 `buffer_load_ubyte` per phase: 811 against 479 µs) *(field, E5)*: pack four E8M0 per dword
+- §4. Prefetching MXFP8 wgrad scales one step ahead of their MFMAs gained about 9%, together with an accumulator
+  rework that alone gained nothing *(field, E4)*; scale loads must be few and wide (a whole-loop kernel with 16
+  `buffer_load_ubyte` per phase: 811 against 479 µs for the chunked one) *(field, E5)*: pack four E8M0 per dword
   (`grouped_lowprec.md` §3).
 - §6. The short/regular blocking crossover moves with the shape (about 85–120 tokens per output tile on two shapes
   *(field, E9)*, no crossover up to 640 at 64 tiles per group *(field, E33)*): measure it per deployed shape (MX4's
@@ -189,9 +199,9 @@ Recorded once, no test case; measure before acting.
 - §8. The 4-wave whole loop won 28/28 wgrad points (+3–17%), short contractions included *(field, E13)*; flat or
   negative on it: more waves, smaller tiles, store-defer, wider epilogue stores, cross-tile overlap *(field, E15)*;
   paid: both B pools three deep, +2–4% *(field, E17)* (drain all deep pools, `../gemm/correctness.md` §4).
-- §9. Under skew the deepest group, not wave quantization, sets the tail (`../gemm/grid_pricing.md` §2). Choosing the
-  window and slice count on the device from `group_offs` gained 7.57% on a six-cell score *(field, E18)*; re-measure
-  the host path (`grouped_host_autotune.md` §2).
+- §9. Under skew the deepest group, not wave quantization, sets the tail (`../gemm/grid_pricing.md` §2). A variant
+  choosing the window and slice count at run time gained 7.57% on a six-cell score *(field, E18)*; re-measure the
+  host path (`grouped_host_autotune.md` §2).
 - §10. Ranking at beta=0 picked a 2.4% slower config for a beta=1 caller in 4 of 6 runs *(field, E27)*.
 - §12. **Decouple C's pitch from the operands'** (`m_real` / `n_real` / `c_tight`, FP8:3851-3853): every C addressing
   site moves together (store pitch and bound, split band row, reduce offset, descriptors, host allocation, cache key);

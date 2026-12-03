@@ -77,7 +77,7 @@ Race a group's workgroups clustered on one XCD against the hardware round-robin,
   the XCD order and GROUP_M together, so choose them as a pair. On a FlyDSL MXFP4 fused MoE (`B[g]` 16 / 8 MiB) at
   2–4 row tiles per expert, 8 contiguous XCD slices with GROUP_M 4 beat the identity order with GROUP_M 4 by
   8.8–15.7 %, while 8 slices with GROUP_M 1 took 17.9–22.5 % more than the identity order with GROUP_M 1; at about one
-  row tile per expert the slices lost 7.6–7.9 %; with `B[g]` under the 4 MiB L2 the four pairs were within 2.9 %
+  row tile per expert the slices with GROUP_M 4 lost 7.6–7.9 %; with `B[g]` under the 4 MiB L2 the four pairs were within 2.9 %
   *(field, E49)*. Race the four (XCD order × GROUP_M) pairs at the deployed rows per expert and `B[g]` size.
 - **Contiguous slices trade balance for locality**: a slice holds whole experts, so routing skew piles a heavy
   expert's tiles onto one XCD. The identity order with GROUP_M 4 lost 16.1 % to the slices balanced but only 3.0 %
@@ -87,7 +87,7 @@ Race a group's workgroups clustered on one XCD against the hardware round-robin,
   (G × tiles per group / 256 CUs). On a bf16 wgrad at 2.25 rounds clustering won (identity 13.9 % slower than 8
   slices); at 18 rounds the slices made no difference, at 128 rounds both clusterings lost 3.4–3.5 %, and under a
   1.3^-i skew the slices took 4.6× the identity order's time *(field, E50)*. GROUP_M 2 beat 1 by 8.2 % at G = 4 and
-  23.7 % at 512 tokens per group *(field, E50)*. Race the identity order against XCD clustering at the deployed G, tile count and skew.
+  23.7 % at 512 tokens per group, and made no difference at 1024 tiles per group *(field, E50)*. Race the identity order against XCD clustering at the deployed G, tile count and skew.
 - **Thin groups** (under `num_xcds × span` M blocks): Turbo's MXFP4 NT switches to a blocking with non-temporal C
   stores, because "the write-only C stream evicts re-read weights" (MX4:1100, 1164-1170).
 
@@ -103,7 +103,7 @@ They permute different things. Name them apart.
 **XCD band deal.** Contiguous slices and per-tile round-robin are the two ends of one axis, the run length.
 - On a bf16 M-split grouped GEMM, runs of 16 or 32 M blocks matched 8 contiguous slices balanced and skewed; the
   identity order (`bid % 8`) took 4.8–7.3 % more than the slices at G = 32 balanced, and a run of 2 M blocks 3.1–4.3 %
-  more *(field, E12)*. No place showed a skew gain of group-sized runs over the slices. Sweep the run length per
+  more; at G = 8 neither differed *(field, E12)*. No place showed a skew gain of group-sized runs over the slices. Sweep the run length per
   kernel, balanced and skewed, with a GROUP_M band, one group and the 8 slices among the candidates. Turbo's MXFP4 NT
   uses the group-aligned run when it divides every group's M-block count, a narrow band otherwise (MX4:593-629).
 - On variable-K wgrad a run of a whole group puts a hot group on one XCD: 2.20× the time of a one-tile-row run at 8:1
@@ -113,9 +113,9 @@ They permute different things. Name them apart.
 
 **Group interleave.** It keeps every group in flight at once, and loses to group-major dispatch under skew.
 - On a bf16 variable-K wgrad, interleave took 26 % more time than group-major at 8:1 skew and 71–75 % at 32:1
-  (256 tiles per group), 2.5–3.3 % more balanced *(field, E52, E53)*. It also dispatches a hot group's later bands
+  (256 tiles per group), 2.5–3.3 % more balanced at G = 32 *(field, E52, E53)*. It also dispatches a hot group's later bands
   late, and combined with contiguous XCD slices stacks the hottest groups on XCD 0 (22.5 % more at 32:1 with the hot
-  group last) *(field, E52, E53)*. Group-major is longest-first whenever group sizes fall with group index; test the
+  group last, the one place of 13 where it differed) *(field, E52, E53)*. Group-major is longest-first whenever group sizes fall with group index; test the
   hot group both first and last.
 - **Do not interleave per tile.** With G a multiple of 8, `group = tile % G` puts every tile of group g on XCD g % 8:
   no difference balanced, but 5.96× the time of group-major at 8:1 and 14.5× at 32:1 *(field, E52, E53)*.
@@ -132,7 +132,7 @@ They permute different things. Name them apart.
 - It does not carry across layouts: the same K rule on fp8 NN dgrad cost 1.2 points *(field, E21)*, likely because
   NN reuses an N stripe of `B[K,N]`, not an A slab.
 - A 2D band (a 6-wide `group_n` column band over a group's 16 M blocks) took 3.0–7.7 % less time than GROUP_M 2 but
-  matched GROUP_M 8 at K 2944 *(field, E54)*: race it against 1D bands of several widths, not only the row pair.
+  matched GROUP_M 8 at K 2944 and took 2.2 % more at K 11520 *(field, E54)*: race it against 1D bands of several widths, not only the row pair.
 - *(field, E22)* bf16 forward/dgrad: GROUP_M 1/2/4/8 within 1 % once the XCD band deal was in.
 
 ## 5. Longest-first inside a wave
@@ -144,7 +144,7 @@ They permute different things. Name them apart.
   from two half-sums of the offsets (MX4:1866-1876).
 - The half-sum direction pays only where group sizes rise with group index: group-major took 9.0 % and 29.5 % more
   time than it on ascending histograms; an unconditional reverse lost 9.1 % and 30.1 % on their mirrors, so never
-  reverse unconditionally; on shuffled sizes only a full rank helps *(field, E23)*. At 2 dispatch rounds no order made
+  reverse unconditionally; on shuffled sizes neither direction helped, and a full rank was 2.6 % faster *(field, E23)*. At 2 dispatch rounds no order made
   a difference: count the rounds (G × tiles per group / 256) before reordering.
 
 ## 6. Persistent grid or one tile per workgroup
@@ -154,11 +154,11 @@ They permute different things. Name them apart.
   long tiles on `bid % 8 == 0`; with equal tiles the atomic queue cost 2.0 %; a static grid-stride worker lost to
   both under random lengths *(field, E58)*. Where tile lengths vary and the kernel goes persistent, take tiles from an atomic counter, not a
   fixed stride; where they are equal, keep one tile per workgroup.
-- **Do not cap or truncate a wgrad grid to grid-stride.** On a bf16 variable-K wgrad with a 60.5 % hot group
+- **Default to one tile per workgroup over a grid-stride cap on wgrad.** On a bf16 variable-K wgrad with a 60.5 % hot group
   dispatched first, a grid-stride grid of 2× the CU count took 1.29× the time of one tile per workgroup (5.0 % less
   with the hot group last), one of the CU count 1.35× and was faster nowhere, with no spills *(field, E59)*: the static
-  assignment loses. Default to one tile per
-  workgroup with tiles longest-first (§5).
+  assignment loses. Order tiles longest-first (§5); race a cap
+  only with the hot group both first and last.
 - **Do not walk one tile position through all G groups** (grid = tiles per group): 1.26–1.85× the time of one tile per
   workgroup, 13.9× at 16 tiles per group *(field, E59)*.
 - **Count the persistent loop's VGPRs and spills before racing it.** On a bf16 dense GEMM a nested tile loop pushed a
@@ -200,7 +200,8 @@ workgroup before keeping a delay; from about 20 there was nothing to gain (`../g
 
 ## 9. Why a grouped GEMM trails one large GEMM
 - **Keep one launch in group-major order.** Interleaving all groups by GROUP_M band in one launch keeps several weight
-  slabs live at once and took 4.9–14.0 % more time; per-group launches (one CUDA graph) took 40 % more at 256 tiles per
+  slabs live at once and took 4.9–14.0 % more time (none at 16 tiles per group; that the cost is L2 is inferred,
+  counters not read); per-group launches (one CUDA graph) took 40 % more at 256 tiles per
   group and 13.9× at 16, from underfill and ramp, not launch overhead *(field, E65)*.
 - Against one dense GEMM of the same tokens, group-major took 1.57× the time at 16 tiles per group, 1.07× at 256, and
   made no difference from 512 *(field, E65)*: read the gap from tiles per group against the 256 CUs, not from the

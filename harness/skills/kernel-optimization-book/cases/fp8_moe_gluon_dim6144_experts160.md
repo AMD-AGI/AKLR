@@ -55,13 +55,14 @@ Of the other six kernels (2, 4, 8, 16, 64, 128 tokens) only the host entry was r
 - **The shape is written in, and only some entries reject another one.** Hosts for 1–128 tokens assert their token
   count and dim 6144; `kernel_3.py` asserts nothing on the host and builds device code on module constants 6144, 640,
   160, 8; `kernel_4.py` and `kernel_5.py` assert no operand shape and hold 6144, 160, 48, 640, 5 as literals: another
-  shape would run without an error (not run). `run` receives `topk` and passes it on nowhere; 8 is a literal.
+  shape would run without an error (not run). `run` receives `topk` and passes it on nowhere; 8 is a literal in the five files read.
 - **The top-8 is ranked by the fp32 softmax score, not the logit** (§ Code 2): two bf16 logits whose scores round to
   one fp32 value are ordered by id, where the reference orders by logit; only the SQNR floor checks it
   ([triton/moe](../triton/moe.md) §5.1, §5.3).
 - **`kernel_3.py`, `kernel_4.py`, `kernel_5.py` quantize silu(gate) · up without rounding it to bf16 first**
-  (`ROUND_BF16` = `rows <= 32`, false at their sizes); the reference and `kernel_1.py`, `kernel_2.py` round. The
-  stored checks passed; the effect on codes: [triton/numerics](../triton/numerics.md) §2.
+  (`kernel_4.py`, `kernel_5.py`: `ROUND_BF16` = `rows <= 32`, false at their sizes); the reference and `kernel_1.py`,
+  `kernel_2.py` round. The stored checks passed; the effect on codes, measured on synthetic groups and a GatedDeltaNet
+  kernel: [triton/numerics](../triton/numerics.md) §2.
 - **Untaken branches:** `kernel_4.py` keeps a router and picks for ≤ 32 and < 1024 tokens; `kernel_5.py` a whole
   path for < 8193 tokens (`_project_router`, `_project_down`, "for small-batch verification shapes"); neither
   asserts a token count; only the delivered sizes' branch was checked ([triton/moe](../triton/moe.md) §12).
@@ -118,7 +119,7 @@ token order every run, an 81st program writes gate-up and down tile lists; `_pro
 [triton/moe](../triton/moe.md) §6); `_fused_gate_up` on 64-row tiles, async copy of input rows into LDS, a
 worst-case grid whose programs past the device-written tile total do nothing, live work cut into 8 stripes (4 at
 2048). Picks by `rows`: router K splits 8, 8, 4, 2, 2 at 1024, 2048, 4096, 5120, 8192; gate-up `GROUP_M`, `XCD` 2, 4
-at 2048, else 1, 8; down rows as 64 × 256 panels at 4096, 5120.
+at 2048, else 1, 8; down rows as 64 × 256 panels from 4096.
 
 **10240, 16384** (`kernel_5.py`): router programs clear the fp8-saturation mode bit
 ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §7); a stable radix-4 sort per 256 routes (§ Code 6); gate-up on

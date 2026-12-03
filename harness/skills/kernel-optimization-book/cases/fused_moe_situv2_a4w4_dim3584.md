@@ -60,28 +60,29 @@ All speedups and times are stored, one run per kernel, the ruler's settings not 
 - **160–255: time the ten again first.** The same text's other kernel stored 1.055–1.061 at 160, 180, 200, 240, 255
   between them; at 20–46 the two kernels of `kernel_1/`'s text differ the same way (1.05–1.059 vs 1.026–1.047). Gains
   of 2–5% are small enough to differ by GPU (`../moe/few_tokens.md` §2).
-- **25–56 tokens: three launches; try the head folded into stage 1 past 16 tokens** in `kernel_3/`'s form (32-row
-  tiles, one thread a token; § Mechanism), not timed: no stored size ran folded above 18 tokens, and that form stored
-  1.029 and 1.039 at 16 and 18. On the fp8 × MXFP4 form of this layer the fold against a prelude kernel read 1.198,
-  1.095, 1.069 at 4, 8, 16 tokens and 1.038 at 32, the sort chain repeated per workgroup adding 0.53–2.97 µs
-  (`../moe/few_tokens.md` § Counter-signals, § Cost and risk); its kernel folded to 64 tokens is whole in
-  `sources/fused_moe_situv2_a8w4_dim3584/kernel_1/` ([cases/fused_moe_situv2_a8w4_dim3584](fused_moe_situv2_a8w4_dim3584.md)
-  § Code), another op with its own baseline.
+- **25–56 tokens: three launches; try the head folded into stage 1 past 16 tokens** in `kernel_3/`'s form (32-row tiles,
+  one thread a token; § Mechanism), not timed: no stored size ran folded above 18 tokens, and that form stored 1.029 and
+  1.039 at 16 and 18. On the fp8 × MXFP4 form of this layer the fold against a prelude kernel read 1.198, 1.095, 1.069
+  at 4, 8, 16 tokens and 1.038 at 32 (a fold that stops at 32 tokens; not on this kernel), the sort chain repeated per
+  workgroup adding 0.53–2.97 µs (`../moe/few_tokens.md` § Counter-signals, § Cost and risk); its kernel folded to 64
+  tokens is whole in `sources/fused_moe_situv2_a8w4_dim3584/kernel_1/`
+  ([cases/fused_moe_situv2_a8w4_dim3584](fused_moe_situv2_a8w4_dim3584.md) § Code), another op with its own baseline.
 - **25–56 tokens: a tile change has a few percent at most to win** (estimated): the op index prices a call as touched
-  experts' weight bytes / 6.5 TB/s + 4.2 µs a launch, 2.19 MB an expert (`../moe/INDEX.md` § Bottleneck by regime);
-  with 325 experts touched at 25 tokens and 569 at 56, that is 122–204 µs, and the stored 119.0–197.0 µs are 96–98%
-  of it (6.26–6.33 TB/s at 45–56). A launch is 4.2 µs, where 1.05 needs 0.5–2.7.
-- **Stage tiles differ from aiter's tuned table** (copy in `kernel_3/`, `kernel_4/`): stage 2 is the 128-column tile
-  at 17–47 where the table names 256; stage 1 is 32 × 64 × 256 at 33–64 where it names 32 × 32 × 256, `w4` at 129–159
-  where it names `w3`. So 25 differs in stage 2, 35–46 in both, 55 and 56 in stage 1, 165–250 in neither (no arm
-  without the head or on the table's tiles was timed).
+  experts' weight bytes / 6.5 TB/s + 4.2 µs a launch, 2.19 MB an expert in its row for this layer's fp8 form
+  (`../moe/INDEX.md` § Bottleneck by regime); with 325 experts touched at 25 tokens and 569 at 56 under uniform routing,
+  that is 122–204 µs, and the stored 119.0–197.0 µs are 96–98% of it (6.26–6.33 TB/s at 45–56, against a read-only
+  stream's 6.54–6.64 in the index). A launch is 4.2 µs, where 1.05 needs 0.5–2.7.
+- **Stage tiles differ from aiter's tuned table** (copy in `kernel_3/`, `kernel_4/`): stage 2 is the 128-column tile at
+  17–47 where the table names 256; stage 1 is 32 × 64 × 256 at 33–64 where it names 32 × 32 × 256, `w4` at 129–159 where
+  it names `w3`. So 25 differs in stage 2, 35–46 in both, 55 and 56 in stage 1, 165–250 in neither (what the installed
+  baseline picks was not read; no arm without the head or on the table's tiles was timed).
 - **15 tokens** is folded, two launches (10–16 row), no named cause; the same row stored 1.067 at 10 and 1.068 at 16
   in the other run. **18** is `kernel_3/` alone, folded. At 15 and 25–56 the other files run `kernel_1/`'s builds or
   the table's rows as they are.
 - **Plan per token count stored lower than plan by range at every shared size** (§ Result). At 16 tokens:
   88.5 µs (`kernel_4/`, three launches), 87.7 (`kernel_3/`, folded, 32-row tile), 84.0 (`kernel_1/`, folded, 16-row
   tile); the 0.8 µs between the first two is about the 0.7 µs the baseline differs between the runs, so the stored
-  times do not say whether the fold costs more than the head launch there (the two files' comments disagree).
+  times do not say whether the fold costs more or less than the head launch there (the two files' comments disagree).
 - **The head stops at 255 tokens** (one thread a token, 8-bit packed counts; § Code 2); `run` raises past 63 in
   `kernel_1/`, 255 in `kernel_2/`. The folded builds need every route in one workgroup: ≤ 16 tokens.
 - **The stage-1 builder is rebuilt by editing its source text** (regex on two loads, an insert after an anchor, match

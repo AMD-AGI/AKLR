@@ -73,10 +73,11 @@ is one kernel for several counts). For a neighbouring shape start from one of th
 | 32–256 | a kernel per count (32), (128), (256) | one kernel (256) | 5 (DS512: 6) | router, quantization, counter init; selection on relaxed atomics; gate-up over expert jobs (DS256 at 128 and 256 derives the job from the counts); down; an atomic-free reduce writes `out` |
 | 1024–4192 | two kernels (1024, 2048, 3072), (4096, 4192) | a kernel per count | 6 | full-K router + quantization; selection; a prepare launch writes job lists ([moe/grouped_tile_pricing](../moe/grouped_tile_pricing.md) §5); grouped gate-up; routed down; the shared expert's down writes `out` |
 
-- **Techniques** (§ Code): router and quantization in one grid (§2), except DS256 at 128 and 256 tokens; top-k
-  recomputed in the gate-up at 1–16 tokens but DS512 at 16 (§1, §3; [../moe/few_tokens.md](../moe/few_tokens.md));
+- **Techniques** (§ Code): router and quantization in one grid (§2), except DS256 at 128 and 256 tokens; experts
+  selected in the kernel by a rank loop at 1–16 tokens but DS512 at 16, and recomputed in each gate-up program at
+  DS256, 1 and 2 tokens (§1, §3; [../moe/few_tokens.md](../moe/few_tokens.md));
   SwiGLU and requantization in full-K gate-up epilogues ([triton/moe](../triton/moe.md) §7, §8); jobs derived by a
-  scan (§4; [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6); down + combine in registers (§5).
+  scan (§4; [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6); down + combine in registers at DS512, 1–2 tokens (§5).
 - **Resources** *(field, E6)*: `num_warps` 1 (57), 2 (8), 4 (51) of 116 compiled-cache records; VGPR 22–280; LDS
   0–74.8 KiB; no spills.
 - **Two calls, launch by launch** *(field, E5)*. DS256 at 2 tokens: router and quantization (304 programs); selection
@@ -270,7 +271,8 @@ of the ruler each *(field, E1)* ([triton/tuning](../triton/tuning.md) §1):
 | DS512 | 2.093 | 1.829 | 1.324 | 1.184 | 1.097 | — | — | 1.043 | 1.152 | 1.391 | 1.235 | 1.161 | 1.166 |
 
 - **At 2 tokens, launches.** The DS256 call took 19.06–19.61 µs in 4 launches, 4.76–4.90 µs each *(field, E5)*,
-  against a floor of 4.03–4.07 µs per launch *(field, E7)*; on rocprofiler-sdk the kernel took 18.9–19.3 µs, the
+  against a separately measured floor of 4.03–4.07 µs per launch *(field, E7)*: it fits a launch cost and does not
+  isolate it. On rocprofiler-sdk the kernel took 18.9–19.3 µs, the
   baseline 41.8–42.5 µs *(field, E3)*, which enqueues 8–11 device operations to these kernels' 3–4 *(field, E5)*.
 - **At 256 tokens, bandwidth.** The DS512 call reads about 1.29 GB of weights in 225.5–236.8 µs *(field, E5)*, about
   80–95% of a 6.0–6.8 TB/s stream (estimated), which the baseline pays too.

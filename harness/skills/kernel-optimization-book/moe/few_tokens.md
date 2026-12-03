@@ -43,7 +43,7 @@ nodes instead of three.
 
 - The unfolded source (a GLM-5.2 serving wrapper around aiter's fused MoE, no public copy) runs three nodes: aiter's
   MXFP4 routing sort (which also zeroes the output), stage 1 (gate/up, activation, quantization), stage 2 (down,
-  weighted accumulation) (S2).
+  weighted accumulation) (S2; read from the source, not from a trace).
 - The two-node build was faster than the three-node one at every count measured, 4–512 tokens: 1.129 at 4, 1.054 at
   64, 1.070 at 512 *(field, E13)*. Above 512 tokens measure both.
 - A node that does almost no work reads about 4 µs on the per-kernel graph timer and node costs add (4.24 µs for
@@ -76,7 +76,8 @@ Fold off (3 nodes) against on, and against aiter; L2 flushed per call *(field, E
 
 - The fold lost nowhere in 2–256 tokens although every workgroup redoes a sort of 9M items *(field, E15)*.
 - The 32- and 256-token gains over aiter are small enough to differ by GPU (another check: no difference at 32,
-  1.081 at 256 *(field, E16)*; 1.129 at 8 and 1.124 at 64 *(field, E19)*); time them at your shape.
+  1.081 at 256 *(field, E16)*); time them at your shape. A second check read 1.129 at 8 and 1.124 at 64
+  *(field, E19)*.
 - Without the fold the GEMMs are not clearly ahead of aiter: at 16–32 tokens the fold is the margin. The margin also
   moves with aiter's kernel choice per token count: re-time the baseline at your count.
 
@@ -117,9 +118,9 @@ write it.
 
 - **1 and 2 tokens.** The same-shape kernel built for every token count, with no sort, one set of workgroups per
   route and a fixed-order stage 2, read 2.437 and 1.958 over aiter at 1 and 2 tokens; as built it loses from 4
-  tokens on (it repacks weights per call) *(field, E6)*, a loss of that build, not of the per-route structure (S7).
-  Per-route costs weight traffic: m · k / (E · (1 − (1 − k/E)^m)) times the sorted structure's, 1.13 at 8 and 1.65
-  at 32 tokens here (estimated). A two-launch per-route path at 4–16 tokens is not measured: time it.
+  tokens on (more launches, and a weight repack per call at 4 and 16) *(field, E6)*, a loss of that build, not of the per-route structure (S7).
+  Per-route costs weight traffic: m · k / (E · (1 − (1 − k/E)^m)) times the sorted structure's under uniform
+  routing, 1.13 at 8 and 1.65 at 32 tokens here (estimated). A two-launch per-route path at 4–16 tokens is not measured: time it.
 - **4 tokens, and 128 or more.** With only its token list extended the folded kernel read 0.955 over aiter at 4
   tokens and 1.081 at 256 *(field, E16)* (1.042 in §2's check *(field, E15)*); time both at your shape. Above 512
   tokens measure the fold against a sort node. The source's unfolded path calls aiter's C++ MXFP4 sort, which a
@@ -128,13 +129,14 @@ write it.
   384) with a one-kernel prelude, folding it into stage 1 (live rows only, stage 2 at 16 routes per block) gained
   1.198 at 4 tokens down to 3.8% at 32 *(field, E17)*; the gain shrinks as the call grows. That fold stops at 32
   tokens (one bit per token in its LDS route mask).
-- **A wide stage 1** shrinks the fold's gain (1.095 at inter 384, no difference at 1536, 1.020–1.071 or no difference at 3072) but did
-  not make it a loss *(field, E17)*.
+- **A wide stage 1** (fold forced on above the built inter ≤ 512) shrinks the fold's gain (1.095 at inter 384, no
+  difference at 1536; at 3072 with 112 experts 1.020–1.071 or no difference) but did not make it a loss
+  *(field, E17)*.
 - **A separate counting sort** is untested; aiter's FlyDSL one (`aiter/ops/flydsl/moe_sorting.py`) replaces
   `moe_sorting_fwd`, not `aiter.mxfp4_moe_sort` (S2).
 - **What aiter runs there:** its inline-quantizing `f16in` stage 1 at 4–128 tokens, pre-quantized at 1 and 2 (S6).
 - **Output that must be bitwise reproducible.** The atomic stage 2 changed 19,000–22,000 of 49,152 output elements
-  across 8 calls at 8 tokens; a fixed-order stage 2 was bit-identical at 1–16 tokens *(field, E6)*. Use one there
+  across 8 calls at 8 tokens; a fixed-order stage 2 (the per-route kernel above) was bit-identical at 1–16 tokens *(field, E6)*. Use one there
   (`grouped_sorted_tokens.md` §6, `../gemm/correctness.md` §8) and price it at your token count.
 
 ## How to confirm it took effect
@@ -144,13 +146,14 @@ write it.
 
 ### 3. Equivalence under atomics
 
-The atomic stage 2 makes the output differ run to run; the bar is a whole-output SQNR bound (10 dB), not bit
-equality.
+The atomic stage 2 makes the output differ run to run; the bar is a whole-output SQNR bound (10 dB; 13 dB when these runs
+were made), not bit equality.
 
 - When both kernels use atomics, call a port equivalent when its cross-SQNR against the reference lies within its own
   run-to-run SQNR: 46.0–49.1 dB against aiter, inside its own 46.1–50.1 dB *(field, E18)*.
 - Where either side is deterministic its run-to-run SQNR is infinite: compare the cross-SQNR with the atomic side's
-  run-to-run SQNR, or with the bar (18.4 dB, the least margin measured) *(field, E18)*.
+  run-to-run SQNR, or with the bar (an inter-512 kernel read 18.4 dB against aiter at 4096 tokens, the least
+  margin measured) *(field, E18)*.
 - Check bit equality of two runs of each kernel at your shape first: whether a kernel uses atomics changes with token
   count.
 
@@ -168,7 +171,7 @@ equality.
 ## Unverified records
 
 - On the 896-expert fold, quantizing every row of the block (not only the live rows) lost 0.2–2.3% against the
-  prelude kernel *(field, E8)*; 15–27% of the live-row fold's gain came from stage 2 at 16 rows per block
+  prelude kernel *(field, E8)*; 15–27% of the live-row fold's gain at 8–16 tokens came from stage 2 at 16 rows per block
   *(field, E11)*.
 - A barrier-free per-wave sort (ballot, DPP prefix) in that fold did not gain *(field, E9)*.
 - Port against its source 48.5–51.5 dB SQNR at 8–64 tokens *(field, E7)*.

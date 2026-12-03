@@ -42,12 +42,12 @@ sources:
 - **Decisions that need the distribution are made in the kernel** (`grouped_variable_k.md` §5, §9).
 - **Derived offsets are one device kernel, not a chain of torch ops, while G is small.** ~7 small torch kernels
   cost ~31 µs per call, a single-thread device kernel ~9 µs *(field, E1)*; that thread walks the groups serially,
-  so it was 3.2–6.5× cheaper at G = 8–32 but 2.6× dearer at G = 384 *(field, E10)*. Launch it from the
+  so it was 3.2–6.5× cheaper than a six-op torch chain at G = 8–32 but 2.6× dearer at G = 384 *(field, E10)*. Launch it from the
   quantizer's launcher (`grouped_lowprec.md` §5).
 
 ## 2. Two launch modes: eager and CUDA-graph capture
-- **Make the first call of every key eager.** Under capture nothing runs and nothing can be timed: every way of
-  reading a time raised and invalidated the capture, 3 of 3 *(field, E11)*. A tuner checks
+- **Make the first call of every key eager.** Under capture nothing runs and nothing can be timed: each of three
+  ways of reading a time raised and invalidated the capture, 3 of 3 *(field, E11)*. A tuner checks
   `torch.cuda.is_current_stream_capturing()` and, under capture, returns a static configuration without caching
   it (MX8:1722-1723). A process that captures once and only replays never races: run one eager call per key
   (every static shape and M regime the graphs capture) before capture.
@@ -65,12 +65,12 @@ In FlyDSL: `../flydsl/moe.md` § grouped_host_autotune §2.
   most a coarse M regime; never on `M_total`**, which is a run-time int32. A kernel that makes M a compile-time
   constant keys on it anyway: one fused MoE selected 5 tile configurations over 1–65536 tokens yet compiled once
   per distinct count *(field, E8)*. Add a regime only where M changes which body is right, as a rule from the
-  grid against the CU count: FP8's `_np_regime` (FP8:2487-2494) is 1 when
-  `G · ceil(pm/128) · ceil(N/256) ≤ num_CUs` (`pm = M_total // G`) and then takes a fixed `BLOCK_M = 128` body with
+  grid against the CU count: FP8's `_np_regime` (FP8:2487-2494) is 1 when an NN dgrad grid at `BLOCK_M = 128` fits
+  in one round of CUs, `G · ceil(pm/128) · ceil(N/256) ≤ num_CUs` (`pm = M_total // G`) and then takes a fixed `BLOCK_M = 128` body with
   no race (FP8:2553-2555; `grouped_tile_pricing.md` §3). Its key: FP8:2674-2687.
 - **Why it matters.** A cache keyed on `M_total` compiles once per distinct count: 0.87 s of host time on each new
-  count's first call against 0.33 ms cached, +5.3 MB host RSS per count, and the on-disk cache is unbounded
-  *(field, E8)*. Bound every compile cache: clearing past 4 entries cut growth to 0.43 MB per count *(field, E8)*;
+  count's first call against 0.33 ms cached, +5.3 MB host RSS per count on that kernel, and the on-disk cache is
+  unbounded *(field, E8)*. Bound every compile cache: clearing past 4 entries cut growth to 0.43 MB per count *(field, E8)*;
   MX4 clears past 32 (`_bound_caches`, MX4:1153-1163).
 - **A host plan cache keyed on `M_total` grows the same way.**
 
@@ -82,7 +82,7 @@ In FlyDSL: `../flydsl/moe.md` § grouped_host_autotune §2.
   1.46–1.49× the MXFP8 kernel's speed *(field, E4)*.
 
 ## 5. Racing configurations when the distribution is unknown
-**The tile size's winner moves inside the served range.** On an MXFP4 fused MoE, BM 128 took 1.15–1.21× BM 32's
+**The tile size's winner moves inside the served range.** On an MXFP4 fused MoE with balanced routing, BM 128 took 1.15–1.21× BM 32's
 time at 4–16 tokens per expert and 0.73–0.87× at 64–256 *(field, E6)*.
 
 **What Turbo's grouped tuners do** (each runs once per static key):
@@ -105,7 +105,8 @@ time at 4–16 tokens per expert and 0.73–0.87× at 64–256 *(field, E6)*.
   never slower *(field, E6)*; time yours under skew before excluding it (`grouped_scheduling.md` §2).
 - **Race points are tokens per group, not the deployment's.** A kernel chosen for a token range can lose inside it:
   a direct per-route kernel chosen for 1–8 tokens was faster than the sorted BM 32 kernel only at 1 token; at 8
-  tokens the sorted one took 0.76× its time *(field, E13)*. Race, or check a static lead, at both ends of every
+  tokens the sorted one took 0.76× its time; the two quantize differently, so part of the 1-token gap can be
+  numerics *(field, E13)*. Race, or check a static lead, at both ends of every
   token range its predicate covers and where tokens per expert crosses each candidate's BM
   (`grouped_measurement.md` §8), then time the real entry against both compiled candidates in one process.
 - **Zero the probe output before each candidate** (MX8:1040-1042), or one that skips tiles passes the gate.

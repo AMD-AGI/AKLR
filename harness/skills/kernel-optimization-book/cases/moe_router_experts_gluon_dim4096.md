@@ -179,7 +179,8 @@ read only; port to this shape from them. Stored, one run each, baseline as in §
 | 128, 256 | one for both counts, one for 128, one for 256 | 1.157 (88.4), 1.157 (109.0); 1.186 (86.1); 1.32 (96.0) | 5 | the same five stages over a job list |
 | 1024, 2048, 4096, 5120, 8192, 10240, 16384 | two, for the same seven counts | 1.095 (142.0), 1.176 (167.0), 1.264 (229.0), 1.339 (245.0), 1.387 (329.0), 1.402 (396.0), 1.563 (534.0); 1.095 (142.0), 1.179 (165.0), 1.283 (228.0), 1.342 (243.0), 1.386 (326.0), 1.404 (392.0), 1.583 (521.0) | 5 up to 2048 tokens, 7 above | a router GEMM, a selection that also quantizes, per-expert prefixes; gate-up and down in one launch up to 2048 tokens, or a route scatter, gate-up, down above; the shared expert's down with the ordered sum |
 
-None is under 1.05; the two 1024–16384 sources differ only in a run-time or constexpr token count (at most 1.6 %).
+None is under 1.05. The two 1024–16384 sources differ in substance only in a run-time or constexpr token count;
+their stored speedups differ by at most 1.6 % at a size, inside the 2.03 % median spread of repeat runs.
 
 ## Evidence
 

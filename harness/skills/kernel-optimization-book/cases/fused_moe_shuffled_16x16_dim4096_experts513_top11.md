@@ -64,10 +64,11 @@ the driver's own (`_gemm2_body`, `_atomic_bf16_epilog`): read the bodies in `ker
 - **The stored times follow the touched bytes, and the baseline's do too.** The estimate (`../moe/INDEX.md`
   § Bottleneck by regime: touched experts' weights, 3.34 MB an expert, at 6.5 TB/s plus two launches of 4.2 µs)
   gives 30.3, 50.4, 179.0, 206.3, 216.8, 225.6, 239.3 µs at 4, 8, 48, 64, 72, 80, 96 tokens; the kernel stored 0.96,
-  1.04, 1.01, 0.97, 0.99, 0.98, 1.01 of it, 0.94–1.04 at all 17 sizes. The baseline (speedup × kernel time) is
+  1.04, 1.01, 0.97, 0.99, 0.98, 1.01 of it, 0.94–1.04 at all 17 sizes (estimated). The baseline (speedup × kernel time) is
   0.96–1.06 of it: a kernel exactly at the estimate would store 1.02–1.06 at 48–96 tokens. From 64 to 72 tokens
-  kernel and baseline step 14.0 and 14.6 µs where bytes account for 10.5. The kernel's lead at 48–96, 8.5–12.9 µs,
-  is about aiter's sort node alone on this routing at 88 tokens, 9.65 µs (`../moe/few_tokens.md` §1, E14).
+  kernel and baseline step 14.0 and 14.6 µs where bytes account for 10.5. The kernel's lead at 48–96, 8.5–12.9 µs
+  (estimated), is about aiter's sort node alone on this routing at 88 tokens, 9.65 µs (`../moe/few_tokens.md` §1,
+  E14); the baseline's own launches were not read.
 - **What to try (none timed here; a gain below is of the kernel its sentence names).**
   - **8, 48, 96 tokens: time again first.** They stored 4%, 1%, 1% above the estimate where 1.05 needs 0.97, 1.01,
     1.00 of it; 4, 12, 40, 56 tokens sit 3–5% under (`../moe/INDEX.md` § Bottleneck by regime).
@@ -77,13 +78,13 @@ the driver's own (`_gemm2_body`, `_atomic_bf16_epilog`): read the bodies in `ker
   - **4–8 tokens: K split 2 ways over a stage-1 block's waves.** On this layer's shape in a three-launch kernel
     (32-row blocks, 32 × 64 tiles) stage 1 was 5.3% faster and the call 3.3% at 16 tokens, no difference at 88–512;
     4 ways lost 7.6–10.4% (`../moe/grouped_sorted_tokens.md` §3).
-  - **Stage 2 on 128 or 64 output columns a workgroup:** on another layer's atomic stage 2, 256 columns took
+  - **Stage 2 on 128 or 64 output columns a workgroup:** on another layer's atomic stage 2, timed alone, 256 columns took
     3.4–6.0% longer than 128 at 4–128 tokens (same §3). Here 4 waves × 4 column tiles map 256 columns: a rewrite.
   - **4, 8 tokens: a route a workgroup row, K split over waves, no sort** (`../gemm/small_m.md` §5;
     [cases/fused_moe_interleave_swiglu_hidden7168](fused_moe_interleave_swiglu_hidden7168.md)). The per-route
     `sources/fused_moe_interleave_swiglu/kernel_1.py` of [cases/fused_moe_interleave_swiglu](fused_moe_interleave_swiglu.md)
     (top-6 of 256, another activation and baseline) stored 21.3 µs for 24 routes and 35.6 for 48 *(field, E3)*:
-    0.89 and 0.74 µs a route against 0.66 and 0.60 here, no faster. It asserts ≤ 511 experts and goes per-route
+    0.89 and 0.74 µs a route against 0.66 and 0.60 here (estimated), no faster. It asserts ≤ 511 experts and goes per-route
     up to 64 routes (the 44 of 4 tokens, not the 88 of 8).
   - **Not the tile orders** (XCD-local made no difference at 16–893 tokens on 896 experts,
     `../moe/grouped_sorted_tokens.md` §3); **the head only after pricing it** (run twice it added 0.20–0.23 µs at
@@ -153,8 +154,10 @@ launches a call on the current stream, grids from `_fold_plan`'s bound with no r
   in every stage-1 workgroup; a thread then holds 16–28 loaded values across the first weight issue. Stage 1
   2408–2804 workgroups, stage 2 9728–11264 (2168 and 8704 at 88). At 256, 288, 320 tokens 0.02, 0.10, 0.34 experts
   a call pass 16 routes (a second block) against 0.00004 at 160 (estimated, binomial over uniform routing).
-- **An expert of two blocks.** Non-temporal weights fit an expert read once. On this layer's shape they won by
-  4.9% at 128 tokens and 4.3% at 2048 on stage-1 loads and 3.3% at 128 on w2 loads at ≤ 1 block an expert; cached
+- **An expert of two blocks.** Non-temporal weights fit an expert read once. On aiter's MXFP4 fused MoE with a
+  FlyDSL stage 1 on this layer's shape, evenly routed, they won by 4.9% at 128 tokens and 4.3% at 2048 on stage-1
+  loads and 3.3% at 128 on w2 loads (no difference at 2048) at ≤ 1 block an expert, whole calls, gains small enough
+  to differ by GPU; cached
   stage-1 loads won by 3.6% at 1.47 blocks an expert on another layer (`../moe/grouped_sorted_tokens.md` §4, E52).
   A count whose experts pass 16 routes races the two.
 
@@ -262,7 +265,7 @@ so no speedup):
 | Stage 1 alone, three-launch kernel, 32-row blocks, 32 × 64 tiles, K not split | 148.0 | 170.0 | 171.0 | 172.8 | `../moe/grouped_sorted_tokens.md` §3, E44 |
 | The prologue launch alone (sort, token quantization, zeroing) | 5.54 | 6.21 | 6.91 | 8.27 | `../moe/grouped_sorted_tokens.md` §7, E47 |
 
-The estimate gives 233.0, 266.4, 271.2, 271.9 µs there; the first two rows are 0.97–1.00 of it: it holds to 6.9
+The estimate gives 233.0, 266.4, 271.2, 271.9 µs there; the first two rows are 0.97–1.00 of it (estimated): it holds to 6.9
 routes an expert, where a 257-expert kernel took 16–19% more at 9 (`../moe/INDEX.md` § Bottleneck by regime). The
 fold against a prologue launch at 88–320 was not timed here; that launch was 2.4–3.0% of its call, and on 257
 experts three nodes took 1.068 and 1.070 times the fold at 256 and 512 tokens (`../moe/few_tokens.md` §1, E13).

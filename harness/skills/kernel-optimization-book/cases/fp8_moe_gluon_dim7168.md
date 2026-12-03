@@ -56,7 +56,7 @@ other thirteen Gluon kernels only the host entry was read.
 - **Intermediate dim 512 (or another model dim): port, do not unassert.** Every host entry asserts model dim 7168,
   all but the 64-token one intermediate dim 256; `kernel_1.py` raised `w2.shape == (257, 7168, 256)` before any
   launch at 512, on both GPUs *(field, E3)*. Behind the assert the dims are literals (Porting, below), so removing it
-  alone leaves offsets and strides for 256. `kernel_2.py` and `kernel_3.py` take both dims as constexprs but still
+  alone leaves offsets and strides for 256 (not run). `kernel_2.py` and `kernel_3.py` take both dims as constexprs but still
   hold the two 128-K groups of 256 as a pair.
 - **At 512 the timed kernel is FlyDSL, and its result does not carry to 256.** It read 1.384–1.4892 at 512
   *(field, E2)* but 0.7932–0.8939 with its dim set to 256, where the Gluon kernel read 1.2915–1.3599 *(field, E1)*.

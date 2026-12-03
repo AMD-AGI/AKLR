@@ -60,7 +60,7 @@ measured histogram; sizes whose offset products cross 2^31 elements (§4).
   32 bits (or `0xFFFFFFFF` after an unsigned minimum) and the tile reads the next group's or unrelated memory,
   silently while it is mapped. On a FlyDSL grouped load probe the signed max first leaked 0 dwords at every
   distribution; unclamped or unsigned-minimum-only counts leaked 192 to 63,488 dwords; the clamp cost nothing
-  measurable *(field, E2)*. Which inputs expose it depends on the tile layout (only empty groups in the wgrad layout,
+  measurable on the probe *(field, E2)*. Which inputs expose it depends on the tile layout (only empty groups in the wgrad layout,
   any short group with tiles over a fixed per-group capacity) *(field, E2)*: gate with empty and ragged short groups,
   and check that loads past each group's end return zero, not only that nothing faults.
 - **A clamp protects only the descriptor constructions that pass through it.** aiter's
@@ -92,7 +92,7 @@ measured histogram; sizes whose offset products cross 2^31 elements (§4).
   With tokens inner (MX wgrad operands `[OUT, M_total]`) one record count covers the row band, so an over-running K
   step accumulates the next group's tokens: guard with a run-time K check (`k < M_g`, `grouped_variable_k.md` §3) or
   pad every group to the K step. Unguarded, the worst group read 4.5–6.4 dB wherever group lengths are not multiples
-  of the K step, balanced included, and was exact otherwise *(field, E20)*: put such lengths in the gate.
+  of the K step, balanced included, and was exact at balanced 8 × 128 *(field, E20)*: put such lengths in the gate.
 - In HIP a record count the compiler cannot prove wave-uniform compiles to a `v_readfirstlane` / `s_and_saveexec`
   waterfall and stays correct *(field, E20)*; a code generator that assumes uniformity takes one lane's value
   (Unverified records).
@@ -108,14 +108,14 @@ measured histogram; sizes whose offset products cross 2^31 elements (§4).
 - **Pick the reference that can see the error:** against the unquantized operands the MXFP4 GEMM reads 16.0 dB and
   those faults moved it by at most 0.27 dB *(field, E17)*. Use the dequantized operands.
 - **The clean band is set by the output dtype, not by the scaling:** fp8 `gemm_a8w8` with bf16 output read
-  55.5–55.7 dB with rowwise and tensorwise scales alike, 28.5 dB against the unquantized operands *(field, E8)*. A
+  55.5–55.7 dB against the dequantized operands with rowwise and tensorwise scales alike, 28.5 dB against the unquantized operands *(field, E8)*. A
   kernel well below its band has a cause to find; record the reference beside every SNR reading.
 - **Kernel or upstream?** Identical SNR to many digits on a second backend means quantization or the reference.
 
 ## 7. Prove a body ran
 
 A boundary or tail body behind a runtime predicate can pass every gate because it never executes: a tail body with
-a wrong A address behind a never-true predicate read the clean SNR at every m *(field, E18)*.
+a wrong A address behind a never-true predicate read the clean SNR at every m from 64 to 4159 *(field, E18)*.
 - **Poison an address only that body uses** and run the gate on a distribution that triggers the body and on one
   that does not: SNR must fall on the first and stay clean on the second. The fall is about 10·log10(1/s), s the
   share of the output the body writes (13.97 dB at 4 %, 36.07 dB at 0.024 %) *(field, E9)*: pick a triggering
@@ -135,8 +135,8 @@ a wrong A address behind a never-true predicate read the clean SNR at every m *(
   repetition of 10 calls or more at the timing shapes, and time it.
 - **A graded `vmcnt(N)` counts outstanding vector-memory instructions, not bytes.** When a fill is narrowed, lower N
   by the instructions removed, keep the issue count (issue the dropped DMA out of bounds), or drain fully: a wait one
-  instruction too loose differed on 10 of 10 calls everywhere, and bought no speed *(field, E11)*. Keeping the issue
-  count is not free (9.2 % slower than a matched wait) *(field, E11)*. Safe in-flight tails:
+  instruction too loose differed on 10 of 10 calls at every place tested, and bought no speed *(field, E11)*. Keeping the issue
+  count is not free (9.2 % slower than a matched wait at one shape) *(field, E11)*. Safe in-flight tails:
   `../gemm/correctness.md` §4.
 
 ## 9. Runtime splits: cover every split the policy can pick
@@ -149,7 +149,7 @@ of the contraction when the table lacks a reachable split.
   threshold, not total M.
 - **Gate a split hand-off (flag, counter, designated split) on a grid larger than the device holds at once** (256 CUs
   × the variant's workgroups per CU): a racy hand-off was exact up to that capacity and 73–97 % wrong beyond it, and
-  its wrong outputs repeated bitwise *(field, E13)*. The capacity moves with the tile. Also gate on a stream limited
+  its wrong outputs repeated bitwise at 4 of 6 failing places *(field, E13)*. The capacity moves with the tile. Also gate on a stream limited
   to part of the CUs (`../gemm/small_m.md` §4).
 
 ## 10. Changes elsewhere break grouped kernels

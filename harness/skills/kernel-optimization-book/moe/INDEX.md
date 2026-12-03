@@ -9,7 +9,6 @@ basis: "measured N=3 (the statements whose evidence lines end with a check: kern
 sources:
   - ROCm/aiter@285579b62:aiter/fused_moe.py (activation dtype per activation, gate mode and token count)
   - cases/biased_topk_eager_host_time.md
-  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/fp8_moe_gluon_dim3072.md
   - cases/fp8_moe_gluon_dim6144.md
   - cases/fp8_moe_gluon_dim6144_experts160.md
@@ -176,7 +175,8 @@ case page of a MoE layer, of its router and of its expert top-k, by the experts'
 title says: the layer, the token counts the page covers, the language its kernels are written in and their
 structure. A page's own table lists the whole kernels it carries under `cases/sources/<page>/`
 (`python maintenance/book_sources.py <page>`, run from the book's folder with the page's file name without `.md`,
-writes them; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
+writes them; where that script is not in the checkout, a file is the `kernel.sources` of the definition
+`analysis/cases/<page>.json` names for it; a copy of the book taken on its own has them already). A kernel's entry is the function `run` of its
 file, of `kernel.py` in a folder (a package: import it with its parent folder on the path); its signature names the
 op's operands and it is called with them by keyword. Where a page's table says a file is one source of a kernel, it
 names the entry beside it. A HIP kernel is a folder with a `kernel.hip`, built as a torch extension whose op is
@@ -224,7 +224,6 @@ top-10 in Gluon is in the last row of the table above.
 |---|---|---|---|---|
 | routing by sqrt(softplus) scores with the shared expert appended: 128 experts with 3 routed slots or 384 with 6, plus one shared, bf16 logits and bias | 5–320 tokens (128 experts), 72–24455 (384 experts) | plain Triton | one launch, a wave per token: aiter's sorting network in each lane, a k-way merge over the lanes, one store of each output | [moe_router_sqrtsoftplus_shared_slot_triton.md](../cases/moe_router_sqrtsoftplus_shared_slot_triton.md) |
 | biased top-16 of 896 experts per token (aiter's `biased_grouped_topk`, every group kept), bf16 logits and bias | 893 and 2732–16384 tokens | FlyDSL | fast fp32 keys bound the top 16 and the candidates are ranked by the reference's key, in one launch; a `@flyc.jit` launcher that runs Python on every call, slower than aiter when called eagerly | [biased_topk_eager_host_time.md](../cases/biased_topk_eager_host_time.md) |
-| a decoder layer in one call at TP8: model dim 6144, fp8 linears, sparse attention over a top-2048, 256 experts or a dense MLP | 1–8 rows | FlyDSL | one launch a rank: 256 resident workgroups walk 12–19 stages, hand on through launch-tagged mailboxes and sum over the 8 GPUs through mapped peer buffers | [decoder_layer_one_call_flydsl_dim6144_tp8.md](../cases/decoder_layer_one_call_flydsl_dim6144_tp8.md) |
 
 Besides the case pages:
 

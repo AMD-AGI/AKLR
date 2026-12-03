@@ -61,8 +61,8 @@ sources:
   pinned-buffer read captures but freezes the capture step's grid, and replays with new routing mapped up to 10 of
   2506 tiles wrong, silently.
 - Reading `int64` offsets as their low 32-bit word (`group_offs.view(int32)`, element `2g`; `_load_go`, FP8:122-127)
-  is exact below 2^31 *(field, E19)* and buys no time: in Triton the strided load was slower at G = 1024 (15.55
-  against 14.56 µs). Load int64 contiguously and truncate. Byte offsets overflow far sooner (§7).
+  is exact below 2^31 *(field, E19)* and buys no time: in a Triton prologue the strided load showed no difference at G ≤ 256 and was
+  slower at G = 1024 (15.55 against 14.56 µs). Where the language allows, load int64 contiguously and truncate. Byte offsets overflow far sooner (§7).
 - Assume neither equal lengths nor multiples of BLOCK_M: no compile-time per-group M, no
   `assert M_g % BLOCK_M == 0`. Real routing is skewed, changes every step and has empty groups.
 
@@ -91,9 +91,9 @@ live = sum_g ceil(M_g / BLOCK_M) * n_blocks            # device: from group_offs
 
 The asm exit is `s_cmp_lt_u32 bid, live; s_cbranch_scc1 1f; s_endpgm; 1:` with both operands in SGPRs.
 
-- **Exit dead workgroups on `bid >= live`**; it was not slower than zero-row tiles anywhere *(field, E20)*. A zero-row
-  tile's cost is set by whether the dead workgroups add a pass over the 256 CUs: within one pass no difference; when
-  they add one, 87.2 → 138.7 µs (+59%). Count `(live + dead)` against 256 CUs × workgroups per CU.
+- **Exit dead workgroups on `bid >= live`**; it was not slower than zero-row tiles anywhere *(field, E20)*. On a Triton
+  bf16 grouped GEMM a zero-row tile's cost was set by where the dead workgroups land on the 256 CUs: within one pass no
+  difference; when they add one, 87.2 → 138.7 µs (+59%); with live workgroups many times the CUs, +2.8–3.0% at K 2048. Count `(live + dead)` against 256 CUs × workgroups per CU.
 - Dead share ≤ `G / (ceil(M_total/BLOCK_M) + G)` of the M tiles, reached when every group is BLOCK_M-aligned. Dead
   quadrants also still issue MFMAs (`../gemm/grid_pricing.md` §9).
 - With the lane-resident table `live` comes from the §5 wave scan (full EXEC); the exit compares SGPR values. Put it
@@ -105,7 +105,7 @@ Order: `if bid >= live: exit`, then `pid = remap(bid, live)` (MOE1:748-774; Turb
 wrong order (S1); a kernel started from it inherits the cost below.
 - **Remap over the grid bound then exit on the remapped id: the dead ids all land on the last XCD(s)**, which the
   static `bid % 8` split cannot rebalance. Predict the makespan `max over XCDs of live tiles / (live / 8)`.
-  *(field, E21)* +7.5% at 32 groups × 4096 rows (predicted 6.25%), +43% at 32 × 512 rows (predicted 50%); the
+  *(field, E21)* On a Triton bf16 grouped NT GEMM, +7.5% at 32 groups × 4096 rows (predicted 6.25%), +43% at 32 × 512 rows (predicted 50%); the
   prediction overstates small and single-pass cases.
 - **Remap over `live` but exit on the remapped id: ids ≥ `live` map onto live tiles**, so tiles run twice.
   *(field, E21)* With MOE1's remap 7/8 of dead ids hit live tiles, costing up to +56%. A plain store hides it; a
@@ -150,10 +150,10 @@ G = 32 tables overflow once the kernel's own scalars pass about 40. Read SGPRs a
 it from per-K-step cost with a K sweep (`grouped_tile_pricing.md` §6).
 
 **Do not copy the whole table into every lane:** ≥ G+1 VGPRs a lane. *(field, E23)* 69 VGPRs at G = 64, scratch spill
-from G = 128; the lane-resident table took 4–7.
+from G = 128; the lane-resident table took 4–7. Its time cost was not measured.
 
 **Monotone group carry (persistent loops):** carry the group and its bounds, read the table only on crossing.
-*(field, E22)* It beat a per-tile rescan (up to 2.9×) but lost to the lane-resident lookup by 7.1% at G = 256,
+*(field, E22)* It beat a per-tile rescan at most places (up to 2.9×) but lost to the lane-resident lookup by 7.1% at G = 256,
 K = 512, where a group holds fewer tiles than the 256-program stride. Prefer the lane-resident lookup unless a group
 holds many more tiles than the stride.
 
@@ -187,8 +187,9 @@ Mechanism: `../gemm/datapath.md` §8. What the group dimension adds:
     *(field, E26)* A cumulative bound returns the next group's rows on a tile's overhang in every group but the first
     and last; gate with a read past `M_g` in a group with `m_start > 0`.
 - **Clamp a record count at zero whenever a tile offset is subtracted** (signed max, FP8:3442-3451). For an empty group
-  it goes negative, reads as near 2^32, and loads are unbounded. *(field, E27)* Loads up to 56 MiB past returned
-  whatever was there, including the next tensor; faults only from 64 MiB past. Gate with an empty group that is not
+  it goes negative, reads as near 2^32, and loads are unbounded. *(field, E27)* Inside a 64 MiB allocation loads up to
+  56 MiB past returned whatever was there, including the next tensor carved from it; past a 4 MiB torch tensor alone,
+  loads 2 MiB past read silently and only 64 MiB and 1 GiB past faulted. Clamped at 0, every load returned 0. Gate with an empty group that is not
   the last and check the group after it.
 - FlyDSL's bf16-weight MoE folds the per-expert weight base this way; its MXFP4 and int4 weights keep a whole-tensor
   descriptor (`kernels/moe/moe_2stage_a16wmix/gemm1.py:217-223`).
@@ -216,6 +217,8 @@ In FlyDSL: `../flydsl/moe.md` § grouped_group_mapping §7.
 `../gemm/schedule_and_locality.md` §2, §7 · `../gemm/grid_pricing.md`
 
 ## Unverified records
+
+Recorded once on kernels not in this repository, no test case; measure before acting.
 
 - §4, signature of a static XCD imbalance *(field, E2)*: `SQ_INSTS_MFMA` identical, L2 requests within 0.007%, `GRBM_GUI_ACTIVE`
   13% apart, `SQ_BUSY_CU_CYCLES` 0.7%: CUs idle, not slow.

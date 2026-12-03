@@ -209,7 +209,7 @@ second store replaces the first.
 
 ## Result
 
-aiter's time over the kernel's, as stored with the kernel, one run *(field, E1)*:
+aiter's time over the kernel's, as stored with the kernel, one run, ruler settings not stored *(field, E1)*:
 
 | Tokens | Plan | Stored speedup | Kernel, µs |
 |---|---|---|---|

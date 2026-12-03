@@ -73,7 +73,8 @@ All values here are stored, one run per kernel, the ruler's settings not stored 
   - Front, latent quantization and shared expert run on every padded row (cost not timed); only routing, jobs and
     reduce stop at `n_valid`.
   - *The front in one launch* (`_m256_shared_split_front` of `kernel_3/` for `kernel_4/`'s two, `_shared_finish_router`
-    with `PARTS=1`): stored 368.0 µs at 240 padded vs 371.0 at 256 unpadded show no gain; time both at one height.
+    with `PARTS=1`): stored, in different runs, 368.0 µs at 240 padded vs 371.0 at 256 unpadded show no
+    gain; time both at one height.
   - *A schedule of the call's own height*: none delivered; `_m256_linear` asserts `M % BM == 0`.
 - **18–120 tokens (padded to 32, 64, 128): 1.062–1.135**; 65 padded to 128 reads 1.063 where 128 reads 1.114, and 30
   padded to 32 stores 182.0 µs where 32 stores 177.0 (different kernels, not paired).

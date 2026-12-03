@@ -14,7 +14,6 @@ sources:
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_fp8_kernel.py:3921
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_mxfp4_kernel.py:1689
   - AMD-AGI/Primus-Turbo@ca1fdd67:primus_turbo/flydsl/grouped_gemm/grouped_gemm_mxfp4_kernel.py:1716
-  - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
   - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_shuffled_16x16.md
   - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
@@ -53,8 +52,8 @@ interleaved) and with 4 (426 of 512); the next tile up, 256×320 or 320×256, sp
   (`../gemm/datapath.md` §6); lines per unit of MFMA work go as `(BM + BN) / (BM · BN)`, independent of BLOCK_K.
 - **Past the wall a spill costs more than its count suggests.** One step past 256×256 lost at 11 of 14 places
   (1.33–2.70× the time; 5 spills cost 1.36–1.43×) and won only where it removed a round of tiles on 256 CUs (320 →
-  256 tiles: 0.79–0.92×) *(field, E41)*. The half-tile-interleaved 256×256 body beat every spilling tile, winners
-  included. Time a spilling tile only when it removes a round, against the best non-spilling body.
+  256 tiles: 0.79–0.92×; 1280 → 1024 still lost, 1.33×) *(field, E41)*. The half-tile-interleaved 256×256 body beat
+  each spilling tile it was timed against, winners included. Time a spilling tile only when it removes a round, against the best non-spilling body.
 - **Gate on a compile-only ISA dump** (0.9–4.8 s per configuration *(field, E40)*): `.vgpr_count`, `.agpr_count`,
   `vgpr_spill_count`, `group_segment_fixed_size`, the `s_barrier` count (`../gemm/mainloop.md` §10;
   `../flydsl/gemm.md` § mainloop §10).
@@ -64,7 +63,7 @@ interleaved) and with 4 (426 of 512); the next tile up, 256×320 or 320×256, sp
   are transpose-read (wgrad, NN dgrad; `grouped_variable_k.md` §8). A dense fp8 NT GEMM forced from 2 waves per SIMD
   to 1 was 8.7–24.6% slower, no different only where the grid had fewer workgroups than CUs *(field, E42)*. Do not
   move an NT kernel to 1 wave per SIMD without measuring it.
-- **The grid decides the workgroup's wave count:** with 160 or fewer 8-wave workgroups on 256 CUs the 4-wave kernel
+- **The grid decides the workgroup's wave count:** on that GEMM, with 160 or fewer 8-wave workgroups on 256 CUs the 4-wave kernel
   was faster (0.43–0.87× the time), with 200 or more the 8-wave one (1.11–1.43×) *(field, E42)*; between, measure.
   (The arms also differ in tile and B staging.)
 - **1 wave per SIMD with AGPR accumulators is a direction to test, not a rule;** freed registers buy nothing by
@@ -73,7 +72,8 @@ interleaved) and with 4 (426 of 512); the next tile up, 256×320 or 320×256, sp
   MFMA bubbles, one LDS read port). Turbo keeps its MXFP4 wgrad at `OCC = 1` (MX4:1689).
 - **Of the 8-wave NT barriers that look removable, some order LDS reuse and some only align phases.** On a dense fp8
   NT ping-pong GEMM, dropping the barrier after each MFMA cluster made the output wrong on every call; dropping the
-  two bare pre-MFMA rendezvous stayed bit-exact and was 2.6–4.6% slower at K 7168 *(field, E43)*. Before deleting a
+  two bare pre-MFMA rendezvous stayed bit-exact and was 2.6–4.6% slower at K 7168 and no different at K 1024
+  *(field, E43)*. Before deleting a
   barrier, ask whether it orders something (`../gemm/mainloop.md` §2, `grouped_correctness.md` §8), check the output
   bit-exact over repeated calls, then time it.
 
@@ -82,18 +82,18 @@ interleaved) and with 4 (426 of 512); the next tile up, 256×320 or 320×256, sp
   `G · ceil(pm / 128) · ceil(N / 256) ≤ N_CU` with `pm = M_total // G`. Inside that gate BLOCK_M = 256 took 1.38–1.72×
   the time of 128 on a bf16 Triton M-split grouped GEMM *(field, E44, E45)*. Turbo's fp8 dgrad does the same
   (`_np_regime`, FP8:2487-2494; FP8:2553-2555).
-- Past the gate BLOCK_M = 128 won nowhere (from no difference to 18.7% slower, by shape) *(field, E44, E45)*: start
+- Past the gate BLOCK_M = 128 won nowhere on that kernel (from no difference to 18.7% slower, by shape) *(field, E44, E45)*: start
   from the 256-row tile and time both if it matters.
 - **Recompute the grid bound from BLOCK_M** (`ceil(M_pad / BM) + G`). A bound sized for 256-row tiles launched half
   the 128-row tiles: 2.00× "faster" and wrong output *(field, E44)*. Show the full grid ran before believing a tile
   change (`grouped_correctness.md`).
 
 ## 4. Boundary half tiles: what to delete, what to keep
-When `OUT % BLOCK ≤ BLOCK / 2`, the back half of the last block is padding. Pick the variant with a scalar branch on
+When `OUT % BLOCK ≠ 0` and `OUT % BLOCK ≤ BLOCK / 2`, the back half of the last block is padding. Pick the variant with a scalar branch on
 `readfirstlane(block == last)`; on a FlyDSL bf16 GEMM it added 0–8 VGPRs and no spill *(field, E46)*.
 - **Start by deleting only `ds_read` + MFMA**, every g2s, `s_barrier` and `vmcnt` kept, so no new race surface;
   stores can stay unconditional. MXFP8 wgrad: 6.25–8.16% of the MFMAs on paper, +1.3–4.1% measured *(field, E16)*.
-- **Count on 20–50% of the MFMAs saved:** 6.25% fewer MFMAs returned 0.6–1.2% (L2 hit and MFMA busy fell)
+- **Count on 20–50% of the MFMAs saved:** on fp8 wgrad 6.25% fewer MFMAs returned 0.6–1.2% (L2 hit and MFMA busy fell)
   *(field, E17)*.
 - **Deleting the dead half's g2s and lowering `vmcnt` by that count is not safe by itself; prove it by repetition.**
   The whole half-N body gained +3.8% geomean on MXFP4 *(field, E20)*, the g2s part about a quarter of it, and
@@ -115,8 +115,9 @@ Carry cost of a body variant: `../gemm/grid_pricing.md` §8. The group dimension
 layout and the token histogram:
 - A ragged variable-K output (`OUT_M`, `OUT_N`) is compile-time: every call hits the tail body.
 - **A narrower body's saving grows with K and with depth:** on a dense bf16 GEMM with every tile a boundary tile, the
-  full body took 1.05–1.13× the half-N body's time and 1.34–1.43× the quarter-N body's at every K, and 1.04× / 1.08× /
-  1.27× the half-N body's at 64 / 256 / 1024 tiles *(field, E48)*. Fit the saving over a K sweep of your kernel at its
+  full body took 1.05–1.13× the half-N body's time at 256 tiles and 1.34–1.43× the quarter-N body's at every K, and 1.04× / 1.08× /
+  1.27× the half-N body's at 64 / 256 / 1024 tiles at K 2048 *(field, E48)*; gaps of
+  1.04–1.05× can differ by GPU. Fit the saving over a K sweep of your kernel at its
   deployed tile count.
 
 ## 6. Short tiles: where grouped loses to dense

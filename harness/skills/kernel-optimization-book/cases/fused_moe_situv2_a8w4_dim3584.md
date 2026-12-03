@@ -57,7 +57,7 @@ SGLang's form in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_
 ## Counter-signals
 
 - **896 experts, 24 and 32 tokens: T2 stored 1.049 and 1.038**, T1 1.069 and 1.084 *(field, E1)*. Start from T1: it
-  stored above T2 at every shared size (8, 16, 24, 32 tokens); the two differ in three rows of the per-count table
+  stored above T2 at every shared size (8, 16, 24, 32 tokens; separate runs); the two differ in three rows of the per-count table
   (§ Code 1), the fold bound (64 against 32) and unread module copies. The book reads these kernels within 1–6% of a
   read-only stream of the touched weights from 40 tokens (`../moe/INDEX.md` § Bottleneck by regime): little is left
   for a plan change; 2–5% gains differ by GPU (`../moe/few_tokens.md` §2).
@@ -67,7 +67,8 @@ SGLang's form in Gluon: [cases/mxfp4_latent_moe_gluon_dim7168](mxfp4_latent_moe_
 - **Masked, 8 tokens: 3.586 is the baseline's time.** E1 stored 47.3 µs at 8 and 75.9 at 12; the baseline follows
   as about 169.6 and 85.2 µs, slower at 8 than at 12 *(field, E2)*. The book's own timing read 3.20 at 8 and 1.134
   at 40 (`../moe/INDEX.md` § Bottleneck by regime). From 12 tokens E1 stored 1.108–1.166.
-- **Masked, 9397 and 16384: start from E4**, 2.3% and 0.9% less kernel time than E5, one run each *(field, E2)*.
+- **Masked, 9397 and 16384: start from E4**, 2.3% and 0.9% less kernel time than E5, one run each *(field, E2)*;
+  whether the gaps hold in a second run was not checked.
 - **A plan row belongs to its module copies.** Only `k_wave` and stage-2 `spart` exist in every driver; `a_jit`,
   `grid_m`, `occupancy`, `b_depth2`, `tsplit`, `lanes`, `ks`, `spa`, `real_rows`, `jita`, `static_n` exist only in
   the copies that pass them: moving a row needs the module code behind it.
@@ -241,7 +242,8 @@ size is in E1 and E2.
 | E4; E5 | 9397, 16384 | 1.415, 1.335; 1.391, 1.314 | 726.0, 1130.0; 743.0, 1140.0 |
 
 At 16384 tokens the book's own timing read 1.417 and 1.375 for the two shapes, on another build and ruler
-(`../moe/INDEX.md` § Bottleneck by regime). Not timed: any launch alone; the fold against a sort launch.
+(`../moe/INDEX.md` § Bottleneck by regime). Not timed: any launch alone; the fold against a sort launch; the atomic stage 2 against the reduce at one size; one
+driver's row at another driver's sizes.
 
 ## Evidence
 

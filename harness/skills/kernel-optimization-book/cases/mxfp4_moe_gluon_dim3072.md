@@ -56,14 +56,14 @@ Baseline: the router as `tgemm.mm` on fp32 activations, then `moe_fused_gate` an
   16 tokens not run *(field, E5)*.
 - **Shape constants baked in:** MM256-FP4 ignores `expert_offset`; MM64-FP4 from 1024 tokens reads an expert from 6
   bits (`descriptor & 63`) and takes `expert_offset` as a constexpr ([triton/authoring](../triton/authoring.md) §5).
-- **Write every token's row at the 64-expert rank:** about 10% of tokens have no local route; a copy storing only
-  locally routed rows left 239616 non-finite mismatches *(field, E6)*.
+- **Write every token's row at the 64-expert rank:** about 10% of tokens have no local route (estimated, uniform
+  routing); a copy storing only locally routed rows left 239616 non-finite mismatches *(field, E6)*.
 - **Fill sentinels for unfilled sorted rows:** without its fill of `Sorted`, a MM256-FP4/m64 copy crashed *(field, E6)*.
 - **2 GiB buffer limit:** guards exist per kernel (host or device), not per buffer base; the route-row scratch (routes
   × model dim) crosses it at a larger token count or model dim ([triton/moe](../triton/moe.md) §12).
 - **Knobs measured:** removing `waves_per_eu` 3 at MM256-FP4/m8192 left 1.441 → 1.440 *(field, E7)*. `.cg` on the
   weights was faster in every pair at MM64-FP4/m128–m256 (each weight read once) and 17% slower at MM256-FP4/m16384
-  (re-read) *(field, E8)*. MM256-FP4/m4–m16 passes `enable_fp_fusion=False` at 16 tokens only, unexplained.
+  (re-read), in one run *(field, E8)*. MM256-FP4/m4–m16 passes `enable_fp_fusion=False` at 16 tokens only, unexplained.
 - **The bound leaves little room:** MXFP4 on both GEMM inputs alone measured 13.2 dB at 128 tokens against the 10 dB
   floor *(field, E9)*; any further independent error must stay above about 12.8 dB (estimated)
   ([moe/grouped_correctness](../moe/grouped_correctness.md) §6).
@@ -92,8 +92,8 @@ job a run of up to BM routes of one expert (one gate-up tile's rows).
 | Token-count picks | `_mxfp4_policy_2(m)` | `_launch_config(rows)` | `_launch_profile(rows)`, host arms | `_router_schedule(m, h)`, host arms |
 
 **Porting** (read; no port timed). Another intermediate or model dim: `kernel_4.py` and `kernel_2.py` hold neither as
-a number (`kernel_4.py` needs multiples of 256: try it as is); `kernel_1.py`, `kernel_3.py` need their host assert
-lifted, then meet the GEMMs' divisibility `static_assert`s. Another expert count needs device code rewritten (every
+a number (`kernel_4.py` needs multiples of 256: on a 64-expert rank try it as is); `kernel_1.py`, `kernel_3.py` need
+their host assert lifted, then meet the GEMMs' divisibility `static_assert`s. Another expert count needs device code rewritten (every
 selection is shaped for 256; `kernel_4.py`'s sort for 64 held; `kernel_2.py` masks by `expert < E`: 129 to 256).
 
 ## Code

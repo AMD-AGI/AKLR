@@ -42,8 +42,9 @@ have not audited yet.
 - **The M-split grid is an upper bound; put the surplus exit before the K loop.** `(ceil(M_total / BM) + G) ·
   n_blocks` workgroups cover any distribution with no host read of the offsets (Turbo:
   `grouped_gemm_bf16_kernel.py:507-510`, `grouped_gemm_fp8_kernel.py:906-911`; `grouped_group_mapping.md` §2–§3).
-  With a device exit (`grouped_gemm_fp8_kernel.py:386-396`) the surplus costs nothing measurable, even with 33 of
-  42 tiles surplus *(field, E13)*; without one, zero-row tiles run the whole K loop (§ Unverified records). A
+  With a device exit (`grouped_gemm_fp8_kernel.py:386-396`) the surplus cost nothing measurable on a FlyDSL a4w4
+  fused MoE, even with 33 of 42 tiles surplus *(field, E13)*; Turbo's bf16 grouped NT has none, and its zero-row
+  tiles run the whole K loop (§ Unverified records). A
   variable-K wgrad's grid is exact (`G × tiles_per_group`; split-K: `grouped_variable_k.md` §9).
 - **Skew.** A kernel fast on balanced input is a hypothesis until the skewed cells agree.
 - **Three layouts, three bottlenecks.** Settle which layout you are on before reusing a lesson.
@@ -76,11 +77,11 @@ In FlyDSL: `../flydsl/moe.md` § grouped_workflow §2.
 ## 3. Step 1 — name the layout and where its skew lives
 
 1. **Is the skew in the tile count or in the cost per tile?** In the tile count (NT/NN), do not deal contiguous
-   XCD slices: under a 32:1 skew a contiguous eighth per XCD took 1.119× the round-robin's time where a group's B
-   (24 MiB) exceeds an XCD's L2, while round-robin and 2- or 32-tile bands showed no difference *(field, E10)*.
+   XCD slices: on a bf16 Triton grouped NT GEMM under a 32:1 skew a contiguous eighth per XCD took 1.119× the round-robin's time where a group's B
+   (24 MiB) exceeds an XCD's L2, while round-robin and 2- or 32-tile bands showed no difference from their balanced time *(field, E10)*.
    The group-aligned band deal is in `grouped_scheduling.md` §3. In the cost per tile (variable-K wgrad), an XCD
    partition coarser than one tile adds imbalance in proportion to the skew: 8 contiguous slices took 5.75× the
-   round-robin's time with 60% of tokens in one group *(field, E18)* (`grouped_scheduling.md` §1–§2).
+   round-robin's time on a bf16 Triton wgrad with 60% of tokens in one group *(field, E18)* (`grouped_scheduling.md` §1–§2).
 2. **Are the tiles equal in cost?** Equal (NT/NN): once every dispatch round is full, longest-first has nothing
    to balance; group order showed no difference at 3–24 rounds of 256 CUs *(field, E16)*. At 1–2 rounds, time both
    orders. Tile order inside a group: `grouped_scheduling.md` §4. Unequal (variable-K wgrad): longest-first and
@@ -103,7 +104,7 @@ Ask, in order:
 3. **Does the XCD partition match where the skew lives** (Step 1; `grouped_scheduling.md` §3)?
 4. **Do the layouts share a configuration they should not?** Give NT and variable-K wgrad each its own default and
    race: round-robin against contiguous XCD slices took 0.927× at 16384 tokens and 1.170× at 65536 on an MXFP4 NT
-   MoE, 0.174× under heavy skew on a wgrad *(field, E18)*. Race each layout over its served tokens per group and
+   MoE, 0.174× under heavy skew and 1.037× balanced on a wgrad *(field, E18)*. Race each layout over its served tokens per group and
    skews, and score the worst.
 
 **Judge this layer by balance counters, not L2 hit rate** (`grouped_group_mapping.md` §4).
@@ -113,7 +114,8 @@ Ask, in order:
 Fit `t_tile = F + n_kblocks · P` over a K sweep (`../gemm/grid_pricing.md` §6; systematic errors in
 `../gemm/attribution.md` §7). Then compare `P` with the dense kernel of the same dtype.
 - **State whether an MFMA utilization is wall or steady state.** The wall reading is the steady-state one times
-  1 − F/t; with few K steps it understates the loop by up to 4×, at K=7168 by 7–13% *(field, E19)*. A low wall
+  1 − F/t; on aiter's dense bf16 GEMM (N=4096, M 256 and 2048) with few K steps it understated the loop by up to 4×,
+  at K=7168 by 7–13% *(field, E19)*. A low wall
   reading with few K steps per tile says "tiles too short" before "the loop is idle". Hold one K out of the fit:
   aiter's fp8 blockwise GEMM fitted over K 512–4096 predicts 73.2 µs at K=7168 and reads 110.1 µs *(field, E19)*;
   a baseline that dispatches per shape can change kernel with K.
@@ -135,7 +137,8 @@ Reopen an entry only with a probe that shows its precondition changed.
 - In `grouped_scheduling.md`: a persistent wgrad walking one tile position across groups (§6), pairing remainder
   tiles by MFMA count instead of lifetime (§7), interleaving groups tile by tile (§3), wider group spans in the
   XCD or L2 order on wgrad (§2, §4).
-- **`BLOCK_N = 128` on an MXFP4 whole-loop NT body** halves each A tile's reuse (`grouped_tile_pricing.md` §1).
+- **`BLOCK_N = 128` on an MXFP4 whole-loop NT body** timed slower, though only on a build whose output was not yet
+  correct; it halves each A tile's reuse (`grouped_tile_pricing.md` §1).
 - **Occupancy-2 rebuilds of an MXFP4 grouped NT body** halve each wave's MFMA stream; the opposite move measured
   both ways (`grouped_tile_pricing.md` §2).
 - **Moving the beta=1 read-back of C into the main loop** at one wave per SIMD spills
@@ -144,7 +147,7 @@ Reopen an entry only with a probe that shows its precondition changed.
 ## 8. Rules that save rounds
 
 - **A one-geometry benchmark overfits structure gates.** A gate tuned at one MoE geometry was right there (1.108×
-  at 2 tokens) but at other geometries sent 6 places to the losing arm, up to 1.146× *(field, E7)*. Race both arms
+  at 2 tokens) but at other geometries sent 6 places to the runtime loop, 4 of which lost, up to 1.146× *(field, E7)*. Race both arms
   of a gate on at least three model geometries and on both sides of its threshold (`grouped_measurement.md` §1);
   write the gate on the quantity that moves the crossover, or drop it where one arm never loses.
 - **A gain larger than the structure allows**: check for a uniform-distribution shortcut or reused tensor
@@ -170,7 +173,8 @@ Recorded once; no test case covers them.
 - §1: on Turbo's tensorwise fp8, only wgrad lost much under skew *(field, E1)*; long forward/dgrad tails in a
   training trace came from overlap with collectives *(field, E2)* (`grouped_measurement.md` §3).
 - §7: a hand-written whole-loop MXFP8 wgrad lost to the production chunked body once scales were applied
-  *(field, E4, E5)* (`grouped_variable_k.md` §4).
+  *(field, E4)* (`grouped_variable_k.md` §4); without scales it won 5–7% on three shapes and lost 51–59% at
+  K=7168 and 2880×2880 *(field, E5)*.
 - §7: LLVM scheduler options on a hand-pinned grouped body changed 1 instruction of 4975 *(field, E6)*; diff the ISA
   before benchmarking a "zero-risk" compiler option (`../gemm/schedule_and_locality.md` §3).
 - §8: to beat a specific kernel, compare its ISA and dispatch metadata first; in the measured case the whole gap
