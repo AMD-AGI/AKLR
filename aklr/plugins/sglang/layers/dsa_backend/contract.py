@@ -12,6 +12,7 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    LecunNormalDistribution,
     PermutationDistribution,
     SqnrBound,
     StridedRows,
@@ -31,6 +32,7 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.layers.dsa_backend.baseline import (
+    DsaDcpDecodeAbsorbPrepBaseline,
     DsaDcpDecodePrepBaseline,
     DsaKvStoreFp8Baseline,
     DsaSparseMlaDecodeBaseline,
@@ -40,6 +42,7 @@ from aklr.plugins.sglang.layers.dsa_backend.baseline import (
 from aklr.plugins.sglang.layers.dsa_backend.reference import (
     KV_ROW_BYTES,
     ROPE_DIM,
+    DsaDcpDecodeAbsorbPrepReference,
     DsaDcpDecodePrepReference,
     DsaKvStoreFp8Reference,
     DsaSparseMlaReference,
@@ -48,6 +51,7 @@ from aklr.plugins.sglang.layers.dsa_backend.reference import (
 
 __all__ = [
     "CONTRACTS",
+    "DSA_DCP_DECODE_ABSORB_PREP",
     "DSA_DCP_DECODE_PREP",
     "DSA_KV_STORE_FP8",
     "DSA_SPARSE_MLA_DECODE",
@@ -362,6 +366,60 @@ DSA_DCP_DECODE_PREP = OpContract(
     baseline=DsaDcpDecodePrepBaseline(),
 )
 
+# Not dsa_dcp_decode_prep@1.0 with another q_nope: its baseline is sglang's three launches, the bmm among them
+DSA_DCP_DECODE_ABSORB_PREP = OpContract(
+    contract_id="dsa_dcp_decode_absorb_prep@1.0",
+    description=(
+        "dsa_dcp_decode_prep with the queries' absorption in the same call, where sglang 0.5.24's ROCm path makes "
+        "three (forward_absorb_rocm_prepare's torch.bmm of the replicated queries on bf16 weights at unit scale, then "
+        "dsa_dcp_decode_prep's two): q_nope is the queries before absorption, 128 values a head, and what is "
+        "quantized to MXFP8 is their absorbed form, bf16(q_nope . w_kc^T) per head, 512 values; slots, q_rope and "
+        "every output as dsa_dcp_decode_prep's."
+    ),
+    op_type="dsa_backend",
+    axes=DSA_DCP_DECODE_PREP.axes,
+    attrs=DSA_DCP_DECODE_PREP.attrs,
+    constraints=DSA_DCP_DECODE_PREP.constraints,
+    inputs={
+        "slots": DSA_DCP_DECODE_PREP.inputs["slots"],
+        "q_nope": TensorSpec(
+            description=(
+                "Each row's queries before absorption, 128 values a head, a head after a head: head h of row r at "
+                "r * n_heads + h (heads any distance apart: sglang's are the first columns of q_b's [nope | rope] "
+                "heads)."
+            ),
+            shape=("n_queries", 1, 128),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "w_kc": TensorSpec(
+            description=(
+                "Per head, kv_b_proj's key rows as the absorption's weights: 512 rows of 128 values (sglang holds "
+                "a DCP replica of them as their (heads, 128, 512) transpose, contiguous)."
+            ),
+            shape=("n_heads", 512, 128),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in=128),
+            lifetime="weight",
+        ),
+        "q_rope": DSA_DCP_DECODE_PREP.inputs["q_rope"],
+        "rank": DSA_DCP_DECODE_PREP.inputs["rank"],
+    },
+    outputs={
+        **DSA_DCP_DECODE_PREP.outputs,
+        "q_fp8": TensorSpec(
+            description="The absorbed queries in fp8 at their MXFP8 block scales.",
+            shape=("n_rows", "n_heads", 512),
+            dtype=_FP8,
+            error_bounds=_DECODE_Q_BOUND,
+        ),
+    },
+    layout_variants=DSA_DCP_DECODE_PREP.layout_variants,
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DsaDcpDecodeAbsorbPrepReference(),
+    baseline=DsaDcpDecodeAbsorbPrepBaseline(),
+)
+
 _INT64 = DTypeSpec(any_of=(DType.INT64,))
 
 DSA_KV_STORE_FP8 = OpContract(
@@ -457,5 +515,6 @@ CONTRACTS = (
     DSA_SPARSE_MLA_PREFILL,
     DSA_TOPK_TRANSFORM,
     DSA_DCP_DECODE_PREP,
+    DSA_DCP_DECODE_ABSORB_PREP,
     DSA_KV_STORE_FP8,
 )

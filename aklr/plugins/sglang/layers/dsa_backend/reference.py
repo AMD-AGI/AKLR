@@ -12,6 +12,7 @@ from aklr.plugins.aiter.provider.topk.reference import AnyOrderInFullRowsReferen
 __all__ = [
     "KV_ROW_BYTES",
     "ROPE_DIM",
+    "DsaDcpDecodeAbsorbPrepReference",
     "DsaDcpDecodePrepReference",
     "DsaKvStoreFp8Reference",
     "DsaSparseMlaReference",
@@ -97,6 +98,22 @@ class DsaDcpDecodePrepReference(OpReference):
             "q_scale": (e + 127.0).to(torch.uint8),
             "q_rope_out": q_rope.reshape(rows, heads, -1).contiguous(),
         }
+
+
+class DsaDcpDecodeAbsorbPrepReference(DsaDcpDecodePrepReference):
+    def reference(self, *, slots, q_nope, w_kc, q_rope, rank=0, cp_world_size=8, **_):
+        """DsaDcpDecodePrepReference's outputs for the absorbed queries. Rounding points: each head's
+        q_nope . w_kc^T, a float32 product, to bf16; then the prep's."""
+        heads = w_kc.shape[0]
+        q = q_nope.reshape(-1, heads, q_nope.shape[-1]).float()
+        absorbed = torch.einsum("rhk,hnk->rhn", q, w_kc.float()).to(q_nope.dtype)
+        return super().reference(
+            slots=slots,
+            q_nope=absorbed.reshape(-1, 1, absorbed.shape[-1]),
+            q_rope=q_rope,
+            rank=rank,
+            cp_world_size=cp_world_size,
+        )
 
 
 class DsaKvStoreFp8Reference(OpReference):

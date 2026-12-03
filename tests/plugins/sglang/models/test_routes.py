@@ -11,6 +11,7 @@ import torch
 
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.sglang import hook
+from aklr.plugins.sglang.layers.dsa_backend import api as dsa_backend
 from aklr.plugins.sglang.models.deepseek_v2 import api as deepseek_v2
 from aklr.plugins.sglang.models.qwen3_5 import api as qwen3_5
 from aklr.plugins.sglang.models.qwen3_moe import api as qwen3_moe
@@ -19,6 +20,8 @@ from aklr.plugins.sglang.models.qwen3_next import api as qwen3_next
 ROUTES = {declared.target: declared.route for declared in hook.routes()}
 DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_normal"]
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
+SPARSE_PREPARE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_prepare"]
+DCP_PARTIAL = ROUTES["sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -83,3 +86,232 @@ def test_a_dp_relabeled_decode_stays_on_sglang(api):
     """sglang 0.5.23 relabels a decode batch a one-token extend under DP attention."""
     batch = SimpleNamespace(forward_mode="extend", logical_forward_mode="decode")
     assert GDN[api](SimpleNamespace(), torch.zeros(4, 8), batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
+    """A Kimi-K3.1 sparse MLA layer of sglang 0.5.24 whose queries every DCP rank computes (``heads`` of
+    them), about to prepare a target-verify step of ``tokens`` and then decode it on gfx950's sparse MLA
+    kernel: bf16 weights, aiter's fused norms on the main stream, the DSA backend's core, ``changes`` over
+    the layer. The layer, the batch, sglang's own prepare (what it returns is ``own``), the decode's
+    operands after the queries, and what sglang's functions and the two prep ops were called with."""
+    calls = {}
+
+    def recorded(name, result=None):
+        def call(*args, **kwargs):
+            calls[name] = (args, kwargs)
+            return result
+
+        return call
+
+    latent = torch.arange(tokens * 88, dtype=torch.float32).reshape(tokens, 88).to(torch.bfloat16) / 64
+    topk = torch.zeros(tokens, 2048, dtype=torch.int32)
+    module = SimpleNamespace(
+        _use_aiter=True,
+        _use_aiter_gfx95=True,
+        _is_block_scale_fp8=lambda linear: False,
+        is_in_tc_piecewise_cuda_graph=lambda: False,
+        FORWARD_ABSORB_CORE_ATTENTION_BACKENDS=["dsa"],
+        get_attn_tp_context=lambda: SimpleNamespace(fetch_qkv_latent=lambda: latent),
+        fused_qk_rmsnorm_bf16=lambda q, q_weight, q_eps, k, k_weight, k_eps: (q + 1, k + 2),
+        a16w16_linear=lambda x, weight: (x.float() @ weight.float().T).to(torch.bfloat16),
+    )
+    stand_ins = {
+        "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm": module,
+        "sglang.srt.model_executor.runner": SimpleNamespace(get_is_capture_mode=lambda: capturing),
+        "sglang.srt.runtime_context": SimpleNamespace(get_parallel=lambda: SimpleNamespace(attn_dcp_rank=3)),
+        "sglang.srt.layers.attention.dsa": SimpleNamespace(
+            dsa_backend_hip=SimpleNamespace(_gfx950_decode_enabled=lambda: True)
+        ),
+        "sglang.kernels.ops.attention.dsa": SimpleNamespace(
+            sparse_mla_decode_gfx950=SimpleNamespace(
+                supports_sparse_mla_decode_gfx950=lambda q, kv, v: True,
+                num_splits_for=lambda rows, share: 1,
+                D_V=512,
+                D_ROPE=64,
+                ROW_BYTES=656,
+                _jit_module=lambda: SimpleNamespace(run=recorded("decode")),
+            )
+        ),
+    }
+    for name, stand_in in stand_ins.items():
+        monkeypatch.setitem(sys.modules, name, stand_in)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+    for op in ("dsa_dcp_decode_absorb_prep", "dsa_dcp_decode_prep"):
+        monkeypatch.setattr(
+            dsa_backend,
+            op,
+            lambda op=op, **operands: (
+                calls.setdefault(op, operands)
+                and tuple(
+                    operands[name] for name in ("local_slots", "lengths", "q_fp8", "q_scale", "q_rope_out")
+                )
+            ),
+        )
+    generator = torch.Generator().manual_seed(0)
+    state = dict(
+        is_dcp_q_replicate_phase=lambda batch: True,
+        is_dcp_mla_decode_phase=lambda batch: True,
+        use_deep_gemm_bmm=False,
+        w_kc_qrep=torch.randn(heads, 128, 512, generator=generator).to(torch.bfloat16),
+        q_b_proj_qrep_weight=torch.randn(heads * 192, 8, generator=generator).to(torch.bfloat16),
+        q_b_proj=SimpleNamespace(weight=torch.zeros(1, dtype=torch.bfloat16)),
+        q_lora_rank=8,
+        kv_lora_rank=16,
+        qk_rope_head_dim=64,
+        qk_head_dim=192,
+        num_local_heads=heads // 8,
+        dcp_size=8,
+        use_dsa=True,
+        alt_stream=None,
+        rotary_emb=None,
+        current_attention_backend="dsa",
+        q_a_layernorm=SimpleNamespace(weight="q norm weight", variance_epsilon=1e-6),
+        kv_a_layernorm=SimpleNamespace(weight="kv norm weight", variance_epsilon=1e-5),
+        _applies_rope_in_prepare=lambda batch: False,
+        _skip_rope_for_dsa_tilelang_fused=lambda: False,
+        _run_or_reuse_indexer=recorded("indexer", topk),
+        _split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 16:].unsqueeze(1)),
+        attn_mqa_for_dcp_decode=SimpleNamespace(v_head_dim=128, scaling=0.0625),
+    )
+    state.update(changes)
+    layer = SimpleNamespace(**state)
+    batch = SimpleNamespace(forward_mode=object())
+    own = (
+        torch.zeros(tokens, heads, 64, dtype=torch.bfloat16),
+        "k_pe",
+        torch.ones(tokens, heads, 512, dtype=torch.bfloat16),
+        "k_nope",
+        batch,
+        "allocator",
+        "positions",
+        topk,
+        None,
+        None,
+    )
+    decode = (torch.zeros(4, 656, dtype=torch.uint8), topk, layer.attn_mqa_for_dcp_decode)
+    return layer, batch, recorded("prepare", own), decode, calls
+
+
+def prepared(layer, batch, prepare):
+    return SPARSE_PREPARE(prepare, layer, "positions", "hidden", batch, "allocator", None, "previous")
+
+
+def decoded(state, decode):
+    return DCP_PARTIAL(SimpleNamespace(attn_dcp_size=8), state[2], state[0], *decode)
+
+
+def test_a_sparse_layers_absorption_waits_for_its_decodes_prep_once_seen_to_reach_it(monkeypatch):
+    """The first prepare of a forward mode is sglang's whole and its decode's prep the unabsorbing op: what
+    prepare returned is seen at the decode. From then the prepare stops before its torch.bmm and the decode's
+    one op call absorbs the queries, the first 128 columns of q_b's heads, with the replica's rows 512 first."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    state = prepared(layer, batch, prepare)
+    assert calls["prepare"][0] == (layer, "positions", "hidden", batch, "allocator", None, "previous")
+    assert torch.equal(state[2], torch.ones(5, 16, 512, dtype=torch.bfloat16))
+    assert not dsa_backend.absorb_seen(batch.forward_mode)
+    out, lse = decoded(state, decode)
+    assert dsa_backend.absorb_seen(batch.forward_mode)
+    assert "dsa_dcp_decode_absorb_prep" not in calls
+    assert calls["dsa_dcp_decode_prep"]["q_nope"].shape == (5 * 16, 1, 512)
+    assert (out.shape, lse.shape) == ((5, 16, 512), (5, 16))
+
+    calls.clear()
+    q_pe, k_pe, absorbed, k_nope, *rest, unabsorbed = prepared(layer, batch, prepare)
+    assert "prepare" not in calls
+    hidden, q_lora, positions, indexed, previous = calls["indexer"][0]
+    assert (hidden, q_lora.shape, positions, indexed, previous) == (
+        "hidden",
+        (5, 8),
+        "positions",
+        batch,
+        "previous",
+    )
+    assert (absorbed.shape, q_pe.shape, k_nope.shape) == ((5, 16, 512), (5, 16, 64), (5, 1, 16))
+    assert rest[:3] == [batch, "allocator", "positions"] and rest[3] is decode[1] and rest[4] is None
+    assert unabsorbed is None
+    decoded((q_pe, k_pe, absorbed), decode)
+    asked = calls["dsa_dcp_decode_absorb_prep"]
+    assert "dsa_dcp_decode_prep" not in calls
+    assert asked["q_nope"].shape == (5 * 16, 1, 128) and asked["storage"] == "strided_rows"
+    assert asked["q_nope"].data_ptr() == q_pe.data_ptr() - 128 * 2
+    assert torch.equal(asked["w_kc"], layer.w_kc_qrep.transpose(1, 2))
+    assert (asked["cp_world_size"], asked["rank"]) == (8, 3)
+
+
+@pytest.mark.parametrize(
+    ("declines", "capturing"),
+    [("op", False), ("route", False), ("op", True)],
+    ids=["the_op_declines", "the_decode_route_declines", "a_first_call_inside_a_capture"],
+)
+def test_an_absorption_left_and_not_taken_is_sglangs_bmm_before_anything_reads_it(
+    monkeypatch, declines, capturing
+):
+    """The buffer a prepare left unfilled is filled by forward_absorb_rocm_prepare's torch.bmm when the
+    absorbing op, or the decode route itself, hands the call back."""
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    if capturing:
+        # a replica this process has no rows-first copy of yet
+        layer.w_kc_qrep = layer.w_kc_qrep.clone()
+        monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    elif declines == "op":
+        monkeypatch.setattr(dsa_backend, "dsa_dcp_decode_absorb_prep", lambda **_: FallbackReason.NOT_WARMED)
+    else:
+        monkeypatch.setitem(
+            sys.modules,
+            "sglang.srt.layers.attention.dsa",
+            SimpleNamespace(dsa_backend_hip=SimpleNamespace(_gfx950_decode_enabled=lambda: False)),
+        )
+    calls.clear()
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    queries = torch.as_strided(q_pe, (5, 16, 128), q_pe.stride(), q_pe.storage_offset() - 128)
+    expected = torch.bmm(queries.transpose(0, 1), layer.w_kc_qrep).transpose(0, 1)
+    result = decoded((q_pe, k_pe, absorbed), decode)
+    assert torch.equal(absorbed, expected)
+    if declines == "route":
+        assert result is FallbackReason.OUT_OF_CONTRACT and "dsa_dcp_decode_prep" not in calls
+    else:
+        assert calls["dsa_dcp_decode_prep"]["q_nope"].data_ptr() == absorbed.data_ptr()
+
+
+def test_an_absorption_left_that_another_tensor_arrives_for_is_filled_late_and_its_mode_forgotten(
+    monkeypatch,
+):
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch)
+    decoded(prepared(layer, batch, prepare), decode)
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    absorbed.zero_()
+    decoded((q_pe, k_pe, absorbed.clone()), decode)
+    assert absorbed.float().abs().sum() > 0
+    assert not dsa_backend.absorb_seen(batch.forward_mode)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"is_dcp_q_replicate_phase": lambda batch: False},
+        {"use_dsa": False},
+        {"_mono_pre": {}},
+        {"alt_stream": "side", "capturing": True},
+        {"current_attention_backend": "triton"},
+        {"_applies_rope_in_prepare": lambda batch: True},
+        {"w_kc_qrep": torch.zeros(16, 128, 512, dtype=torch.float8_e4m3fn)},
+    ],
+    ids=[
+        "queries_not_replicated",
+        "dense",
+        "monokernel_front",
+        "norms_on_a_side_stream",
+        "another_core",
+        "rope",
+        "fp8",
+    ],
+)
+def test_a_prepare_the_absorption_route_does_not_restate_is_sglangs_and_leaves_nothing(monkeypatch, changes):
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch, **changes)
+    for _ in range(2):
+        calls.clear()
+        state = prepared(layer, batch, prepare)
+        assert "prepare" in calls and "indexer" not in calls
+        decoded(state, decode)
+        assert "dsa_dcp_decode_absorb_prep" not in calls and not dsa_backend.absorb_seen(batch.forward_mode)

@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+from torch.utils.weak import WeakTensorKeyDictionary
+
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.layers.dsa_backend.contract import (
+    DSA_DCP_DECODE_ABSORB_PREP,
     DSA_DCP_DECODE_PREP,
     DSA_KV_STORE_FP8,
     DSA_SPARSE_MLA_DECODE,
@@ -14,12 +17,15 @@ from aklr.plugins.sglang.layers.dsa_backend.contract import (
 )
 
 __all__ = [
+    "absorb_seen",
     "dcp_size",
+    "dsa_dcp_decode_absorb_prep",
     "dsa_dcp_decode_prep",
     "dsa_kv_store_fp8",
     "dsa_sparse_mla_decode",
     "dsa_sparse_mla_prefill",
     "dsa_topk_transform",
+    "leave_absorb",
 ]
 
 # sglang's short-sequence path in triton_sparse_mla_fwd
@@ -170,19 +176,108 @@ def dsa_dcp_decode_prep(
 ): ...
 
 
+@api(DSA_DCP_DECODE_ABSORB_PREP)
+def dsa_dcp_decode_absorb_prep(
+    slots,
+    q_nope,
+    w_kc,
+    q_rope,
+    cp_world_size=8,
+    storage="row_major",
+    rank=0,
+    local_slots=None,
+    lengths=None,
+    q_fp8=None,
+    q_scale=None,
+    q_rope_out=None,
+): ...
+
+
+# The forward modes in which this process has seen the absorbed queries forward_absorb_rocm_prepare returned
+# arrive at forward_triton_dcp_partial as they left: where the absorption can wait for the decode's prep.
+_ABSORB_SEEN: set = set()
+# a DCP replica's key rows, 512 first, per replica: the kernel reads 128 values a row
+_KEY_ROWS = WeakTensorKeyDictionary()
+
+
+def absorb_seen(mode) -> bool:
+    """Whether a DSA layer's prepare in forward mode ``mode`` may leave its queries' absorption to the decode."""
+    return mode in _ABSORB_SEEN
+
+
+def leave_absorb(layer, mode, absorbed, queries=None, replica=None) -> None:
+    """Note on ``layer`` (the attention layer the backend is called with) what its prepare returned as the
+    absorbed queries in forward mode ``mode``: sglang's own, for forward_triton_dcp_partial's route to learn
+    that they reach it (``queries`` None), or an unfilled buffer with the queries [rows, heads, 128] and the
+    replica w_kc_qrep whose torch.bmm would fill it, for that route's prep op to absorb them in its launch."""
+    layer._aklr_absorb = (mode, absorbed, queries, replica)
+
+
+def _absorb_owed(layer, q_nope):
+    """(queries, replica) where ``q_nope`` is a buffer its layer's prepare left unfilled; else None. A buffer
+    left and not this call's is filled late and its forward mode forgotten."""
+    kept, layer._aklr_absorb = getattr(layer, "_aklr_absorb", None), None
+    if kept is None:
+        return None
+    mode, absorbed, queries, replica = kept
+    same = absorbed.data_ptr() == q_nope.data_ptr() and absorbed.shape == q_nope.shape
+    if queries is None:
+        if same:
+            _ABSORB_SEEN.add(mode)
+        return None
+    if same:
+        return queries, replica
+    _ABSORB_SEEN.discard(mode)
+    _absorb_late(absorbed, queries, replica)
+    return None
+
+
+def _absorb_late(absorbed, queries, replica) -> None:
+    """forward_absorb_rocm_prepare's torch.bmm, into the buffer the layer's prepare returned."""
+    import torch
+
+    torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
+
+
+def _absorb_prep(queries, replica, q_rope, **operands):
+    """dsa_dcp_decode_absorb_prep on the replica's rows turned 512 first: a copy made at the op's first call
+    with a replica, outside a CUDA graph capture."""
+    import torch
+
+    q_nope = _head_rows(queries)
+    if q_nope is None or replica.dtype != torch.bfloat16 or replica.dim() != 3 or not replica.is_contiguous():
+        return FallbackReason.OUT_OF_CONTRACT
+    rows = _KEY_ROWS.get(replica)
+    if rows is None:
+        if torch.cuda.is_current_stream_capturing():
+            return FallbackReason.NOT_WARMED
+        rows = _KEY_ROWS[replica] = replica.transpose(1, 2).contiguous()
+    return dsa_dcp_decode_absorb_prep(
+        q_nope=q_nope,
+        w_kc=rows,
+        q_rope=q_rope,
+        storage="row_major" if q_nope.is_contiguous() and q_rope.is_contiguous() else "strided_rows",
+        **operands,
+    )
+
+
 @sglang_route(
     "sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial", versions=("0.5.24.dev809",)
 )
 def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1, layer):
     """forward_triton_dcp_partial on gfx950's sparse MLA decode kernel: the op prepares the attention's inputs
     (this rank's slots and the MXFP8 queries) in one call, then sglang's kernel and its split-K merge run as
-    sparse_mla_decode_gfx950 runs them."""
+    sparse_mla_decode_gfx950 runs them. Where the layer's prepare left the queries' absorption (leave_absorb),
+    the prep op that absorbs them in its launch is asked first; when it or this route declines, sglang's
+    torch.bmm fills the buffer before anything reads it."""
     import torch
     from sglang.kernels.ops.attention.dsa import sparse_mla_decode_gfx950 as decode
     from sglang.srt.layers.attention.dsa import dsa_backend_hip
     from sglang.srt.runtime_context import get_parallel
 
-    if not (
+    owed = _absorb_owed(layer, q_nope)
+    query_heads = None
+    if (
         dsa_backend_hip._gfx950_decode_enabled()
         and decode.supports_sparse_mla_decode_gfx950(q_nope, kv_cache, layer.v_head_dim)
         and page_table_1.dim() == 2
@@ -190,17 +285,17 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         and page_table_1.shape[0] == q_nope.shape[0]
         and q_rope.shape[:2] == q_nope.shape[:2]
     ):
+        query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
+    if query_heads is None or None in query_heads:
+        if owed is not None:
+            _absorb_late(q_nope, *owed)
         return FallbackReason.OUT_OF_CONTRACT
     rows, heads = q_nope.shape[:2]
-    query_heads = [_head_rows(t) for t in (q_nope, q_rope)]
-    if None in query_heads:
-        return FallbackReason.OUT_OF_CONTRACT
     topk = page_table_1.shape[-1]
     world = backend.attn_dcp_size
     device = q_nope.device
-    out = dsa_dcp_decode_prep(
+    operands = dict(
         slots=page_table_1,
-        q_nope=query_heads[0],
         q_rope=query_heads[1],
         local_slots=torch.empty((rows, topk), dtype=torch.int32, device=device),
         lengths=torch.empty((rows,), dtype=torch.int32, device=device),
@@ -208,11 +303,21 @@ def _forward_triton_dcp_partial(backend, q_nope, q_rope, kv_cache, page_table_1,
         q_scale=torch.empty((rows, heads, decode.D_V // 32), dtype=torch.uint8, device=device),
         q_rope_out=torch.empty((rows, heads, decode.D_ROPE), dtype=torch.bfloat16, device=device),
         cp_world_size=world,
-        storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
         rank=get_parallel().attn_dcp_rank,
     )
+    out = FallbackReason.OUT_OF_CONTRACT
+    if owed is not None:
+        out = _absorb_prep(*owed, **operands)
+        if isinstance(out, FallbackReason):
+            _absorb_late(q_nope, *owed)
     if isinstance(out, FallbackReason):
-        return out
+        out = dsa_dcp_decode_prep(
+            q_nope=query_heads[0],
+            storage="row_major" if all(t.is_contiguous() for t in query_heads) else "strided_rows",
+            **operands,
+        )
+        if isinstance(out, FallbackReason):
+            return out
     local_slots, lengths, q_fp8, q_scale, q_rope_out = out
     # as forward_triton_dcp_partial bounds the rows by their share and sparse_mla_decode_gfx950 splits them
     splits = decode.num_splits_for(rows, min(-(-topk // world), topk))

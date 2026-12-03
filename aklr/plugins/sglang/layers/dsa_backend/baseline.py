@@ -6,11 +6,13 @@ its triton split-K sparse MLA decode; for forward_extend's sparse MLA prefill, t
 for the DSA indexer's decode top-k, sgl_kernel's."""
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM
 
 __all__ = [
+    "DsaDcpDecodeAbsorbPrepBaseline",
     "DsaDcpDecodePrepBaseline",
     "DsaKvStoreFp8Baseline",
     "DsaSparseMlaDecodeBaseline",
@@ -146,6 +148,67 @@ class DsaDcpDecodePrepBaseline(OpBaseline):
             "q_scale": q_scale,
             "q_rope_out": q_rope_out,
         }
+
+
+# w_kc's rows as sglang holds a DCP replica of them: (heads, 128, 512) contiguous, made once per weight
+_KEY_REPLICAS = WeakTensorKeyDictionary()
+
+
+class DsaDcpDecodeAbsorbPrepBaseline(DsaDcpDecodePrepBaseline):
+    def baseline(
+        self,
+        *,
+        slots,
+        q_nope,
+        w_kc,
+        q_rope,
+        cp_world_size=8,
+        storage="row_major",
+        rank=0,
+        local_slots=None,
+        lengths=None,
+        q_fp8=None,
+        q_scale=None,
+        q_rope_out=None,
+    ):
+        """What sglang 0.5.24 runs for a replicated-query DSA layer between q_b's GEMM and the attention
+        kernel: forward_absorb_rocm_prepare's torch.bmm of the queries' (heads, rows, 128) view and the
+        replica w_kc_qrep, a contiguous (heads, 128, 512) tensor, into the transposed view of a (rows,
+        heads, 512) buffer, then DsaDcpDecodePrepBaseline's two launches on that buffer. The contract's
+        w_kc is the replica's rows, 512 first: the replica is made from them once per weight, outside the
+        timed calls after the first."""
+        replica = _KEY_REPLICAS.get(w_kc)
+        if replica is None:
+            replica = _KEY_REPLICAS[w_kc] = w_kc.transpose(1, 2).contiguous()
+        heads = w_kc.shape[0]
+        rows = q_nope.shape[0] // heads
+        queries = q_nope.as_strided(
+            (rows, heads, q_nope.shape[-1]), (heads * q_nope.stride(0), q_nope.stride(0), 1)
+        )
+        absorbed = q_nope.new_empty((rows, heads, w_kc.shape[1]))
+        torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
+        # as sparse_mla_decode_gfx950 allocates its own
+        if q_fp8 is None:
+            q_fp8 = torch.empty(absorbed.shape, dtype=torch.float8_e4m3fn, device=absorbed.device)
+        if q_scale is None:
+            q_scale = torch.empty(
+                (rows, heads, absorbed.shape[-1] // 32), dtype=torch.uint8, device=absorbed.device
+            )
+        if q_rope_out is None:
+            q_rope_out = q_rope.new_empty((rows, heads, q_rope.shape[-1]))
+        return super().baseline(
+            slots=slots,
+            q_nope=absorbed.view(rows * heads, 1, -1),
+            q_rope=q_rope,
+            q_fp8=q_fp8,
+            q_scale=q_scale,
+            q_rope_out=q_rope_out,
+            cp_world_size=cp_world_size,
+            storage=storage,
+            rank=rank,
+            local_slots=local_slots,
+            lengths=lengths,
+        )
 
 
 class DsaKvStoreFp8Baseline(OpBaseline):

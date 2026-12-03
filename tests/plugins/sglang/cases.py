@@ -296,6 +296,25 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"cp_world_size": 8},
         layout_variant_name="strided_rows",
     ),
+    # the same with the queries' absorption in the call: q_nope the first 128 columns of q_b's heads, more than
+    # 16 rows (the kernel's second step of rows)
+    PointSpec(
+        contract_id="dsa_dcp_decode_absorb_prep@1.0",
+        axes={"n_rows": 19, "n_heads": 16, "n_queries": 304, "topk": 2048},
+        dtypes={
+            "slots": "int32",
+            "q_nope": "bfloat16",
+            "w_kc": "bfloat16",
+            "q_rope": "bfloat16",
+            "local_slots": "int32",
+            "lengths": "int32",
+            "q_fp8": "float8_e4m3fn",
+            "q_scale": "uint8",
+            "q_rope_out": "bfloat16",
+        },
+        attrs={"cp_world_size": 8},
+        layout_variant_name="strided_rows",
+    ),
     # the fp8_ds_mla KV write under DCP 8: k_nope and k_rope slices of a wider projection, a small KV buffer
     PointSpec(
         contract_id="dsa_kv_store_fp8@1.0",
