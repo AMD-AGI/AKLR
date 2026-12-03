@@ -20,12 +20,17 @@ _LOGGER = logging.getLogger(__name__)
 
 # the backend SGLang's --enable-amd-monokernel looks specs up under
 BACKEND = "amd"
-# each spec by HF architecture, and the SGLang releases it was tested on
+# each spec by HF architecture, and the SGLang releases it was tested on; an architecture several models share
+# maps each model's config model_type to its spec (family.py)
 SPECS = {
     "GlmMoeDsaForCausalLM": ("aklr.plugins.sglang.monokernels.glm53.spec:SPEC", ("0.5.23",)),
     "GlmMoeDsaForCausalLMNextN": ("aklr.plugins.sglang.monokernels.glm53.draft:SPEC", ("0.5.23",)),
-    "DeepseekV4ForCausalLM": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
-    "DeepseekV4ForCausalLMDSpark": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23",)),
+    "DeepseekV4ForCausalLM": {
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.spec:SPEC", ("0.5.23",)),
+    },
+    "DeepseekV4ForCausalLMDSpark": {
+        "deepseek_v41": ("aklr.plugins.sglang.monokernels.deepseek_v41.draft:SPEC", ("0.5.23",)),
+    },
 }
 
 
@@ -34,7 +39,14 @@ def register_specs() -> None:
     is imported (a release before the monokernel interface lacks it). Beside sgl-amd-mono, none either: SGLang
     takes one spec an architecture (``_ask_for_one_plugin``)."""
     installed = hook.sglang_version()
-    tested = {arch: path for arch, (path, versions) in SPECS.items() if installed in versions}
+    tested = {}
+    for arch, entry in SPECS.items():
+        if isinstance(entry, dict):
+            # models sharing the architecture, by model_type: SGLang gets their family (family.py)
+            if any(installed in versions for _, versions in entry.values()):
+                tested[arch] = f"{__name__}.family:{arch}"
+        elif installed in entry[1]:
+            tested[arch] = entry[0]
     if untested := [arch for arch in SPECS if arch not in tested]:
         # a warning, as hook.install's: the line shows at any sglang log level
         _LOGGER.warning(
