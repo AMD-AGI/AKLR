@@ -14,7 +14,8 @@ __all__ = ["MuseSparkMoeBlockBaseline"]
 
 # vLLM's _ROUTER_BF16X3_MIN_TOKENS: below it the fp32 Triton router GEMM
 _BF16X3_MIN_TOKENS = 16
-# the router's bf16x3 planes by the weight's address: split once after loading in vLLM, not in a timed call
+# the router's bf16x3 planes by the weight's address, split once after loading in vLLM, not in a timed call; an
+# entry keeps its weight, so that no other tensor gets the address while the planes are kept
 _PLANES: dict = {}
 
 
@@ -63,8 +64,8 @@ class MuseSparkMoeBlockBaseline(VllmTpBaseline):
         if n >= _BF16X3_MIN_TOKENS:
             key = (router_weight.data_ptr(), router_weight.shape)
             if key not in _PLANES:
-                _PLANES[key] = split_fp32_to_bf16x3(router_weight)
-            logits = router_bf16x3_gemm(x, _PLANES[key])
+                _PLANES[key] = (router_weight, split_fp32_to_bf16x3(router_weight))
+            logits = router_bf16x3_gemm(x, _PLANES[key][1])
         else:
             logits = rocm_fp32_router_gemm(x, router_weight)
         pooled = F.linear(x, pool_weight)

@@ -48,7 +48,7 @@ _SEEN: set[str] = set()
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
 # the first-call check's agreed verdict by (device, rows)
 _CHECKED: dict[tuple[torch.device, int], bool] = {}
-# the dispatcher's agreed verdict by (device, rows, the layer's scalars, capturing)
+# the dispatcher's agreed verdict by (device, rows, the operands' shapes, the layer's scalars, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
 
 
@@ -80,10 +80,11 @@ def muse_spark_moe_block(
 
 
 def forget() -> None:
-    """Forget what the op agreed and set up in this process (the verdicts, the checks, the groups, the logged
-    reasons): the next step agrees anew. For a model reloaded in the process and for tests, never under a running
-    step."""
-    for state in (_SEEN, _GROUPS, _CHECKED, _VERDICTS):
+    """Forget what the op agreed and set up in this process (the verdicts, the checks, the groups and their
+    watches, the logged reasons): the next step agrees anew. For a model reloaded in the process and for tests,
+    never under a running step."""
+    ranks.forget(_GROUPS)
+    for state in (_SEEN, _CHECKED, _VERDICTS):
         state.clear()
 
 
@@ -198,7 +199,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
 
     tp = get_tp_group()
     kwargs["tp_size"] = tp.world_size
-    key = (device, n, *sorted(kwargs.items()), capturing)
+    key = (device, n, tuple(a.shape for a in args), *sorted(kwargs.items()), capturing)
     reason, package = ranks.agreed(muse_spark_moe_block, args, kwargs, key, tp.cpu_group, _VERDICTS)
     if reason is not None:
         _once(f"the dispatcher's verdict at {n} rows: {reason.value}")

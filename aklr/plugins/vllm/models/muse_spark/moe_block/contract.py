@@ -237,7 +237,6 @@ MUSE_SPARK_MOE_BLOCK = OpContract(
             ),
         }
     ),
-    # the ranks sum their partials in rank order and every element is computed by one rank: no atomics
     compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
     ranks="tp_size",
     reference=MuseSparkMoeBlockReference(),
