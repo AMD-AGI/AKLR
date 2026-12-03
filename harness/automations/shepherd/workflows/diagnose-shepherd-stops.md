@@ -65,6 +65,12 @@ jobs:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
+# The sandbox refuses a mount whose host path is missing, and only the shepherd's first pass on a runner makes
+# this one: the doctor may start before it.
+steps:
+  - name: Have the batches' returns to mount
+    run: mkdir -p /var/tmp/shepherd/work
+
 sandbox:
   agent:
     mounts:
