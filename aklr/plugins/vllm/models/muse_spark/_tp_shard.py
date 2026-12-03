@@ -174,9 +174,10 @@ def _switched_on() -> bool:
 def _probe(x: torch.Tensor) -> torch.Tensor:
     """Rows of x's shape for a check x itself cannot make, the same on every rank: row i, column j holds
     ((7 i + j) mod 13 - 6) / 8."""
-    rows = torch.arange(x.shape[0], device=x.device)[:, None] * 7
+    period = torch.arange(13, device=x.device)[:, None] * 7
     columns = torch.arange(x.shape[1], device=x.device)[None, :]
-    return (((rows + columns) % 13 - 6) / 8).to(x.dtype)
+    # the 13 rows it repeats, then each row's: no index of the whole shape (gigabytes at the draft's fc)
+    return (((period + columns) % 13 - 6) / 8).to(x.dtype)[torch.arange(x.shape[0], device=x.device) % 13]
 
 
 def _all_ranks(ok: bool, cpu_group) -> bool:

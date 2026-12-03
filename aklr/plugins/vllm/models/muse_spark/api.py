@@ -74,7 +74,10 @@ def _torch_linear(self, layer, x, bias=None):
         # vLLM's projection reads only the layer's weight: the unpooler with this rank's rows of it
         return original(_torch_linear)(self, SimpleNamespace(weight=shard), rows, bias)
 
-    # aiter's tuned GEMM for the unpooler's shard is its split-K kernel at most row counts: vLLM's own is exact
+    # aiter's tuned GEMM for the unpooler's shard is its split-K kernel at most row counts: vLLM's own is exact.
+    # The pooler's shard (512 x 8192) goes through aiter's: from 72 rows its tuned table (aiter a6c759b1) has that
+    # shape at 4096 and 8192 rows only, both exact, and torch's kernel elsewhere. A table that gave it a kernel
+    # accumulating in bf16 would still pass the first-call check: take the shard through vLLM's own then too.
     unpools = layer.weight.shape[0] > layer.weight.shape[1]
     out = sharded(
         x,
