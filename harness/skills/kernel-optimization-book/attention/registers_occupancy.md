@@ -17,15 +17,9 @@ sources:
 
 # Registers, occupancy and MFMA–VALU overlap in an attention kernel
 
-> Attention bodies carry an O accumulator, Q packs, a score tile and softmax state at once, so the
-> register file sets the occupancy and the occupancy decides which overlap tricks can pay. The register
-> model is in `../gemm/mainloop.md` §7 (one 512-entry pool per SIMD shared by arch VGPRs and
-> AGPRs, granule 8, arch rounded to 4 before AGPRs are added) and workgroup-quantized occupancy in
-> `../gemm/grid_pricing.md` §4.
-> This card adds the attention rules.
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> The O accumulator, Q packs, score tile and softmax state live at once, so the register file sets the occupancy, and
+> the occupancy decides which overlap tricks can pay. The register model is in `../gemm/mainloop.md` §7, workgroup-
+> quantized occupancy in `../gemm/grid_pricing.md` §4; this card adds the attention rules.
 
 ## Route here when
 - You want one more wave per SIMD, or a change moved `.vgpr_count`, spills or the scratch size.
@@ -33,165 +27,121 @@ sources:
 - Freed registers or AGPR pinning did not pay.
 
 ## 1. Read the budget from the ISA
-- Waves per SIMD = `min(8, floor(512 / roundup8(align4(arch) + agpr)))`, then rounded down to whole workgroups
-  (steps: `../gemm/grid_pricing.md` §4). In these cards *occupancy N* means N co-resident
-  workgroups per CU, which is what decides whether sibling waves can cover each other. A wave
-  addresses at most 256 arch VGPRs; AGPRs come out of the same pool.
-- Read `.vgpr_count` (arch VGPRs and AGPRs together), `.agpr_count`, `.vgpr_spill_count` and
-  `.private_segment_fixed_size` from the kernel's ISA metadata. rocprof's register columns are wrong above 128 arch
-  VGPRs (`../gemm/attribution.md` §9).
-  *(field, E1)* A sparse-MLA backward dQ kernel reported as 172 VGPR was 256 + 81 = 337: one wave per SIMD.
-- For an 8-wave workgroup only 2/4/6/8 waves per SIMD are reachable. *(field, E2)* An 8-wave forward at 4
-  waves/SIMD had to stay at ≤ 128 registers; at 3 waves/SIMD the second workgroup does not fit, so the
-  third wave slot buys nothing.
+- Waves per SIMD = `min(8, floor(512 / roundup8(align4(arch) + agpr)))`, rounded down to whole workgroups
+  (`../gemm/grid_pricing.md` §4). *Occupancy N* here means N co-resident workgroups per CU. A wave addresses at most
+  256 arch VGPRs; AGPRs come out of the same pool.
+- Read `.vgpr_count`, `.agpr_count`, `.vgpr_spill_count` and `.private_segment_fixed_size` from the ISA metadata;
+  rocprof's register columns are wrong above 128 arch VGPRs (`../gemm/attribution.md` §9). *(field, E1)* A kernel
+  reported as 172 VGPR was 256 + 81 = 337: one wave per SIMD.
+- An 8-wave workgroup reaches only 2/4/6/8 waves per SIMD. *(field, E2)* At 3 waves/SIMD the second workgroup does not
+  fit, so the third wave slot buys nothing.
 
 In FlyDSL: `../flydsl/attention.md` § registers_occupancy §1.
 
 ## 2. Force occupancy with `waves_per_eu` only when the code already nearly fits
-- `waves_per_eu` (LLVM `amdgpu-waves-per-eu`) sets the occupancy target the register allocator must meet.
-- *(field, E3)* Allocation 130 → 128 registers with 2 spills: +8.5%, the deployed setting. Beyond that the allocator
-  meets the target by spilling. *(field, E4)* Forward, 3 → 4 waves/SIMD: 128 registers, spills 46 → 213, hot loop
-  244 → 343 instructions, 5.47× slower.
-- To climb a step, delete live values. The reverse trade is often cheap: *(field, E6, E4)* dropping a forward from
-  3 to 2 waves/SIMD to clear all spills cost 3.2–3.9%.
+- `waves_per_eu` (LLVM `amdgpu-waves-per-eu`) sets the target the register allocator must meet.
+- *(field, E3)* 130 → 128 registers with 2 spills: +8.5%. Beyond that the allocator spills: *(field, E4)* 3 → 4
+  waves/SIMD, spills 46 → 213, 5.47× slower.
+- To climb a step, delete live values. The reverse trade is often cheap: *(field, E6, E4)* 3 → 2 waves/SIMD to clear
+  all spills cost 3.2–3.9%.
 
 ## 3. Price occupancy in steps
-- Price a step before building for it. *(field, E3)* +8.5% on a forward whose code already nearly fit the next step
-  (130 → 128 registers, 2 spills) when only `waves_per_eu` changed (§2). Padding LDS with a dead buffer to force one
-  workgroup per CU, everything else unchanged: *(field, E2)* −9.9%. *(field, E7)* The same dead-LDS probe on a
-  sparse-MLA decode producer that halved its occupancy cost 0.1–0.2%, which closed a whole register-squeeze family
+- Price a step before building for it: pad LDS with a dead buffer to force one workgroup per CU. *(field, E2)* −9.9%
+  on one forward; *(field, E7)* 0.1–0.2% on a sparse-MLA decode producer, which closed a register-squeeze family
   without writing it.
-- At the power cap part of an occupancy gain returns as clock. *(field, E8)* 3 → 4 waves/SIMD at 96.6% of TBP:
-  sclk −3.3%, wall 0.5% faster, an estimated 3.9% fewer cycles (from wall and sclk). Report sclk with every
-  occupancy arm (`measurement.md`).
-- A change that drops a step loses even when it removes traffic: GQA merging past the step is in
-  `grid_dispatch.md` §9.
-- **Registers saved without crossing a step are worth 0 or less.** *(field, E9)* At occupancy 1, dropping an
-  AGPR tie that freed 14 registers: −0.80% at batch 4 (batch 1 inside noise). *(field, E10)* Sharing VOP3P splat
-  constants (20 → 4 VGPRs, `.vgpr_count` unchanged): −0.9% at 3 waves/SIMD, −0.61% at 2. The 72+72-register
-  example is in `../gemm/mainloop.md` §4.
-- Exception: while spills or a private segment exist, moving a value out of the loop carry pays without a
-  step. *(field, E11)* A 16-dword loop-carried softmax seed rebuilt by scalar broadcast at each use: private
-  segment 188 → 16 B, +0.40%; LICM hoists the broadcast, and the saving lands in prologue/epilogue spills.
+- At the power cap part of an occupancy gain returns as clock: *(field, E8)* 3 → 4 waves/SIMD, sclk −3.3%, wall only
+  0.5% faster. Report sclk with every occupancy arm (`measurement.md`).
+- A change that drops a step loses even when it removes traffic (GQA merging: `grid_dispatch.md` §9).
+- **Registers saved without crossing a step are worth 0 or less.** *(field, E9)* 14 registers freed: −0.80%;
+  *(field, E10)* 20 → 4 VGPRs of splat constants: −0.9%. Example: `../gemm/mainloop.md` §4.
+- Exception: while spills or a private segment exist, moving a value out of the loop carry pays without a step.
+  *(field, E11)* A 16-dword softmax seed rebuilt by scalar broadcast: private segment 188 → 16 B, +0.40%.
 
 ## 4. Before squeezing, find where the peak is
-- Print the highest VGPR index referenced in each basic block. *(field, E12)* Nine blocks peaked at 142–149
-  with `.vgpr_count` 150; of three liveness cuts, two left the allocation unchanged and one raised it
-  to 154. Only
-  a block clearly above the others is worth local work; otherwise change the resident set.
-- Liveness follows the scheduled order, not the text. *(field, E13)* Reordering to end the coexistence of two
-  score tiles (64 registers together) freed 4 registers.
-- The budget is the shape of the live intervals, not a dword count. *(field, E14)* Freeing 16 loop-carried
-  dwords did not make room for a knob that needed 8 (still 12 spills).
-- MFMAs that consume a value anchor its allocation in place. *(field, E15)* Deleting 8 row-sum MFMAs: spill
-  118; replacing half with VALU: 93; *(field, E14)* moving 2 of them: spill 4 → 8.
+- Print the highest VGPR index referenced per basic block. *(field, E12)* Nine blocks at 142–149 against
+  `.vgpr_count` 150: no liveness cut helped. Only a block clearly above the others is worth local work; otherwise
+  change the resident set.
+- Liveness follows the scheduled order, not the text (*(field, E13)* ending two score tiles' coexistence freed 4).
+- The budget is the shape of the live intervals, not a dword count: *(field, E14)* freeing 16 loop-carried dwords did
+  not make room for a knob that needed 8.
+- MFMAs that consume a value anchor its allocation. *(field, E15)* Deleting 8 row-sum MFMAs: spill 118;
+  *(field, E14)* moving 2 of them: spill 4 → 8.
 
 ## 5. Spill scale
-- *(field, E16)* In one forward at 128 VGPRs, 4 waves/SIMD: 5 spills −0.3%, 10 spills −0.2%, 35 spills −19% (that
-  arm also unrolled 2× with a four-deep K/V ring, §6). Where the spills sit, not their count alone, sets the cost:
-  *(field, E38)* 8 dwords reloaded in the hot loop cost 8.5%, 36 parked across the prologue and epilogue 2.0%.
-- Spill 0 is not a goal. *(field, E14)* Reaching 0 by dropping a K prefetch that covered the first QK MFMAs:
-  −1.1%. Re-sweep "keep a little more resident" knobs at the current spill level.
-- Gate every arm on the ISA spill count before timing; a dump takes seconds, a bench round does not.
+- Where the spills sit sets the cost, not their count: *(field, E16)* 5 or 10 spills −0.2–0.3%, 35 spills −19%;
+  *(field, E38)* 8 dwords reloaded in the hot loop 8.5%, 36 parked across prologue and epilogue 2.0%.
+- Spill 0 is not a goal: *(field, E14)* reaching it by dropping a K prefetch: −1.1%.
+- Gate every arm on the ISA spill count before timing.
 
 ## 6. Code shapes that spill
-- **A loop remainder is a third body instance.** Register pressure scales with body instances. *(field, E17)* 2× unroll
-  of a four-deep K/V ring plus a tail loop: spill 2 → 35, −19% (spill 30 with a 2-deep ring); removing the tail:
-  35 → 7 (10 → 0 with a shallower K prefetch). Write the remainder as a predicated second body under
-  a workgroup-uniform runtime condition (`j + 1 < end`), both branches producing the accumulators. Wrapping one
-  body instance in a workgroup-uniform branch that passes the accumulators through unchanged when not taken is
-  harmless; a branch holding its own body copy is not (below); *(field, E18)* a conditional barrier inside a branch,
-  with K held fully resident, spilled 97.
-- **Specialize with sequential branches, not nested ones.** Each runtime branch produces its accumulators and
-  passes them through unchanged when not taken. *(field, E19)* Nested: 476 registers (arch + 219 AGPR), above the
-  464 that kept a co-resident reduce kernel resident; sequential: 460,
-  spill 0, 468 fewer instructions in the masked loop.
-- **A runtime branch around a large region keeps loop invariants (Q packs, LDS bases) live across it.** *(field, E20)*
-  A per-wave phase-reversal vehicle was 10.6% slower by itself; duplicating the main loop per branch, 27% slower.
+- **A loop remainder is a third body instance.** *(field, E17)* 2× unroll plus a tail loop: spill 2 → 35, −19%;
+  removing the tail: 35 → 7. Write the remainder as a predicated second body under a workgroup-uniform condition
+  (`j + 1 < end`), both branches producing the accumulators. A branch that passes the accumulators through unchanged
+  is harmless; one holding its own body copy is not; *(field, E18)* a conditional barrier inside a branch spilled 97.
+- **Specialize with sequential branches, not nested ones,** each passing its accumulators through when not taken.
+  *(field, E19)* Nested: 476 registers; sequential: 460, spill 0.
+- **A runtime branch around a large region keeps loop invariants live across it.** *(field, E20)* A per-wave
+  phase-reversal vehicle was 10.6% slower; duplicating the main loop per branch, 27%.
 
 In FlyDSL: `../flydsl/attention.md` § registers_occupancy §6.
 
 ## 7. AGPRs are not free space
-- *(field, E21)* Forcing `amdgpu-agpr-alloc` to 32/64 to absorb 31 spilled dwords raised spills to 52/77 (the
-  second also added 26 `v_accvgpr` moves).
-- Pinning a value in AGPRs (tied asm `"=a,0"`) is zero-sum when the register budget is already spent: the allocator
-  evicts another AGPR resident instead of growing the AGPR count. *(field, E22)* Pinning a 32-dword pack: `.agpr_count`
-  223 → 219, another operand group pushed out, shuttle traffic up, −0.49%. Check that `.agpr_count` rose before
-  trusting a pin.
-- Pin only values an MFMA reads directly and that stay fixed for a kv block. *(field, E23)* Two such operand
-  groups: +0.79% and +0.53%; two per-head-step groups: −3.4% and −2.6%.
-- VALU cannot read AGPRs, so every VALU use costs a `v_accvgpr_read`. Judge pins by the
-  `v_accvgpr_*` count and wall time, not `accum_offset`; untied pins delete the operand
-  (`../gemm/correctness.md` §7).
+- *(field, E21)* Forcing `amdgpu-agpr-alloc` to 32/64 to absorb 31 spilled dwords raised spills to 52/77.
+- Pinning in AGPRs (tied asm `"=a,0"`) is zero-sum when the budget is spent: another AGPR resident is evicted.
+  *(field, E22)* `.agpr_count` 223 → 219, −0.49%. Check that `.agpr_count` rose before trusting a pin.
+- Pin only values an MFMA reads directly and that stay fixed for a kv block: *(field, E23)* +0.79% and +0.53%;
+  per-head-step groups −3.4% and −2.6%.
+- Every VALU use of an AGPR costs a `v_accvgpr_read`: judge pins by the `v_accvgpr_*` count and wall time; untied pins
+  delete the operand (`../gemm/correctness.md` §7).
 
 ## 8. MFMA–VALU co-execution
-What the rules below rest on, measured with HIP inline-asm microbenchmarks (`mfma_layout.md` §1, `softmax.md` §1):
-*(field, E24)* a
-`16x16x32` bf16 MFMA leaves an 8-cycle VALU shadow and a `32x32x16` 24, shared by every wave on the SIMD; an exp uses
-it twice as fast as a multiply and gains nothing over other VALU work from MFMA overlap.
-- Read coexec / MFMA busy and the stall pool as in `attribution.md` §2–§3.
+*(field, E24)* A `16x16x32` bf16 MFMA leaves an 8-cycle VALU shadow and a `32x32x16` 24, shared by every wave on the
+SIMD; an exp uses it twice as fast as a multiply. Read coexec and the stall pool as in `attribution.md` §2–§3.
 
-**Two co-resident workgroups per CU (as in the measured dK/dV bodies): the overlap is already free.** Two
-independent workgroups sharing each
-SIMD fill each other's barrier and drain bubbles with no barrier between them. In-workgroup overlap trades that for a
-barrier tax. *(field, E25)* 8-wave single workgroup: MFMA utilization 53 → 40%, −11%; adding a phase stagger recovered
-only to 1029, in a build with a WAR race (NaN output), against the 4-wave baseline's 1116; *(field, E26)*
-2-producer/2-consumer role split: spill 80 and 254 TF at occupancy 2, 291 TF at occupancy 1 with each GEMM on half the
-waves, against ~1100 for the baseline; *(field, E27)* DMA double-buffer prefetch: 31–42% slower.
-Check whether the baseline already co-hosts two workgroups per CU before building any of these.
+**Two co-resident workgroups per CU: the overlap is already free.** They fill each other's barrier and drain bubbles;
+in-workgroup overlap trades that for a barrier tax. *(field, E25)* 8-wave single workgroup −11%; *(field, E26)*
+2-producer/2-consumer split 254–291 TF against ~1100; *(field, E27)* DMA double-buffer prefetch 31–42% slower. Check
+whether the baseline already co-hosts two workgroups per CU first.
 
-**Hiding exp under MFMAs with two co-resident workgroups is worth ~0.** *(field, E28)* A `sched_barrier(0)`-forced
-interleave of the pack/dS VALU 0.00%; *(field, E29)* counted `sched_group_barrier` MFMA:TRANS 1:2, 2:4, 4:8: +0.26%,
-+0.04%, +0.05%, all inside noise. Only removing instructions moves wall there (`../gemm/attribution.md`
-§8).
+**Hiding exp under MFMAs with two co-resident workgroups is worth ~0:** *(field, E28)* forced interleave 0.00%;
+*(field, E29)* `sched_group_barrier` MFMA:TRANS ratios +0.26% at most. Only removing instructions moves wall there
+(`../gemm/attribution.md` §8).
 
-**At two workgroups per CU every in-workgroup dual-wave form measured lost; at one workgroup per CU it can pay, though
-not in every kernel.** FlyDSL v0.3.2's
-gfx950 forward is the reference: 8 waves, split into two groups by `wave_id // 4`; group B issues one extra
-`s_barrier` at entry and group A one at exit, so the groups run one cluster apart, one loading while the other
-computes. Each loop iteration is 8 clusters separated by `sched_barrier(0); s_barrier; sched_barrier(0)`, alternating
-memory and compute, with the P·V compute clusters (not the QK ones) wrapped in `s_setprio(1)`/`s_setprio(0)`.
-*(field, E40)* At D = 64, causal, in its default build (one workgroup per CU, no spills), turning the stagger on cut
-the time 10–11%. It is one answer, not the only one: *(field, E31)* on an 8-wave forward running two workgroups per
-CU (4 waves/SIMD), turning the stagger on was 6.3% slower; price it on your own kernel at one workgroup per CU. *(field, E37)* A 12-wave MLA decode
-alone on its CU (3 waves per SIMD) lost 2.5–15% in all nine spill-free forms of two halves run half a step apart.
+**At two workgroups per CU every in-workgroup dual-wave form lost; at one it can pay.** FlyDSL v0.3.2's gfx950 forward
+is the reference: 8 waves in two groups by `wave_id // 4`; group B issues one extra `s_barrier` at entry and group A
+one at exit, so the groups run one cluster apart. Each iteration is 8 clusters separated by
+`sched_barrier(0); s_barrier; sched_barrier(0)`, alternating memory and compute, the P·V clusters wrapped in
+`s_setprio(1)`/`s_setprio(0)`. *(field, E40)* At one workgroup per CU the stagger cut the time 10–11%; *(field, E31)* at
+two it was 6.3% slower; *(field, E37)* a 12-wave MLA decode at 3 waves per SIMD lost 2.5–15% in all nine forms.
 
-**At one workgroup per CU a role split can beat the stagger.** *(field, E35)* On a dense fp8 MLA decode, two
-staggered groups of three waves ran at 0.70–0.99× the speed in five builds; three QK + softmax waves with five P·V
-waves a step behind (a three-tile ring, one barrier per step) were 9% faster, together with each K read shared by two
-head tiles, and moving the fp8 conversion onto the P·V waves added 4–6.5% *(field, E36)*.
+**At one workgroup per CU a role split can beat the stagger.** *(field, E35)* On a dense fp8 MLA decode, staggered
+groups ran at 0.70–0.99×; three QK + softmax waves with five P·V waves a step behind were 9% faster, and moving the
+fp8 conversion onto the P·V waves added 4–6.5% *(field, E36)*.
 
-**Count what the shadow already hides before moving VALU into it.** *(field, E32)* Moving 16 more exps into a P·V
-cluster whose 8 MFMAs already covered 16 `ds_read_b128` and 2 DMAs cost 2.3%; moving the whole softmax there wove
-perfectly in the ISA and still lost 0.33%; moving that cluster's own 16 exps to the QK cluster, which had free VALU
-slots, was neutral (−0.27%). At two or more waves per SIMD the clusters are still not interchangeable.
+**Count what the shadow already hides before moving VALU into it.** *(field, E32)* 16 more exps in a P·V cluster
+whose MFMAs already covered 16 `ds_read_b128` and 2 DMAs cost 2.3%.
 
-**Independent MFMAs placed in a VALU window get hoisted out.** *(field, E33)* Splitting a GEMM so 16 independent MFMAs
-faced the softmax window: coexec 19.2% → 15.9%, −3.0%. Pin the region with `sched_barrier(0)` placed after the
-barrier (`s_barrier`) that owns the LDS write and outside compile-time-unrolled loops (`schedule_sync.md`).
+**Independent MFMAs placed in a VALU window get hoisted out** (*(field, E33)* −3.0%). Pin the region with
+`sched_barrier(0)` after the `s_barrier` that owns the LDS write, outside compile-time-unrolled loops
+(`schedule_sync.md`).
 
-**Static shadow accounting is a zero-GPU prefilter.** Price each instruction class against the shadow budget above
-to discard candidates; rank survivors by measurement. *(field, E34)* Coverage distance, waitcnt and `s_nop` counts, MFMA
-run length and pipe/slack models each failed to rank arms on at least one body.
+**Static shadow accounting is a prefilter only:** discard candidates with it, rank survivors by measurement
+(*(field, E34)* every static model misranked arms on some body).
 
 In FlyDSL: `../flydsl/attention.md` § registers_occupancy §8.
 
 ## Verify
 - `.vgpr_count`, `.agpr_count`, spills and private segment read from the ISA for every arm.
-- The occupancy target is a reachable workgroup multiple, and the step was priced with a dead-LDS or
-  `waves_per_eu` probe.
-- Overlap work starts from the ISA and the measured residency: co-resident waves and no bare VALU between MFMAs →
-  remove instructions; otherwise → schedule.
+- The occupancy target is a reachable workgroup multiple, priced with a dead-LDS or `waves_per_eu` probe.
+- Co-resident waves and no bare VALU between MFMAs → remove instructions; otherwise → schedule.
 
 ## Related
-`schedule_sync.md` · `lds.md` · `attribution.md` · `softmax.md` ·
-`gradients.md` · `../gemm/mainloop.md` · `../gemm/grid_pricing.md`
+`schedule_sync.md` · `lds.md` · `attribution.md` · `softmax.md` · `gradients.md` · `../gemm/mainloop.md` ·
+`../gemm/grid_pricing.md`
 
 ## Evidence
 
-A FlyDSL version is given only where the cited run, or another run in the same container and venv, printed it
-(`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
-`FlyDSL ?`. The month is the step's, or, where the number is unverified, of the date it was reported.
+"FlyDSL ?": the run did not print its version.
 
 - E1 [2026-07, gfx950, FlyDSL ?, N=1, ISA dump (`num_vgpr`/`num_agpr`) of the isolated kernel against the rocprofv3 kernel CSV] the rocprofv3 kernel CSV reported VGPR_Count 172 for the dQ kernel; the ISA gave `num_vgpr=256` (arch cap) + `num_agpr=81` = 337, one workgroup per CU, no spill (DeepSeek-V4 sparse-MLA backward dQ, topk 128/192)
 - E2 [2026-08, gfx950, FlyDSL ?, N=2, tuning run bench (ms of the scored cell), two readings per arm in one session] pure-occupancy probe, LDS padded 34048 → 90112 B to force one workgroup per CU (vgpr 134 / spill 0 / 237 instructions, MFMA and exp counts unchanged): 2.0223 / 2.0401 against 1.8423 / 1.8466 ms, −9.9%; deleting the `rocdl.waves_per_eu` request: vgpr 132 / spill 0, the same one-workgroup-per-CU cliff, rejected at the ISA gate; the deployed kernel runs 8-wave CTAs at vgpr 128, two workgroups per CU (gpt-oss D=64 attention forward, B=4 Hq=64 Hkv=8 S=8192 causal)

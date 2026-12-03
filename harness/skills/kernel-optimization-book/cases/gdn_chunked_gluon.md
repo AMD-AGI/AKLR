@@ -15,143 +15,132 @@ measured:
 
 # GatedDeltaNet over chunked sequences of many tokens in Gluon (Qwen3.5, Qwen3-Next)
 
-Twenty-six Gluon kernels, a family of the Triton and Gluon kernel library that
-[triton/kernels/kernel_library](../triton/kernels/kernel_library.md) maps: the GatedDeltaNet (linear attention)
-layer of Qwen3.5 and of Qwen3-Next over sequences of many tokens, its recurrence run in chunks on the matrix cores,
-the gated RMSNorm and the fp8 group quantization fused into the output epilogue. That page says which family to
-start from; [triton/gdn](../triton/gdn.md) §7–12 explains the techniques and names the Qwen3.5 designs by the labels
-used below (§ Mechanism). This page has the family's kernels by size, their code, and what was measured.
+Twenty-six Gluon kernels of the family [triton/kernels/kernel_library](../triton/kernels/kernel_library.md) maps: the
+GatedDeltaNet layer of Qwen3.5 (15 kernels, 21 sizes of 512–16384 tokens in 1–8 sequences) and Qwen3-Next (11
+kernels, 13 sizes of 1024–16384 in 1–16), the recurrence in chunks on the matrix cores, the gated RMSNorm and the fp8
+group quantization fused into the output epilogue. Techniques and the Qwen3.5 design labels: [triton/gdn](../triton/gdn.md)
+§7–12. Source files: the kernel, a module that zeroes fresh state slots and, in 9 Qwen3.5 kernels, a repack module.
 
-The kernels and the path they replace:
-
-Packed sequences of the two layers: Qwen3.5, 15 kernels over 21 sizes (512–16384 tokens in 1–8 sequences);
-Qwen3-Next, 11 kernels over 13 sizes (1024–16384 in 1–16). Source files: the kernel, a module that zeroes fresh state
-slots and, in 9 Qwen3.5 kernels, a module that repacks the projections. The baseline chains `causal_conv1d_fn`,
-`fused_gdn_gating`, `chunk_gated_delta_rule`, the norm and the quantization (`per_token_group_quant_fp8` in
-Qwen3.5) *(field, E1)*.
+| File under `sources/gdn_chunked_gluon/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1/` (3 files, entry `kernel.py`) | Gluon, Qwen3.5 D (16 value heads), delivered for 512 tokens in 1 sequence and 1024 in 2 at maximum sequence length 512 | 1,790 |
+| `kernel_2/` (3 files, entry `kernel.py`) | Gluon, Qwen3.5 SEQ16 b, delivered for 15361 and 16384 tokens in 8 sequences | 895 |
+| `kernel_3/` (2 files, entry `kernel.py`) | Gluon, Qwen3.5 RSUM b, delivered for 16384 tokens in 1 sequence at maximum sequence length 16384 | 998 |
+| `kernel_4/` (2 files, entry `kernel.py`) | Gluon, Qwen3-Next (8 value heads), delivered for 1024 tokens in 1 sequence and 2048 in 2: the Qwen3-Next kernel without a twin | 863 |
 
 ## Applies when
 
-- **The op.** The GatedDeltaNet layer of Qwen3.5 (16 value heads, conv dim 3072, contiguous projections) or of
-  Qwen3-Next (8 value heads, conv dim 2048, projections grouped by key head), both with 4 key heads and a key and
-  value width of 128, over a ragged batch of sequences (`cu_seqlens`), each with its own state slot. Per token: a
-  causal width-4 convolution of the Q, K and V channels with the slot's 3-token history, plus `conv_bias`, then SiLU,
-  rounded to bf16; q and k L2-normalized and rounded to bf16; β and the decay from the B and A projections; the gated
-  delta-rule update of the fp32 128 × 128 state of the (slot, value head), its output rounded to bf16; a gated
-  RMSNorm, rounded to bf16; then, per value head, 128 e4m3 codes and one fp32 scale. A call writes `normalized`,
-  `values` and `scales` and updates `conv_state` and `delta_state` in place ([triton/gdn](../triton/gdn.md) §1).
-- **What it replaces.** SGLang's `Qwen3_5GatedDeltaNet.forward` and `Qwen3GatedDeltaNet.forward` where they take
-  sequences of many tokens: the chain of calls named above. A speedup is against that chain.
-- **Sizes.** A kernel is written for a fixed list of sizes, a size being a token count with a sequence count, under
-  the maximum sequence length of its op (§ Mechanism). Among these 26 kernels another size has no kernel.
-- **Accuracy.** The family is held to `bitwise`: every run on the same inputs gives the same bytes as the first. Each
-  output must also stay within its own error bound against the reference ([triton/numerics](../triton/numerics.md) §1).
-  No kernel uses an atomic, and five calls on fresh copies of the inputs were byte-identical at each kernel's first
-  and last size; the sizes between them were not run *(field, E2)*.
+- **The op.** GatedDeltaNet of Qwen3.5 (16 value heads, conv dim 3072, contiguous projections) or Qwen3-Next (8 value
+  heads, conv dim 2048, projections grouped by key head), 4 key heads, key and value width 128, over a ragged batch
+  (`cu_seqlens`), a state slot per sequence. Per token: a causal width-4 convolution of Q, K, V with the slot's
+  3-token history plus `conv_bias`, SiLU, bf16; q and k L2-normalized, bf16; β and the decay from B and A; the gated
+  delta-rule update of the fp32 128 × 128 state per (slot, value head), output bf16; a gated RMSNorm, bf16; then per
+  value head 128 e4m3 codes and one fp32 scale. A call writes `normalized`, `values`, `scales` and updates
+  `conv_state` and `delta_state` in place ([triton/gdn](../triton/gdn.md) §1).
+- **Baseline.** SGLang's `Qwen3_5GatedDeltaNet.forward` / `Qwen3GatedDeltaNet.forward` on many tokens: the chain
+  `causal_conv1d_fn`, `fused_gdn_gating`, `chunk_gated_delta_rule`, the norm and the quantization
+  (`per_token_group_quant_fp8` in Qwen3.5) *(field, E1)*.
+- **With a bf16 output** (no codes and scales): 25 Qwen3.5 kernels at the same sizes, the same files but the host entry,
+  stored 1.055–2.541 at their 50 sizes, the lowest 1.055 at 8193 tokens in 5 sequences, then 1.087, 1.095, 1.097 at
+  15000 in 3, 8192 in 1, 15360 in 3 *(field, E24)*; nothing else here was measured on them.
+- **Sizes.** A kernel is written for fixed (tokens, sequences) pairs (§ Mechanism); another size has no kernel.
+- **Accuracy** `bitwise`, each output also within its bound ([triton/numerics](../triton/numerics.md) §1). No atomics;
+  five calls on fresh inputs were byte-identical at each kernel's first and last size, the sizes between not run
+  *(field, E2)*.
 
 ## Counter-signals
 
-- **Two Qwen3.5 sizes are below the bar of these runs.** 8193 tokens in 5 sequences read 0.997 and 4097 in 3 read
-  1.029 *(field, E3)*. Each is the smaller of its kernel's two sizes: the kernel's value strip gives the
-  sequential launch 256 programs at the larger size, 160 and 192 at these ([triton/gdn](../triton/gdn.md) §8). The
-  lowest Qwen3-Next size is 13312 tokens in 13 sequences, 1.233 *(field, E4)*.
-- **The Qwen3-Next speedups come from one run.** In that run of the ruler all 44 sizes of the library's 20 Qwen3-Next
-  GatedDeltaNet kernels, these 11 among them, passed the accuracy check *(field, E8)*. A repeat measurement of each
-  of the 20 read its speedup within 4.7% of that run at the kernel's smallest size *(field, E5)*; no accuracy result
-  of that repeat was kept.
-- **Which design a size got is not a selection rule confirmed by measurement** ([triton/gdn](../triton/gdn.md) §8).
-  At 8192 tokens in 1 sequence a reverse-summary kernel for 16384 tokens, run there, took 0.73–0.74× the time of the
-  size's own kernel, the one entry 1 of § Code is from, in 2 runs, the transplanted kernel's accuracy not checked
-  *(field, E9)*. Sizes that share a source differ too: the source of the kernels for up to 1024 tokens read 2.65 at
-  512 tokens in 1 sequence and 1.91 at 1024 in 2, that of the reverse summaries for 16384 tokens 1.73–1.74 in 1
-  sequence and 1.36 in 2 of up to 8192, in two runs of the ruler other than those of § Result *(field, E9)*. Measure
-  candidate designs at the size in question.
-- **Branches that no size takes were not run.** The Qwen3.5 kernel for 2049–4096 tokens in 2 sequences has a path
-  for more than 4096 tokens that static-asserts a 3072-element row stride of `normalized`, which the
-  (tokens, 16, 128) output lacks: compiled at that output's stride, the path fails its `static_assert`. The path
-  that the kernel for 4097–8192 tokens in 3–4 sequences keeps for up to 4096 tokens, and the one that the 1025- and
-  2048-token kernels keep for up to 1024, do not run at their sizes: no run checked or timed them. The Qwen3-Next
-  kernel for 1024 tokens in 1 sequence and 2048 in 2 finds a token's sequence in seven unrolled halvings, right for
-  at most 128 sequences: it fails at 129, where eight halvings pass *(field, E10)*.
-- **The repack launch is avoidable, and its cost is not measured.** Nine Qwen3.5 kernels copy the contiguous
-  projections into the grouped order first, 10 KiB per token each way (estimated); the six MAP and RSUM kernels read
-  the contiguous layout directly ([triton/gdn](../triton/gdn.md) §7).
-- **What the capture test covers, and what the ruler leaves out.** All 26 kernels were captured into a CUDA graph
-  and replayed with new inputs, matching the reference; that does not independently test the flag zeroing, the ragged
-  handling or the stream-only synchronization *(field, E11)*, and the zeroing itself was tested on one kernel
-  (§ Mechanism). A call whose launches depend on its lengths must stay out of a caller's capture
-  ([triton/authoring](../triton/authoring.md) §8): the SGLang integration of these kernels declines the call while a
-  stream is capturing, which was checked with mocked SGLang layers, not in a running server *(field, E11)*. Run
-  eager, a launch pays about 1.0 µs of host time per tensor argument (measured on toy kernels), which a graph-replay
-  timer, the ruler's included, omits *(field, E12)*.
-- **The conv history is written after its last reader.** An early write passes a check of the final states and
-  shows only in the outputs (§ Mechanism). Where readers and the writer sit in different waves, a barrier goes
-  between them. A sequence of one or two tokens keeps old entries, and the zeroing launch clears only the delta
-  state: a fresh sequence's reads of the old history are masked with its flag ([triton/gdn](../triton/gdn.md) §7).
-- **Scratch is `torch.empty` per call**, so it holds undefined bytes: 173–294 MB of fp32 at 8–16K tokens in the
-  summary designs *(field, E10)*. Write every element a later launch reads in the same call, padding rows and
-  ragged tails included: a NaN left in old memory survives a zero β or a decay of 1. The 26 kernels passed the
-  ruler's accuracy check with poisoned scratch *(field, E11)*.
-- **The fp32 state algebra passed its accuracy checks, with no general guarantee.** Of a random and a cancellation
-  input for each of two Qwen3.5 kernels, only the random input of the kernel for 512 tokens in 2 sequences kept the
-  delta state within a preset limit; that of the kernel for 8193 tokens in 5 exceeded it in max-abs, at 37.3 times
-  the error of a GPU fp32 recurrence, and on the cancellation inputs the L2 error reached 721 (8193 in 5) and 1192
-  (512 in 2) times that recurrence's *(field, E13)*. Finite inputs only.
-- **The K relabel of entry 3 was not timed against the direct conversion in a GatedDeltaNet kernel.** What was
-  timed is a toy chain of 256 products on `k_width = 4` operands, whose code in one wave is the relabel's: with 4
-  waves and 16 programs per CU it took 1.313× the time of the direct `k_width = 1` conversion, one run *(field, E14)*,
-  at 4 programs per CU 0.54–0.89× of it in all five tile and wave shapes tried, one run *(field, E15)*.
-- **The swap of entry 6 pads for a register that a VALU instruction wrote.** In test kernels, on an accumulator read
-  straight from a bf16 or scaled-fp8 MFMA, a `v_permlane16_swap` behind `s_nop 1` was wrong in 100 of 100 trials, and
-  right behind `s_nop 7`, `s_nop 11` or `s_nop 15` + `s_nop 3`, by MFMA opcode *(field, E16)*.
+- **Qwen3.5 8193 tokens in 5 sequences (0.997) and 4097 in 3 (1.029) are below the bar** *(field, E3)*: each is the
+  smaller of its kernel's two sizes, where the value strip gives the sequential launch 160 and 192 programs against
+  256 at the larger ([triton/gdn](../triton/gdn.md) §8). Lowest Qwen3-Next: 13312 in 13, 1.233 *(field, E4)*.
+- **Pick the design by measuring at the size; the delivered pick is not a confirmed rule** ([triton/gdn](../triton/gdn.md)
+  §8). At 8192 tokens in 1 sequence a reverse-summary kernel for 16384 tokens took 0.73–0.74× the time of the size's
+  own kernel (entry 1's), 2 runs, its accuracy not checked *(field, E9)*. One source differs by size too: the ≤ 1024
+  token source read 2.65 at 512/1 and 1.91 at 1024/2, the 16384-token reverse summaries 1.73–1.74 in 1 sequence and
+  1.36 in 2 of up to 8192, in two other runs *(field, E9)*.
+- **The Qwen3-Next speedups come from one run.** All 44 sizes of the library's 20 Qwen3-Next kernels, these 11 among
+  them, passed accuracy there *(field, E8)*; a repeat read each within 4.7% at its smallest size *(field, E5)*, no
+  accuracy result kept.
+- **Branches no size takes were not run.** The Qwen3.5 kernel for 2049–4096 tokens in 2 sequences has a > 4096-token
+  path whose `static_assert` on a 3072-element row stride of `normalized` fails at the (tokens, 16, 128) output's
+  stride. The 4097–8192 kernel's ≤ 4096 path and the 1025- and 2048-token kernels' ≤ 1024 paths are unchecked. The
+  Qwen3-Next 1024/1, 2048/2 kernel finds a token's sequence in seven unrolled halvings, right for at most 128
+  sequences: it fails at 129, where eight pass *(field, E10)*.
+- **The repack launch is avoidable (cost not measured)**: nine Qwen3.5 kernels copy the projections into grouped order,
+  10 KiB per token each way (estimated); MAP and RSUM read them directly ([triton/gdn](../triton/gdn.md) §7).
+- **Capture and host time.** All 26 replayed from a CUDA graph with new inputs matched the reference (not a test of
+  the zeroing or ragged handling alone); the SGLang integration declines the call while a stream captures (mocked
+  layers) *(field, E11)*, as a length-dependent launch plan must ([triton/authoring](../triton/authoring.md) §8). Run
+  eager, a launch pays about 1.0 µs of host time per tensor argument, which a graph-replay timer omits *(field, E12)*.
+- **Write the conv history after its last reader**, with a barrier where they sit in different waves: committing it
+  early in a Qwen3.5 kernel (2049/2) and a Qwen3-Next kernel (3072/3, 3072/2) changed 12,693–29,318 fp8 values and
+  failed accuracy on all three inputs while the final conv and delta states were unchanged *(field, E18)*. A sequence
+  of one or two tokens keeps old entries (zeros when fresh) *(field, E17)*; the zeroing launch clears only the delta
+  state, so a fresh sequence's history reads are masked with its flag ([triton/gdn](../triton/gdn.md) §7).
+- **Scratch is `torch.empty` per call**: 173–294 MB of fp32 at 8–16K tokens in the summary designs *(field, E10)*.
+  Write every element a later launch reads, padding rows and ragged tails included: a NaN in old memory survives a
+  zero β or a decay of 1. All 26 passed with poisoned scratch *(field, E11)*.
+- **The fp32 state algebra has no general guarantee.** Of a random and a cancellation input on two Qwen3.5 kernels, only
+  the random input at 512 in 2 kept the delta state within a preset limit; 8193 in 5 exceeded it in max-abs at 37.3×
+  a GPU fp32 recurrence's error, and the cancellation inputs reached 721 (8193 in 5) and 1192 (512 in 2) times its L2
+  error *(field, E13)*. Finite inputs only.
+- **Entry 3's K relabel was not timed in a GatedDeltaNet kernel.** On a toy chain of 256 products on `k_width = 4`
+  operands it took 1.313× the direct `k_width = 1` conversion at 4 waves and 16 programs per CU *(field, E14)*,
+  0.54–0.89× at 4 programs per CU in all five shapes tried *(field, E15)*, one run each.
+- **Entry 6's swap needs padding after an MFMA write.** On an accumulator read straight from a bf16 or scaled-fp8 MFMA,
+  `v_permlane16_swap` behind `s_nop 1` was wrong in 100 of 100 trials, right behind `s_nop 7`, `s_nop 11` or
+  `s_nop 15` + `s_nop 3` by opcode *(field, E16)*.
 
 ## Mechanism
 
-Every call zeroes the state slots of sequences without an initial state (tested on the Qwen3.5 kernel for 15361–16384 tokens in 8 sequences), and 9 Qwen3.5 kernels repack the projections into grouped order. In launch order at all 34 sizes: prepare, chunk factors, summaries for long sequences, one sequential launch, a parallel output epilogue; 5–8 launches *(field, E17)*. At the 21 Qwen3.5 sizes the conv history left after the call was the last three entries of the old history (zeros when fresh) followed by the sequence's inputs, so a sequence shorter than three tokens keeps old or zero entries *(field, E17)*. Committing the history early in a Qwen3.5 kernel (2049 tokens in 2 sequences) and a Qwen3-Next kernel (3072 in 3, 3072 in 2) changed 12,693–29,318 fp8 values and failed accuracy on all three inputs in each of two executions, while the unchanged kernels passed and the final conv and delta states were unchanged: only the outputs expose the early read *(field, E18)*.
-
-Kernels with their sizes as tokens/sequences, then the op's maximum sequence length after the semicolon (∅: the op's default, 2048 for Qwen3.5 and 1024 for Qwen3-Next).
+Every call zeroes the state slots of sequences without an initial state (§ Code 4), then, in order at all 34 sizes:
+(repack,) prepare, chunk factors, summaries for long sequences, one sequential launch, a parallel output epilogue:
+5–8 launches *(field, E17)*. Sizes as tokens/sequences; after the semicolon the maximum sequence length (∅: 2048 /
+1024). Kernels of one label and letter run byte-identical code.
 
 | Sequences | Qwen3.5 | Qwen3-Next | Sequential pass |
 |---|---|---|---|
-| up to about 2K tokens per sequence | five kernels: (512/2; 256), (512/1, 1024/2; 512), (1024/1; 1024), (1025/1; 1025), (2048/1; ∅) | one kernel (1024/1, 2048/2; ∅) | 64-token chunks, chunk-start checkpoints, output in parallel per (head, chunk) |
-| several sequences | four kernels: (2049/2, 4096/2), (4097/3, 8192/4), (8193/5, 15360/8), (15361/8, 16384/8), all ∅ | two twin pairs: (3072/3, 4096/4, 8192/8, 12288/12, 16384/16; ∅), (13312/13, 15360/15; ∅) | per (sequence, head, value-row strip); the Qwen3.5 pass has 160–256 programs (at 8 sequences: 16 heads × 2 strips of 64 value rows × 8 sequences = 256; at 5 sequences: 160) |
-| long sequences, 4096–16384 tokens in 1–4 | maps from an identity seed: (8192/1; 8192), (10000/1; 10000); reverse summaries: (5000/1, 15000/3; 5000), (16384/2; 8192), (16384/2; 10000), (16384/1; 16384) | three twin pairs: (4096/1; 4096), (5120/1, 10240/2; 5120), (16384/4; 5120) | a parallel summary launch per run of chunks (320–864 CTAs), one sequential launch (64–384), a parallel replay of the chunks (320–1024) |
-
-The Qwen3.5 kernels under the labels of [triton/gdn](../triton/gdn.md) §8, which the code comments below use: D the
-three kernels for 512–1024 tokens and CKPT the two for 1025 and 2048 (first row); SEQ32L, SEQ32G and SEQ16 the
-kernels for 2, 3–4 and 5–8 sequences (second row; SEQ16 has two sources, a for 8193–15360 tokens and b for
-15361–16384); MAP the maps from an identity seed and RSUM the reverse summaries (third row; RSUM a for sequences of up
-to 5000 tokens, RSUM b the three kernels for 16384 tokens). Kernels of one label and letter run byte-identical code.
+| up to about 2K tokens per sequence | D: (512/2; 256), (512/1, 1024/2; 512), (1024/1; 1024); CKPT: (1025/1; 1025), (2048/1; ∅) | (1024/1, 2048/2; ∅) | 64-token chunks, chunk-start checkpoints, output in parallel per (head, chunk) |
+| several sequences | SEQ32L (2049/2, 4096/2), SEQ32G (4097/3, 8192/4), SEQ16 a (8193/5, 15360/8), SEQ16 b (15361/8, 16384/8), all ∅ | twin pairs (3072/3, 4096/4, 8192/8, 12288/12, 16384/16; ∅), (13312/13, 15360/15; ∅) | per (sequence, head, value-row strip): 160–256 programs at Qwen3.5 (16 heads × 2 strips of 64 rows × 8 sequences = 256; 160 at 5) |
+| long, 4096–16384 tokens in 1–4 | MAP (identity seed): (8192/1; 8192), (10000/1; 10000); RSUM a (5000/1, 15000/3; 5000); RSUM b (16384/2; 8192), (16384/2; 10000), (16384/1; 16384) | twin pairs (4096/1; 4096), (5120/1, 10240/2; 5120), (16384/4; 5120) | a parallel summary launch per run of chunks (320–864 CTAs), one sequential launch (64–384), a parallel replay (320–1024) |
 
 - **Techniques.** bf16 MFMA for the Gram products of the bf16-rounded Q and K, fp32 MFMA for the state algebra
-  ([triton/gdn](../triton/gdn.md) §9, [triton/numerics](../triton/numerics.md) §5). The Qwen3.5 kernel for 15361–16384 tokens in 8 sequences permutes K inside every 16-block of both operands
-  so that an fp32 accumulator becomes the next MFMA's A operand by a trivial `convert_layout` ([triton/gdn](../triton/gdn.md)
-  §11, [triton/gluon/layouts](../triton/gluon/layouts.md) §7). Every Qwen3-Next kernel but the one for 1024–2048 tokens has a twin, the same source with the token count
-  and the sequence count (in the 13312–15360-token pair also a row total) as constexprs in one and runtime ints in the other: the runtime twin can reuse one binary only across sizes
-  whose complete JIT specialization key is the same. Measured, the twins came within 2.4% of each other,
-  either way *(field, E4)*.
-- **Resources** *(field, E19)*: Qwen3.5 123 compiled kernels, `num_warps` 1, 2, 4 or 8, `waves_per_eu` 2, 4 or 5 in 15, VGPR
-  3–256, no AGPRs, LDS 0–32 KiB, spills in 2 (64 VGPRs in a kernel that builds paired chunk tables, 1 SGPR); Qwen3-Next 117
-  compiled kernels, 1–4 warps, VGPR 2–316, AGPRs in 5 (20–60), LDS 0–32 KiB, no spills. fp32 16 × 16 × 4 MFMA in 57 compiled kernels
-  of each family, bf16 16 × 16 × 32 in 24 of each; fp32 32 × 32 × 2 in 4 (Qwen3.5) and 2 (Qwen3-Next), bf16
-  32 × 32 × 16 in 2 (Qwen3.5). All 26 kernels hold both bf16 16 × 16 × 32 and fp32 16 × 16 × 4 MFMAs.
+  ([triton/gdn](../triton/gdn.md) §9, [triton/numerics](../triton/numerics.md) §5). SEQ16 b permutes K inside every
+  16-block so the fp32 accumulator is the next MFMA's A operand by a trivial `convert_layout` (§ Code 3;
+  [triton/gluon/layouts](../triton/gluon/layouts.md) §7). Every Qwen3-Next kernel but 1024–2048 has a twin: token
+  and sequence counts (in the 13312–15360 pair also a row total) as constexprs in one, runtime ints in the other,
+  which reuses a binary only across sizes with the same JIT key; the twins came within 2.4% either way *(field, E4)*.
+- **Resources** *(field, E19)*: Qwen3.5 VGPR 3–256, LDS 0–32 KiB, spills in 2 (64 VGPRs in a kernel that builds paired
+  chunk tables); Qwen3-Next VGPR 2–316, AGPRs in 5, no spills. All 26 hold bf16 16 × 16 × 32 and fp32 16 × 16 × 4 MFMAs.
+
+**Porting** (read from the four files; no port was made or timed). `kernel_1/` runs 6 launches (`initialize_fresh` →
+`pack` → `_convolve_prepare` → `_build_delta_chunks` → `_propagate_delta_chunks` → `_parallel_output_quantize`), the
+others 7. None asserts the shape on the host; `max_seq_len` is received and not passed on.
+
+- **Between the two layers' shapes.** The three Qwen3.5 files take tokens, sequences and value heads from the call
+  (`delta_state.shape[1]`), and `pack` accepts 8 or 16 heads; written in are the 128 of the key and value dims and the
+  4 key heads (`(8 + heads) * 128` channels). `kernel_4/` holds Qwen3-Next's 8 heads, 2048 and 3072 as literals: for a
+  third shape start from a Qwen3.5 file. No run of a Qwen3.5 file at 8 heads.
+- **Another token or sequence count** lifts no assert, but each host picks by `m` and sequence count (`kernel_1/`:
+  arms for `m == 1024`, `m == 2048`, 64-token chunks; `kernel_2/`: 16-token chunks, heads in pairs and fours;
+  `kernel_3/`: chunks of 512, 1024 from 12288 tokens; `kernel_4/`: chunks of 64, 32 at 5–7 or from 16 sequences,
+  value rows, segments); an arm the delivered sizes do not take was not timed.
 
 ## Code
 
+Entry 1 is from a kernel not carried; the others point into the files above.
+
 ### 1. The chunked form of the recurrence, as a kernel's docstring states it (Qwen3.5, 8192 tokens in 1 sequence)
 
-The kernels run the recurrence over each sequence in the chunked WY form. The chunk-factor function of the Qwen3.5
-kernel for 8192 tokens in 1 sequence (MAP) states it for the 16-token blocks it solves: a unit-lower-triangular
-system gives W and U, after which a block's outputs Y and its outgoing state follow from the incoming state S by
-matrix products. G is the relative decay and c the cumulative decay; R = Uᵀ − S Wᵀ is the residual; `response` is the
-transpose of the block's causal decayed attention, tril(Q Kᵀ ⊙ G)ᵀ (the untransposed matrix has i ≥ j); `Ktail` is K
-scaled by each token's decay to the block's end, G(last, j). The docstring's last line is the rule for G: each
-relative decay is a product over its own interval, here a multiply `gl.associative_scan` down the columns of
-`gl.where(i[:, None] > j[None, :], sg[:, None], 1.0)`, `i` and `j` being the block's row and column token indices and
-`sg` its per-token decays.
+The MAP kernel's chunk-factor function states the WY form for its 16-token blocks. G is the relative decay, c the
+cumulative decay, R = Uᵀ − S Wᵀ the residual, `response` the transpose of tril(Q Kᵀ ⊙ G), `Ktail` K scaled by each
+token's decay to the block's end. Each relative decay is a product over its own interval (a multiply
+`gl.associative_scan`). Not this: G as a ratio of prefix products: on 64-token chunks with log-decays uniform in
+[−6, 0] it underflowed to NaN or 0 at 60% of the normal-valued entries, where a masked add-scan of log-decays and one
+exponential (the Qwen3-Next 1024/1 kernel's form) stayed within 3.8e-6 *(field, E10)*; this kernel's multiply scan
+was not in that test ([triton/gdn](../triton/gdn.md) §1, §10).
 
 ```python
-# docstring of a Qwen3.5 prefill kernel's chunk-factor function: G relative decay, c cumulative decay
     With cumulative decay c and relative decay G, solve
       (I + tril(beta * G * (K @ K.T), -1)) [W, U]
           = [beta * c * K, beta * V].
@@ -161,211 +150,90 @@ relative decay is a product over its own interval, here a multiply `gl.associati
     Products of decays are formed directly, without dividing tiny prefixes.
 ```
 
-Not this: the relative decay as a ratio of two prefix products, `prefix_i / prefix_j` (the rule and both scan forms:
-[triton/gdn](../triton/gdn.md) §10). In a test on chunks of 64 tokens with log-decays uniform in [−6, 0], the ratio
-underflowed to NaN or 0 at 60% of the normal-valued entries, where an add-scan of the masked log-decays followed by
-one exponential, the form of the Qwen3-Next kernel for 1024 tokens in 1 sequence and 2048 in 2, stayed within 3.8e-6
-*(field, E10)*; this kernel's multiply scan was not in that test.
-
-Explained in [triton/gdn](../triton/gdn.md) §1, §10.
-
 ### 2. A 16 × 16 unit-lower-triangular inverse by repeated squaring on the fp32 MFMA (Qwen3.5 reverse summaries, 16384 tokens)
 
-The chunk factors need (I + A)⁻¹ with A = tril(β · G ⊙ K Kᵀ, −1), the matrix of entry 1. On a 16 × 16 block the
-RSUM b kernels multiply out (I + N)(I + N²)(I + N⁴)(I + N⁸), which is (I − N)⁻¹ for a strictly lower N, since
-N¹⁶ = 0, and pass N = −A: the caller negates the Gram term. `lower` is that N, `_fp32_mfma(a, b, acc)` is
-`acc + a @ b` on the fp32 16 × 16 × 4 MFMA, `MMA` its accumulator layout in one wave, `rr` and `cc` the block's row
-and column indices in that layout. The kernels' 32-token tiles take two such inverses and join them with two more
-fp32 MFMAs.
+`kernel_3/kernel.py` lines 227–231: (I + N)(I + N²)(I + N⁴)(I + N⁸) = (I − N)⁻¹ for strictly lower N (N¹⁶ = 0), with
+N = −A, A = tril(β · G ⊙ K Kᵀ, −1); `_fp32_mfma(a, b, acc)` is `acc + a @ b` on the fp32 16 × 16 × 4 MFMA. 32-token
+tiles join two such inverses with two more MFMAs ([triton/gdn](../triton/gdn.md) §9).
 
 ```python
-# RSUM b: `lower` is N, the negated strictly lower Gram term of a 16 × 16 block; _fp32_mfma(a, b, acc) is acc + a @ b
-power = gl.convert_layout(lower, MMA)
-inverse = power + (rr[:, None] == cc[None, :]).to(gl.float32)  # I + N
-for stage in gl.static_range(3):
-    power = _fp32_mfma(power, power, gl.zeros((16, 16), gl.float32, MMA), MMA)  # N², N⁴, N⁸
-    inverse = _fp32_mfma(power, inverse, inverse, MMA)  # (I + power) @ inverse
+    power = gl.convert_layout(lower, MMA)
+        inverse = _fp32_mfma(power, inverse, inverse, MMA)
 ```
-
-Explained in [triton/gdn](../triton/gdn.md) §9.
 
 ### 3. K relabelled inside every 16-block: the accumulator as the next MFMA's A operand (Qwen3.5, 15361–16384 tokens in 8 sequences)
 
-Each chunk step of the per-sequence pass feeds the fp32 MFMA accumulator that holds the state into the next MFMA as
-its A operand. This kernel (SEQ16 b) permutes K inside every 16-block, k = 4y + z → 4z + y, on both operands: the
-columns of A with the function below, the rows of B with the same reshape on `(rows // 16, 4, 4, columns)` permuted
-by `(0, 2, 1, 3)`. The product is unchanged, and the conversion of the relabelled accumulator to the `k_width = 1`
-A operand passes `assert_trivial=True`, which fails the compile when a conversion moves data across lanes or waves
-(S1); the kernel holds the state K-permuted for the whole sequence (permuting it again lands it in the A layout) and
-un-permutes it for the final store. In a probe of its 64 × 128 state tile the direct conversion took 8
-`ds_write_b128`, 8 `ds_read_b128` and 16 KB of LDS; relabelled, no LDS access or lane shuffle, only 32
-`v_mfma_f32_16x16x4_f32` *(field, E10)*. The per-sequence pass runs one program per (head, strip of 64 value rows,
-sequence) (§ Mechanism).
+`kernel_2/kernel.py` line 250: k = 4y + z → 4z + y inside every 16-block, on the columns of A and on the rows of B
+(`(rows // 16, 4, 4, columns)` permuted by `(0, 2, 1, 3)`); the product is unchanged and the conversion to the
+`k_width = 1` A operand passes `assert_trivial=True` (S1). The state stays K-permuted for the whole sequence and is
+un-permuted for the final store. On the 64 × 128 state tile the direct conversion took 8 `ds_write_b128`, 8
+`ds_read_b128` and 16 KB of LDS; relabelled, no LDS or lane shuffle, 32 `v_mfma_f32_16x16x4_f32` *(field, E10)*
+([triton/gdn](../triton/gdn.md) §11).
 
 ```python
-# SEQ16, the columns of A, x of shape (rows, columns): swap the two base-4 digits of k inside every 16-block
-    return gl.reshape(
         gl.permute(gl.reshape(x, (rows, columns // 16, 4, 4)), (0, 1, 3, 2)),
-        (rows, columns),
-    )
 ```
-
-Explained in [triton/gdn](../triton/gdn.md) §11.
 
 ### 4. A launch that zeroes the state slots of fresh sequences from a flag read on the device (all 26 kernels)
 
-State that must start fresh is cleared by a small launch that reads its flag on the device. The first launch of
-every call here zeroes the delta-state slot of each sequence that brought no initial state, one program per
-(sequence, block of the slot): `STATE` is the state pool, `INDICES` the sequences' slots, `INITIAL` their flags,
-`WIDTH` the element count of one slot, `BLOCK` the 1024 elements a program stores, and the host sizes the grid from
-shapes alone. The module is byte-identical in all 26 kernels; the excerpt is the copy in the Qwen3-Next kernel for
-3072–16384 tokens in 3–16 sequences. It clears the delta state only: reads of a fresh sequence's old conv history
-are masked with the same flag.
+`initial_state.py` `_initialize_fresh` (line 10) and its host `initialize_fresh` (line 22), byte-identical in all 26:
+one program per (sequence, 1024-element block of the slot), the grid sized from shapes alone; it clears the delta
+state only. Not this: `.item()` or `.tolist()` on the flag, which fails a CUDA-graph capture
+([triton/authoring](../triton/authoring.md) §6, §8).
 
 ```python
-@gluon.jit
-def _initialize_fresh(
-    STATE, INDICES, INITIAL, WIDTH: gl.constexpr, BLOCK: gl.constexpr
-):
     seq = gl.program_id(0)
     if not gl.load(INITIAL + seq):  # the flag is read on the device, not by the host
         slot = gl.load(INDICES + seq)
-        offset = gl.program_id(1) * BLOCK + gl.arange(
-            0, BLOCK, gl.BlockedLayout([1], [64], [4], [0])
-        )
-        gl.store(STATE + slot * WIDTH + offset, 0.0, offset < WIDTH)
-
-
-def initialize_fresh(state, indices, initial):
-    width = state.shape[1] * state.shape[2] * state.shape[3]
-    _initialize_fresh[(indices.numel(), triton.cdiv(width, 1024))](
-        state, indices, initial, width, 1024
-    )
 ```
-
-Not this: `.item()` or `.tolist()` on the flag to pick the slots on the host, which fails a CUDA-graph capture
-([triton/authoring](../triton/authoring.md) §8).
-
-Explained in [triton/authoring](../triton/authoring.md) §6.
 
 ### 5. The fused fp8 group quantization at the end of the gated RMSNorm (Qwen3.5 reverse summaries, 16384 tokens)
 
-The output goes to the next block-fp8 linear as e4m3 values with an fp32 scale per 128 values. The last launch of the
-RSUM b kernels ends its gated RMSNorm, after `normalized = (...).to(gl.bfloat16)`, with the recipe: store the bf16
-output, widen it back to fp32, floor each group's amax at 1e-10, form the scale as a product with `inv_quant_max`,
-multiply by one reciprocal per group, clamp, and let the store into the e4m3 pointer convert. That store makes Triton
-set MODE.FP16_OVFL at kernel entry, and with the bit set a finite bf16 overflow saturates to ±0x7F7F instead of ±Inf
-(measured on probe kernels) *(field, E20)*: a kernel with a Triton fp8 cast can return a finite maximum where the
-reference overflows, which the non-finite rule rejects ([triton/numerics](../triton/numerics.md) §1, §2). `row` is a
-(token, value head) pair and `col` the 128 values of its group, slices of `BlockedLayout([1, 8], [8, 8], [1, 1], [1, 0])`
-at `num_warps=1`, so a group stays inside one wave and its amax needs no LDS; `valid` masks the rows past the last
-(token, head) pair; the host passes `quant_max` = 448, `min_quant` = −448 and `inv_quant_max` = `1.0 / 448`. In the
-kernel for 2 sequences of up to 10000 tokens this finish matched a reference quantization of its own bf16 output bit
-for bit on 100000 random groups *(field, E21)*.
+`kernel_3/kernel.py` `_finish` (line 694; the recipe at line 753): store the bf16 output, widen to fp32, floor each
+group's amax at 1e-10, scale = amax · `inv_quant_max` (1 / 448), multiply by one reciprocal per group, clamp, store into
+the e4m3 pointer. A group is one (token, value head) in one wave (`num_warps=1`), so its amax needs no LDS. That fp8
+store makes Triton set MODE.FP16_OVFL, under which a finite bf16 overflow saturates to ±0x7F7F instead of ±Inf
+(probe kernels) *(field, E20)*: a finite maximum where the reference overflows ([triton/numerics](../triton/numerics.md)
+§1, §2). It matched a reference quantization of its bf16 output bit for bit on 100000 random groups *(field, E21)*.
+Not this: no floor: an all-zero group got scale 0 and code 0xFE, the clamp turning the NaN into −448 *(field, E20)*.
 
 ```python
-gl.store(Normalized + row[:, None] * 128 + col[None, :], normalized, valid[:, None])
 x = normalized.to(gl.float32)
 quant_scale = gl.maximum(gl.max(gl.abs(x), 1), 1e-10) * inv_quant_max
 encoded = gl.clamp(x * gl.div_rn(1.0, quant_scale)[:, None], min_quant, quant_max)
-gl.store(Quantized + row[:, None] * 128 + col[None, :], encoded, valid[:, None])
-gl.store(Scales + row, quant_scale, valid)
 ```
-
-Not this: the scale formed from an amax with no floor. In a probe kernel an all-zero group got scale 0 and code 0xFE
-without the floor, the clamp turning the NaN into −448, and a finite, nonzero scale and zero codes with it
-*(field, E20)*.
-
-Explained in [triton/numerics](../triton/numerics.md) §2.
 
 ### 6. A register bit exchanged with lane bit 4 before a store, with no LDS exchange (Qwen3.5, D kernels at 512 tokens)
 
-The D kernels store each chunk's incoming state in their sequential launch, for the parallel launch that rebuilds the
-outputs; at 512 tokens a program owns a stripe of 16 value rows × 128 keys in an fp32 MFMA accumulator (`state`;
-`BLOCK_V` is the stripe's value rows) and stores it as bf16 high and low parts. The four `v_permlane16_swap_b32`
-exchange registers 0–3 with 4–7 of each 8-register block across lane bit 4, so that K bits 0–2 land in consecutive
-registers for 8-value bf16 stores; the `reshape` and `permute` then relabel the axes, and `assert_trivial=True`
-asserts that the conversion to `L` moves no data. A swap changes both of its registers, so the 8 outputs are tied to
-the 8 inputs (the digits `0` to `7` of the constraints), and with `pack=8` an asm instance takes 8 consecutive
-registers of a thread, not 8 consecutive tensor elements *(field, E22)*; in a test kernel this swap matched the
-ISA's pseudocode bit for bit *(field, E23)*. The `s_nop 1` at both ends is the kernel's own padding (its docstring:
-"Entry and exit delays cover GFX950 hazards."): compiled, the swap reads `v_mov_b32` copies written right before it,
-which LLVM leaves unpadded.
+`kernel_1/kernel.py` line 711: the sequential launch stores each chunk's incoming state (16 value rows × 128 keys at
+512 tokens) as bf16 high and low parts; four `v_permlane16_swap_b32` exchange registers 0–3 with 4–7 of each 8-register
+block across lane bit 4 so K bits 0–2 land in consecutive registers for 8-value stores, then `reshape`, `permute` and
+a trivial convert to `L`. A swap changes both registers, so the 8 outputs are tied to the 8 inputs (constraint digits
+`0`–`7`), and with `pack=8` an asm instance takes 8 consecutive registers of a thread *(field, E22)*; it matched the
+ISA's pseudocode bit for bit *(field, E23)*. The `s_nop 1` at both ends is the kernel's own padding ("Entry and exit
+delays cover GFX950 hazards."). Not this: the same asm where a thread holds 4 fp32: it swapped the 4 real registers
+with 4 unwritten VGPRs, no message; `gl.static_assert` pins the shape ([triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.7).
 
 ```python
-gl.static_assert(BLOCK_V == 16)
-shuffled = gl.inline_asm_elementwise(
-    "\n        s_nop 1\n        v_permlane16_swap_b32 $0, $4\n        v_permlane16_swap_b32 $1, $5\n        v_permlane16_swap_b32 $2, $6\n        v_permlane16_swap_b32 $3, $7\n        s_nop 1\n        ",
-    "=v,=v,=v,=v,=v,=v,=v,=v,0,1,2,3,4,5,6,7", [state], dtype=gl.float32, is_pure=True, pack=8)
-matrix = shuffled.reshape((16, 2, 2, 2, 2, 2, 2, 2))
-matrix = matrix.permute((0, 5, 2, 3, 4, 1, 6, 7)).reshape((16, 128))
-L: gl.constexpr = gl.DistributedLinearLayout([[0, 1], [0, 2], [0, 4]], [[1, 0], [2, 0], [4, 0], [8, 0], [0, 64], [0, 8]],
-                                             [[0, 16], [0, 32]], [], [16, 128])
-matrix = gl.convert_layout(matrix, L, assert_trivial=True)
+    gl.static_assert(BLOCK_V == 16)
 ```
-
-Not this: the same asm where a thread holds 4 fp32. Compiled, it swapped the 4 real registers with 4 unwritten
-VGPRs, without a message; `gl.static_assert` pins the shape the asm assumes.
-
-Explained in [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.7.
 
 ## Result
 
-- **Speedups** over the baseline above: Qwen3.5 0.997 (8193 tokens in 5 sequences) to 2.638 (512 in 1); 0.997 and 1.029
-  (4097 in 3) are below the bar of these runs ([triton/tuning](../triton/tuning.md) §1) *(field, E3)*. Qwen3-Next, in a later
-  run of the ruler: the best kernel per size 1.233 (13312 tokens in 13 sequences) to 1.741
-  (5120 in 1) *(field, E4)*.
+Against what SGLang runs for the layer, one run of the ruler per size ([triton/tuning](../triton/tuning.md) §1;
+chunk sizes and programs per size: [triton/gdn](../triton/gdn.md) §8). Qwen3.5, five runs in all *(field, E3, E7)*:
 
-Per size against what SGLang runs for the layer, sizes as tokens/sequences. Qwen3.5, one run of the ruler per size,
-five runs in all *(field, E7)*; the kernel is named by its label of § Mechanism:
-
-| Size | Kernel | Speedup |
-|---|---|---|
-| 512/1 | D | 2.638 |
-| 512/2 | D | 2.629 |
-| 1024/1 | D | 2.423 |
-| 1024/2 | D | 1.889 |
-| 1025/1 | CKPT | 2.256 |
-| 2048/1 | CKPT | 2.092 |
-| 2049/2 | SEQ32L | 1.374 |
-| 4096/2 | SEQ32L | 1.452 |
-| 4097/3 | SEQ32G | 1.029 |
-| 8192/4 | SEQ32G | 1.424 |
-| 8193/5 | SEQ16 a | 0.997 |
-| 15360/8 | SEQ16 a | 1.473 |
-| 15361/8 | SEQ16 b | 1.454 |
-| 16384/8 | SEQ16 b | 1.475 |
-| 5000/1 | RSUM a | 1.199 |
-| 15000/3 | RSUM a | 1.198 |
-| 8192/1 | MAP | 1.193 |
-| 10000/1 | MAP | 1.188 |
-| 16384/1 | RSUM b | 1.741 |
-| 16384/2 (maximum sequence length 8192) | RSUM b | 1.339 |
-| 16384/2 (maximum sequence length 10000) | RSUM b | 1.444 |
-
-A later run of the ruler read 2.452 at 1024/1 and 2.681 and 1.927 at 512/1 and 1024/2 *(field, E7)*.
-
-Qwen3-Next, one run of the ruler; where the kernel has a twin, the kernel with constexpr counts / its twin with
-runtime counts *(field, E7)*:
-
-| Size | Speedup |
+| Label | Sizes and speedups |
 |---|---|
-| 1024/1 | 1.573 |
-| 2048/2 | 1.434 |
-| 3072/3 | 1.592 / 1.554 |
-| 4096/4 | 1.504 / 1.501 |
-| 8192/8 | 1.490 / 1.484 |
-| 12288/12 | 1.288 / 1.282 |
-| 16384/16 | 1.463 / 1.460 |
-| 13312/13 | 1.232 / 1.233 |
-| 15360/15 | 1.328 / 1.329 |
-| 4096/1 | 1.718 / 1.719 |
-| 5120/1 | 1.727 / 1.741 |
-| 10240/2 | 1.308 / 1.311 |
-| 16384/4 | 1.294 / 1.283 |
+| D | 512/1 2.638, 512/2 2.629, 1024/1 2.423, 1024/2 1.889 |
+| CKPT | 1025/1 2.256, 2048/1 2.092 |
+| SEQ32L, SEQ32G | 2049/2 1.374, 4096/2 1.452; 4097/3 1.029, 8192/4 1.424 |
+| SEQ16 a, b | 8193/5 0.997, 15360/8 1.473; 15361/8 1.454, 16384/8 1.475 |
+| RSUM a, MAP | 5000/1 1.199, 15000/3 1.198; 8192/1 1.193, 10000/1 1.188 |
+| RSUM b | 16384/1 1.741, 16384/2 1.339 (max length 8192), 1.444 (10000) |
 
-The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1. Each size's
-chunk size and the programs of its sequential launch: [triton/gdn](../triton/gdn.md) §8.
+Qwen3-Next, one later run, the best kernel per size 1.233 (13312/13) to 1.741 (5120/1), per size and twin in E4
+*(field, E4, E7)*.
 
 ## Evidence
 
@@ -392,4 +260,5 @@ chunk size and the programs of its sequential launch: [triton/gdn](../triton/gdn
 - E21 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=2, the finish of the Qwen3.5 GDN prefill kernel for 16384 tokens in 2 sequences of up to 10000, on random bf16 groups against an fp32 mirror of the reference quantization] 100000 groups of 1 × 128: 0 scale and 0 code mismatches in each of two runs
 - E22 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, probe kernels, results read back against the host] at `pack` 2, 4 and 8 on two layouts each instance took consecutive registers, not consecutive tensor elements (0 values off that prediction); `s_mov_b32 $0, 5` then `s_add_u32 $0, $0, $1` on an SGPR input of 3007: 3012 with `=&s`, 10 with `=s` (output and input in one register); two tied outputs, digits 0 and 1: right sums; `v_writelane_b32` with the lane as `n`: a constexpr 37 wrote lane 37, a `gl.static_range` loop and `range(2)` lanes 0 and 1, `range(constexpr=3)` lanes 0–2, a runtime-bound `range` no lane (asm dropped, "constraint 'n' expects an integer constant expression" on stderr); pure `ds_bpermute_b32` asm with its own wait, merged and in a loop-variant and a loop-invariant loop (9 asm blocks each in the compiled loops): 0 mismatches over 100 launches each (64-lane test kernels)
 - E23 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=5 launches × 512 one-wave programs per arm, results read back bitwise] tied outputs `=v×8,0,…,7` (`pack=8`) and `=v×16,0,…,15` (`pack=16`, `is_pure=False`), an empty asm and a `v_add_u32` on each output: 0 mismatches; the [triton/gluon/wave_ops](../triton/gluon/wave_ops.md) §6.7 swap on the 8 outputs: 0 mismatches against the ISA's pseudocode (test kernels)
+- E24 [2026-12, gfx950 (MI355X), Triton not recorded (the kernels require 3.8 or later), N=1, the speedup over the baseline stored with each kernel, one run per kernel, accuracy passed at every size; the kernels' source files compared byte for byte] the 25 Qwen3.5 kernels with a bf16 output, 50 sizes: 1.055 (8193 tokens in 5 sequences), 1.087 (15000 in 3), 1.095 (8192 in 1), 1.097 (15360 in 3) the four lowest, 2.532 and 2.541 (512 tokens in 2 and in 1 sequence) the highest; 41 of their 66 source files are byte-identical to a file of an fp8-output kernel, the 25 that differ being the host entries
 - S1 triton-lang/triton@c01b677:python/triton/experimental/gluon/language/_semantic.py:245 `assert_trivial` raises "layout conversion from … is not trivial" with both linear layouts unless the conversion is trivial (:245-248)

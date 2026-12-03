@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    "flash_mla_with_kvcache"
+  ],
+  "kernels": [
+    "flash_mla_with_kvcache_causal_bf16_*_query_length8_n_heads96_*"
+  ],
+  "sources": {
+    "kernel_1.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/flash_mla_with_kvcache_causal_bf16_lse_has_block_table_has_cu_seqlens_k_kv_cache_bfloat16_query_length8_n_heads96_page_size1/f6f727be6a8dd6e8.json"
+    }
+  }
+}

@@ -1,16 +1,20 @@
 ---
-title: "RMSNorm and add + RMSNorm in plain Triton, hidden size 6144 — the row as three 2048-wide chunks in registers, one program per row, `.cg` loads and `.wt` stores; from 1024 rows each RMSNorm program takes m // 512 rows with the next row's loads pipelined"
+title: "RMSNorm and add + RMSNorm in plain Triton, hidden size 6144 — the row as three 2048-wide chunks in registers, one program per row, `.cg` loads and `.wt` stores; from 1024 rows each RMSNorm program takes m // 512 rows with the next row's loads pipelined; a HIP add + RMSNorm, one 256-thread workgroup per row, 4–8192 tokens"
 kind: case
 ops: [norm]
 dtypes: [bf16]
-regimes: ["tokens 3-4096 (RMSNorm)", "tokens 4-256 (add + RMSNorm)"]
+regimes: ["tokens 3-4096 (RMSNorm)", "tokens 4-256 (add + RMSNorm)", "tokens 4-8192 (add + RMSNorm, HIP)"]
 accuracy: bitwise
 gens: [gfx950]
 triton: 3.8.0
+hip: 7.15
 basis: measured N=1
 measured:
   - {metric: "speedup of RMSNorm over aiter's `rmsnorm2d_fwd`, per size, one reference run of the ruler", value: "1.006 (4 tokens) to 1.212 (2048); 1.006–1.024 at 3–64 tokens, below the bar of these runs", gpu: MI355X, workload: "hidden size 6144, 14 token counts from 3 to 4096", date: "2026-11"}
   - {metric: "speedup of add + RMSNorm over aiter's `rmsnorm2d_fwd_with_add`, per size, one reference run of the ruler", value: "1.024 (8 tokens, below the bar of these runs) to 1.093 (256)", gpu: MI355X, workload: "hidden size 6144, 7 token counts from 4 to 256", date: "2026-11"}
+  - {metric: "speedup of RMSNorm over aiter's `rmsnorm2d_fwd`, as stored with the kernel, one run", value: "1.021–1.027 at 3–18 tokens, 1.029 at 64 (8 of 14 sizes under 1.05), 1.05 at 128; 1.089, 1.167, 1.06, 1.202, 1.152 at 256, 512, 1024, 2048, 4096; kernel time 4.44–4.47 µs at 3–512 tokens, 5.78, 8.74, 15.5 µs at 1024, 2048, 4096", gpu: MI355X, workload: "hidden size 6144, 14 token counts from 3 to 4096", date: "2026-12"}
+  - {metric: "speedup of add + RMSNorm over aiter's `rmsnorm2d_fwd_with_add`, as stored with the kernel, one run", value: "1.022, 1.023, 1.032, 1.038, 1.041 at 4, 8, 16, 32, 64 tokens (5 of 7 sizes under 1.05), 1.059 at 128, 1.111 at 256; kernel time 4.39–4.43 µs", gpu: MI355X, workload: "hidden size 6144, 7 token counts from 4 to 256", date: "2026-12"}
+  - {metric: "speedup of the HIP add + RMSNorm over aiter's `rmsnorm2d_fwd_with_add`, as stored with the kernel, one run", value: "1.025, 1.027, 1.035 at 4, 8, 32 tokens, 1.009 at 512 (4 of 10 sizes under 1.05); 1.05–1.08 at 64–256, 1.051–1.065 at 2048–8192; kernel time 4.41–4.52 µs at 4–256 tokens, 5.86 at 512, 16.5–56.9 at 2048–8192", gpu: MI355X, workload: "hidden size 6144, 10 token counts from 4 to 8192", date: "2026-12"}
 ---
 
 # RMSNorm and add + RMSNorm in plain Triton (hidden size 6144)
@@ -20,8 +24,22 @@ Triton and Gluon kernel library that [triton/kernels/kernel_library](../triton/k
 the two GEMMs of [cases/bf16_triton_small_m](bf16_triton_small_m.md) they are the library's four `@triton.jit`
 kernels. Why plain Triton fits them, and what its compiler adds (coalescing, `num_stages` pipelining, buffer
 instructions): [triton/authoring](../triton/authoring.md) §2. This page has the kernels by size, the RMSNorm
-kernel's row loop, and what was measured. RMSNorm measured below the bar at 3–64 tokens, and for add + RMSNorm a
-HIP kernel measured better at 32 and 128 tokens (§ Counter-signals).
+kernel's row loop, and what was measured. RMSNorm stores under 1.05 at 3–64 tokens, 8 of its 14 sizes, and 1.05 at
+128; for add + RMSNorm a HIP kernel, carried too, stores within about 1% of the Triton one up to 128 tokens and alone
+covers 512–8192 (§ Counter-signals).
+
+The kernels this page describes are written whole under `sources/rmsnorm_triton_hidden6144/` from the delivered
+files (CONTRIBUTING.md § Code), changed only where a comment, a message or an identifier named the repository they
+were delivered in or the kernel's own entry there.
+
+| File under `sources/rmsnorm_triton_hidden6144/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | Triton, RMSNorm, hidden size 6144; 3–4096 tokens (14 sizes) | 55 |
+| `kernel_2.py` | Triton, add + RMSNorm, hidden size 6144; 4–256 tokens (7 sizes) | 57 |
+| `kernel_3/` (1 file, entry `kernel.hip`) | HIP, add + RMSNorm, hidden 2048, 4096, 6144 or 8192 (three 16-byte chunks a thread at 6144): one 256-thread workgroup per row, aiter's arithmetic bit for bit; delivered at hidden 6144, 4–8192 tokens (10 sizes) | 234 |
+
+Where `kernel_2.py` and `kernel_3/` both store a size (4–256 tokens), run first the one that stores the higher
+speedup there (§ Counter-signals; one run each).
 
 ## Applies when
 
@@ -32,7 +50,8 @@ HIP kernel measured better at 32 and 128 tokens (§ Counter-signals).
 - The paths replaced are aiter's `rmsnorm2d_fwd` for RMSNorm and `rmsnorm2d_fwd_with_add` for add + RMSNorm; a
   speedup is against them.
 - The token count is one of the kernel's sizes: 3, 4, 6, 8, 12, 16, 18, 64, 128, 256, 512, 1024, 2048 or 4096 for
-  RMSNorm, and 4, 8, 16, 32, 64, 128 or 256 for add + RMSNorm. The library has norms at hidden size 6144 only.
+  RMSNorm, and 4, 8, 16, 32, 64, 128 or 256 for add + RMSNorm; the HIP add + RMSNorm adds 512, 2048, 4096 and
+  8192 and lacks 16. The library has norms at hidden size 6144 only.
 - The family is held to `bitwise` accuracy: every run on the same inputs gives the same bytes as the first, and the
   output's error bound, a tolerance of atol = rtol = 1e-2 for a bf16 output, holds besides
   ([triton/numerics](../triton/numerics.md) §1). The kernels use no atomic, and each repeated bit for bit at its
@@ -40,66 +59,101 @@ HIP kernel measured better at 32 and 128 tokens (§ Counter-signals).
 
 ## Counter-signals
 
-- **RMSNorm measured below the bar at 3–64 tokens.** It read 1.006–1.024 there, below the bar of these runs
-  ([triton/tuning](../triton/tuning.md) §1); a later run of the ruler read 1.023–1.029 at 3–18 tokens, below the
-  bar again, and 1.040 at 64 *(field, E1)*. A size counts on its own speedup, not
-  on the mean over sizes ([triton/authoring](../triton/authoring.md) §11).
-- **add + RMSNorm has thin margins too.** Its lowest size, 1.024 at 8 tokens, is below the bar
-  *(field, E1)*, and its 4-token size stored exactly 1.030 in the last of nine
-  reference runs *(field, E2)*.
-- **At 32 and 128 tokens a HIP kernel measured better for add + RMSNorm.** The add + RMSNorm shape also has a HIP
-  kernel, and at each size the kernel to beat is the best measured one of any language. The HIP kernel measured
-  1.038 and 1.067 at 32 and 128 tokens against the Triton kernel's 1.035 and 1.062, so it is the better one there,
-  and it alone covers 512–8192 tokens *(field, E3)*. A new kernel at a shared
-  size has to beat the best one already there. The HIP kernel's sizes carry another epsilon
+- **RMSNorm is weak at 3–64 tokens: 8 of its 14 sizes store under 1.05.** As stored with the kernel, one run:
+  1.021–1.027 at the 7 sizes of 3–18 tokens, 1.029 at 64, and 1.05, on the bar, at 128 *(field, E12)*. A reference
+  run of the ruler read 1.006–1.024 at 3–64 tokens, below the bar of these runs ([triton/tuning](../triton/tuning.md)
+  §1); a later one 1.023–1.029 at 3–18, below the bar again, and 1.040 at 64 *(field, E1)*. A size counts on its
+  own speedup, not on the mean over sizes ([triton/authoring](../triton/authoring.md) §11).
+- **add + RMSNorm has thin margins too.** It stores under 1.05 at 5 of its 7 sizes, 1.022–1.041 at 4–64 tokens
+  *(field, E12)*. In the reference runs its lowest size, 1.024 at 8 tokens, is below the bar *(field, E1)*, and
+  its 4-token size stored exactly 1.030 in the last of nine *(field, E2)*.
+- **Add + RMSNorm also has a HIP kernel, `kernel_3/`, within about 1% of the Triton one up to 128 tokens.** At each
+  size the kernel to beat is the best measured one of any language. In one run the HIP kernel measured 1.038 and 1.067 at 32
+  and 128 tokens against the Triton kernel's 1.035 and 1.062 *(field, E3)*. As stored, one run per kernel, it is
+  ahead at 4, 8, 64 and 128 tokens (1.025, 1.027, 1.05, 1.061 against 1.022, 1.023, 1.041, 1.059) and behind at 32
+  and 256 (1.035 and 1.08 against 1.038 and 1.111), on stored times of 4.41–4.52 µs against 4.39–4.43
+  *(field, E12, E13)*: two runs, not a ranking. It alone covers 512–8192 tokens, storing 1.009 at 512 and
+  1.051–1.065 at 2048–8192 *(field, E13)*. The HIP kernel's sizes carry another epsilon
   ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1); what moved a HIP add + RMSNorm at this
   hidden size: [hip/memory_bound](../hip/memory_bound.md).
-- **One launch on a timer that reads about 4 µs for a trivial kernel.** The call times of add + RMSNorm and of its
-  baseline on the ruler's timer (Kineto) are in § Result; the same runs measured a slope of 4.029–4.066 µs per
-  added trivial kernel *(field, E4)*. Read both sides' times, not only their ratio
-  ([triton/tuning](../triton/tuning.md) §1, [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
-- **In HIP the same store bits paid behind a flush and lost without one.** The stores of these kernels carry
-  `sc0 sc1`, the bits `.wt` sets *(field, E5)*
-  ([triton/gluon/memory](../triton/gluon/memory.md) §6). On a HIP add + RMSNorm at hidden 6144 those bits on both
-  output stores carried nearly all of that kernel's gain over aiter ([hip/memory_bound](../hip/memory_bound.md) §1),
-  but without a flush before each call, at 16384 tokens and hidden 6144 and 8192, they took 10–11% longer than
-  aiter's store bits (1.096× at hidden 6144) *(field, E6)*.
+- **`kernel_3/` holds the best stored add + RMSNorm value at 4, 8 and 512 tokens, all under 1.05, none under 1.** It
+  stores 1.025 (4.43 µs) at 4 tokens, 1.027 (4.42) at 8, 1.035 (4.43) at 32 and 1.009 (5.86) at 512 *(field, E13)*.
+  Every size is one launch of one 256-thread workgroup per row (read from the source): 4 and 8 workgroups on 256 CUs
+  at 4 and 8 tokens, where the time is flat at 4.41–4.52 µs from 4 to 256 tokens, the floor of the bullet below. 1.05
+  there needs about 4.32 µs (estimated: stored speedup × stored time, 4.54 µs, over 1.05), under any add + RMSNorm
+  time stored at hidden 6144. At 512 tokens 512 workgroups, two a CU, and the time steps from 4.52 to 5.86 µs
+  (1.30×), the baseline's, estimated as above, from 4.88 to 5.91 µs (1.21×); 2048 tokens store 16.5 µs (1.065).
+  Moved bytes, two bf16 reads and two writes of 512 × 6144, are 25.2 MB at 512 tokens and 100.7 MB at 2048: an
+  estimated 4.3 and 6.1 TB/s. To try at 512 tokens, none timed there: the next row's loads in flight, two rows per
+  workgroup on 256 workgroups, the grid-stride loop that `kernel_1.py` runs from 1024 rows (§ Code 1); the weight
+  loaded before `x` and `residual`, 2.7% faster at 1024 tokens only and slower at 16384
+  ([hip/memory_bound](../hip/memory_bound.md) §2).
+- **One launch on a timer that reads about 4 µs for a trivial kernel; the weak sizes may read its floor.** The
+  call times of add + RMSNorm and of its baseline on the ruler's timer (Kineto) are in § Result; the same runs
+  measured a slope of 4.029–4.066 µs per added trivial kernel *(field, E4)*. RMSNorm stores 4.44–4.47 µs at each
+  of its eight weak sizes and from 3 to 512 tokens, one path (§ Mechanism) *(field, E12)*: inside the
+  4.24–4.60 µs that four profiled timers read for Triton spin kernels running 2.38 and 3.37 µs back to back
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) § Scope), so it may be the timer's floor
+  and not the kernel's cost (not timed: § Result). The baseline's time there, estimated as stored speedup × stored
+  time, is 4.55–4.58 µs: 1.05 needs the kernel's reading down by an estimated 0.10–0.12 µs at 3–18 tokens and
+  0.09 µs at 64; 128 stores 1.05 itself, at the rounding of the stored values. The stored times are of another run
+  than the Kineto ones, its settings not stored: add + RMSNorm read 4.07–4.24 µs on Kineto *(field, E4)* and
+  stores 4.39–4.43 µs *(field, E12)*. Read both sides' times ([triton/tuning](../triton/tuning.md) §1).
+- **The stored speedup dips at 1024 tokens, the first size with more than one row per program.** It is 1.06
+  there, between 1.167 at 512 and 1.202 at 2048 *(field, E12)*. From 512 to 1024 tokens the same 512 programs go
+  from one row to two (`m // 512`, read from the source) and the stored time from 4.44 to 5.78 µs, 1.30×; the
+  baseline's, estimated as above, from 5.18 to 6.13 µs, 1.18×. One row per program at 1024 was not timed here.
+- **The `.wt` stores were not timed here; in HIP the same bits paid behind a flush and lost without one.** The
+  stores carry `sc0 sc1`, the bits `.wt` sets *(field, E5)* ([triton/gluon/memory](../triton/gluon/memory.md) §6).
+  "10-20% faster on gfx950" is the kernels' source comment on their hints, with no A/B behind it on this page;
+  [triton/tuning](../triton/tuning.md) §11 keeps stores unhinted unless an A/B says otherwise. On a HIP add +
+  RMSNorm at hidden 6144 those bits on both output stores carried nearly all of that kernel's gain over aiter
+  ([hip/memory_bound](../hip/memory_bound.md) §1), but without a flush before each call, at 16384 tokens and
+  hidden 6144 and 8192, they took 10–11% longer than aiter's store bits (1.096× at hidden 6144) *(field, E6)*.
 - **`epsilon` has to stay a runtime argument.** A copy of the RMSNorm kernel with `epsilon` hard-coded to 1e-5
   passed every check at its sizes, yet called with `epsilon` 1e-3 on inputs of scale 0.01 it was off by up to 224%,
   the original kernel exact *(field, E7)* ([triton/authoring](../triton/authoring.md) §4).
 - **The host has arms no size of the kernel takes.** The RMSNorm host picks the chunk width, the rows per program
-  and the warp count from the token count and the hidden size: it has arms for hidden sizes up to 1024 and up to
-  4096, and one padded chunk for a hidden size that is not three times a power of two. Hidden size 6144 takes none
-  of them.
+  and the warp count from the token count and the hidden size, with arms for hidden sizes up to 1024 and up to
+  4096 and one padded chunk for a hidden size that is not three times a power of two. Hidden size 6144 takes none.
 
 ## Mechanism
 
-- **RMSNorm**: one kernel for RMSNorm (3–4096 tokens) and one for add + RMSNorm (4–256
-  tokens), hidden size 6144. The 6144-wide row as three 2048-wide chunks in registers, the sum of squares in fp32, `.cg` loads, `.wt`
-  stores, one program per row *(field, E5)*; RMSNorm from 1024 rows gives each program `m // 512` rows, the next
-  row's loads pipelined and the weight loaded once:
-  entry 1 of § Code.
+- **RMSNorm**: one kernel for RMSNorm (3–4096 tokens) and one for add + RMSNorm (4–256 tokens), hidden size 6144.
+  The 6144-wide row as three 2048-wide chunks in registers, the sum of squares in fp32, `.wt` stores, one program
+  per row *(field, E5)*. The row and residual loads carry `.cg`, on a buffer load the bits `sc0 nt` the source
+  comment names ([triton/gluon/memory](../triton/gluon/memory.md) §6); the three weight loads carry no hint (read
+  from the source). RMSNorm from 1024 rows gives each program `m // 512` rows, the next row's loads pipelined and
+  the weight loaded once: entry 1 of § Code.
 
 | Kernel | Tokens | Rows per program | Programs | Row loop |
 |---|---|---|---|---|
 | RMSNorm | 3, 4, 6, 8, 12, 16, 18, 64, 128, 256, 512 | 1 | one per row | one trip |
 | | 1024, 2048, 4096 | 2, 4, 8 (`m // 512`) | 512 | `num_stages` 2: the next row's loads pipelined |
 | add + RMSNorm | 7 counts from 4 to 256 | 1 | one per row | — |
+| add + RMSNorm, HIP (`kernel_3/`) | 10 counts from 4 to 8192 | 1 | one 256-thread workgroup per row | — |
 
-- **One launch per call, every size from one source.** The RMSNorm host branches on the token count: one row per
-  program below 1024 rows, grid-stride from 1024 rows
-  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §2, §3).
-- **Three power-of-two chunks, not one padded chunk.** A row of 6144 is held as three 2048-wide chunks. Padded to
-  one 8192-wide chunk, the RMSNorm kernel stayed accurate and took 1.022–1.037× the split time at 1024–4096 tokens
-  and 0.988–1.023× at 3–512, faster in one of 3 runs *(field, E8)*; a minimal test RMSNorm
-  with one row per program, at hidden 6144 and 4096 tokens, took 0.94× its split time when padded
-  *(field, E9)*: time both ([triton/gluon/layouts](../triton/gluon/layouts.md) §2).
+- **One launch per call, every size from one source.** The RMSNorm host's `_config` returns the same constants
+  for every token count below 1024 (chunk 2048, one row per program, `num_stages` 1, 4 warps: read from the
+  source), so the 11 sizes of 3–512 tokens run one path and differ only in the number of programs; from 1024
+  rows it is grid-stride ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §2, §3).
+- **Three power-of-two chunks, not one padded chunk.** Padded to one 8192-wide chunk, the RMSNorm kernel stayed
+  accurate and, timed by the ruler, took 1.022–1.037× the split time at 1024–4096 tokens and 0.988–1.023× at
+  3–512, faster in one of 3 runs *(field, E8)*. Another kernel on another timer, a minimal test RMSNorm with one
+  row per program at hidden 6144 and 4096 tokens under CUDA events after a cache flush, took 0.94× its split time
+  when padded *(field, E9)*: time both ([triton/gluon/layouts](../triton/gluon/layouts.md) §2).
 - **fp32 arithmetic, no matrix instruction.** In the RMSNorm kernel each chunk is converted to fp32 as it is loaded;
   the squares of the three chunks are added and summed, divided by the hidden size, and `rsqrt` of that plus
   `epsilon` scales the row, which is multiplied by the weight and rounded to the output dtype at the store. The
   add + RMSNorm kernel adds `residual` to each fp32 chunk, stores that sum rounded to bf16 as `residual_out`, and
   normalizes the unrounded fp32 sum. Neither kernel uses a matrix instruction
   ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §4).
+- **What holds for the HIP kernel, `kernel_3/`, and what not** (read from the source). The same cache bits: `sc0 nt`
+  on the `x` and `residual` loads, none on the weight, `sc0 sc1` on both stores. Not the Triton row: thread t owns
+  three 16-byte chunks at element (t % 64) · 8 + (t / 64) · 1536 + c · 512, aiter's interleaved layout; each thread
+  sums its squares in element order, the wave by DPP, the four waves through LDS as (w0 + w1) + (w2 + w3); fp32
+  denormals flushed; `epsilon` a run-time double. It has no grid-stride path: the grid is the token count at every
+  size. Its source comment states it bit-identical to aiter's HIP path; why each step: [hip/memory_bound](../hip/memory_bound.md) §3.
 - **Resources** *(field, E5)*: 6 compiled kernels, 4 warps, VGPR 49–79, 16 B of
   LDS. They load with `buffer_load_dwordx4`, no `global_load`.
 
@@ -131,18 +185,28 @@ Explained in [triton/authoring](../triton/authoring.md) §2.
 
 ## Result
 
-- **Speedups** over aiter *(field, E1)*: RMSNorm 1.006 (4 tokens) to 1.212
-  (2048), below the bar of these runs ([triton/tuning](../triton/tuning.md) §1) at 3–64 tokens (a later run of the
-  ruler read 1.023–1.029 at 3–18 tokens and 1.040 at 64); add + RMSNorm 1.024 (8 tokens, also below the bar) to
-  1.093 (256).
-- **RMSNorm by size range in another reference run of the ruler** *(field, E11)*:
-  1.023–1.029 at its 7 sizes of 3–18 tokens and 1.040–1.214 at 64–4096 tokens.
+- **Stored with the kernels**, one run each, the ruler's settings not stored *(field, E12)*: RMSNorm 1.021–1.202
+  on stored times of 4.44–15.5 µs, add + RMSNorm 1.022–1.111 on 4.39–4.43 µs; the HIP add + RMSNorm 1.009–1.08 on
+  4.41–56.9 µs *(field, E13)*; the weak sizes: § Counter-signals.
+- **Reference runs of the ruler**, over aiter *(field, E1, E11)*: RMSNorm 1.006 (4 tokens) to 1.212 (2048) in one,
+  1.023–1.029 at 3–18 tokens and 1.040–1.214 at 64–4096 in another; add + RMSNorm 1.024 (8 tokens) to 1.093 (256).
+  The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1.
 - **Call time**, the ruler's timer (Kineto), 3 runs *(field, E4)*: add + RMSNorm 4.07–4.24 µs
   against its baseline's 4.19–4.72 µs at its 7 sizes.
 - **Run to run**, the median gap between two reference runs of a size is 0.9% for the plain-Triton GEMMs and
   RMSNorm *(field, E2)*.
-
-The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1.
+- **Not timed at 3–128 tokens**, each to be timed before the kernel is changed there:
+  - the kernel, its baseline and an empty kernel in the same rounds on the timer that judges them
+    ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) § Fix or workaround);
+  - the padded chunk against the split one at 64 and at 128 tokens alone: over 3–128 tokens it took 0.988–0.992×,
+    1.010–1.016× and 1.007–1.011× the split time in three runs *(field, E8)*, the sign not repeating;
+  - the warp count and a row sum kept in one wave: every size launches 4 warps and sums the row across them (read
+    from the source; 16 B of LDS *(field, E5)*), and no pair of kernels isolates the warp count
+    ([triton/tuning](../triton/tuning.md) §7). In FlyDSL, on another timer, a 1024-thread block was timed against
+    a 256-thread one on an RMSNorm with one row per workgroup at this hidden size, at 4, 64, 1024 and 8192 rows
+    ([flydsl/language/limits](../flydsl/language/limits.md), its E28): another language's structure, not Triton's;
+  - `.cg` on the three weight loads, which carry no hint (read from the source):
+    [triton/tuning](../triton/tuning.md) §11 has weight loads A/B'd with and without it at each size.
 
 ## Evidence
 
@@ -157,3 +221,5 @@ The ruler, its timer and the bar a size is counted against: [triton/tuning](../t
 - E9 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, one process, CUDA events after a 1 GiB read flush, median of 36 readings per arm over 3 passes of 12 rotated rounds] a minimal one-row-per-program RMSNorm (bf16, 4 warps) at hidden 6144 and 4096 tokens, the row as one power-of-two chunk with a mask against three chunks: pad over split 0.9384, pad slower in 2 of 36 rounds; outputs within 1 bf16 ulp of an fp64 reference (a test kernel)
 - E10 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, the ruler on one GPU: `num_stages` A/B 4 runs per arm, the Gluon bf16 GEMM skeleton of [triton/authoring](../triton/authoring.md) §10 against the plain-Triton N 6144 × K 2048 GEMM and the skeleton with one-step K prefetch 3 runs per arm in a fixed order; Gluon fp8 GEMMs against aiter's plain-Triton kernel in 5 flushed graph rounds in one process; the skeleton's direct calls against the op's reference, 20 eager calls, 20 replays and a second process per input] fewer stages: the N 6144 × K 2048 bf16 GEMM at m = 2, 4, 8, 16 1.533–1.625× slower, RMSNorm at 1024, 2048, 4096 tokens 1.047–1.120×, 1.092–1.095×, 1.051–1.052× slower; unshuffled E4M3 fp8 GEMMs with fp32 block scales (N 3072, K 1536) at m = 2, 8, 16 0.777–0.781×, 0.755–0.764×, 0.759–0.768× of aiter's time, both within bounds; the skeleton at N 6144, K 2048 and M = 2, 3, 4, 8, 12, 16, 17, 32, 33, 48, 64 with one positive and one signed input each: bitwise stable, 0–1 bf16 ulp on the positive input, 0.960–0.984 of the bound on the signed one, 8192 B of `metadata.shared` passed at every launch while the amdgcn's group segment read 0; checked and timed at m = 2, 4, 8, 16, 32, 64: no correctness, build or capture failure, all six sizes in each of 3 runs at speedup 0.373–0.434 over the baseline; 2.882–3.158× the time of the plain-Triton N 6144 × K 2048 GEMM at m = 2, 4, 8, 16, and 1.695–1.729× faster with one-step K prefetch
 - E11 [2026-11, gfx950 (MI355X), Triton 3.8.0, N=1, a reference run of the ruler, stored speedup against the op's baseline] a plain-Triton RMSNorm at hidden 6144: 1.023–1.029 at its 7 sizes of 3–18 tokens and 1.040–1.214 at 64–4096 tokens
+- E12 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernels require (the version of the run is not recorded), N=1, the speedup over aiter's `rmsnorm2d_fwd` (RMSNorm) and `rmsnorm2d_fwd_with_add` (add + RMSNorm) and the kernel time stored with each kernel as of this month, one run per kernel; the ruler's settings are not stored with the values] hidden size 6144; tokens: speedup (µs): RMSNorm 3: 1.021 (4.46); 4: 1.023 (4.47); 6: 1.026 (4.45); 8: 1.024 (4.45); 12: 1.025 (4.45); 16: 1.025 (4.46); 18: 1.027 (4.46); 64: 1.029 (4.44); 128: 1.05 (4.46); 256: 1.089 (4.47); 512: 1.167 (4.44); 1024: 1.06 (5.78); 2048: 1.202 (8.74); 4096: 1.152 (15.5); add + RMSNorm 4: 1.022 (4.43); 8: 1.023 (4.41); 16: 1.032 (4.42); 32: 1.038 (4.42); 64: 1.041 (4.43); 128: 1.059 (4.43); 256: 1.111 (4.39); the accuracy check stored with every size reads passed
+- E13 [2026-12, gfx950 (MI355X), HIP 7.15 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over aiter's `rmsnorm2d_fwd_with_add` and the kernel time stored with the HIP add + RMSNorm kernel as of this month, one run; the ruler's settings are not stored with the values] hidden size 6144; tokens: speedup (µs): 4: 1.025 (4.43); 8: 1.027 (4.42); 32: 1.035 (4.43); 64: 1.05 (4.41); 128: 1.061 (4.44); 256: 1.08 (4.52); 512: 1.009 (5.86); 2048: 1.065 (16.5); 4096: 1.063 (30.0); 8192: 1.051 (56.9)

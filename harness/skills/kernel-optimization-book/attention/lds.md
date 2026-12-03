@@ -16,164 +16,114 @@ sources:
 
 # LDS layout and transposed reads in an attention kernel
 
-> P·V contracts over kv, and so do dV = Pᵀ·dO and dK = dSᵀ·Q in the gradient kernels. With K/V/Q/dO stored
-> `[row, d]` in LDS, one operand of each of these GEMMs is strided along the contraction and must be read
-> transposed. Generic LDS facts — 64 banks, read phases, swizzle vs padding, write-to-read distance, DMA
-> waits — are in `../gemm/datapath.md` §2–§4 and §9 and `../flydsl/guides.md` § lds-optimization.
-> This card adds what attention adds.
->
-> Numbers marked `*(field, E<n>)*` are measured values; their conditions are listed under Evidence at the end.
-> Use them for direction and order of magnitude, not as targets.
+> P·V, dV = Pᵀ·dO and dK = dSᵀ·Q contract over a dimension that is strided in a `[row, d]` LDS tile, so one operand
+> is read transposed. Generic LDS facts are in `../gemm/datapath.md` §2–§4, §9 and `../flydsl/guides.md`
+> § lds-optimization; this card adds what attention adds.
 
 ## Route here when
-- You are deciding how V (for P·V) or dO, Q, K, dS (for dQ, dK, dV) reach the MFMA transposed.
+- You decide how V, dO, Q, K or dS reach the MFMA transposed, or change a row stride, padding or swizzle phase.
 - A bank-conflict counter or `SQ_WAIT_INST_LDS` is high on an attention kernel.
-- You are changing an LDS row stride, padding or swizzle phase.
-- You are considering a register transpose, a write-side pre-transpose or a "wider" transposed read.
+- You consider a register transpose, a write-side pre-transpose or a "wider" transposed read.
 
 ## 1. The gfx950 transposed reads
 - The complete set: `ds_read_b64_tr_b16` (16-bit), `ds_read_b64_tr_b8` (fp8), `ds_read_b64_tr_b4` and
-  `ds_read_b96_tr_b6`. `ds_read_b128_tr_b16`/`_b8`, `ds_read_b64_tr_b32`, `ds_load_tr16_b128` and the other
-  `ds_load_tr*` ops are not gfx950 instructions.
-- The `offset:` immediate is 16-bit unsigned. EXEC must be all ones and the LDS address aligned to the
-  data size; `ds_read_b96_tr_b6` does not need an even VGPR pair.
-- An 8-element-per-lane bf16 MFMA operand takes two `tr_b16` reads; each lane receives 4 consecutive
-  values per read.
-- A transposed bf16 operand moves 8 B per lane per instruction against 16 B for a K-contiguous
-  `ds_read_b128`. When waves split the q rows, every wave needs the whole K/V tile, so bytes per wave are
-  fixed by the tile and the transposed-read count is a structural constant. Budget the layout around it;
-  no instruction halves it.
+  `ds_read_b96_tr_b6`. `ds_read_b128_tr_b16`/`_b8`, `ds_read_b64_tr_b32` and `ds_load_tr*` are not gfx950
+  instructions.
+- `offset:` is 16-bit unsigned; EXEC must be all ones and the address aligned to the data size; `tr_b6` needs no
+  even VGPR pair.
+- An 8-element-per-lane bf16 operand takes two `tr_b16` reads (8 B per lane each, against 16 B for a K-contiguous
+  `ds_read_b128`). When waves split the q rows every wave reads the whole K/V tile, so the transposed-read count is
+  a structural constant: budget the layout around it.
 
 ## 2. Issue transposed reads through the intrinsic, not inline asm
-- The compiler intrinsics are `llvm.amdgcn.ds.read.tr16.b64`, `…tr8.b64`, `…tr4.b64` and `…tr6.b96`. With a
-  base pointer plus a compile-time constant, the intrinsic folds the constant into `offset:`; the ISA is
-  identical to inline asm with an immediate.
-- **Use the intrinsic, not inline asm,** unless the reads sit in a hand-scheduled asm region that supplies its
-  own waits (`../gemm/datapath.md` §4). The compiler does not track an asm read's destination, so
-  every consumer needs a hand-written `lgkmcnt` drain, pinned with `sched_barrier(0)`, which cuts the
-  P·V cluster into fragments (`../gemm/datapath.md` §4). *(field, E1)* Swapping asm for the intrinsic
-  emitted the same 96 reads, let the backend place graded waits and cut the slowdown from split K/V reads
-  at 3 waves/SIMD from 3.26% to 1.95%. It also made a finer V split affordable (1+1+1+1 substeps instead of
-  2+2); the intrinsic and the finer split together dropped spills at a 128-register target from 14–105 to 2, and
-  measured occupancy rose from 2.985 to 3.978 waves/SIMD; at the power cap the wall gained only 0.50% (sclk −3.3%).
+- Use `llvm.amdgcn.ds.read.tr16.b64` (`…tr8.b64`, `…tr4.b64`, `…tr6.b96`); a constant added to the base folds into
+  `offset:`, the same ISA as asm with an immediate.
+- Inline asm only inside a hand-scheduled asm region with its own waits (`../gemm/datapath.md` §4): the compiler
+  does not track an asm read's destination, so every consumer needs a hand-written `lgkmcnt` drain pinned with
+  `sched_barrier(0)`, which fragments the P·V cluster. *(field, E1)* Swapping asm for the intrinsic cut the slowdown
+  of split K/V reads from 3.26% to 1.95%, and with a finer V split dropped spills from 14–105 to 2 and raised
+  occupancy from 2.985 to 3.978 waves/SIMD.
 
 In FlyDSL: `../flydsl/attention.md` § lds §2.
 
 ## 3. Lane maps and k order
-- **tr_b16**, measured with a position-encoded LDS image *(field, E2)*: each 16-lane group is independent;
-  lane L supplies the 4 consecutive 16-bit values `r[L][0..3]` at its address, and output lane m, slot j
-  is `r[4j + m//4][m % 4]`. If lane L addresses row `L//4`, columns `4·(L%4)…+3` of a 4×16 block, lane m
-  receives column m's 4 rows: `A[m = column][k = row]`.
-- **tr_b8** (S1): lane j of a group supplies 8 consecutive bytes. With lane j addressing
-  `(j//2)·W + (j%2)·8` (W = row bytes), the group transposes an 8-row × 16-byte block and lane j receives
-  column j's 8 rows. Four reads give the 32 B/lane operand of a 16x16x128 fp8 MFMA.
-- The lane wiring is fixed (E2 for `tr_b16`; for `tr_b8`, byte k of output lane m is byte m % 8 of input lane
-  2k + m//8), but each input lane's address is free (any aligned address): the addresses choose the rows, the chunk,
-  and which 4-element (`tr_b16`) or 8-byte (`tr_b8`) piece feeds each group of output lanes *(field, E20)*.
-- **k order is free, but A and B must use the same one.** `C = Σ_k A[k][m]·B[k][n]`, so any row
-  permutation the addresses produce is correct when both operands share it. With block scales
-  (`v_mfma_scale_f32_16x16x128_f8f6f4`, one E8M0 per 32 k) the permutation must also keep every k inside its
-  32-k scale block, or move the scales with the data *(field, E21)*. Because each lane's rows come from its
-  address, a k-order mismatch between a `tr_b16` and a `tr_b8` operand can be removed by re-addressing either read;
-  it does not need a new write-side layout.
-- Probe a read with an LDS image holding its own index and an operand constant along k. All-ones inputs
-  cannot see a wrong lane map.
+- **tr_b16** *(field, E2)*: each 16-lane group is independent; lane L supplies `r[L][0..3]` at its address, and
+  output lane m, slot j is `r[4j + m//4][m % 4]`. If lane L addresses row `L//4`, columns `4·(L%4)…+3` of a 4×16
+  block, lane m receives column m's 4 rows.
+- **tr_b8** (S1): lane j supplies 8 bytes; addressing `(j//2)·W + (j%2)·8` (W = row bytes) transposes an 8-row ×
+  16-byte block, lane j receiving column j. Four reads give the 32 B/lane operand of a 16x16x128 fp8 MFMA.
+- The wiring is fixed (`tr_b8`: byte k of output lane m is byte m % 8 of input lane 2k + m//8), but each lane's
+  address is free: the addresses choose the rows and which 4-element or 8-byte piece feeds each output group
+  *(field, E20)*.
+- **k order is free, but A and B must use the same one.** With block scales (one E8M0 per 32 k) the permutation must
+  also keep every k inside its scale block, or move the scales with the data *(field, E21)*. A k-order mismatch
+  between a `tr_b16` and a `tr_b8` operand is fixed by re-addressing either read, not by a new write layout.
+- Probe a read with an LDS image holding its own index; all-ones inputs cannot see a wrong lane map.
 
 ## 4. Transposed reads: separate rows by whole 16-element blocks
-- A swizzle phase in element bits 4–5 (`col ^ ((row & 7) << 4)` on a 128-element row) keeps the
-  transposed-read family conflict-free by construction. A non-transposed read that walks 16 rows of one
-  column on the same image gets only 4 phases: 4-way.
-- **Element bit 3 does not separate rows for a transposed read.** A phase bit there only swaps the two 16 B
-  halves inside a row's 32 B bank window; rows read together need distinct phase values in element bits 4 and up.
-  *(field, E22)* Adding bit 3 to such a phase changed nothing, while `(row&7)<<3`, which puts rows r and r^1 on one
-  window, was a 2-way conflict at 1.9× the time.
-  - *(field, E5)* `(row&7)<<3`, and a split phase built to leave the transposed reads' bank coverage unchanged,
-    both read: `SQ_LDS_BANK_CONFLICT / SQ_LDS_IDX_ACTIVE` 16.4% → 46.5%, `SQ_LDS_IDX_ACTIVE` +56%, wave cycles
-    +9.6% / +10.4%, probe time +4.9% / +6.7%, same `ds_read` count.
-- Where a swizzle mask is combined with another address term by `+`, check the two bit fields stay
-  disjoint under the new phase. *(field, E6)* An overlap gave finite, silently wrong dK/dV (norms off 0.06% and
-  0.48%). Gate layout arms on bitwise-equal output norms (`correctness.md`).
+- A swizzle phase in element bits 4–5 (`col ^ ((row & 7) << 4)` on a 128-element row) keeps transposed reads
+  conflict-free; a non-transposed read down 16 rows of one column on that image is 4-way.
+- **Element bit 3 does not separate rows for a transposed read**: it only swaps 16 B halves inside a row's 32 B bank
+  window. *(field, E22)* `(row&7)<<3` was a 2-way conflict at 1.9× the time; *(field, E5)* in a kernel, conflict
+  ratio 16.4% → 46.5% and probe time +4.9% / +6.7%.
+- Where a swizzle mask is combined with another address term by `+`, check the bit fields stay disjoint.
+  *(field, E6)* An overlap gave finite, silently wrong dK/dV. Gate layout arms on bitwise-equal outputs
+  (`correctness.md`).
 
 ## 5. Bank-conflict counters are usually a red herring
-- Compare `SQ_LDS_BANK_CONFLICT / SQ_LDS_IDX_ACTIVE` with a floor computed by hand from the access widths
-  (`../gemm/datapath.md` §3), then prove LDS bounds the kernel with a probe before touching
-  the layout (`attribution.md`).
-- *(field, E7)* On MFMA-latency-bound backward kernels, conflicts 19% → 0% (`LDSBankConflict`: `SQ_LDS_BANK_CONFLICT`
-  per `GRBM_GUI_ACTIVE` cycle and CU, not the ratio above) and 21.7% → 4.4% bought no speed.
-- With bf16 `head_dim = 64` (128-byte rows) the row index adds almost no bank phase and a 64-element row
-  leaves little room for an XOR phase: *(field, E8)* every XOR and padding variant stayed near 19%. A
-  128-element physical row with `(row&7)<<4` reached 0%; packing two logical rows into each 128-element
-  row kept LDS size and global bytes unchanged.
-- Separate a second workgroup's LDS pressure from layout conflicts with a forced-occupancy-1 probe (pad
-  LDS with a dead buffer).
-- When one tile is read both naturally (QK) and transposed (P·V), one pad cannot satisfy both read
-  families; decide which family is on the critical path first.
+- Compare `SQ_LDS_BANK_CONFLICT / SQ_LDS_IDX_ACTIVE` with a hand-computed floor (`../gemm/datapath.md` §3), then
+  prove LDS bounds the kernel with a probe (`attribution.md`). *(field, E7)* On MFMA-latency-bound backward kernels,
+  conflicts 19% → 0% bought no speed.
+- bf16 `head_dim = 64` rows leave little room for an XOR phase: *(field, E8)* every XOR and padding variant stayed near
+  19%; packing two logical rows into each 128-element row with `(row&7)<<4` reached 0% at the same LDS size.
+- Separate a second workgroup's LDS pressure from conflicts with a forced-occupancy-1 probe (a dead LDS buffer).
+- A tile read both naturally (QK) and transposed (P·V) cannot be padded for both: pick the critical-path family.
 
 ## 6. Row stride: keep 16-byte alignment
-- *(field, E10)* A K/V padding sweep: strides whose rows were only 8-byte aligned split every `ds_read_b128`,
-  3.97 ms against 1.84 ms (2.2× the time), with `SQ_LDS_BANK_CONFLICT` at 0 throughout. All 16-byte-aligned pads
-  were healthy but not equal (−0.1% to −6.2% around the deployed value).
-- Sweep the pad on a new kernel, with an ISA gate on the `ds_read_b128` count.
-- With 16-byte alignment the dword stride is a multiple of 4; for a `ds_read_b128` that reads one row per lane, an
-  odd stride in 16-byte units still puts every phase on distinct banks (`../gemm/datapath.md` §3), so a pad alone
-  can remove its conflicts.
+- *(field, E10)* Rows only 8-byte aligned split every `ds_read_b128`: 2.2× the time with `SQ_LDS_BANK_CONFLICT` at 0.
+  16-byte-aligned pads differed by up to 6.2%: sweep the pad on a new kernel, ISA-gated on the `ds_read_b128` count.
+- With 16-byte alignment, an odd stride in 16-byte units puts a one-row-per-lane `ds_read_b128` on distinct banks
+  (`../gemm/datapath.md` §3), so a pad alone can remove its conflicts.
 
 ## 7. What does not cut transposed-read cost
 - **A wider transposed read** does not exist (§1).
-- **Write-side pre-transpose through LDS DMA.** One `buffer_load_dwordx4 … lds` chunk is 8 consecutive d
-  of one kv; a kv-contiguous image needs 8 consecutive kv of one d, a 2-byte scatter. The free per-lane
-  global offset only chooses which row a chunk lands in.
-- **A register transpose** (`ds_bpermute` gathers, about 8 permutes and 12 selects per operand, replacing
-  one `tr_b16` read) has paid where one transpose is reused across many tiles. *(field, E11)* A sparse-MLA
-  backward kernel whose waves each own a d-tile and transpose Q once for all rank tiles, shipped with a dS/P
-  register prefetch: backward +11.8% on the one shape it was first enabled for (the kernel itself 1.21×, both
-  changes together); with fewer rank tiles it lost to the tuned kernel until the transpose burst overlapped the HBM
-  loads, then won on every shape of that head count in isolation (1.04–1.35×).
+- **Write-side pre-transpose through LDS DMA:** a `buffer_load_dwordx4 … lds` chunk is 8 consecutive d of one kv; a
+  kv-contiguous image needs a 2-byte scatter.
+- **A register transpose** (`ds_bpermute`, about 8 permutes and 12 selects per operand) pays only where one transpose
+  is reused across many tiles: *(field, E11)* a sparse-MLA backward whose waves each own a d-tile and transpose Q once
+  gained +11.8% (kernel 1.21×), and 1.04–1.35× in isolation once the transpose burst overlapped the HBM loads.
   Per-tile transposes: *(field, E12)* a sparse-MLA forward's P·V −77%.
-- **Fewer LDS instructions is not the currency.** *(field, E14)* Collapsing transposed-read pairs into plain
-  `ds_read_b128` where the layout allowed (512 reads removed, −124 instructions) ran 1.65–1.87% slower:
-  `lgkmcnt(0)` waits 53 → 118–119. Count graded waits, not reads.
-- **One asm block for a run of reads, drained once,** helps where the compiler drains each read
-  separately. *(field, E15)* On a sparse-MLA backward kernel, +0.6% there.
+- **Fewer LDS instructions is not the currency.** *(field, E14)* Collapsing transposed-read pairs into `ds_read_b128`
+  ran 1.65–1.87% slower: `lgkmcnt(0)` waits 53 → 118–119. Count graded waits, not reads.
+- **One asm block for a run of reads, drained once,** helps where the compiler drains each read separately
+  (*(field, E15)* +0.6%).
 
 ## 8. Addresses
-- **A runtime term applied after a constant offset loses the DS immediate offset**, and every access recomputes
-  its address: compiled for gfx950, `(base + 256) ^ k` with a runtime `k` gives a `ds_read_b64_tr_b16` with no
-  `offset:`, while `(base ^ k) + 256` and `(base + k) + 256` keep `offset:256`.
-- Keep swizzles as compile-time layout functions. Put per-slot or per-wave variation in the base pointer.
-- Keep slot and tile offsets in bits the swizzle does not XOR. If the mask XORs the bits that also carry
-  the d-tile index, address differences become lane-dependent and each transposed read needs its own
-  address VGPR.
+- **A runtime term applied after a constant offset loses the DS immediate offset**: `(base + 256) ^ k` gives a
+  `ds_read_b64_tr_b16` with no `offset:`; `(base ^ k) + 256` and `(base + k) + 256` keep `offset:256`.
+- Keep swizzles compile-time; put per-slot or per-wave variation in the base pointer, and slot and tile offsets in
+  bits the swizzle does not XOR (else each transposed read needs its own address VGPR).
 
 In FlyDSL: `../flydsl/attention.md` § lds §8.
 
 ## 9. Keep LDS write bursts out of transposed-read bursts
-A legal restructuring that moved the next head's `ds_write` burst into the middle of a
-transposed-read burst cost about 2.4%, estimated after crediting the barriers it removed. Dense
-segments are sensitive to LDS port contention; schedule write bursts where the read family is idle.
+Moving the next head's `ds_write` burst into a transposed-read burst cost about 2.4%; schedule write bursts where the
+read family is idle.
 
 ## Verify
-- The ISA shows only `ds_read_b64_tr_*` / `ds_read_b96_tr_b6` for transposed operands, issued by the
-  intrinsic, with immediate offsets.
-- Both operands of every MFMA use the same k order, checked with a position-encoded probe.
-- Swizzle phases separate the rows of a transposed read by whole 16-element blocks (element bits 4 and up); rows
-  are 16-byte aligned.
-- Any conflict-reduction claim comes with a hand-computed floor and a wall-time probe.
+- Transposed operands use only `ds_read_b64_tr_*` / `ds_read_b96_tr_b6`, from the intrinsic, with immediate offsets.
+- Both operands of every MFMA share one k order (position-encoded probe).
+- Transposed-read rows differ in element bits 4 and up; rows are 16-byte aligned.
+- A conflict-reduction claim comes with a hand-computed floor and a wall-time probe.
 
 ## Related
-`mfma_layout.md` · `schedule_sync.md` · `registers_occupancy.md` ·
-`attribution.md` · `correctness.md` · `../gemm/datapath.md` ·
-`../flydsl/guides.md` § lds-optimization
+`mfma_layout.md` · `schedule_sync.md` · `registers_occupancy.md` · `attribution.md` · `correctness.md` ·
+`../gemm/datapath.md` · `../flydsl/guides.md` § lds-optimization
 
 ## Evidence
 
-A FlyDSL version is given only where the cited run, or another round in the same container and venv, printed it
-(`flydsl.__version__`, an import path with its version, or a `pip install flydsl==` in the run's own setup); otherwise
-`FlyDSL ?`.
-"Primus-Turbo" commits are those of the Primus-Turbo repository;
-their messages carry the numbers.
-"Meta hd64" is the deterministic D=64 attention backward of the Meta-shape work
-(B=4, Hq=128, Hkv=16, D=64, causal).
+"FlyDSL ?": the run did not print its version. "Meta hd64": the deterministic D=64 attention backward of the
+Meta-shape work (B=4, Hq=128, Hkv=16, D=64, causal).
 
 - E1 [2026-07, gfx950, FlyDSL 0.2.2, N=?, tuning run scorer (conv TF/s), same-session interleaved A/B; `.vgpr_count` and spills from the ISA dump; occupancy from rocprofv3 PMC] split K/V LDS reads with the V transposed read as inline asm against `rocdl.ds_read_tr16_b64`: at 3 waves/SIMD −3.26% against −1.95%; the same 96 `ds_read_b64_tr_b16` in the ISA; at `waves_per_eu=4` 128 registers with 14–105 spilled dwords against 128 with 2 (V split 2+2 → 1+1+1+1); occupancy 2.985 → 3.978 waves/SIMD; the kept build read +0.50% wall at sclk 1710 → 1654 MHz (−3.3%) (Primus-Turbo hd64 flash-attention forward, B=1, Sq=Skv=16384, causal; the 96 reads and the 14–105 spills: unverified)
 - E2 [2026-07, gfx950, FlyDSL ?, N=?, position-encoded probe: LDS[i] = i, lane L addressing base + 4L, results read back from global] `ds_read_tr16_b64`: each 16-lane group independent; lane L reads the 4 consecutive i16 r[L][0..3]; output lane m, slot j = r[4j + m//4][m%4]; a group reading 64 contiguous elements gives lane m column m (a `ds_bpermute` replica taking slot j of lane m from lane 4j + m//4, element m%4, matched it element-wise; Primus-Turbo 330ad461)
