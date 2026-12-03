@@ -233,6 +233,7 @@ def test_other_row_counts_are_declined_before_anything(op):
     "change",
     [
         {"is_sequence_parallel": True},
+        {"pooler": None},
         {"unpooler": None},
         {"_experts_take_expanded_input": False},
         {"experts.routed_scaling_factor": 2.0},

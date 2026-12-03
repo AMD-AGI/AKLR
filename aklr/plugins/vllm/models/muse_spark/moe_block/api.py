@@ -122,10 +122,11 @@ def _operands(moe, hidden_states) -> tuple[tuple, dict] | str:
     )
     if None in (experts, quant, config, router, pre, post):
         return "not Muse Spark's MoE as vLLM 0.34 builds it"
+    if getattr(moe, "pooler", None) is None or getattr(moe, "unpooler", None) is None:
+        return "out of contract (no pooler or unpooler)"
     activation = getattr(getattr(experts, "activation", None), "name", None)
     checks = (
         ("sequence-parallel MoE", bool(getattr(moe, "is_sequence_parallel", False))),
-        ("no pooler or unpooler", getattr(moe, "pooler", None) is None or getattr(moe, "unpooler", None) is None),
         # the BF16 experts of the first and last layers
         ("experts that are not MXFP4 w4a4", not getattr(quant, "use_mxfp4_w4a4", False)),
         ("experts that do not take one row a route", not getattr(moe, "_experts_take_expanded_input", False)),
