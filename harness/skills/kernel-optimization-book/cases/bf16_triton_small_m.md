@@ -10,89 +10,68 @@ triton: 3.8.0
 basis: measured N=1
 measured:
   - {metric: "speedup over aiter's `gemm_a16w16`, per size, one reference run of the ruler", value: "1.048 (N 2624 × K 6144, M 2) to 1.292 (N 6144 × K 2048, M 8)", gpu: MI355X, workload: "N 6144 × K 2048 at M 2, 4, 8, 16, 32, 64; N 2624 × K 6144 at M 2, 4, 8, 64", date: "2026-11"}
-  - {metric: "call time on the ruler's timer (Kineto), over 4 runs, beside a plain read of the weight", value: "N 6144 × K 2048: 5.94–6.38 µs at M 2–16, 7.16–7.22 µs at M 32, 8.53–8.56 µs at M 64, read 5.53–5.61 µs; N 2624 × K 6144: 7.98–8.40 µs at M 2–8, 12.49–12.65 µs at M 64, read 6.90–7.02 µs", gpu: MI355X, workload: "N 6144 × K 2048 (25.17 MB weight) at M 2–64; N 2624 × K 6144 (32.24 MB) at M 2, 4, 8, 64", date: "2026-11"}
+  - {metric: "call time on the ruler's timer (Kineto), over 4 runs, beside a plain read of the weight", value: "N 6144 × K 2048: 5.94–6.38 µs at M 2–16, 8.53–8.56 µs at M 64, read 5.53–5.61 µs; N 2624 × K 6144: 7.98–8.40 µs at M 2–8, 12.49–12.65 µs at M 64, read 6.90–7.02 µs", gpu: MI355X, workload: "N 6144 × K 2048 (25.17 MB weight) at M 2–64; N 2624 × K 6144 (32.24 MB) at M 2, 4, 8, 64", date: "2026-11"}
 ---
 
 # bf16 GEMM at M ≤ 64 in plain Triton (N 6144 × K 2048, N 2624 × K 6144)
 
-Two plain `@triton.jit` kernels for `out = a @ b.T` at M ≤ 64, one per weight shape, a family of the Triton and
-Gluon kernel library that [triton/kernels/kernel_library](../triton/kernels/kernel_library.md) maps; with the two
-norms of [cases/rmsnorm_triton_hidden6144](rmsnorm_triton_hidden6144.md) they are the library's four `@triton.jit`
-kernels. Why plain Triton fits them, and what its compiler adds (coalescing, `num_stages` pipelining, buffer
-instructions): [triton/authoring](../triton/authoring.md) §2. Tiles by M, split-K under a bitwise output, M = 1 and
-re-tuning for cold-cache timing: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md), the page that explains
-this family; what Triton 3.8.0 compiles the two kernels to: [triton/gemm](../triton/gemm.md) §9. This page has the
-kernels as measured: by size, their code, and what was measured.
+Two plain `@triton.jit` kernels, one per weight shape, of the library of
+[triton/kernels/kernel_library](../triton/kernels/kernel_library.md) (with [cases/rmsnorm_triton_hidden6144](rmsnorm_triton_hidden6144.md)'s
+two norms, its four `@triton.jit` kernels). Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md);
+[triton/authoring](../triton/authoring.md) §2; what Triton 3.8.0 compiles them to: [triton/gemm](../triton/gemm.md) §9.
+
+| File under `sources/bf16_triton_small_m/` | Kernel | Lines |
+|---|---|---|
+| `kernel_1.py` | Triton, N 6144 × K 2048, m 2–64 (6 sizes) | 201 |
+
+The N 2624 × K 6144 kernel is not carried: § Code 1, 2, 4 hold its code.
 
 ## Applies when
 
-- The op is `out = a @ b.T` with `a` (M, K) and `b` (N, K) bf16, row-major and not preshuffled, no bias, bf16
-  `out`, at one of two weight shapes: N 6144 × K 2048 (a 25 MB weight) or N 2624 × K 6144 (32 MB), GLM-5.2's output
-  projection and QKV projection ([cases/bf16_glm52_wide_n](bf16_glm52_wide_n.md) has the FlyDSL kernels for the
-  two shapes).
-- The path replaced is aiter's tuned `gemm_a16w16`; a speedup is against it.
-- M is one of the kernel's sizes: 2, 4, 8, 16, 32, 64 at N 6144 × K 2048 and 2, 4, 8, 64 at N 2624 × K 6144.
-  M = 1, N 2624 × K 6144 at M 16 and 32, and M from 128 have no Triton kernel (§ Counter-signals).
-- The family is held to `bitwise` accuracy: every run on the same inputs gives the same bytes as the first, and the
-  output's error bound, an SQNR floor of 45 dB, holds besides ([triton/numerics](../triton/numerics.md) §1). That
-  requirement decides how K may be summed: these kernels split it only where a second kernel then adds the partials
-  in a fixed order ([triton/gemm](../triton/gemm.md) §1, §9). Neither kernel contains an atomic; each of the 9 sizes
-  that run without a split gave one output over 50 runs, inside the accuracy bound, and N 2624 × K 6144 at M = 64,
-  the size that splits K, one output in 50 runs *(field, E1)*.
-- `bitwise` compares runs of one kernel, not two kernels: a new tile, split count or K rotation changes bits and
-  stays correct ([triton/numerics](../triton/numerics.md) §8).
+- `out = a @ b.T`, `a` (M, K) and `b` (N, K) bf16, row-major, not preshuffled, no bias, bf16 `out`, at N 6144 × K
+  2048 (25 MB) or N 2624 × K 6144 (32 MB), GLM-5.2's output and QKV projections (FlyDSL kernels for both:
+  [cases/bf16_glm52_wide_n](bf16_glm52_wide_n.md)). Baseline: aiter's tuned `gemm_a16w16`.
+- M 2, 4, 8, 16, 32, 64 at N 6144 × K 2048; 2, 4, 8, 64 at N 2624 × K 6144. M = 1, N 2624 × K 6144 at M 16 and
+  32, and M ≥ 128 have no Triton kernel.
+- `bitwise`: same bytes run to run, SQNR ≥ 45 dB ([triton/numerics](../triton/numerics.md) §1), so K is split only
+  where a second kernel adds the partials in a fixed order ([triton/gemm](../triton/gemm.md) §1, §9). No atomics;
+  one output over 50 runs at each size, including the split size *(field, E1)*. A new tile, split or K rotation
+  changes bits and stays correct ([triton/numerics](../triton/numerics.md) §8).
 
 ## Counter-signals
 
-- **The thinnest margins** are N 2624 × K 6144 at M 2, 4 and 8 (1.048, 1.070, 1.062) and N 6144 × K 2048 at M 32
-  (1.064) *(field, E2)*.
-- **Other languages at these sizes.** Both GEMM shapes also have a FlyDSL kernel, and at each size the kernel to
-  beat is the best measured one of any language. FlyDSL kernels are the best at M = 1 of both shapes (1.191 at
-  N 6144 × K 2048, 1.134 at N 2624 × K 6144) and measure 0.360–1.045 at the Triton kernels' sizes; at
-  N 2624 × K 6144, M 16 and 32, and in both shapes from M 128, the only kernels are FlyDSL ones below 1.0
-  (0.396–0.998), so aiter's GEMM stays the fastest there *(field, E3)*. A new
-  kernel at a shared size has to beat the best one already there.
-- **M = 1 was not tuned.** Called at M = 1, both kernels run a 16-row MFMA tile carrying one row. In one A/B on the
-  ruler's timer the FlyDSL kernels for the two shapes took 0.975× the Triton time at N 6144 × K 2048 (5.86 against
-  6.01 µs) and 0.933× at N 2624 × K 6144 (7.27 against 7.79 µs), lower in every round
-  *(field, E4)* ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §7).
-- **The host branches reach M that are not sizes.** Both helpers branch on thresholds of M (entry 6 shows one), so
-  an M between the sizes takes the branch of the next threshold, M = 1 the M ≤ 16 branch with its own `BLOCK_K` or
-  warp count, and N 2624 × K 6144 at M = 16 and at 17–63 the no-split and the split branch. The N 2624 × K 6144
-  kernel was not tuned or measured at M = 32, and at M = 16 only copies of it were timed
-  ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6).
-- **Nothing guards M above 64 or another shape.** One M tile of at most 64 rows is all of M and the host checks no
-  upper bound: at M = 96 and 128 both kernels ran but left the rows above 63 uncomputed, and the N 2624 × K 6144
-  reduce kernel read scratch rows that no split had written ([triton/gemm](../triton/gemm.md) §9). Neither host
-  asserts the shape, and both ran at other shapes without an error
-  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1); at another N the N 6144 × K 2048
-  kernel's remaps need not be permutations of the grid (entry 3).
-- **`.cg` and the XCD remap pay behind a flush and cost when the weight stays cached.** Without `.cg` on the weight
-  load both kernels took 1.1–3.4% more time with the caches flushed before each call (no stable difference at
-  N 6144 × K 2048, M = 32) but 0.58–0.95× the time when the next calls re-read the same weight, 1 run
-  *(field, E5)*. In program order, without the remap, they took up to 1.8% more time
-  flushed, but 5–16% less at N 6144 × K 2048, M ≤ 16 when the next calls re-read the same weight, 1 run
-  *(field, E6)*. The ruler flushes before each call
-  ([triton/tuning](../triton/tuning.md) §1).
-- **The split's reduce is a second launch.** At N 2624 × K 6144, M = 64 the call read 12.49–12.65 µs over 4 runs
-  *(field, E7)*: 4.2 µs more than its GEMM kernel alone under the ruler's timer
-  (Kineto), the timer's cost per kernel rather than the reduce kernel's own time
-  *(field, E8)*, and 1.87 µs more under a device-graph event timer
-  *(field, E9)*. What a launch costs under each timer:
-  [triton/authoring](../triton/authoring.md) §7.
-- **XCD runs cross split boundaries at M = 64.** The remap over the 246-program grid hands each XCD 30 or 31
-  consecutive split-major tiles; the 41-tile splits do not align with them, so five XCDs straddle two splits
-  (computed from the remap; [triton/gemm](../triton/gemm.md) §9).
+- **Thinnest: N 2624 × K 6144 M 2, 4, 8 (1.048, 1.070, 1.062), N 6144 × K 2048 M 32 (1.064)** *(field, E2)*.
+- **Other languages: time aiter beside any candidate at N 6144 × K 2048, M 1–32.** In a 2026-11 reference run the
+  FlyDSL kernels were best at M = 1 (1.191 at N 6144 × K 2048, 1.134 at N 2624 × K 6144) and read 0.360–1.045 at
+  the Triton sizes *(field, E3)*. As stored since the 2026-12 re-measure: the FlyDSL N 6144 × K 2048 kernel 0.934 at
+  M 1 and 0.317–0.845 at M 2–64; `kernel_1.py` 0.91–0.95 at M 2–32 and 1.081 at 64 (this page's own runs read
+  otherwise, E2); the N 2624 × K 6144 kernels store no value. By the stored values aiter is fastest at M 1–32.
+- **M = 1 was not tuned:** both kernels run a 16-row MFMA tile carrying one row. The FlyDSL kernels took 0.975× the
+  Triton time at N 6144 × K 2048 (5.86 against 6.01 µs) and 0.933× at N 2624 × K 6144 (7.27 against 7.79 µs), lower
+  in every round *(field, E4)* ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §7).
+- **Host branches reach M that are not sizes:** an M between sizes takes the next threshold's branch, M = 1 the
+  M ≤ 16 branch with its own `BLOCK_K` (§ Code 6); N 2624 × K 6144 at M = 16 and 17–63 take the no-split and split
+  branches, not tuned there (M = 32 never; M = 16 only on copies, [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6).
+- **Nothing guards M > 64 or another shape:** at M = 96 and 128 both ran but left rows above 63 uncomputed, and the
+  reduce read unwritten scratch rows ([triton/gemm](../triton/gemm.md) §9); neither host asserts the shape
+  ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1); at another N `kernel_1.py`'s remaps
+  need not be permutations (§ Code 3).
+- **`.cg` and the XCD remap pay behind a flush and cost with a warm weight.** Without `.cg`: 1.1–3.4% more time
+  flushed (no stable difference at N 6144 × K 2048, M = 32) but 0.58–0.95× the time when calls re-read the weight
+  *(field, E5)*. Program order instead of the remap: up to 1.8% more flushed, but 5–16% less at N 6144 × K 2048,
+  M ≤ 16 with a warm weight *(field, E6)*. The ruler flushes before each call ([triton/tuning](../triton/tuning.md) §1).
+- **The split's reduce is a second launch:** at N 2624 × K 6144, M = 64 the call read 12.49–12.65 µs *(field, E7)*,
+  4.2 µs more than its GEMM alone under Kineto (the timer's per-kernel cost) *(field, E8)* and 1.87 µs more under a
+  device-graph event timer *(field, E9)* ([triton/authoring](../triton/authoring.md) §7). Its XCD runs (30 or 31
+  tiles) cross the 41-tile splits: five XCDs straddle two (computed; [triton/gemm](../triton/gemm.md) §9).
 
 ## Mechanism
 
-- **bf16 GEMM at M ≤ 64**, `out = a @ b.T` with `b` (N, K), no bias: one kernel for N 6144 × K 2048 (M = 2, 4, 8, 16, 32, 64) and one for
-  N 2624 × K 6144 (M = 2, 4, 8, 64). One workgroup per N tile (192 at N 6144 × K 2048, 164 at N 2624 × K 6144), each `tl.dot` accumulating in fp32,
-  the weight loaded with `.cg`; each XCD streams one contiguous run of N tiles at N 2624 × K 6144 for M ≤ 8 and at N 6144 × K 2048 for M ≤ 16,
-  8-tile chunks (3 runs per XCD) at N 6144 × K 2048 for M 32, 64 (the N 2624 × K 6144 remap is a permutation for any grid size); at
-  some M a per-workgroup K phase. One launch, except N 2624 × K 6144 at M = 64: split-K 6 into fp32 scratch (246 workgroups), then
-  a second kernel adds the six partials in a fixed order (split 6 measured fastest of seven split counts at this size, split 4 at 1.11–1.15× its time: [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6):
-  entry 4 of § Code.
+One workgroup per N tile (192 at N 6144 × K 2048, 164 at N 2624 × K 6144) over all rows of `a` (one M tile of 16,
+32 or 64 rows), all of K (a sixth at N 2624 × K 6144, M 64), fp32 `tl.dot`, one store: the weight is read once by
+construction ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §1), in the layout `tl.dot` takes, with
+`.cg` (§ Code 1). Split 6 at M 64 was the fastest of seven split counts, split 4 at 1.11–1.15× its time
+([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6).
 
 | Shape | M | Tile M × N, `BLOCK_K` | Workgroups × warps | N tiles per XCD | K phase | Launches |
 |---|---|---|---|---|---|---|
@@ -100,50 +79,31 @@ kernels as measured: by size, their code, and what was measured.
 | | 32 | 32 × 32, 64 | 192 × 4 | 3 runs of 8 | `KROT` 1 | 1 |
 | | 64 | 64 × 32, 256 | 192 × 4 | 3 runs of 8 | `KROT` 1 | 1 |
 | N 2624 × K 6144 | 2, 4, 8 | 16 × 16, 512 | 164 × 4 | one run of 20 or 21 | `KROT` 1 | 1 |
-| | 64 | 64 × 64, 128, K split 6 ways | 246 × 8, then the reduce kernel, 164 × 4 | one run of 30 or 31 split-major tiles | `KROT` 0 | 2 |
+| | 64 | 64 × 64, 128, K split 6 | 246 × 8, then reduce 164 × 4 | one run of 30 or 31 | `KROT` 0 | 2 |
 
-- **One kernel per shape, its sizes chosen by host branches on M.** The N 6144 × K 2048 kernel has two kernel
-  functions, one launched at M ≤ 16 and one at M = 32 and 64; the N 2624 × K 6144 kernel has one GEMM function for
-  its four sizes and the reduce function. M is a runtime argument, so M = 2, 4 and 8 run one binary in each kernel
-  ([triton/gemm](../triton/gemm.md) §9); the constexprs and the launch options come from a `@functools.cache`
-  compile function (entry 6).
-- **The weight is read once**, by the source's construction, not by a measured HBM-traffic count. One M tile covers
-  all of `a` (16 rows for M ≤ 16, then 32 or 64), and each workgroup owns one N tile across all rows of `a`, walks
-  all of K (a sixth of it at N 2624 × K 6144, M = 64), accumulates in fp32 registers and stores once
-  ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §1). The weight tile is loaded in the layout `tl.dot`
-  takes, with `.cg` (entry 1).
-- **Tile order and K phase.** The program id is remapped so that each XCD gets N tiles in contiguous runs (entries
-  2 and 3). Where `KROT` is 1, a workgroup starts its K walk at step `(pid // NXCD) % n_kb`, `pid` the program id
-  before the remap and `n_kb` the number of `BLOCK_K` steps. Flipped one at a time with the output checked, on the
-  ruler's timer (rocprofiler-sdk), `KROT = 0` took 11.6% more time at N 6144 × K 2048, M = 64, 1.1% more at M = 32
-  and 1.6–2.4% more at N 2624 × K 6144, M = 2, 4, 8, while `KROT = 1` at N 2624 × K 6144, M = 64 took 0.4% more,
-  inside that size's A/A threshold, 1 run *(field, E10)*; M = 1 and 16 were not timed.
-- **`num_stages = 3` on every GEMM launch** pipelines the plain `tl.dot` loop with direct-to-LDS copies; the
-  N 2624 × K 6144 kernel's 16-row path compiles to none of them at `num_stages=1`
-  ([triton/gemm](../triton/gemm.md) §9). On that kernel's M ≤ 16 launch `num_stages=1` took 2.2–2.3× the time of 3
-  at M = 2, 4, 8 (18.33–18.61 against 7.97–8.36 µs, 3 runs) *(field, E11)*, and fewer stages
-  slowed the N 6144 × K 2048 kernel at M = 2, 4, 8, 16 by 1.533–1.625×, one run *(field, E13)*
+- **Sizes by host branches on M** in a `@functools.cache` compile function (§ Code 6); M is a runtime argument,
+  so M = 2, 4, 8 share one binary ([triton/gemm](../triton/gemm.md) §9).
+- **K phase:** where `KROT` is 1 a workgroup starts its K walk at step `(pid // NXCD) % n_kb` (`pid` before the
+  remap). `KROT = 0` took 11.6% more at N 6144 × K 2048, M 64, 1.1% at M 32, 1.6–2.4% at N 2624 × K 6144, M 2–8;
+  `KROT = 1` at N 2624 × K 6144, M 64 took 0.4% more, inside its A/A threshold *(field, E10)*.
+- **`num_stages = 3` on every GEMM launch** pipelines `tl.dot` with direct-to-LDS copies (none at `num_stages=1`,
+  [triton/gemm](../triton/gemm.md) §9). With 1: 2.2–2.3× the time on N 2624 × K 6144's M ≤ 16 launch (18.33–18.61
+  against 7.97–8.36 µs) *(field, E11)*, and 1.533–1.625× on N 6144 × K 2048 at M 2–16 *(field, E13)*
   ([triton/authoring](../triton/authoring.md) §2).
-- **Warps beyond the tile replicate it.** At N 2624 × K 6144, M ≤ 8 the 16 × 16 tile runs on 4 warps, compiled to
-  `warpsPerCTA = [4, 1]`, every wave issuing all 192 MFMAs: the extra warps add copy bandwidth, not MFMA
-  parallelism (kept, not separated; [triton/gemm](../triton/gemm.md) §9).
-- **Resources** *(field, E14)*: 7 compiled kernels, `num_warps` 2, 4 or 8,
-  `waves_per_eu` 2 in 6, VGPR 26–106, LDS up to about 148 KiB of the pipeliner's buffers,
-  `v_mfma_f32_16x16x32_bf16`. Each GEMM kernel but the split-K reduce holds `buffer_load_dwordx4 … lds`.
+- **Warps beyond the tile replicate it:** N 2624 × K 6144, M ≤ 8, 16 × 16 on 4 warps is `warpsPerCTA = [4, 1]`,
+  every wave issuing all 192 MFMAs: copy bandwidth, not MFMA parallelism (kept, not separated).
+- **Resources** *(field, E14)*: 7 compiled kernels, `num_warps` 2, 4 or 8, `waves_per_eu` 2 in 6, VGPR 26–106, LDS
+  up to about 148 KiB, `v_mfma_f32_16x16x32_bf16`; every GEMM kernel holds `buffer_load_dwordx4 … lds`.
 
 ## Code
 
 ### 1. The weight tile loaded as `[BLOCK_K, BLOCK_N]`, with no `tl.trans` (N 2624 × K 6144)
 
-From the N 2624 × K 6144 kernel's GEMM function, which runs all four of its sizes. For a row-major (N, K) weight
-and `out = a @ b.T` it builds the `[BLOCK_K, BLOCK_N]` tile directly,
-`b_offs = offs_k[:, None] + offs_n[None, :] * K`, so `tl.dot(a, b)` needs no `tl.trans`, and it loads the weight
-with `cache_modifier=".cg"`. `pid_n` is the workgroup's N tile and `pid_k` its K split (0 where K is not split),
-`k_chunk` the K range of one split, `n_kb` its number of `BLOCK_K` steps and `kphase` the step this workgroup's K
-walk starts at; `EVEN_M` is set when M fills the tile, so the `a` load takes no row mask.
+The N 2624 × K 6144 kernel's GEMM function (all four sizes) builds the `[BLOCK_K, BLOCK_N]` tile of a row-major
+(N, K) weight directly, so `tl.dot(a, b)` needs no `tl.trans`, and loads it `.cg`. `pid_k` is the K split, `kphase`
+the first step of this workgroup's K walk, `EVEN_M` set when M fills the tile.
 
 ```python
-# the N 2624 × K 6144 kernel: one N tile (pid_n) per workgroup over all rows of A; pid_k is the K split (entry 4), kphase the first step of this workgroup's K walk
 offs_m = tl.arange(0, BLOCK_M)
 offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
 offs_k = tl.arange(0, BLOCK_K)
@@ -161,25 +121,16 @@ for i in tl.range(0, n_kb):
     acc = tl.dot(a, b, acc=acc)
 ```
 
-Not this: loading `[BLOCK_N, BLOCK_K]` and calling `tl.trans`. In this kernel that added `ds_bpermute_b32`
-shuffles (12 and 16 against 0 in the M = 2, 4, 8 and M = 64 tiles) *(field, E15)* and
-took 1.09–1.17× the time at M = 2, 4, 8 and 1.01× at M = 64 in two runs on the ruler's timer, one read from Kineto
-and one from rocprofiler-sdk *(field, E16, E15)*.
-
-Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §2.
+Not this: `[BLOCK_N, BLOCK_K]` and `tl.trans`: 12 and 16 `ds_bpermute_b32` against 0 *(field, E15)*, 1.09–1.17× the
+time at M 2–8 and 1.01× at M 64 *(field, E16, E15)*. [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §2.
 
 ### 2. An XCD remap that is a permutation for any grid size (N 2624 × K 6144)
 
-The N 2624 × K 6144 kernel remaps the program id so that each XCD gets one contiguous run of tiles: `per` tiles on
-the first `tall` XCDs and `per - 1` on the rest. `pid` is the launch's program id, `GRID` the number of programs
-(164 at M ≤ 8, one per N tile; 246 at M = 64, N tiles times K splits) and `NXCD` is 8; the result is the tile the
-workgroup computes. It relies on workgroup `i` running on XCD `i % 8`, as on the tested grids on the default stream
-*(field, E17)*; on a new stream the XCD index rotates by a constant and workgroups
-congruent mod 8 still share an XCD. Enumerated from the formula, the remap is a permutation for every grid of
-1–4096 tiles, a grid that 8 does not divide among them (164 = 8 × 20 + 4).
+`per` tiles on the first `tall` XCDs, `per - 1` on the rest; `GRID` 164 at M ≤ 8, 246 at M 64. It relies on
+workgroup `i` running on XCD `i % 8` on the default stream *(field, E17)* (a new stream rotates the index by a
+constant). Enumerated, a permutation for every grid of 1–4096 tiles.
 
 ```python
-# pid: the launch's program id; the result is the N tile (times the K split at M = 64) this workgroup computes
 @triton.jit
 def _xcd_remap(pid, GRID: tl.constexpr, NXCD: tl.constexpr):
     per: tl.constexpr = (GRID + NXCD - 1) // NXCD
@@ -193,67 +144,40 @@ def _xcd_remap(pid, GRID: tl.constexpr, NXCD: tl.constexpr):
     return tile
 ```
 
-Not this: `tile = xcd * (GRID // 8) + local` on a grid that 8 does not divide. On this kernel's 164 tiles at M = 8
-it skipped tiles 160–163 (columns 2560–2623 stayed NaN) and computed tiles 20, 40, 60 and 80 twice, yet timed
-0.999× and 0.993× the kernel with its own remap in two runs (back-to-back calls, no flush), within the run spread
-*(field, E18)*: timing does not flag a remap that leaves tiles unwritten.
-
-Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §3.
+Not this: `tile = xcd * (GRID // 8) + local` on a grid 8 does not divide: on 164 tiles at M 8 it skipped tiles
+160–163 (columns 2560–2623 stayed NaN) and computed four tiles twice, yet timed 0.999× and 0.993× *(field, E18)*:
+timing does not flag unwritten tiles. [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §3.
 
 ### 3. Runs of N tiles per XCD on a 192-tile grid (N 6144 × K 2048)
 
-The N 6144 × K 2048 kernel has 192 N tiles, a multiple of `NXCD` = 8, and two kernel functions with a remap each.
-The function launched at M ≤ 16 gives each XCD one run of `N_TILES // NXCD` = 24 tiles:
+`kernel_1.py`: the M ≤ 16 function's remap at line 45 (one run of 24 per XCD); the M 32/64 function's at line 91
+(runs of `CHUNK` 8, 3 per XCD), its K phase taken from the unmapped pid at line 90.
 
 ```python
-# the kernel function launched at M <= 16: one run of N_TILES // NXCD tiles per XCD
-pid = tl.program_id(0)
-pid = (pid % NXCD) * (N_TILES // NXCD) + (pid // NXCD)
+    pid = (pid % NXCD) * (N_TILES // NXCD) + (pid // NXCD)
+    kphase = ((pid // NXCD) * KROT) & (n_kb - 1)
+    pid = (local // CHUNK) * blk + (pid % NXCD) * CHUNK + (local % CHUNK)
 ```
 
-The function launched at M = 32 and 64 deals runs of `CHUNK` = 8 tiles, 3 runs per XCD over the 192 tiles. The
-elided line takes the K phase from the program id before the remap, `kphase = ((pid // NXCD) * KROT) & (n_kb - 1)`:
-
-```python
-# the kernel function launched at M = 32 and 64: runs of CHUNK tiles per XCD
-pid = tl.program_id(0)
-# ... (the K phase, taken from the unmapped pid)
-blk: tl.constexpr = NXCD * CHUNK
-local = pid // NXCD
-pid = (local // CHUNK) * blk + (pid % NXCD) * CHUNK + (local % CHUNK)
-```
-
-Not this: either remap on the other kernel's grid of 164 tiles. Neither is a permutation there (enumerated from the
-formulas): the `CHUNK` remap misses 12 tiles and sends 12 programs past the grid. Check bijectivity for each grid
-size used (entry 2).
-
-Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §3.
+Not this: either remap on 164 tiles: neither is a permutation (the `CHUNK` remap misses 12 tiles and sends 12
+programs past the grid). Check bijectivity per grid size. [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §3.
 
 ### 4. Split-K into fp32 scratch and a fixed-order reduce kernel (N 2624 × K 6144, M 64)
 
-Both kernels must be bitwise reproducible, so a K split has to be summed in a fixed order. At M = 64 the
-N 2624 × K 6144 kernel splits K six ways (41 N tiles × 6 splits = 246 workgroups): each split stores its fp32
-partial tile into its plane of a `[split][m][n]` scratch, and a second kernel adds the planes in split order
-0 to 5, the same order in every run, then rounds to bf16 once, after the sum. With one split (the helper's
-M ≤ 16 branch; of the kernel's sizes M = 2, 4, 8) the same GEMM function rounds its tile and stores it to the
-output, which the host passes as `W`. The end of the GEMM function (`pid_k` is the split, `row_ok` the mask of the
-rows below M):
+At M 64, 41 N tiles × 6 splits = 246 workgroups each store an fp32 partial into plane `pid_k` of a `[split][m][n]`
+scratch; a second kernel adds planes 0 to 5 in order and rounds to bf16 once. With one split the GEMM rounds and
+stores to the output, which the host passes as `W`. The host helper (cached per operand shapes) launches the
+reduce with 1024 outputs a program and returns the scratch size; the host entry allocates it per call with
+`torch.empty`, every element written by the GEMM before the reduce reads it.
 
 ```python
-# the end of the GEMM kernel. One split (M ≤ 16): round and store to the output, which the host passes as W.
-# SPLIT_K > 1 (M = 64): split pid_k stores its fp32 partial tile into plane pid_k of the scratch W
 if SPLIT_K == 1:
     c_ptrs = W + offs_m[:, None] * N + offs_n[None, :]
     tl.store(c_ptrs, acc.to(W.dtype.element_ty), mask=row_ok)
 else:
     w_ptrs = W + pid_k * (M * N) + offs_m[:, None] * N + offs_n[None, :]
     tl.store(w_ptrs, acc, mask=row_ok)
-```
 
-The second kernel. `TOTAL` is M × N, the size of one plane, and each program adds `BLOCK` outputs:
-
-```python
-# second kernel: adds the planes in split order 0, 1, ..., SPLIT_K - 1, then rounds once
 @triton.jit
 def _reduce_kernel(W, C, TOTAL, SPLIT_K: tl.constexpr, BLOCK: tl.constexpr):
     offs = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
@@ -264,101 +188,37 @@ def _reduce_kernel(W, C, TOTAL, SPLIT_K: tl.constexpr, BLOCK: tl.constexpr):
     tl.store(C + offs, acc.to(C.dtype.element_ty), mask=ok)
 ```
 
-The host helper's arm for M = 64, cached per pair of operand shapes as entry 6's is. It gives each reduce program
-1024 outputs and returns the scratch size in elements with the launch closure:
-
-```python
-# host, the per-shape helper's M = 64 arm (cached): split_k = 6, total = m * n; it returns the scratch size with the launch
-def launch(a, b, out, ws):
-    _gemm_kernel[(n_tiles * split_k,)](
-        a,
-        b,
-        ws,
-        # ... (m, the constexprs and the launch options)
-    )
-    _reduce_kernel[(triton.cdiv(total, 1024),)](
-        ws, out, total, SPLIT_K=split_k, BLOCK=1024, num_warps=4
-    )
-
-return launch, split_k * total
-```
-
-The host entry allocates the scratch in the call with `torch.empty`, which holds undefined bytes: every element is
-written by the GEMM launch before the reduce launch reads it:
-
-```python
-# host entry, per call: ws_elems is the helper's scratch size, 0 (no scratch) where K is not split
-ws = (
-    torch.empty(ws_elems, dtype=torch.float32, device=a.device)
-    if ws_elems
-    else None
-)
-launch(a, b, out, ws)
-```
-
-Not this: each split adding its partial into `out` with a float atomic add. The sum then follows the arrival order,
-and two runs need not give the same bytes ([triton/numerics](../triton/numerics.md) §8): on a test GEMM with this
-kernel's M = 64 shapes a float-atomic K split gave 100 different outputs in 100 runs, the fixed-order reduce one
-output, bit-equal to a sequential sum in split order *(field, E1)*.
-
-Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6 and [triton/gemm](../triton/gemm.md) §9.
+Not this: a float atomic add of each split into `out`: on a test GEMM of these M 64 shapes, 100 different outputs in
+100 runs, the fixed-order reduce one, bit-equal to a sequential sum *(field, E1)*
+([triton/numerics](../triton/numerics.md) §8). [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §6.
 
 ### 5. The launch options, kept and not separated (N 6144 × K 2048, M 32)
 
-The N 6144 × K 2048 kernel's launch for 16 < M ≤ 32, of its sizes M = 32: a 32-row tile, `BLOCK_K` 64, runs of
-`CHUNK` 8 tiles per XCD, `KROT` 1, and `UNROLL` 4, the `loop_unroll_factor` of the K loop's `tl.range`.
-`waves_per_eu = 2` and `num_stages = 3` are on every GEMM launch of both kernels and `matrix_instr_nonkdim = 16` on
-all but this kernel's M ≤ 16 launch, which passes none. Of these three options only `num_stages` was timed on its
-own (§ Mechanism), at this launch's M = 32 too: with 1 in place of 3 on all three launches of this kernel, the call
-took 3.246–3.258× the time at M = 32 and 1.469–1.473× at M = 64, one run of 4 pairs per size *(field, E28)*. The
-other two are kept, not separated: used, their own effect not measured. Of this launch's constexprs, `KROT` was
-flipped alone (§ Mechanism). In this
-build `schedule_hint` changes nothing, and `UNROLL` neither the MFMA count nor the absence of a K loop: Triton 3.8.0
-reads the hint nowhere (S1), and this launch compiled to byte-identical AMDGCN with
-and without it *(field, E19)*; compiled at k = 2048 the K loop is fully unrolled, 64
-MFMAs and no loop, with `UNROLL` 4 or 1 alike *(field, E21)*. Triton 3.7.0 turned the
-hint into the `iterative-ilp` scheduler: to keep that scheduler on Triton 3.8.0, pass
-`llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]`, which gave the same attribute on 3.8.0 and was
-dropped by 3.7.0 *(field, E19)*, and have the host refuse to build the kernel on a
+`kernel_1.py`, the 16 < M ≤ 32 launch from line 149: 32-row tile, `BLOCK_K` 64, `CHUNK` 8, `KROT` 1, `UNROLL` 4;
+`waves_per_eu = 2`, `num_stages = 3` on every GEMM launch, `matrix_instr_nonkdim = 16` on all but the M ≤ 16 one.
+Only `num_stages` was timed alone: 1 in place of 3 took 3.246–3.258× the time at M 32 and 1.469–1.473× at M 64
+*(field, E28)*. `schedule_hint` does nothing on Triton 3.8.0 (S1; byte-identical AMDGCN *(field, E19)*), and at
+k 2048 the K loop is fully unrolled (64 MFMAs) with `UNROLL` 4 or 1 *(field, E21)*. To keep 3.7.0's `iterative-ilp`
+scheduler on 3.8.0 pass `llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]` *(field, E19)* and refuse
 Triton older than 3.8 ([triton/tuning](../triton/tuning.md) §9).
 
 ```python
-# the N 6144 × K 2048 kernel's launch for 16 < m <= 32; grid = (n // 32,)
-_gemm_xcd_kernel[grid](
-    a,
-    b,
-    out,
-    m,
-    N=n,
-    K=k,
-    BLOCK_M=32,
-    BLOCK_N=32,
-    BLOCK_K=64,
-    NXCD=8,
-    CHUNK=8,
-    EVEN_M=even_m,
-    UNROLL=4,
-    KROT=1,
-    num_warps=4,
-    num_stages=3,
-    waves_per_eu=2,
-    matrix_instr_nonkdim=16,
-    schedule_hint="memory-bound-attention",
-)
+                UNROLL=4,
+                KROT=1,
+                num_warps=4,
+                num_stages=3,
+                waves_per_eu=2,
+                matrix_instr_nonkdim=16,
+                schedule_hint="memory-bound-attention",
 ```
 
-Explained in [triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §9.
+[triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §9.
 
 ### 6. A `@functools.cache` compile function that returns the launch closure (N 6144 × K 2048)
 
-The configuration of both kernels comes from a `@functools.cache` compile function of the two operand shapes that
-returns the launch closure: a module-level def whose cache holds compiled code, constants and per-shape scratch
-only (neither of these two kernels caches scratch; a cached workspace is the counter-example of entry 7). The
-N 6144 × K 2048 kernel builds its closure once per (a_shape, b_shape): host branches on M choose the kernel
-function, its constexprs and the launch options, and `run` looks the closure up and calls it. M itself is passed at
-run time (`m`), `EVEN_M` is set at M = 16, where M fills the 16-row tile, and `block_k` 512 serves M = 1, which is
-not one of the kernel's sizes. The N 2624 × K 6144 kernel's helper returns its scratch size with the closure, and
-its host allocates the scratch in each call (entry 4).
+`kernel_1.py`, `_launch_for` from line 116, `run` at line 199: host branches on M pick the function, constexprs and
+options once per (a_shape, b_shape); M is passed at run time; `block_k` 512 serves M = 1. The cache holds compiled
+code and constants, no scratch (a cached workspace is § Code 7's counter-example).
 
 ```python
 @functools.cache
@@ -369,102 +229,42 @@ def _launch_for(a_shape, b_shape):
     if m <= 16:
         even_m = m == 16
         block_k = 512 if m == 1 else 256
-
-        def launch(a, b, out):
-            _gemm_m16_kernel[grid](
-                a,
-                b,
-                out,
-                m,
-                N=n,
-                K=k,
-                BLOCK_M=16,
-                BLOCK_N=32,
-                BLOCK_K=block_k,
-                N_TILES=n // 32,
-                NXCD=8,
-                EVEN_M=even_m,
-                num_warps=2,
-                num_stages=3,
-                waves_per_eu=2,
-            )
-
-        return launch
-    # ... the branches for m <= 32 and m <= 64 return their own closures
-
-
-def run(*, a, b, trans_b, bias, out_dtype, out):
-    launch = _launch_for(tuple(a.shape), tuple(b.shape))
-    launch(a, b, out)
 ```
 
-Not this: `@triton.autotune` or `@triton.heuristics` above `@triton.jit` to choose the configuration. An autotuner
-times its unpruned configurations at a key's first miss in a process, unless one configuration remains or the disk
-cache holds the choice, so its pick among equal-cost configurations is a timing artifact: in a probe, 16 processes
-run four at a time on one GPU split 10 and 6 between two such configurations *(field, E22)*, so
-processes can run one size with different binaries.
-
-Explained in [triton/authoring](../triton/authoring.md) §5.
+Not this: `@triton.autotune` or `@triton.heuristics`: an autotuner times its configurations at a key's first miss
+per process, so its pick among equal-cost ones is a timing artifact: 16 processes split 10 and 6 between two
+*(field, E22)*. [triton/authoring](../triton/authoring.md) §5.
 
 ### 7. Not this: a split-K workspace cached per (device, stream) (another kernel: N 32 × K 6144, M 6–96)
 
-This block is a counter-example, and it is not from the two kernels above: it is from a third Triton bf16 GEMM as
-measured, N 32 × K 6144 at M 6–96, which folds its K split inside one launch, each split counting in on its tile's
-counter and the last to arrive adding the partials in split order ([gemm/wait_free_fold](../gemm/wait_free_fold.md)). That
-kernel keeps its partials and counters (`_MAX_PART` fp32 elements, `_MAX_TILES` counters) in a `functools.cache`
-keyed on the device and the current stream, zeroes the counters once and relies on the folding split's reset to 0.
-Under capture the key is the capture stream, and torch's default capture stream is one per process, so graphs
-replayed at once, or a replay beside an eager call on the capture stream, share one set of partials and counters:
-eager calls on the capture stream beside replays on another stream gave 30–33 wrong outputs of 400, and two graphs
-replayed on two streams 164–214 of 400 (relative error up to 2.2), while eager calls on one or two streams, and
-beside a matmul process, gave none *(field, E24)*. The right form is scratch that each call
-owns, as entry 4 allocates it, so that overlapping calls share no synchronization memory. For this kernel,
-allocating and zeroing the workspace for each call made under capture fixed the wrong outputs, but the zeroing is
-captured and runs on every replay: 0.77–1.10 per size over aiter's tuned bf16 GEMM in graph replays, against
-1.33–1.95 with the cached workspace *(field, E25)*; carving each capture's slice from a
-region zeroed once before capture was not tested.
+From a third Triton bf16 GEMM, N 32 × K 6144 at M 6–96, which folds its K split in one launch (last split to count
+in adds in order, [gemm/wait_free_fold](../gemm/wait_free_fold.md)). It keeps partials and counters in a
+`functools.cache` keyed on device and current stream. Under capture the key is the one capture stream per process,
+so concurrent replays share them: 30–33 of 400 outputs wrong beside eager calls, 164–214 of 400 with two graphs on
+two streams (relative error up to 2.2); eager calls gave none *(field, E24)*. Use scratch each call owns (§ Code 4).
+Allocating and zeroing per captured call fixed it, but the captured zeroing runs on every replay: 0.77–1.10 over
+aiter against 1.33–1.95 *(field, E25)*; a slice of a region zeroed once before capture was not tested.
 
 ```python
-# Not this: one workspace per (device, stream), zeroed once, shared by every graph captured on the stream
 @functools.cache
 def _workspace(device, stream):
     p = torch.empty(_MAX_PART, device=device, dtype=torch.float32)
     cnt = torch.zeros(_MAX_TILES, device=device, dtype=torch.int32)
     return p, cnt
-
-p, cnt = _workspace(a.device, torch.cuda.current_stream(a.device).cuda_stream)
 ```
-
-Explained in [gemm/wait_free_fold](../gemm/wait_free_fold.md) § Cost and risk.
 
 ## Result
 
-- **Speedups** over aiter's `gemm_a16w16` *(field, E26)*: 1.048 (N 2624 × K 6144,
-  M 2) to 1.292 (N 6144 × K 2048, M 8).
-- **Per size**, one measurement each *(field, E2)*; how much of the spread over M is the baseline's
-  was not separated ([triton/gemm](../triton/gemm.md) §9):
+Speedup over aiter's `gemm_a16w16` per size *(field, E2)*, 1.048–1.292 *(field, E26)*; call time on Kineto over 4
+runs beside a plain read of the weight *(field, E7)*. Earlier ruler: 1.09–1.31, 1.085–1.106, 1.236 *(field, E27)*;
+another run: [cases/bf16_glm52_wide_n](bf16_glm52_wide_n.md); the ruler: [triton/tuning](../triton/tuning.md) §1.
 
-  | M | 2 | 4 | 8 | 16 | 32 | 64 |
-  |---|---|---|---|---|---|---|
-  | N 6144 × K 2048 | 1.116 | 1.129 | 1.292 | 1.138 | 1.064 | 1.116 |
-  | N 2624 × K 6144 | 1.048 | 1.070 | 1.062 | no kernel | no kernel | 1.174 |
-
-- **Call time against a plain read of the weight**, the ruler's timer (Kineto), over 4 runs
-  *(field, E7)*: at small M the call ran close to the read, within 1.2× at
-  N 6144 × K 2048, M 2–16 and within about 1.22× at N 2624 × K 6144, M 2–8; at M = 64 it took 1.52–1.54× and
-  1.78–1.83× the same run's read.
-
-  | Shape (weight) | Small M | M 32 | M 64 | Plain read of the weight |
-  |---|---|---|---|---|
-  | N 6144 × K 2048 (25.17 MB) | 5.94–6.38 µs at M 2–16 | 7.16–7.22 µs | 8.53–8.56 µs | 5.53–5.61 µs |
-  | N 2624 × K 6144 (32.24 MB) | 7.98–8.40 µs at M 2–8 | no kernel | 12.49–12.65 µs | 6.90–7.02 µs |
-
-- **Under an earlier form of the ruler**, in the runs that tuned the configurations (Triton version not recorded,
-  repeat count unknown), the lower bounds against aiter were 1.09–1.31 (N 6144 × K 2048, M 2–64), 1.085–1.106
-  (N 2624 × K 6144, M 2, 4, 8) and 1.236 (N 2624 × K 6144, M 64) *(field, E27)*.
-  [cases/bf16_glm52_wide_n](bf16_glm52_wide_n.md) tables another run per size, beside the FlyDSL kernels.
-
-The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1.
+| | M 2 | 4 | 8 | 16 | 32 | 64 | Read of the weight |
+|---|---|---|---|---|---|---|---|
+| N 6144 × K 2048 | 1.116 | 1.129 | 1.292 | 1.138 | 1.064 | 1.116 | |
+| µs | 5.94–6.38 (M 2–16) | | | | 7.16–7.22 | 8.53–8.56 | 5.53–5.61 |
+| N 2624 × K 6144 | 1.048 | 1.070 | 1.062 | no kernel | no kernel | 1.174 | |
+| µs | 7.98–8.40 (M 2–8) | | | | | 12.49–12.65 | 6.90–7.02 |
 
 ## Evidence
 

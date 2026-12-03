@@ -7,32 +7,34 @@ gens: [gfx950]
 dtypes: [fp8, mxfp4, mxfp8, bf16]
 regimes: [large-M, cuda-graph]
 flydsl: 0.3.2
-basis: measured N=3 (graph timer with the cache flushed, every check run again on a second GPU); the §2 margin, list-order, stability and deployment-M bullets marked E2-E7, E15, E17, E18 and the Unverified records rest on field records, each with its N under Evidence
+basis: measured N=3 (graph timer, cache flushed, second GPU); E2–E7, E15, E17, E18 and the Unverified records are field records
 sources:
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_fp8_kernel.py
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_mxfp4_kernel.py
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/gemm/gemm_mxfp8_kernel.py
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/utils/gemm_helper.py
   - AMD-AGI/Primus-Turbo@7615a5a2:primus_turbo/flydsl/grouped_gemm/grouped_gemm_fp8_kernel.py
+  - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
+  - cases/a8w8_small_n_large_k.md
+  - cases/bf16_small_m_column_strip.md
   - cases/dsa_sparse_mla_8_heads.md
+  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/k3_bf16_splitk_narrow_n.md
+  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
   - cases/mla_cprr_split_kv.md
   - cases/mla_sparse_fp8_kv_pool.md
+  - cases/topk_page_slots_radix_select.md
 ---
 
 # Per-shape autotune and the launch path
 
-> No single GEMM configuration is best across shapes. Two loop designs, tile shapes, L2 bands, store
-> policy and split-K all change sign between shapes (`mainloop.md` §1,
-> `epilogue.md` §5). Turbo's dense GEMMs therefore race a short candidate list on the first call
-> for each shape and cache the winner.
-> "FP8", "FP4", "MX8" and "GH" are the files under
-> `primus_turbo/flydsl/{gemm,utils}` at Primus-Turbo main `7615a5a2`. Numbers marked `*(field, E<n>)*` are
-> measured values; their conditions are listed under Evidence at the end. Use them for direction and order of
-> magnitude, not as targets.
+> No single GEMM configuration is best across shapes: loop designs, tiles, L2 bands, store policy and split-K
+> change sign between shapes (`mainloop.md` §1, `epilogue.md` §5). Turbo's dense GEMMs race a short candidate list
+> on the first call per shape and cache the winner. "FP8", "FP4", "MX8" and "GH" are the files under
+> `primus_turbo/flydsl/{gemm,utils}` at Primus-Turbo main `7615a5a2`.
 
 In FlyDSL: `../flydsl/gemm.md` § autotune Per-shape autotune and the launch path.
 
@@ -44,266 +46,171 @@ In FlyDSL: `../flydsl/gemm.md` § autotune Per-shape autotune and the launch pat
 ## 1. The first-call race (FP8 `_dense_race`, :3040)
 
 For each candidate `(cfg, factory)`:
-1. Build it. Run it once on scratch output. Drop it if it raises, or if the first 1024 outputs are not
-   finite. A geometry that does not hold for the shape simply leaves the race.
-2. Run 200 throwaway launches of the first candidate in the list (the one timed first), so the clock is up before anything is timed
-   (`_PICK_RAMP_ITERS`, FP8:80).
-3. Time every candidate over forward and reversed passes, three round trips, and keep each candidate's
-   minimum (`_pick_dense_candidate`, FP8:3067). This fixed forward-plus-reversed order keeps the first
-   candidate at both ends of every pass and the last candidate at the turn, twice in a row. With three or
-   more candidates whose times sit within the slot effect, shuffle the order on each pass instead
-   (`measurement.md` §2).
-4. Cache the winner per static shape key. Call `torch.cuda.empty_cache()` to release the race buffers.
+1. Build it and run it once on scratch output; drop it if it raises or the first 1024 outputs are not finite.
+2. Run 200 throwaway launches of the first candidate so the clock is up (`_PICK_RAMP_ITERS`, FP8:80).
+3. Time every candidate over forward and reversed passes, three round trips, keeping each one's minimum
+   (`_pick_dense_candidate`, FP8:3067). This order favours the ends and the turn: with three or more candidates
+   within the slot effect, shuffle the order per pass (`measurement.md` §2).
+4. Cache the winner per static shape key; `torch.cuda.empty_cache()` releases the race buffers.
 
 **Keep the race: a static plan tuned on the scored shapes can be right on all of them and wrong off them.**
-*(field, E1)* On a FlyDSL per-token fp8 GEMM whose static plan (an m-threshold table of tiles) was tuned at
-n 6288, k 7168, the plan was the fastest of its own builder's candidates (8-wave tiles of 256 and 208 rows, one
-launch over the whole m) at its scored m 4096 and 8192, where the other tile took 1.09× and 1.08× its time, and
-no slower at three shapes off the scored set (n 22016 k 4096 m 4096, n 4096 k 8192 m 11008, n 1024 k 8192
-m 2048). At n 4096 k 11008 m 4096 it took 1.46× the time of the 256-row tile it could have chosen (170.4 against
-117.0 µs). No tile height wins across N and K at m 2048–4096: the plan's 208-row tile is the faster one at
-n 1024 k 8192 m 2048 (the 256-row tile takes 1.12× its time, 70.6 against 63.2 µs) and at n 6288 m 4096, and the
-slower one at n 4096 k 11008. Count each candidate's workgroups against the 256 CUs (estimated, with 256-column tiles):
-at n 4096 m 4096 the 256-row tile makes 16 × 16 = 256 workgroups, one full wave, and the 208-row tile
-20 × 16 = 320, a second wave a quarter full; at n 6288 m 4096 they make 400 and 500. Where those counts
-differ in how full the last wave is, a fixed plan is a guess. So race the short list per shape on the first
-call, or, if a model replaces the race, time every candidate against the model's pick on shapes outside the
-scoring set, varying N and K as well as m, before shipping it.
+*(field, E1)* A FlyDSL per-token fp8 GEMM's m-threshold tile plan, tuned at n 6288 k 7168, was the fastest of its
+candidates at its scored m and at three other shapes, but took 1.46× the time of the 256-row tile at n 4096 k 11008
+m 4096 (170.4 against 117.0 µs); neither tile height wins across N and K. Count each candidate's workgroups against
+the 256 CUs (estimated: at n 4096 m 4096, 256 workgroups for 256-row tiles, one full wave, against 320 for 208-row
+tiles); where the last wave's fill differs, a fixed plan is a guess. Race per shape on the first call, or time a
+model's pick against every candidate off the scoring set, varying N and K as well as m.
 
 ## 2. Never regress: the incumbent first, challengers win by a margin
 
-- List the heuristic or incumbent configuration first, and adopt a challenger only when it wins by more than
-  the race's own A-vs-A spread: race the incumbent against itself, after idle and after load, and take the
-  largest gap. *(field, E20)* On hipBLASLt GEMMs (bf16 4096×4096×4096 and 8192×4096×4096, fp8
-  32768×2880×5120), a race in fixed order that keeps each candidate's minimum over 8 reps of 20 launches adopted
-  an identical challenger at a 0.5% margin in 25–50% of races with one challenger and 50–75% with three, though
-  the head slot itself read no difference (under 2%) against slot 2; a palindrome race, `(base, cand, cand,
-  base)` × 8 in one window, adopted none at 1.5%. Timing the base first in its own window right after idle is
-  the worst ruler: the identical candidate read 0.878×, 0.929× and 0.953× the base's time at those three shapes
-  and was adopted at 1.5% in every race; the same race after load read no difference and adopted none. How
-  large that bias is differs by shape and GPU, so measure your own race's before choosing a margin. Turbo's
-  margins:
+- List the heuristic or incumbent first, and adopt a challenger only when it wins by more than the race's own A-vs-A
+  spread (race the incumbent against itself, after idle and after load, take the largest gap). *(field, E20)* On
+  hipBLASLt GEMMs a fixed-order race keeping minima over 8 reps adopted an identical challenger at a 0.5% margin in
+  25–75% of races; a palindrome `(base, cand, cand, base)` × 8 in one window adopted none at 1.5%. Timing the base
+  first in its own window right after idle is the worst ruler (the identical candidate read 0.878–0.953× and was
+  always adopted at 1.5%). Turbo's margins, shipped with no measurement behind them:
   - whole-loop depth: 2% (`_WL_MARGIN = 1.02`, FP4:3274);
-  - speculative swizzles: 0.5% (`_SWZ_MARGIN = 1.005`, FP4:3278). *(field, E15)* With the race's fixed
-    candidate order and minimum over 8 reps (FP4:3261-3273), one replay on one MXFP4 shape gave the
-    first-listed candidate a 2.3–2.4% discount; an A-vs-A replay of the same timing on hipBLASLt bf16 and fp8
-    GEMMs found at most 0.4%, with single races from −2.4% to +2.1% *(field, E17)*, so measure your own race's
-    head-slot bias and noise before trusting a margin;
+  - speculative swizzles: 0.5% (`_SWZ_MARGIN = 1.005`, FP4:3278); its fixed order gave the first-listed candidate a
+    2.3–2.4% discount in one MXFP4 replay *(field, E15)*, an A-vs-A replay on hipBLASLt at most 0.4% with single
+    races from −2.4% to +2.1% *(field, E17)*;
   - split-K arms: 1% (`_race_mxfp4_ksplit(margin=0.99)`, FP4:3557);
   - MXFP8 C-store policy and split: 1% (MX8:973-976).
-  These are the constants Turbo ships; its source records no measurement behind them. Derive your own
-  margin from your race's spread.
-- **Pure tile-order changes keep the result bit for bit when one workgroup reduces each output tile whole**, so
-  such a swizzle candidate needs no correctness re-check (a bijection on tile ids, FP4:3186-3187).
-  *(field, E21)* On a FlyDSL per-token fp8 GEMM (n 6288, k 7168, 8-wave 256×256 tile), xcd_swizzle 0, 1, 4 and
-  16 gave output bitwise equal to xcd_swizzle 8 at m 2048, 4096 and 8192. Where partial sums of one tile meet
-  through atomics or a fold in arrival order (split-K, stream-K), the tile order changes the order of the sum:
-  re-check those; that case was not tested.
-- **Every extra candidate is another draw from the race's noise.** Add the margin before widening the
-  list. *(field, E2)* One candidate added without a margin cost 0.19% of a 12-shape score in one read, and
-  one shape (FC2_wgrad) fell from 1.005 to 0.993 of the reference's throughput.
-- **The first list entry is a decision.** With a margin above the race's A-vs-A spread, a challenger that wins
-  by less than the margin does not land, so the head keeps every near-tie; with a margin inside the spread
-  (0.5% in the fixed-order race above, *(field, E20)*), sub-margin challengers land at random. Which arm is best
-  moves with the shape. *(field, E21)* On the FlyDSL fp8 GEMM at n 6288, k 7168, xcd_swizzle 4 took 0.980× the
-  time of swizzle 8 at m 2048 (68.4 against 70.0 µs; a gain this small can differ by GPU, time it at your own
-  shape before relying on it), and the two were no different (under 2%) at m 4096 and 8192. The grid at m 2048
-  is 8 × 25 = 200 workgroups (estimated), fewer than the 256 CUs; at m 4096 and 8192 it is 400 and 800. The
-  tile order still costs time even where it cannot change the result: launch order (swizzle 0) took 1.095×,
-  1.058× and 1.076× the time of swizzle 8 at m 2048, 4096 and 8192, and swizzle 16 took 1.051× at m 4096. List
-  first the arm measured best at the shapes the race will see most.
-- **Race noise above the margin makes the winner flip between runs.** *(field, E4)* On a grouped MXFP8 GEMM, one
-  shape alternated between two configurations that tied at the race's synthetic balanced point and were about
-  3% apart on the skewed distribution the bench scored. Clearing the cache and re-running the same shape
-  showed a 2:1 split, which the round put on the measurement order: base timed first in its own window on a clock
-  still ramping up. That bias is systematic: in an A-vs-A race of one bf16 GEMM timed that way after idle, the
-  candidate cleared a 1.5% margin in 5 of 12 races; a palindrome in one window, or 6 s of load right before the
-  race, removed it *(field, E18)*.
-  - Time base and candidate in one process, inside one window, as a palindrome `(base, cand, cand, base)` per
-    rep, and take the median of `(c1+c2)/(b1+b2)` (`_robust_ab_ratio`, GH:2091). The DVFS ramp is odd in the
-    slot index, so it cancels within a rep. This is the two-arm in-process case of
-    `measurement.md` §2.
-  - *(field, E5)* On a grouped fp8 GEMM, with the palindrome, 48 of 48 re-runs (eight cells × six) picked the
-    same configuration, in each cell the arm measured fastest.
-  - Check stability itself repeatedly. One stable check is not evidence; use at least 6 cleared-cache
-    re-runs and report every adopted configuration.
-- **Score at the deployment M.** *(field, E6)* On a grouped fp8 GEMM, an arm that was +2.5–3.0% at the deployed M
-  scored −0.94% and +0.54% at the race's two canonical M points, so the race never picked it. When one shape
-  family is known, give it a static lead: reorder its candidate list under a predicate that matches only that
-  family. Keep the race running, so the lead can still be beaten. Verify the lead is non-negative on every M the
+  Derive your own margin from your race's spread.
+- **Pure tile-order changes keep the result bit for bit when one workgroup reduces each output tile whole** (a
+  bijection on tile ids, FP4:3186-3187), so such a candidate needs no correctness re-check *(field, E21)*. Where
+  partial sums meet through atomics or an arrival-order fold (split-K, stream-K) re-check; not tested.
+- **Every extra candidate is another draw from the race's noise**: add the margin before widening the list.
+  *(field, E2)* One candidate added without a margin cost 0.19% of a 12-shape score, one shape 1.005 → 0.993.
+- **The first list entry is a decision.** With a margin above the spread the head keeps every near-tie; inside it
+  (0.5% above, *(field, E20)*) sub-margin challengers land at random. The best arm moves with the shape: on the FlyDSL
+  fp8 GEMM xcd_swizzle 4 beat 8 by 2% at m 2048 (200 workgroups, under 256 CUs) and tied at m 4096 and 8192, while
+  launch order (swizzle 0) took 1.058–1.095× the time everywhere *(field, E21)*. List first the arm best at the shapes the race
+  sees most.
+- **Race noise above the margin makes the winner flip between runs.** *(field, E4)* A grouped MXFP8 shape alternated
+  between two configurations about 3% apart on the scored distribution, 2:1 over cache-cleared re-runs, from timing
+  the base first on a clock still ramping; in an A-vs-A race timed that way after idle the candidate cleared 1.5% in
+  5 of 12 races, and a palindrome in one window, or 6 s of load before, removed it *(field, E18)*.
+  - Time base and candidate in one process and window as a palindrome per rep and take the median of
+    `(c1+c2)/(b1+b2)` (`_robust_ab_ratio`, GH:2091): the DVFS ramp cancels within a rep (`measurement.md` §2).
+  - *(field, E5)* With the palindrome, 48 of 48 re-runs of a grouped fp8 GEMM picked the same, fastest, arm.
+  - Check stability with at least 6 cleared-cache re-runs and report every adopted configuration.
+- **Score at the deployment M.** *(field, E6)* An arm +2.5–3.0% at the deployed M scored −0.94% and +0.54% at the
+  race's two canonical M points, so it was never picked. For a known shape family, reorder its candidate list under a
+  predicate matching only that family, keep the race running, and verify the lead is non-negative on every M the
   predicate covers.
 
 ## 3. Staged searches
 
-Search one axis family at a time, holding the earlier winners, instead of a full cross product. Turbo's MXFP8
-and MXFP4 races are staged this way (Unverified records).
+Search one axis family at a time, holding the earlier winners, instead of a full cross product (Turbo's MXFP8 and
+MXFP4 races, Unverified records).
 
-When a tile-grid search stalls, change the family of the dimension you search (split-K depth, LDS ring depth,
-MFMA shape, cache modifier, `waves_per_eu`, scale prefetch), holding the tile winner. Do not re-sweep the same
-tile grid. *(field, E22)* On a FlyDSL bf16 GEMM builder that splits K across the waves of a workgroup, at n 4096,
-k 2048, m 128, where moves of the N and M tile tied or took 1.17× the time, a ring depth of 2 or 3 instead of 4
-took 0.85× the time (12.49 against 14.71 µs) and a split-K depth of 2 instead of 4 took 0.93×. At m 16 of the same
-shape, and at the builder's tuned shapes (n 1024, k 7168, m 16, 64 and 128), no move of any family gained 2%:
-each tied or took 1.03–1.42× the time. A change of family pays where an earlier stage left a family at a
-default not tuned for the shape; once every family is tuned there it finds nothing.
-- At the tuned shapes the tile and split-K choices carry most of the configuration's value: tile moves took
-  1.14–1.42× the time, split-K moves 1.06–1.22×, ring-depth moves 1.00–1.10×. The best ring depth is a property
-  of the shape: ring depth 3 against 4 tied at n 1024 k 7168 m 128 and took 1.10× the time of depth 6 at m 16
-  there, while at n 4096 k 2048 m 128 depth 3 took 0.85× the time of depth 4. *(field, E22)*
-- Time the incumbent against a different structure too. At n 4096, k 2048 the same builder beat aiter's bf16
-  baseline at m 16 (4.90 against 5.51 µs) but took 1.57× its time at m 128 (14.71 against 9.45 µs), and 1.32×
-  after the ring-depth move. A stall that far short of another kernel is a limit of the structure (here the N
-  tile caps at 16), which no knob family of this builder recovers. *(field, E22)*
+When a tile-grid search stalls, change the family (split-K depth, LDS ring depth, MFMA shape, cache modifier,
+`waves_per_eu`, scale prefetch), holding the tile winner; do not re-sweep the tile grid. *(field, E22)* On a FlyDSL
+bf16 GEMM builder splitting K across waves, at n 4096 k 2048 m 128 where tile moves tied or lost, ring depth 2–3
+instead of 4 took 0.85× the time and split-K 2 instead of 4 0.93×; at its tuned shapes no family gained 2%. A family
+change pays where an earlier stage left a family at an untuned default.
+- At tuned shapes tile and split-K carry most of the value (tile moves 1.14–1.42×, split-K 1.06–1.22×, ring depth
+  1.00–1.10×), and the best ring depth is a property of the shape *(field, E22)*.
+- Time the incumbent against a different structure too: the same builder beat aiter's bf16 baseline at m 16 but took
+  1.57× its time at m 128, 1.32× after the ring move *(field, E22)*. A stall that far short of another kernel is a
+  limit of the structure (here the N tile caps at 16), which no knob recovers.
 
 In FlyDSL: `../flydsl/gemm.md` § autotune §3.
 
 ## 4. Representative probe data
 
-- **Time on production-magnitude data.** Near the 1400 W power cap a GEMM's time depends on the operand bits
-  through power and clock, so race on the caller's operands, as Turbo's dense race does (`_bench_dense_args`,
-  FP8:3008-3013), or on random data of the same distribution. Zero operands are a false ruler. *(field, E8)* On
-  the graph timer with the cache flushed, real data took 1.114× the time of zero A and B on a FlyDSL per-token fp8
-  GEMM (n 6288, k 7168) at m 2048 and 1.169× at m 8192, and 1.055× on aiter's Triton MXFP4 GEMM at
-  4096×4096×4096; at 4096×4096×32768 it took 1.049×, a gap this small can differ by GPU and is to be timed at
-  your own shape. Under sustained back-to-back load the gap grows: 1.370× for the fp8 GEMM at m 8192 (real data
-  1396 W at 1761 MHz, zeros 1087 W at 2386 MHz) and 1.153× for MXFP4 at 4096×4096×32768 (real data 1400 W at
-  2010 MHz, zeros 882 W at 2390 MHz), so a race on single flushed calls understates the data sensitivity of a
-  long compute-bound kernel. Where the kernel is memory-bound and below the cap there was no difference (under
-  2%): fp8 m 16 and 320, MXFP4 m 32 k 32768. The same real values in buffers of another allocation moved time
-  by under 1%, except at fp8 m 16, where the two GPUs disagreed and the arms were within the run-to-run spread.
-  Time on tensors the deployment path produced.
-- **Check numerics, not only finiteness, for candidates that change arithmetic order** (split-K, different
-  atoms). Compare each against the base configuration's output.
+- **Time on production-magnitude data.** Near the 1400 W cap a GEMM's time depends on the operand bits through power
+  and clock: race on the caller's operands (`_bench_dense_args`, FP8:3008-3013) or random data of the same
+  distribution, never zeros. *(field, E8)* Real data took 1.114–1.169× the time of zeros on a FlyDSL fp8 GEMM and
+  1.049–1.055× on aiter's Triton MXFP4 GEMM, and up to 1.370× under sustained load (1396 W at 1761 MHz against 1087 W
+  at 2386 MHz), so a race on single flushed calls understates it for long compute-bound kernels. Memory-bound kernels
+  below the cap showed no difference. Time on tensors the deployment path produced.
+- **Check numerics, not only finiteness, for candidates that change arithmetic order** (split-K, different atoms):
+  compare each against the base configuration's output.
 
 ## 5. Cache keys
 
-- **Key a compiled launch on exactly what changes its code or its candidate list.** Never key on
-  `id(tensor)` or `data_ptr()`: a freed tensor's id and address are reused, so the cache returns another
-  tensor's result. *(field, E23)* A bf16 1024×7168 tensor allocated right after a same-size one was freed got
-  the freed `id()` and `data_ptr()` in 50 of 50 trials, and a cache keyed on `id()` returned another tensor's
-  result on 47 of 50 calls. How much of the layout a compile pins depends on the compiler, so key on what yours
-  specializes: FlyDSL 0.5.0's per-tensor cache signature holds the dtype, the alignment and which axis has unit
-  stride, and of five fp32 2-D views (contiguous, transposed, row pitch 256, another shape, offset one element)
-  only the transposed one got a signature of its own. Turbo's compiled-launch key is the launch's identity, then
-  `(shape, stride, dtype)` per tensor, integer arguments by value and any other argument by type name, leaving
-  out the stream handle (FP8:2988-3005). A cache of data derived from a tensor (a prepacked or preshuffled
-  weight) cannot be keyed on `(shape, stride, dtype)`: that key returned another weight's result on 49 of 50
-  calls. Tie such data to the tensor's lifetime: store it on the owning module or parameter, or key a weakref
-  with `tensor._version`.
-- **A missing discriminator gives a wrong answer, not a slow one.** Turbo's MXFP4 artifact key carries
-  `row_bytes` (one logical shape, two allocations, two kernels) and `scales_prepacked` (the two builds
-  differ in whether the launch runs the scale preshuffle) beyond the shape (FP4:4518-4519, FP4:4650-4651).
-  Leave either out and one call is handed the other's module.
-- **A value used as a compile-time constant is part of the specialization**, so pass values that vary per call as
-  runtime arguments, and put every compile-time value in the key.
-- Build knobs that select a code path (tile order, store policy, split count) must be in the key of every cache
-  layer that stores a compiled handle: your own `functools.cache` or dict over `flyc.compile`, and a launch cache
-  that keys a `@flyc.jit` on its arguments' signatures and `Constexpr` values. Pass a knob as a builder argument
-  in the key or as an `fx.Constexpr` parameter; never read it from a module global or an environment variable
-  while tracing. *(field, E23)* On a FlyDSL copy kernel (n 4096) whose store policy was read from a global,
-  switching the policy from 0 to 1 ran the old binary on 4096 of 4096 elements, silently, under both kinds of
-  cache; with the knob in the key or a `Constexpr`, 0 of 4096 were wrong. FlyDSL 0.5.0's own uncached
-  `@flyc.jit` path traces every call and keys on the traced IR, so it ran the new policy, at the cost of one
-  trace per call.
+- **Key a compiled launch on exactly what changes its code or its candidate list.** Never on `id(tensor)` or
+  `data_ptr()`: a freed tensor's id and address are reused (50 of 50 trials), and an `id()`-keyed cache returned
+  another tensor's result on 47 of 50 calls *(field, E23)*. Key on what your compiler specializes: FlyDSL 0.5.0's
+  per-tensor signature holds dtype, alignment and the unit-stride axis. Turbo's key is the launch's identity, then
+  `(shape, stride, dtype)` per tensor, ints by value, other arguments by type name, no stream handle
+  (FP8:2988-3005). Data derived from a tensor (a prepacked weight) cannot be keyed on `(shape, stride, dtype)` (wrong
+  result on 49 of 50 calls): store it on the owning module or parameter, or key a weakref with `tensor._version`.
+- **A missing discriminator gives a wrong answer, not a slow one.** Turbo's MXFP4 key carries `row_bytes` and
+  `scales_prepacked` beyond the shape (FP4:4518-4519, FP4:4650-4651); without either, one call gets the other's
+  module.
+- **A value used as a compile-time constant is part of the specialization**: pass per-call values at runtime, and put
+  every compile-time value in the key.
+- Build knobs that select a code path must be in the key of every cache layer that stores a compiled handle (your
+  `functools.cache` over `flyc.compile`, a launch cache over `@flyc.jit`): pass them as builder arguments in the key
+  or `fx.Constexpr`, never read from a global or environment variable while tracing. *(field, E23)* A store policy
+  read from a global ran the old binary on 4096 of 4096 elements after the switch, silently; FlyDSL 0.5.0's uncached
+  `@flyc.jit` path retraces every call and got it right.
 
 In FlyDSL: `../flydsl/gemm.md` § autotune §5.
 
 ## 6. The launch path
 
-- **Skip no-op tensor ops on the hot path.** A no-op `.to()` or `.reshape()` still costs a dispatch
-  (`_scalar_scale`, FP8:3098-3105). Turbo reads the stream through `torch._C._cuda_getCurrentRawStream`
-  (FP8:2970).
-- **Under CUDA-graph capture: no timing.** Recording and synchronizing timing events inside capture invalidates
-  the capture, so a race cannot run there: use the static heuristic configuration, or a race result cached
-  before capture. Test `torch.cuda.is_current_stream_capturing()` before racing rather than catching the error:
-  a failed capture leaves torch's CUDA random generator in capture state for the rest of the process. Call every
-  launch path once, with the compile-time key the capture will use, before capture starts. *(field, E24)* A
-  library path that initializes on its first call needs it: a hipBLASLt bf16 GEMM (torch linear, m 64, n 1024,
-  k 7168) first called inside capture failed the capture, and the same call warmed once captured. FlyDSL kernels
-  served through a launch cache that compiles on the first call (bf16 n 1024 k 7168 at m 1, 16 and 128; a8w8
-  blockwise n 4096 k 4096 at m 256 and 4096), first traced and compiled inside capture, replayed correct output
-  in the same time as warmed ones (no difference, under 0.1%); for them the warm-up only keeps compile time out
-  of the capture. For any other launch path (a raw `flyc.compile` object, Triton, a backend that allocates
-  workspace lazily), capture its first call once and check the replayed output before relying on it.
+- **Skip no-op tensor ops on the hot path**: a no-op `.to()` or `.reshape()` still costs a dispatch (`_scalar_scale`,
+  FP8:3098-3105). Turbo reads the stream through `torch._C._cuda_getCurrentRawStream` (FP8:2970).
+- **Under CUDA-graph capture: no timing.** Timing events inside capture invalidate it: use the static heuristic or a
+  result cached before capture. Test `torch.cuda.is_current_stream_capturing()` before racing rather than catching
+  the error, since a failed capture leaves torch's CUDA RNG in capture state. Call every launch path once, with the
+  capture's compile-time key, before capture. *(field, E24)* A hipBLASLt bf16 GEMM first called inside capture failed
+  the capture; FlyDSL kernels behind a compile-on-first-call launch cache, first compiled inside capture, replayed
+  correct and as fast. For any other launch path (raw `flyc.compile`, Triton, lazy workspace), capture its first call
+  once and check the replayed output.
 - Dispatch logic in front of a launch adds host time to every call: re-measure the host path after adding any.
 
 In FlyDSL: `../flydsl/gemm.md` § autotune §6.
 
 ## 7. Failures the race must not hide
 
-- **`except Exception: continue` turns a build bug into "no working config".** A `NameError`, a signature
-  mismatch or a key-tuple mismatch looks exactly like an incompatible configuration.
-  - Record `(candidate, repr(exception))` in a module-level list that a verbose path prints.
-  - Add a smoke test that builds every launch mode once without timing.
-  - Assert the derived knobs (tiles per workgroup, split factor, block_n) on one host-known shape.
-- **Check a configuration's LDS bytes against the device limit before timing it** (gfx950: 163840 B = 160 KiB per
-  workgroup, `torch.cuda.get_device_properties(0).shared_memory_per_block`; exactly 160 KiB is allowed).
-  *(field, E25)* On FlyDSL 0.5.0, a bf16 GEMM that splits K across a ring of waves (n 1024, k 7168, m 64), built
-  at 168 KiB or 192 KiB, compiled, printed LLVM's `local memory (N) exceeds limit` on stderr when compiled (a warm
-  cache prints only the launch error), raised no exception from its call, left `hipGetLastError` at 401
-  (`hipErrorIllegalState`) and its output unwritten. A race that times with events and checks no output reads
-  such a candidate as fast. Compute the bytes on the host and drop the configuration; also read
-  `hipGetLastError`, or the output, after every candidate's first call. Filling the LDS is no goal in itself: at
-  160 KiB (8 waves, ring depth 5) the same kernel ran correctly, but the 96 KiB configuration (4 waves, ring
-  depth 6) took 0.941× its time (8.53 against 9.05 µs).
-- **A backend that raised once is disqualified for that shape.** Do not retry it on later calls.
-  *(field, E26)* A build failure is deterministic (the 192 KiB configuration above failed 3 of 3 retries), but
-  the call that raises is not always the one that failed: after a launch of that configuration the next torch
-  elementwise op (`out.zero_()`) raised, while FlyDSL, hipBLASLt and aiter GEMM launches did not. Clear and read
-  `hipGetLastError` after every candidate's first call, so the race drops the broken candidate and not the
-  one launched after it.
+- **`except Exception: continue` turns a build bug into "no working config"**: a `NameError` or a signature or key
+  mismatch looks like an incompatible configuration. Record `(candidate, repr(exception))` where a verbose path
+  prints it; smoke-test every launch mode once without timing; assert the derived knobs on one host-known shape.
+- **Check a configuration's LDS bytes against the device limit before timing it** (gfx950: 163840 B per workgroup,
+  `torch.cuda.get_device_properties(0).shared_memory_per_block`; exactly 160 KiB is allowed). *(field, E25)* On FlyDSL
+  0.5.0 a bf16 GEMM built at 168 or 192 KiB compiled with only an LLVM `local memory (N) exceeds limit` on stderr,
+  raised nothing, left `hipGetLastError` at 401 and its output unwritten: a race that checks no output reads it as
+  fast. Compute the bytes on the host, and read `hipGetLastError` or the output after every candidate's first call.
+  Filling the LDS is no goal: a 96 KiB configuration took 0.941× the time of the 160 KiB one.
+- **A backend that raised once is disqualified for that shape**; do not retry it. *(field, E26)* A build failure is
+  deterministic, but the call that raises may be the next torch elementwise op, not the broken launch: clear and read
+  `hipGetLastError` after every candidate's first call so the race drops the right one.
 
 In FlyDSL: `../flydsl/gemm.md` § autotune §7.
 
 ## Related
-`mainloop.md` · `epilogue.md` · `measurement.md` (rulers, null controls) ·
-`correctness.md` · `../flydsl/debug-flydsl-kernel.md`
+`mainloop.md` · `epilogue.md` · `measurement.md` (rulers, null controls) · `correctness.md` ·
+`../flydsl/debug-flydsl-kernel.md`
 
 ## Unverified records
 
-These were recorded once on kernels or tools that are not in this repository and no test case covers them; do not
-act on them without measuring.
+Recorded once on kernels not in the book; measure before acting on them.
 
-- §1, **keep the candidate list short.** Every candidate is compiled on the first call: "a race compiles every
-  entry, so the list is what first-call latency costs" (FP8:3188-3191). Turbo's NT 8-wave tables are four
-  wide, or two wide when whole-loop geometries join the race (`_NT_CANDIDATES`, FP8:3193-3198). Add a
-  candidate only after it has been shown to win somewhere. *(field, E16)* On a grouped GEMM, a 4-wave
-  persistent candidate that cleared the adoption margin on none of the deployment shapes only added compile
-  time.
-- §2, the first list entry: *(field, E3)* On a grouped fp8 dgrad, where no `num_xcd` was best everywhere, starting
-  the list at one end of the axis instead of the middle (one candidate also swapped) read 0.08–0.35% better; the
-  round's explanation, a margin chain that steps along the axis from an end but strands in the middle, was not
-  observed. Start at the end on the side of the measured optimum; one arm that moved the dgrad and the forward
-  starting points one step further together read lower, and it moved both lists, so it does not tell which move
-  cost.
-- §2, **hard-coding beats a race that scores the wrong point.** *(field, E7)* With a small candidate list and shape
-  families that can be measured offline once, fixing the choice per family also drops the first-call race. On a
-  grouped MXFP4 GEMM whose race scored candidates on synthetic balanced group offsets, the candidate it did not
-  pick was 7.0% and 7.8% faster on the two cells with the lowest ratio; hard-coding it raised the lowest of the
-  18 per-cell ratios (MXFP8 time over MXFP4 time) from 1.1843 to 1.2271. Do not let two dispatch paths share
-  one default constant.
-- §3, Turbo's MXFP8 race (`_autotune_mxfp8`, MX8:865-981): `(BLOCK_M, GROUP_M, num_xcd)` at the seed band width;
-  then the 2D N-band width, adopted only above 1.5%; then the C-store cache policy; then the split plan.
-- §3, Turbo's MXFP4 race (FP4:3170-3377 and the dispatch around it): swizzle × whole-loop depth; then the epilogue
-  variants (at `7615a5a2` this stage never runs: its lookup key does not match the stored one, and
-  `except Exception: pass` swallows the `KeyError`; details: `../flydsl/gemm.md` § autotune §3); then the
-  launch mode (plain, uniform split, tail split over M or N). Launch modes are timed end to end, including the
-  host reduce.
-- §4, **choose the beta the race ranks at.** Turbo's dense races time the beta=0 build on a scratch output and
-  rebuild the winner with the accumulate epilogue (`epilogue.md` §7), so beta=0 and beta=1 callers of a shape
-  share one configuration. *(field, E9)* Ranking at the caller's beta costs one more build per surviving
-  candidate. On a grouped per-tensor wgrad, the beta=1 ranking had another winner than the beta=0 ranking on two
-  of four shapes; ranked at beta=0, the race reached the beta=1 best on one of them in 2 of 6 runs, ranked at
-  beta=1 in 6 of 6.
-- §7, a swallowed exception: *(field, E12, E13, E14)* This has removed a whole launch path or optimization axis
-  three times while every benchmark stayed green: the dense fp8 GEMM's NT forward path, MXFP4's epilogue-variant
-  stage and MXFP4's tail-split launch mode. In one case, a launch mode failed to build for a whole 16-round
-  tuning run.
-- §7, **a timing defect in the race can be load-bearing.** It may compensate for a cache-state difference
-  between the race and the scored step. *(field, E15)* Fixing the race's warm-up and ordering lost 0.68% in one
-  read of a six-shape score that ran the quantization kernels before each GEMM, per shape from −3.2% (QKV_fwd)
-  to +2.0% (QKV_wgrad); on a GEMM-only score a related change to the race's timing read flat. Change race
-  timing only when the race and the scorer measure the same way.
+- §1: keep the candidate list short: every candidate compiles on the first call (FP8:3188-3191); Turbo's NT 8-wave
+  tables are four wide, two with whole-loop geometries (`_NT_CANDIDATES`, FP8:3193-3198). A candidate that won
+  nowhere only added compile time *(field, E16)*.
+- §2: starting a grouped fp8 dgrad's `num_xcd` list at the end on the side of the optimum, not the middle, read
+  0.08–0.35% better *(field, E3)*.
+- §2: hard-coding beats a race that scores the wrong point: a grouped MXFP4 race on synthetic balanced offsets missed
+  a candidate 7.0–7.8% faster on its worst cells; fixing it per family raised the lowest per-cell ratio 1.1843 →
+  1.2271 *(field, E7)*. Do not let two dispatch paths share one default constant.
+- §3: Turbo's MXFP8 race (`_autotune_mxfp8`, MX8:865-981): `(BLOCK_M, GROUP_M, num_xcd)`, then the N-band width
+  (adopted above 1.5%), then the C-store policy, then the split plan.
+- §3: Turbo's MXFP4 race (FP4:3170-3377): swizzle × whole-loop depth; then the epilogue variants (at `7615a5a2` this
+  stage never runs: a key mismatch whose `KeyError` `except Exception: pass` swallows; `../flydsl/gemm.md` §
+  autotune §3); then the launch mode, timed end to end with the host reduce.
+- §4: rank at the caller's beta: Turbo races the beta=0 build and rebuilds the winner with accumulate
+  (`epilogue.md` §7); on a grouped wgrad the beta=1 ranking had another winner on two of four shapes *(field, E9)*.
+- §7: a swallowed exception removed a launch path or axis three times while every benchmark stayed green
+  *(field, E12, E13, E14)*.
+- §7: a timing defect in the race can be load-bearing: fixing the race's warm-up and order lost 0.68% of a score
+  whose step ran quantization before each GEMM *(field, E15)*. Change race timing only when race and scorer measure
+  the same way.
+
 
 ## Evidence
 
