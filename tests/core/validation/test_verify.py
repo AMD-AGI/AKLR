@@ -945,3 +945,26 @@ def test_a_flydsl_launcher_compiled_on_placeholders_and_never_called_launches_no
     (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
 
     assert extraction.failure == "extract: the call launched no FlyDSL kernel"
+
+
+@pytest.mark.parametrize(
+    ("grid", "n"),
+    [
+        pytest.param("n * 65536 * 65536 + 1", 3, id="a_product_past_i32"),
+        pytest.param("(n * 65536) // 65536", 40000, id="a_quotient_of_a_product_past_i32"),
+    ],
+)
+def test_a_flydsl_grid_its_launcher_computes_past_its_integer_type_is_not_taken(tmp_path, grid, n):
+    pytest.importorskip("flydsl")
+    source = _COMPUTED_LAUNCH_FLYDSL.replace("grid=(n * 2 + 1, 1, 1)", f"grid=({grid}, 1, 1)").replace(
+        ", 3, fx.Stream(", f", {n}, fx.Stream("
+    )
+    assert f"grid=({grid}, 1, 1)" in source and f", {n}, fx.Stream(" in source
+    schema = OpCase.of("gemm@1.0").schema(source)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure.startswith("launch: the grid (")

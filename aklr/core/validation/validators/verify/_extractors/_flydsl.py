@@ -29,7 +29,7 @@ _LAUNCH = re.compile(
     r"(?:\s+dynamic_shared_memory_size (?P<shared>\S+))?\s+args\((?P<args>.*?)\)\s*(?:\{|loc|$)",
     re.MULTILINE,
 )
-_ARITH = re.compile(r"^\s*(%[\w.]+) = arith\.(\w+) (.*?) : ", re.MULTILINE)
+_ARITH = re.compile(r"^\s*(%[\w.]+) = arith\.(\w+) (.*?) : (?:\S+ to )?(i\d+|index)\b", re.MULTILINE)
 _IDENTITY = ("index_cast", "index_castui", "extsi", "extui", "trunci")
 _BINARY = {
     "addi": operator.add,
@@ -64,23 +64,27 @@ def _launcher_values(launcher: str, runtime: list[Any]) -> dict[str, int]:
             return argument if isinstance(argument, int) and not isinstance(argument, bool) else None
         return values.get(token)
 
-    for name, op, operands_text in _ARITH.findall(launcher):
+    for name, op, operands_text, result_type in _ARITH.findall(launcher):
+        bits = 64 if result_type == "index" else int(result_type[1:])
         operands = [o.strip() for o in operands_text.split(",")]
         if op == "constant":
             if re.fullmatch(r"-?\d+", operands[0]):
                 values[name] = int(operands[0])
             continue
         inputs = [value(o) for o in operands]
-        if None in inputs:
+        if None in inputs or (op.endswith("ui") and min(inputs) < 0):
             continue
+        result = None
         if op in _IDENTITY and len(inputs) == 1:
-            values[name] = inputs[0]
+            result = inputs[0]
         elif (
             op in _BINARY
             and len(inputs) == 2
             and not (op.startswith(("div", "floordiv", "ceildiv", "rem")) and inputs[1] == 0)
         ):
-            values[name] = _BINARY[op](*inputs)
+            result = _BINARY[op](*inputs)
+        if result is not None and -(1 << (bits - 1)) <= result < 1 << (bits - 1):
+            values[name] = result
     return values
 
 
