@@ -291,11 +291,13 @@ _EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
 # the other neighbour, an ulp away, and near zero that is many times the value, which no per-element bound fits.
 # Measured on MI355X at the bench's pool sizes (64 to 78 slots, 16 lines, rings of 16 rows): the convolution's
 # state 87 dB and windows 83 dB at the least, the rings' values, keys and gates 85 to 86 dB, their betas 108 dB;
-# a row written wrong leaves a pool below 45 dB.
-_CONV_STATE = SqnrBound(min_sqnr_db=70.0)
-_CONV_WINDOW = SqnrBound(min_sqnr_db=65.0)
-_RING = SqnrBound(min_sqnr_db=70.0)
-_RING_BETA = SqnrBound(min_sqnr_db=90.0)
+# a row written wrong leaves a pool below 45 dB. A whole-pool bound dilutes one wrong element of an untouched row
+# with the pool's size, so each bound sits a few dB under its measured least: one element of a 1024-slot state
+# zeroed scores 71.5 dB, under every bound here.
+_CONV_STATE = SqnrBound(min_sqnr_db=80.0)
+_CONV_WINDOW = SqnrBound(min_sqnr_db=76.0)
+_RING = SqnrBound(min_sqnr_db=78.0)
+_RING_BETA = SqnrBound(min_sqnr_db=100.0)
 
 
 def _state(description, shape, dtype, bound, distribution=_FINITE):
