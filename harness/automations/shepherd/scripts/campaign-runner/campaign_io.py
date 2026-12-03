@@ -1,22 +1,34 @@
 """What a batch's script needs from a campaign's spec, and the campaign's result. Standard library only:
 it runs in the pod before anything is installed.
 
-`package.py specs <specs.json> <dir>` writes each campaign's spec to `<dir>/<id>.json` and prints the IDs.
-`package.py env <spec.json>` prints the spec's fields as shell assignments.
-`package.py schema <spec.json> <AKLR clone> <dir>` writes the schema file the campaign optimizes under
+`campaign_io.py carried <specs.json>` writes the specs the workload carries (`SHEPHERD_SPECS`, a JSON list in
+base64), each named `<SHEPHERD_BATCH>-c<n>` and given card `<n>`: its place in the batch.
+`campaign_io.py specs <specs.json> <dir>` writes each campaign's spec to `<dir>/<id>.json` and prints the IDs.
+`campaign_io.py env <spec.json>` prints the spec's fields as shell assignments.
+`campaign_io.py schema <spec.json> <AKLR clone> <dir>` writes the schema file the campaign optimizes under
 `<dir>`, at a path shaped like AKLR's, and prints it: the target's Points only (`target.points`, a list of
 workload axes; null takes them all), without measurements; for `mode: reoptimize`, emptied of its kernel,
 whose files go to `<dir>/starting_kernel/`.
-`package.py result <spec.json> <run dir> <AKLR clone> <main SHA>` prints the campaign's result: the stage it
+`campaign_io.py result <spec.json> <run dir> <AKLR clone> <main SHA>` prints the campaign's result: the stage it
 reached, how each step ended, and the files the run left, read as they are. Nothing here is the in-batch
 agent's word except `report`, which is labeled as such.
+`campaign_io.py unpack <pod log> <new dir>` is the other end, run by whoever harvests the batch: it unpacks what
+the worker left in `$OUTPUT` from the pod's log, as lines or inside JSON, and prints the worker's `exit_code`,
+the archive's `sha256` and its `files`. Regular files only, the whole archive or nothing.
 """
 
+import base64
+import hashlib
+import io
 import json
+import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 # In the order a campaign passes them. A campaign's `stage` is the last one it passed.
@@ -112,8 +124,55 @@ def result(spec, run, clone, base):
     }
 
 
+def unpack(log, output):
+    log, output = Path(log).read_text(errors="replace"), Path(output)
+    if output.exists():
+        raise ValueError(f"{output} exists")
+    done = re.findall(r"SHEPHERD_DONE (\d+) (\d+) ([0-9a-f]{64})", log)
+    if not done:
+        error = re.search(r"SHEPHERD_ERROR ([^\n\"]*)", log)
+        raise ValueError(f"the worker has not ended: {error.group(1) if error else 'no SHEPHERD_DONE line'}")
+    code, count, checksum = done[-1]
+    chunks = re.findall(r"SHEPHERD_DATA ([A-Za-z0-9+/=]+)", log)[-int(count) :]
+    archive = b"".join(base64.b64decode(chunk, validate=True) for chunk in chunks)
+    if len(chunks) != int(count) or hashlib.sha256(archive).hexdigest() != checksum:
+        raise ValueError("the log does not hold the output whole: read further back")
+    files = []
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        members = packed.getmembers()
+        for member in members:
+            path = Path(member.name)
+            if not (member.isreg() or member.isdir()) or path.is_absolute() or ".." in path.parts:
+                raise ValueError(f"{member.name} is not a regular file under the output")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        staged = Path(tempfile.mkdtemp(dir=output.parent, prefix=output.name + "."))
+        try:
+            for member in members:
+                target = staged / member.name
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(packed.extractfile(member).read())
+                files.append(Path(member.name).as_posix())
+            staged.rename(output)
+        except BaseException:
+            shutil.rmtree(staged, ignore_errors=True)
+            raise
+    return {"exit_code": int(code), "sha256": checksum, "files": sorted(files)}
+
+
 def main(argv):
     command, *args = argv
+    if command == "carried":
+        batch = os.environ["SHEPHERD_BATCH"]
+        carried = json.loads(base64.b64decode(os.environ["SHEPHERD_SPECS"]))
+        specs = [{"id": f"{batch}-c{card}", "card": card, **spec} for card, spec in enumerate(carried)]
+        Path(args[0]).write_text(json.dumps(specs))
+        return 0
+    if command == "unpack":
+        print(json.dumps(unpack(*args[:2])))
+        return 0
     if command == "specs":
         specs, out = json.loads(Path(args[0]).read_text()), Path(args[1])
         for spec in specs:
@@ -145,6 +204,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError, KeyError, IndexError) as exc:
-        print(f"package.py: {type(exc).__name__}: {exc}", file=sys.stderr)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, tarfile.TarError) as exc:
+        print(f"campaign_io.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(2)

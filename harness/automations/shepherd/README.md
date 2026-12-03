@@ -15,12 +15,11 @@ whether it is `queued`, `running`, `idle`, `done`, or waits for its owner (`need
 | [`workflows/optimize-and-deliver-kernels.md`](workflows/optimize-and-deliver-kernels.md) | The workflow that takes requests: its gh-aw jobs, and the agent's prompt. The prompt is the foreman's pass (reads the inbox, answers each request) and its four sections, Plan, Launch, Harvest and Close: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. |
 | [`workflows/diagnose-shepherd-stops.md`](workflows/diagnose-shepherd-stops.md) | The doctor, a second agent in its own workflow: why a request stopped or a run failed, and a draft pull request when the shepherd's own files are the cause. |
 | [`INTERFACE.md`](INTERFACE.md) | Where the agent and the scripts meet: the inbox, the `answer_request` safe output, what a batch returns, what the scripts decide. |
-| [`policy.yaml`](policy.yaml) | What gh-aw has no word for: where batches run, the guards, and the ranges a request chooses within. The paths a pull request may change are the workflow's `allowed-files`. |
-| [`scripts/shepherd.py`](scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, batches, limits, the progress comment, labels, pull request records. |
-| [`scripts/safe_job.py`](scripts/safe_job.py) | A shell script as one Primus-SaFE workload. |
+| [`RESOURCES.md`](RESOURCES.md) | The resource manual. Its front matter holds every value and default: what a batch's workload is made of, the guards, and the ranges a request chooses within; the scripts read it. Its text tells the agent how to choose and obtain each value of a workload. The paths a pull request may change are the workflow's `allowed-files`. |
+| [`scripts/shepherd.py`](scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, the record of every batch, limits, the progress comment, labels, pull request records. |
 | [`scripts/targets.py`](scripts/targets.py), [`roofline.py`](scripts/roofline.py), [`model_calls.py`](scripts/model_calls.py) | What the agent lists targets with: the schemas a request can mean, their roofline, the models' calls. |
 | [`scripts/compile_workflows.sh`](scripts/compile_workflows.sh) | Compiles `workflows/` into `.github/workflows/`. |
-| [`scripts/gpu-batch/`](scripts/gpu-batch) | What a batch runs on its GPU node: the worker script, and the files that ride along with it. |
+| [`scripts/campaign-runner/`](scripts/campaign-runner) | What a batch runs on its GPU node: the pod's entry (`entrypoint.sh`), the worker script, and the files beside it. |
 | [`models/`](models) | Which schemas each model's serving calls, and how often. |
 
 A workflow is its agent's entry, so the foreman and the doctor have no file besides their workflow. There is
@@ -45,22 +44,27 @@ prompt in the lock, so a change to the prompt needs a compile too.
 
 | Job | Calls a model | Holds | Does |
 |---|---|---|---|
-| gate | no | the App token, the SaFE key | Checks the member, freezes or stops the request, collects and deletes ended batches, records pull requests, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
-| agent | yes | nothing that spends | The foreman's pass: what the text asks for, the next batch's specs, what to do with results. Answers through the `answer_request` safe output; asks for draft pull requests through safe outputs. |
-| answer_request | no | the SaFE key, the model key | gh-aw's safe-output job for the agent's answers, when the agent finished and its threat detection found nothing: checks each against the request and `policy.yaml`, records it, submits the batch: the worker, with the specs as data. |
+| gate | no | the App token | Checks the member, freezes or stops the request, records pull requests, finds the batches due a look, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
+| agent | yes | SaFE's workload tools, through gh-aw's MCP gateway | The foreman's pass: what the text asks for, the next batch's specs and its workload, what its live batches are doing, what to do with results. Answers through the `answer_request` safe output; asks for draft pull requests through safe outputs. |
+| answer_request | no | nothing | gh-aw's safe-output job for the agent's answers, when the agent finished and its threat detection found nothing: checks each against the request and `RESOURCES.md`, and records it. |
 | progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact. |
 
-The agent's sandbox mounts nothing of the shepherd's and cannot reach SaFE: a step copies it its run's inbox to
-`/tmp/gh-aw/agent/shepherd/`. Every job on the runner starts from an empty workspace, since an agent's sandbox
+The agent's sandbox mounts nothing of the shepherd's: a step copies it its run's inbox to
+`/tmp/gh-aw/agent/shepherd/`. It reaches SaFE only as the `safe` command, each call one of the tools the
+workflow's `mcp-servers.safe.allowed` lists, made by gh-aw's gateway outside the sandbox: the SaFE key is the
+gateway's, and the sandbox never holds it. No script talks to SaFE. Every job on the runner starts from an empty workspace, since an agent's sandbox
 writes the runner's checkout, `.git` included. The request records
 (`/var/tmp/shepherd/state/requests/<issue>.json`) are written by `shepherd.py` alone.
 
-A batch is one whole node, one campaign per card. Inside it
-([`scripts/gpu-batch/`](scripts/gpu-batch)) a script installs and checks the
+A batch is one SaFE workload the agent creates as [`RESOURCES.md`](RESOURCES.md) says: one whole node, one
+campaign per card, in the image `stack.json` names. Its pod starts bare: the entry point checks out the
+workflow's commit, and what a batch needs (Claude Code, Hyperloom) is installed at start. Inside it
+([`scripts/campaign-runner/`](scripts/campaign-runner)) a script installs and checks the
 environment once, then per campaign: a script runs `forge_task prepare`, an agent follows
 `harness/skills/forge-loop-campaign/SKILL.md` from the loop to the commit, and a script checks the result
-in a fresh clone with no model access (`aklr export check`, `aklr validate`, the stress gate). The pull
-request's GPU CI is the independent check.
+in a fresh clone with no model access (`aklr export check`, `aklr validate`, the stress gate). What the batch leaves rides the
+pod's log, which the agent reads and unpacks before it deletes the workload ([`INTERFACE.md`](INTERFACE.md)).
+The pull request's GPU CI is the independent check.
 
 ## When it stops
 
@@ -82,9 +86,9 @@ again once the fix is merged.
   which replaces the request. Labeling again without an edit answers "go on" to a request that waits
   for its owner.
 - A request says what to optimize and how far: schemas, a model, an op, a speedup, "to roofline", an
-  order, how long each campaign runs, how many batches, a budget. Within `policy.yaml`'s ranges these
+  order, how long each campaign runs, how many batches, a budget. Within `RESOURCES.md`'s ranges these
   are the requester's; what it cannot give is said in the comment.
-- There is no money budget in the policy. Without one stated, a request gets what its goal needs within
+- There is no money budget in the manual. Without one stated, a request gets what its goal needs within
   the defaults: one batch, or three for "keep going", after which its owner is asked. What always
   holds: a batch's time limit, two attempts per target, the count of running batches, and the stops
   below.
@@ -96,14 +100,19 @@ again once the fix is merged.
 ## Enable it
 
 Give the repository: the `aklr-shepherd` self-hosted runner (below); the secrets `SHEPHERD_LLM_API_KEY`
-(the model gateway's subscription key; batches get it in their environment), `SHEPHERD_SAFE_API_KEY`
-(a Primus-SaFE key for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`; the variables
+(the model gateway's subscription key, for the agents of the workflows), `SHEPHERD_SAFE_API_KEY`
+(a Primus-SaFE key whose owner may create workloads in `workload.workspace_id`) and
+`SHEPHERD_APP_PRIVATE_KEY`; the variables
 `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed on the repository with issues, pull requests and
 contents write), `SHEPHERD_ALLOWED_USERS` (a JSON list such as `["alice", "bob"]`),
 `SHEPHERD_LLM_BASE_URL`, `SHEPHERD_LLM_MODEL` and `SHEPHERD_SCHEDULE_ENABLED` (`true` starts the
-schedule, which is what collects a batch when it ends).
+schedule, which is what looks at a batch again).
 
-`mode: observe` in `policy.yaml` plans and reports without submitting anything.
+Give SaFE, in that workspace, a general secret with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`,
+and put its ID in `RESOURCES.md` as `workload.model_secret`: a batch's model access is that secret, mounted
+in its pod, and no batch is created while the value is empty.
+
+`mode: observe` in `RESOURCES.md` plans and reports without creating anything.
 
 ## The runner
 
@@ -124,7 +133,7 @@ docker run -d --name aklr-shepherd-runner --privileged --restart unless-stopped 
 The image carries what the jobs' own steps use (`gh`, `jq`, PyYAML for `python3 -I`): a job installs nothing, so
 a new dependency goes into the image and the container is replaced before the workflow that needs it merges.
 The container registers itself once, as a runner with the one label `aklr-shepherd`. The host's `/var/tmp/shepherd`
-is the request records and the batches' returns: it outlives the container, which takes it over for its own
+is the request records and the runs' inboxes: it outlives the container, which takes it over for its own
 user at its first start. The `aklr-shepherd-dind` volume is only the inner Docker's images. The host needs local
 disk for Docker and a route to GitHub, SaFE and the model gateway. Stop the container with `docker stop`, not
 `docker rm -f`, or GitHub holds the runner's session for a while and the next one waits for it.

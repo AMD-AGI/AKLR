@@ -31,33 +31,55 @@ def test_a_lock_needs_no_source_in_dot_github(source):
     assert ".github/workflows/" + source.name not in (LOCKS / f"{source.stem}.lock.yml").read_text()
 
 
-def test_the_request_workflows_agent_holds_nothing_that_spends_and_answers_through_a_safe_output():
+def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_answers_through_a_safe_output():
     front = yaml.safe_load(
         (SHEPHERD / "workflows/optimize-and-deliver-kernels.md").read_text().split("---")[1]
     )
     allowed = front["safe-outputs"]["create-pull-request"]["allowed-files"]
     assert sorted(allowed) == ["aklr/plugins/aiter/provider/**", "harness/skills/kb/**"]
-    # The agent reaches neither SaFE nor the request records.
+    # A batch's machine is the agent's, through SaFE's MCP server: the gateway holds the key and the tool list.
+    safe = front["mcp-servers"]["safe"]
+    assert safe["url"].startswith("https://") and safe["url"].endswith("/safe-mcp/mcp")
+    assert safe["headers"] == {"Authorization": "Bearer ${{ secrets.SHEPHERD_SAFE_API_KEY }}"}
+    assert {"workload_create", "workload_get", "workload_pod_logs", "workload_delete"} <= set(safe["allowed"])
+    # Workloads and what choosing their machine reads: nothing that manages a node, a cluster, a workspace or a key.
+    assert not [
+        tool for tool in safe["allowed"]
+        if tool.split("_")[0] not in ("workload", "workspace", "flavor", "node", "secret", "user")
+        or tool.split("_", 1)[1] not in ("create", "delete") + ("list", "get", "avail", "self", "events", "pod_logs", "logs")
+        or (tool.split("_")[0] != "workload" and tool.split("_", 1)[1] in ("create", "delete"))
+    ]  # fmt: skip
+    # Its tools are commands: a batch's output goes from the pod's log to a file, never through the model.
+    assert front["tools"]["cli-proxy"] is True
+    # The sandbox itself reaches neither SaFE nor the request records.
     assert not any("primus-safe" in host for host in front["network"]["allowed"])
     assert "sandbox" not in front
-    # It answers through a safe output: the job that holds the keys runs after gh-aw's threat detection.
+    # It answers through a safe output: the job that records runs after gh-aw's threat detection.
     answer = front["safe-outputs"]["jobs"]["answer-request"]
     assert {name for name, field in answer["inputs"].items() if field.get("required")} == {
         "issue",
         "rev",
         "message",
     }
+    assert {"batch", "batches", "outcomes"} <= set(answer["inputs"])
     # gh-aw keeps one call of a custom job a run unless told, and its detection job succeeds whatever it found.
     assert answer["max"] >= 8 and "detection_success == 'true'" in answer["if"]
     assert "needs.agent.result == 'success'" in answer["if"]
     lock = yaml.safe_load((LOCKS / "optimize-and-deliver-kernels.lock.yml").read_text())["jobs"]
-    submit = lock["answer_request"]
-    assert {"agent", "detection"} <= set(submit["needs"]) and answer["if"] in submit["if"]
-    assert submit["steps"][-1]["timeout-minutes"] <= 15
-    assert "SHEPHERD_SAFE_API_KEY" not in json.dumps(lock["agent"])
+    record = lock["answer_request"]
+    assert {"agent", "detection"} <= set(record["needs"]) and answer["if"] in record["if"]
+    assert record["steps"][-1]["timeout-minutes"] <= 15
+    # The key is the gateway's alone: kept out of the agent's sandbox, and in no job a script runs in.
+    agent = {step.get("name"): json.dumps(step) for step in lock["agent"]["steps"]}
+    assert "--exclude-env SHEPHERD_SAFE_API_KEY" in agent["Execute Claude Code CLI"]
+    for name in ("gate", "answer_request", "progress", "detection"):
+        assert "SHEPHERD_SAFE_API_KEY" not in json.dumps(lock[name])
+    # A batch's model access is a SaFE secret's: no job hands the model's key to a script.
+    assert "SHEPHERD_LLM_API_KEY" not in json.dumps([lock[name] for name in ("gate", "answer_request", "progress")])
     # The inbox reaches the agent on the runner: the repository's artifacts are public.
     assert "shepherd-inbox" not in json.dumps(lock)
-    work = yaml.safe_load((SHEPHERD / "policy.yaml").read_text())["execution"]["work_dir"]
+    manual = (SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0]
+    work = yaml.safe_load(manual)["execution"]["work_dir"]
     assert f'cp -r "{work}/inbox/$GITHUB_RUN_ID" /tmp/gh-aw/agent/shepherd' in front["steps"][0]["run"]
     # No job on the runner runs what an agent left in its checkout: each empties it before it checks out.
     doctor = yaml.safe_load((LOCKS / "diagnose-shepherd-stops.lock.yml").read_text())["jobs"]
