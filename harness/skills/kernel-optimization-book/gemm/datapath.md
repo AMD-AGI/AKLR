@@ -36,7 +36,6 @@ sources:
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
-  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # LDS, global feed and prefetch in a GEMM
@@ -68,7 +67,8 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §1.
 - The swizzle is per-lane VALU (or folded into the layout): the row index lives in a VGPR.
 - **Dropping the swizzle costs 18–79%; which 16-byte swizzle matters far less.** *(field, E1)* No swizzle cost
   1.18–1.24× at `tile_k` 256 and 1.27–1.79× at 128; the `tile_k`-derived swizzle beat `Swizzle(3,3,3)` by 3.5–4.7% at
-  256. `tile_k` itself mattered more (1090 against 1667–1742 µs at 8192³). Choose `tile_k`, then race swizzles.
+  256 (small enough to differ by GPU: time it at your shape). `tile_k` itself mattered more (`tile_k` 128 1090 against
+  1667–1742 µs for every swizzle at 256, 8192³, arm medians, not paired). Choose `tile_k`, then race swizzles.
 - **One function computes the key for both sides** (Turbo's `lds_row_swizzle`, called by the G2S writer and the
   transpose reader, "so the two cannot drift", GH:220-231).
 
@@ -88,11 +88,13 @@ wait. Check the `ds_*` rows and `SQ_LDS_BANK_CONFLICT` first (`../flydsl/kernels
 
 Bank = `(byte_addr / 4) mod 64` for wide reads; conflicts count within a phase: `b64` two phases of 32 consecutive
 lanes, `b128` four phases of 16 lanes in a non-consecutive pattern ({T0–3, T12–15, T20–23, T24–27}, {T32–35, T44–47,
-T52–55, T56–59}, {T4–7, T8–11, T16–19, T28–31}, {T36–39, T40–43, T48–51, T60–63}); assuming 16 consecutive lanes read
-1.51× slower *(field, E31)*. **Price n-way as ways/2 − 1: 2-way costs nothing.** *(field, E31)* `ds_read_b32` at lane
-strides 4, 8, 16, 32 dwords cost 1.17×, 1.52×, 2.22×, 3.62×; for `b64`/`b128` count in 8/16-byte units: odd is free,
-2 free, 4 costs (1.15×, 1.20×). Conflicts cost more with more waves sharing LDS (4.1× → 13.4× from 1 to 4 waves)
-*(field, E38)*; for more waves or mixed widths, probe.
+T52–55, T56–59}, {T4–7, T8–11, T16–19, T28–31}, {T36–39, T40–43, T48–51, T60–63}); with one 256 B row per lane,
+putting each of these phases on one 16-byte slot read 1.51× slower than putting each 16 consecutive lanes on one
+*(field, E31)*. **Price n-way as ways/2 − 1: 2-way costs nothing.** *(field, E31)* With one wave per CU,
+`ds_read_b32` at lane strides 4, 8, 16, 32 dwords cost 1.17×, 1.52×, 2.22×, 3.62×; for `b64`/`b128` count in
+8/16-byte units: odd is free, 2 free, 4 costs (1.15×, 1.20×). Conflicts cost more with more waves sharing LDS
+(`ds_read_b32` at a 64-dword stride 4.1× → 13.4× from 1 to 4 waves) *(field, E38)*; for more waves or mixed widths,
+probe.
 
 - **Swizzle or pad**, derived from the bank rule for each access (32 banks for `ds_read_b32` and all writes, 64 for
   `b64`/`b128` reads; `../hardware/gfx950/memory_and_sync.md` §4.2) *(field, E31)*. A layout not derived that way is
@@ -100,7 +102,8 @@ strides 4, 8, 16, 32 dwords cost 1.17×, 1.52×, 2.22×, 3.62×; for `b64`/`b128
 - **Pad by whole 16-byte slots.** A misaligned `ds_read_b128` returns the right bytes but slowly: *(field, E39)* a 130
   or 132 B row stride read 2.43× slower than 144 B, worse than the unpadded 8-way conflict (1.61×).
 - **Declare 16-byte alignment on a 16-byte LDS read.** *(field, E40)* From LLVM IR at align 4 or 8 gfx950 splits it into
-  `ds_read2_b32` / `ds_read2_b64`, 1.22–4.73× slower *(field, E39)*. Grep the ISA for `ds_read2`.
+  `ds_read2_b32` / `ds_read2_b64`, 1.22–1.86× slower conflict-free and 2.54–4.73× at an unpadded 128 B row stride
+  *(field, E39)*. Grep the ISA for `ds_read2`.
 - Compare `SQ_LDS_BANK_CONFLICT` with the hand-computed floor, not zero.
 
 In FlyDSL: `../flydsl/gemm.md` § datapath §3.
@@ -111,9 +114,10 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §3.
 - **Another wave reads what you wrote:** writer `lgkmcnt(0)`, then `s_barrier`.
 - **A ring barrier before a DMA refill waits `lgkmcnt(0)` as well as `vmcnt`**: the waves' `ds_read`s of the slot are in
   `lgkmcnt`, and the DMA overwrites what they still read. Write `s_waitcnt vmcnt(N) lgkmcnt(0)` before the barrier.
-  *(field, E37)* `vmcnt`-only barriers gave wrong output in up to 355.5 of 600 calls beside another GPU process and
-  none run alone; the wait costs nothing. **Test ring kernels for bitwise repeatability beside another process issuing
-  GPU work.** A spare ring slot is also correct but costs a stage (1.57× on a 3-slot ring). Loop with the wait:
+  *(field, E37)* On FlyDSL bf16 column-strip ring GEMMs, `vmcnt`-only barriers gave wrong output in up to 355.5 of
+  600 calls beside another GPU process and none run alone; the wait costs nothing measurable. **Test ring kernels for
+  bitwise repeatability beside another process issuing GPU work.** A spare ring slot is also correct but costs a stage
+  (no difference on an 8-slot ring, 1.57× on a 3-slot ring). Loop with the wait:
   `../cases/bf16_ring_refill_barrier.md` §1.
 
   Not this: `f"s_waitcnt vmcnt({vm})\n\ts_barrier"`; the stage's `ds_read`s can still be in flight.
@@ -144,8 +148,8 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §4.
 - An LDS DMA counts in `vmcnt`.
 - **The MUBUF immediate `offset` is 12 bits, and `llvm-mc` silently encodes 4096 and 8192 as 0** *(field, E44)*. The
   immediate is added to the LDS destination and the memory address alike, so a wave-major fill can share one M0 write
-  across four 1 KiB steps; it showed no difference from HBM and 3.3% in L2 with 64 MFMAs *(field, E44)*: it frees SALU
-  slots, which counts only where issue bounds the loop.
+  across four 1 KiB steps; on a probe it showed no difference from HBM and was 3.3% faster in L2 with 64 MFMAs (small
+  enough to differ by GPU) *(field, E44)*: it frees SALU slots, which counts only where issue bounds the loop.
 - Cache bits go before `lds`: `offen nt lds` assembles, `offen lds nt` does not.
 - **M0 must never go negative**, even if the immediate brings the sum back: M0 = −1024 with `offset:2048` wrote nothing
   *(field, E45)*; `correctness.md` §5.
@@ -164,25 +168,28 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §5.
 - **In L2 an instruction costs by the 128 B lines it touches (or 64-byte chunks where adjacent instructions read the
   rest); fewer bytes are not cheaper.** *(field, E32, E35)* 1 KiB over 32 and 64 lines cost 1.7–1.9× and 3.3–3.9× 8 full
   lines; a quarter of the bytes from the same lines saved nothing. From HBM, loads and LDS DMA paid only total
-  traffic; stores still paid 1.6–1.8×. *(field, E10, E11)* On LDS DMA reads, merging requests paid only where it cut
+  traffic; stores still paid 1.6–1.8× at 32 and 64 lines. *(field, E10, E11)* On LDS DMA reads, merging requests paid only where it cut
   the lines touched: dense 96-byte fp6 rows lost 26.6%, re-tiled to 1 KiB contiguous per wave +2.0%.
-- **Halving `tile_k` to buy stages** (bf16 `tile_k` 32 fills half a line) lost 4–43% on Kimi-K3 FlyDSL GEMMs
-  *(field, E12, E13, E14)* and ranged −5% to +8% in Triton *(field, E33)*. Measure it.
+- **Halving `tile_k` to buy stages** (bf16 `tile_k` 32 fills half a line) lost 4–17% at M ≈ 900–16k and 31–43% at
+  M = 80–112 on three Kimi-K3 bf16 GEMMs at K = 7168 *(field, E12, E13, E14)*; in a Triton bf16 GEMM at K = 4096 at
+  equal LDS it ranged from 5% slower (M = 4096) to 8% faster (M = 128) *(field, E33)*. Measure it.
 - **A contraction stride ≡ 64 mod 128 bytes straddles lines**: pad the row pitch to 128 B.
-- **Price the C store before optimizing it.** *(field, E17)* 6.3% of a fused epilogue at K = 4096 were the stores, the
-  VALU feeding them noise (`epilogue.md` §2).
+- **Price the C store before optimizing it.** *(field, E17)* In an instruction-class ablation of one fused epilogue,
+  removing the stores bought 6.3% at K = 4096 (only K measured), the VALU feeding them noise (`epilogue.md` §2).
 - **LDS immediates have windows**: the DS offset is 16 bits (a base ≥ `0x10000` goes in the VGPR), `ds_read2st64`'s 8 bits
-  (256 B units) break as tiles widen: *(field, E20)* +38% `ds_read`s per unit of work at a 1024 B stride.
+  (256 B units) break as tiles widen: *(field, E20)* on a cast kernel, +38% `ds_read`s per unit of work going from a
+  512 to a 1024 B row stride.
 
 ## 7. Prefetch inside the K loop
 
 - Carry everything the next iteration needs, scales and addresses included.
-- **Prefetch pays only when nothing else hides latency: workgroups against 256 CUs decide.** *(field, E46)* One K tile
-  in flight was 1.33–1.35× faster with 16–128 tiles and 6–14% slower with 512–2048 tiles (occupancy lost). Fewer tiles
+- **Prefetch pays only when nothing else hides latency: workgroups against 256 CUs decide.** *(field, E46)* On a
+  Triton bf16 GEMM, one K tile in flight was 1.33–1.35× faster with 16–128 tiles and 6–14% slower with 512–2048 tiles
+  (3.5% at 8192³; occupancy lost). Fewer tiles
   than CUs: add it; several workgroups per CU: time both and read VGPR and LDS counts. Transformation:
   `../flydsl/guides.md` § prefetch-data-load.
 - **Prefetch depth and tile order are separate levers; time every depth.** *(field, E21)* Under a bad tile order 3
-  stages beat 2 by 8.7–11.8%; with a good order 3 beat 2 by 5.5–27% at four shapes but lost 3.5% at k 512. Tile order:
+  stages beat 2 by 8.7–11.8% at 8192³ and 4096³ (3.0% at k 512, none at k 128); with a good order 3 beat 2 by 5.5–27% at four shapes but lost 3.5% at k 512. Tile order:
   `schedule_and_locality.md` §2.
 - A prefetch pushing the kernel over a register tier lowers occupancy: re-read `.vgpr_count` and spills, time both.
 - **Gate a prefetched load exactly as its consumer**, in prologue and loop; a mismatched mode gate feeds the other
@@ -198,8 +205,8 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §7.
   return zero. On gfx950 an address pushed past `num_records` by `soffset` alone is also out of range
   (`../hardware/gfx950/memory_and_sync.md` §2.3).
 - **Pin base and `num_records` with `readfirstlane`.** A value not provably uniform puts every buffer access behind a
-  waterfall (`_readfirstlane_i32`, PR:338-344). *(field, E47)* A divergent `num_records` cost 1.07–1.21×, most with few
-  tiles; pinned, no difference. Confirm by counting `v_readfirstlane_b32` and `s_and_saveexec_b64` around the K loop's
+  waterfall (`_readfirstlane_i32`, PR:338-344). *(field, E47)* On aiter's FlyDSL bf16 GEMM a divergent `num_records` cost
+  1.07–1.21×, most with few tiles; pinned, no difference. Confirm by counting `v_readfirstlane_b32` and `s_and_saveexec_b64` around the K loop's
   `buffer_load`s.
 - A strided traversal spanning 2³² bytes or more: rebase per load (`G2SLoader` `rebase` mode); clamp shifted
   `num_records` at 0 past the end.
@@ -215,7 +222,7 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §8.
 - The lane→element map stays inside each 16-lane group, but each lane's own 8-byte-aligned address picks the row
   (`tr_b8`: lane l, byte b from byte l mod 8 of the row read by group lane 2b + ⌊(l mod 16)/8⌋) *(field, E34)*.
 - *(field, E25)* Do not replace four `ds_read_b64_tr_b8` with two `ds_read_b128` at the same addresses: they collide on
-  banks (score 0.971 → 0.566). Instruction and layout change together.
+  banks (grouped GEMM wgrad speed score, higher is faster, 0.971 → 0.566). Instruction and layout change together.
 - A transpose-read operand costs more LDS instructions per MAC (8 B against 16 B per read); an MXFP8 NT grouped GEMM ran
   an estimated 11–14% faster per K iteration than an fp8 TN one (other differences too).
 
@@ -228,17 +235,18 @@ In FlyDSL: `../flydsl/gemm.md` § datapath §8.
   weights that change (`grouped_gemm/grouped_gemm_fp8_kernel.py:1240`, `gemm/gemm_mxfp8_kernel.py:97-111, 359, 719`).
   Turbo's fp8 tensorwise dense GEMM pairs columns by DPP in the epilogue instead (GH:1113-1115).
 - **Keep every operand row on a 128 B line**, taking the stride from the tensor (`row_bytes`, FP4); for MXFP4
-  `K % 256 == 0` puts `K/2` on a line. *(field, E48)* A stride 32–96 B past the line cost 1.056–1.145× everywhere. If K is
-  not a multiple of 256, **pad K, not only the stride**: *(field, E49)* zero-padding K ran 1.08–1.20× faster than
-  K-tight rows, padding only the stride 1.030–1.079×.
+  `K % 256 == 0` puts `K/2` on a line. *(field, E48)* On aiter's Triton MXFP4 GEMM a stride 32–96 B past the
+  line cost 1.056–1.145× at every shape tried. If K is
+  not a multiple of 256, **pad K, not only the stride**: *(field, E49)* at K 2880–3008 zero-padding K ran 1.08–1.20×
+  faster than K-tight rows, padding only the stride 1.030–1.079× (on this kernel).
 
 In FlyDSL: `../flydsl/gemm.md` § datapath §10.
 
 ## 11. MX scales
 
 - **Pack four E8M0 bytes per dword** (`op_sel` is 2 bits: `scale_opsel(k, pack) = k % pack`, GH:114). **Prefetch scales
-  one K tile ahead before any other scale-load work.** *(field, E28)* Prefetched, they matched a probe with no scale
-  loads; loaded at the K step they cost up to 1.40×. Test: time against a probe reusing the k = 0 scales.
+  one K tile ahead before any other scale-load work.** *(field, E28)* On a FlyDSL MXFP8 × MXFP4 fused-MoE stage 2,
+  prefetched, they matched a probe with no scale loads; loaded at the K step they cost up to 1.40×. Test: time against a probe reusing the k = 0 scales.
 - **A wrong `op_sel` silently scales by another block's exponent**: with `randn` scales SNR stays 23.6–29.4 dB, passing
   a 20 dB gate; with random exponents (117–137) it reads −2.3 to +2.2 dB *(field, E50)*. Use random exponents or gate
   at ≥ 30 dB.
@@ -273,22 +281,25 @@ Recorded once on kernels outside this repository; measure before acting.
   Turbo XORs the chunk index with `W << 1` on both sides (`wswz`, GH:1809-1830, 1863) *(field, E2)*.
 - (§3) **Zero conflicts is not a speedup until a halve-the-reads probe says LDS bounds it** (`attribution.md`).
   *(field, E3)* `WAIT_INST_LDS` at 81% yet halving reads gained nothing.
-- (§4) *(field, E36)* Moving Turbo's A `ds_read`s into asm with `vmcnt(3)`: +15.6% and +7.4%; `vmcnt(3)` was the deepest
+- (§4) *(field, E36)* Moving Turbo's A `ds_read`s into asm with `vmcnt(3)`: +15.6% at 8192×8192×28672, +7.4% at
+  K = 4096; `vmcnt(3)` was the deepest
   bitwise-repeatable setting *(field, E5)*. An `llvm.load` from `!llvm.ptr<3>` with `alias_scopes` got no compiler wait
   *(field, E29)*: the counted wait is yours.
-- (§5) *(field, E7, E8, E9)* The LDS-DMA immediate was worth 0.77% on one MXFP4 GEMM, noise on two others.
+- (§5) *(field, E7, E8, E9)* The LDS-DMA immediate was worth 0.77% of an 18-cell geomean on one MXFP4 GEMM,
+  noise on two others.
 - (§6) **Stores go out in 64-byte requests**: pairing two columns per lane halves `TCP_TCC_WRITE_REQ`; `dwordx2` alone
   only cuts instructions *(field, E16)*. Watch it with `TA_BUFFER_WRITE_WAVEFRONTS`.
-- (§6) **Separate `nt` from whole-row coalescing before crediting either.** *(field, E18, E19)* Dropping `nt` cost 10.4–10.8%
-  whatever the row width; restoring coalescing alone saved 2.2%. Choose `nt` per load by reuse class.
+- (§6) **Separate `nt` from whole-row coalescing before crediting either.** *(field, E18, E19)* On one shape, dropping `nt`
+  cost 10.4–10.8% whatever the row width; restoring coalescing alone saved 2.2%; both per shape and tile. Choose `nt` per load by reuse class.
 - (§7) **Bypassing LDS for an operand several waves share costs twice** (each wave reloads; nothing hides L2 latency at
-  one workgroup per CU). *(field, E22, E23)* B direct-to-VGPR 77.8% of B through LDS; A direct 2.5× slower. B can skip
+  one workgroup per CU). *(field, E22, E23)* In an 8-wave kernel, B direct-to-VGPR 77.8% of B through LDS; A direct 2.5×
+  slower on a long K. B can skip
   LDS when preshuffled and each wave owns its N slice (`mainloop.md`). *(field, E30)* Private A rows lost 8–32% to A
-  through LDS on a cold-L2 bf16 GEMM.
+  through LDS on a cold-L2 bf16 GEMM at m = 512 with 8×1 waves.
 - (§8) *(field, E24)* Rebased descriptor left in VGPRs: −16% (gate_up), −13% (down).
 - (§9) Pack a fragment's reads onto shared base VGPRs with immediate offsets to avoid an address-register spill
   (`_packed_ds_read_tr_offsets`, GH:1783-1805); Turbo's four use two (GH:1903-1907).
-- (§10) *(field, E26)* MXFP4 row phases of 64, 32, 96 B: +8.4%, +11.6%, +12.0%.
+- (§10) *(field, E26)* Turbo MXFP4 dense GEMM, block count fixed, row phases of 64, 32, 96 B: +8.4%, +11.6%, +12.0%.
 - (§11) *(field, E27)* Where scale loads were exposed, 4 E8M0 per dword cut VMEM instructions 14% and gained 5–8%.
 
 ## Evidence

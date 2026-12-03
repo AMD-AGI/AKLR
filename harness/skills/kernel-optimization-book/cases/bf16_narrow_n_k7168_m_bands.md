@@ -200,8 +200,8 @@ _CONFIGS = {
 
 ## Result
 
-Stored speedups (aiter's time over the kernel's; per size in E1, E2) *(field, E1, E2)*, by the text holding the
-best value in each band of m:
+Stored speedups (aiter's time over the kernel's; one run per kernel, in separate runs; per size in E1, E2)
+*(field, E1, E2)*, by the text holding the best value in each band of m:
 
 | N; m (stored m) | Text with the best stored value | Its stored speedups | Under 1.05 |
 |---|---|---|---|

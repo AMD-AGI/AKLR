@@ -43,11 +43,12 @@ m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
 
 ## Counter-signals
 
-- **N 1536 × K 128 at m 8–112 sits on the threshold.** 1.023–1.038 in the latest one-run measurement, 5 of 13 under 1.03
-  *(field, E1)*; 1.010–1.038 and 1.021–1.123 in other runs *(field, E2)*; 10 of 13, then 3 (m 12, 16, 60) at or
+- **N 1536 × K 128 at m 8–112 sits on the threshold.** 1.023–1.038 in the latest one-run measurement, 5 of 13 under
+  1.03 *(field, E1)*; 1.010–1.038 and 1.021–1.123 in other runs *(field, E2)*; 10 of 13, then 3 (m 12, 16, 60) at or
   above 1.03 in two repeats *(field, E17)*. These sizes run a 16-column one-wave tile on 96 workgroups for 256 CUs
   (code read): the grid is under half a round. A retune of the three largest m buckets did not pay: 14 and 12 of 17
-  sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*.
+  sizes at a lower bound of 1.02 against the final kernel's 14 and 16 *(field, E11)*; the paired ablation bench still
+  scores that version as the best.
 - **N 200064 × K 256, m 11, 12, 13: 1.038, 1.006, 0.998**, the end of the one-wave row (17.1 µs at m 1 growing to
   19.6 at m 13); m 14–16 run `torch.matmul` (1.001) *(field, E21)*. The steps between m 32, 34, 48, 51, 64, 67 are
   on one row of the table: they are the baseline's.
@@ -112,12 +113,13 @@ m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
   B columns a tile ahead; Cᵀ = B·Aᵀ on permuted B rows, so a lane stores 16 B. m is a build constant; m > 128
   raises; tiles past N store past C, where the descriptor drops them.
 
-**What each part bought** (paired ablations): N 1536 × K 128 single-pass kernel +0.6–4.4% at m ≤ 112, +22.3–42.4%
-above; `sc1` C +3.1–5.0% / +8.3–20.3% *(field, E6)*; register-direct C +5.9% / +3.8% at m 16384 / 9397
-*(field, E7)*. n163840 port +18.8–41.3%, preload +1.6–3.0%, final over start +49.7–62.7% *(field, E8)*. n2304 BK 128
-+6.2% at m 893, scheduler +2.3% / +0.7% at m 9397 / 16384, persistent walk +0.9% at 16384, final over start
-+9.5–23.2% *(field, E9)*. n3072 persistent loop +5.3–10.0%, tail items +2.3% at 35107, start delay +2.9% / +1.1%
-at 35107 / 104093, final over start +13.8–31.5% *(field, E10)*.
+**What each part bought** (paired ablations): N 1536 × K 128 single-pass kernel with per-m tiles and preloaded
+pointers +0.6–4.4% at m ≤ 112, +22.3–42.4% above; `sc1` C +3.1–5.0% / +8.3–20.3% *(field, E6)*; register-direct C
++5.9% / +3.8% at m 16384 / 9397 *(field, E7)*. n163840 port +18.8–41.3%, preload +1.6–3.0%, final over start
++49.7–62.7% *(field, E8)*. n2304 BK 128 with 3 stages +6.2% at m 893, scheduler +2.3% / +0.7% at m 9397 / 16384,
+persistent walk +0.9% at 16384, final over start +9.5–23.2% *(field, E9)*. n3072 persistent loop with per-wave C
++5.3–10.0%, tail items +2.3% at 35107, start delay +2.9% / +1.1% at 35107 / 104093, final over start +13.8–31.5%
+*(field, E10)*.
 
 **Porting `kernel_1.py`–`kernel_4.py`** (read from the source):
 

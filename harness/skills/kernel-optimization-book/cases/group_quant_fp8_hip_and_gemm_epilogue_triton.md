@@ -58,11 +58,16 @@ per-128 rule in Gluon: [cases/fp8_moe_gluon_dim3072](fp8_moe_gluon_dim3072.md) �
 - **Per-128 reciprocal is `__builtin_amdgcn_rcpf` with one Newton step** where the reference divides; the stored check
   passed at six sizes, agreement at every scale was not checked.
 - **Neither HIP entry checks its tensors** (`data_ptr()` indexed flat): non-contiguous or non-multiple-of-group input
-  is not rejected. Stores are plain; system-scope bits lost on an MXFP8 quantization in HIP
+  is not rejected. Stores are plain; system-scope bits on stores like these lost on an MXFP8 quantization in HIP
   ([hip/memory_bound](../hip/memory_bound.md) §1).
 - **GEMM: the fold rests on launch tags read through atomics** (conditions:
   [gemm/wait_free_fold](../gemm/wait_free_fold.md), launch-tagged slots); the scratch is a `torch.empty` of the call,
-  1.0–4.0 MiB here (estimated), holding whatever was there.
+  1.0–4.0 MiB here (estimated), holding whatever was there. Two limits for a port: the atomics are `scope="cta"`,
+  which by Triton's documentation covers one thread block; the slices are separate workgroups, and sharing an XCD
+  does not widen that scope, so the source relies on its L2 rather than on a device-scope protocol (use
+  `scope="gpu"` publication in a port). And every slice can publish before any reads, so several can see four tags
+  and store the same tile and scale bytes at once: identical bytes, still a store race (elect one reducer, or fold
+  in a separate launch).
 - **GEMM: a store that raced**: by the source's comment a store of the reduced exponent-byte layout "raced in
   testing" (cause not given), so the bytes are stored from the codes' layout under a one-in-32 mask.
 - **GEMM above 64 rows: nothing stored** (one K slice, no fold). The step from 1.526–1.561 (35–48 rows) to 1.922 and
@@ -97,7 +102,8 @@ slice through `tl.dot` in steps of 256, the weight loaded `.cg`.
 - **A tile's slices on one XCD** (§ Code 5): ids go to XCDs by id mod 8 ([triton/tuning](../triton/tuning.md) §12);
   the four slices of a tile share that residue so its partials and tags stay in one L2.
 - **Fold**: a slice stores its fp32 plane `.wt`, waits `vmcnt(0)`, swaps its launch tag in and reads the tile's four;
-  whoever sees four equal tags adds the planes (`.cv`) in slice order and runs the epilogue: same bytes whoever folds.
+  whoever sees four equal tags adds the planes (`.cv`) in slice order and runs the epilogue: same bytes whoever folds, but more than one may fold
+  (Counter-signals).
 - **Epilogue** (§ Code 4): bf16 round trip, groups of 32, the per-32 rule on the scale's bits, codes clamped to ±448.
 
 **Taken from the call, written in** (read; no port made or timed):
@@ -138,7 +144,7 @@ const float inverse = __builtin_fmaf(correction, r, r);
 
 ### 3. `kernel_2/kernel.hip`: the amax on bf16 bit patterns and the power-of-two scale
 
-DPP 0xB1 swaps neighbouring lanes. Not this where a NaN may arrive ([cases/fp8_moe_gluon_dim3072](fp8_moe_gluon_dim3072.md) §3).
+DPP 0xB1 swaps neighbouring lanes. Not this where a NaN may arrive; the op's inputs are finite ([cases/fp8_moe_gluon_dim3072](fp8_moe_gluon_dim3072.md) §3).
 
 ```cpp
 const float amax = fmaxf(1e-10f, __builtin_bit_cast(float, max_bits << 16));
@@ -182,6 +188,7 @@ Baseline time over kernel time, as stored with each kernel: one run per kernel, 
 | per 128, hidden 16384 *(field, E1)* | 448, 1608, 2048 tokens | 1.082, 1.09, 1.099 | 5.44, 14.8, 17.6 |
 | per 32, hidden 7168 *(field, E2)* | 1792, 2752, 16384 tokens | 1.058, 1.105, 1.095 | 8.15, 10.9, 51.2 |
 | GEMM *(field, E3)* | 5–15, 18–30, 35–48, 50–60 rows | 1.578–1.643, 1.633–1.679, 1.526–1.561, 1.897–1.922 | 8.74–9.14, 10.1–10.6, 13.4–13.8, 13.9–14.2 |
+
 No stored size is under 1.05. Not timed: the flat traversal, any other hidden size, the GEMM above 64 rows or at
 another shape, eager calls.
 

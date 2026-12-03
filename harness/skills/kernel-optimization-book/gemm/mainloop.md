@@ -30,15 +30,12 @@ sources:
   - cases/bf16_ring_refill_barrier.md
   - cases/bmm_bf16_one_launch.md
   - cases/fp8_paged_mqa_logits.md
-  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/fused_moe_shuffled_16x16.md
-  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
-  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # The GEMM main loop
@@ -51,11 +48,11 @@ sources:
 > `utils/gemm_helper.py` under `primus_turbo/flydsl/` at `7615a5a2`, all on FlyDSL v0.3.2. Calling FlyDSL's kernels:
 > `../flydsl/gemm.md` § mainloop §8.
 
-**What bounds a large-M bf16 GEMM (N 3072, K 1024):** the fastest kernel measured took 6.85 / 13.8 / 79.6 µs at m 512
-/ 2048 / 16384 against 3.57 / 9.20 / 61.0 µs for its MFMAs alone, and 5.05 / 10.5 / 62.9 µs with its A/B loads
-dropped *(field, E49)*: the time above the MFMAs is in hiding the operand loads. A register-only loop with no LDS
-stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call has to save more
-than about 3.6 µs (`../pitfalls/profiled_timer_floor.md`) *(field, E49)*.
+**What bounds a large-M bf16 GEMM (N 3072, K 1024):** the fastest kernel measured took 6.85 / 13.8 / 79.6 µs at m 512 /
+2048 / 16384 against 3.57 / 9.20 / 61.0 µs for the call's MFMAs alone on register operands, and 5.05 / 10.5 / 62.9 µs
+with its A/B loads dropped *(field, E49)*: the time above the MFMAs is in hiding the operand loads. A register-only loop
+with no LDS stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call has to save
+more than about 3.6 µs (`../pitfalls/profiled_timer_floor.md`) *(field, E49)*.
 
 Time the kernel against K before choosing what to change: a large K-independent part (2.46–4.28 µs here) points at
 the launch, first fills and store, a slow K step at the loop *(field, E50)*. On that kernel, no K-start rotation
@@ -81,20 +78,21 @@ From FlyDSL's guide (`../flydsl/guides.md` § gemm-optimization):
   registers, MFMAs on the current buffer, then `s_waitcnt` + barrier (§2.3, §4.4).
 - **Scheduling-group hints spread the loads over the MFMAs** per instruction class (§5; `schedule_and_locality.md`
   §3).
-- **Async copy (gfx950):** A by DMA beat staging through VGPRs + `ds_write` by 3–4% with a 128×256×128 tile and tied
-  with 64×256×128 *(field, E1)*; the tile counted for more (64-row tile 736–749 against 593 µs at m 16384). Time both
-  at your tile and m.
+- **Async copy (gfx950):** on aiter's FlyDSL fp8 `preshuffle_gemm`, A by DMA beat staging through VGPRs + `ds_write` by
+  3–4% (a gain that can differ by GPU) with a 128×256×128 tile and tied with 64×256×128 *(field, E1)*; the tile counted
+  for more (64-row tile 736–749 against 593 µs at m 16384). Time both at your tile and m.
 - Budget with the guide's formulas: MFMAs per tile (§1.5), LDS per stage (§2.4), VGPRs (§10).
 
 In FlyDSL: `../flydsl/gemm.md` § mainloop The baseline: FlyDSL's 2-stage ping-pong (`preshuffle_gemm`).
 
 ## 1. Two large-tile loop designs — race them, do not pick by rule
 
-The builder decides more than the wave count. At m 512–2048 on bf16 N 3072, start from a 4-wave kernel with one tile
-a workgroup, a 3–4-deep LDS-DMA ring and K-start rotation across XCDs: aiter's FlyDSL kernels took 1.090–1.173× its
-time there; at m ≥ 4096 its lead was 1.029–1.047× or gone *(field, E74, E54)*. In aiter's builder the same tile ran
-faster as the 8-wave ping-pong than as the 4-wave full tile at every m 1024–16384 (0.595–0.949 of the time)
-*(field, E53)*. With long K at m ≥ 4096, race the 8-wave ping-pong against your best 4-wave kernel.
+The builder decides more than the wave count. At m 512–2048 on bf16 N 3072, start from a 4-wave kernel with one tile a
+workgroup, a 3–4-deep LDS-DMA ring and K-start rotation across XCDs: aiter's FlyDSL kernels took 1.090–1.173× its time
+there; at m ≥ 4096 its lead was 1.029–1.047× at K 512–1024 (a margin that can differ by GPU) or gone
+*(field, E74, E54)*. In aiter's builder the same tile ran faster as the 8-wave ping-pong than as the 4-wave full tile at
+every m 1024–16384 (0.595–0.949 of the time) *(field, E53)*. With long K at m ≥ 4096, race the 8-wave ping-pong against
+your best 4-wave kernel.
 
 **Count tiles against the 256 CUs:** the tile giving exactly 256 tiles beat the next one up or down (the neighbour
 took 1.07–1.36×); at m 16384, 256×256 (768 tiles) beat 256×192 (1024) by 1.045–1.11× *(field, E55)*. Count the 8-wave
@@ -142,7 +140,8 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §1.
 - **Not every barrier is load-bearing, and the docstring does not say which.** On aiter's port, removing the
   `s_barrier` after the MFMA clusters broke 998–999 of 1000 outputs; removing any one barrier after the LDS fragment
   reads, or the loop-end `wait_barrier`'s, left all equal *(field, E4)*. Cut one barrier at a time and gate each cut
-  with a bitwise repetition run at every tile you ship.
+  with a bitwise repetition run at every tile you ship; two cuts at once, other tiles and the time a cut saves were
+  not measured.
 - **Count the barriers per K tile of the loop you port; merging two phases is not deleting a barrier.** aiter's fp8
   block-scaled 8-wave loop (`aiter/ops/flydsl/kernels/gemm_a8w8_blockscale_8wave.py`) runs 16 barriers per 128-wide K
   tile (S1). A merge reads every LDS fragment of the merged phases before the interval (registers for the bottom A
@@ -150,14 +149,13 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §1.
 - **The end-of-iteration drain is a tuning knob, and a full drain is expensive:** `vmcnt(0)` over `vmcnt(3)` cost
   1.052–1.152×; `vmcnt(3)` against no drain made no difference *(field, E70)*, and every depth stayed bitwise equal
   *(field, E71)*. Gate each depth with a bitwise repetition run.
-- **`s_setprio(1)` … `s_setprio(0)` around MFMA clusters: race the placement, do not port it** (shipped placement
-  beat priority everywhere by 2.0–3.4% on one loop) *(field, E56)*. Nor remove a shipped priority unraced: on the fp8
-  port removing it cost up to 1.066×, most at 16+ K steps and 256+ tiles *(field, E72)*.
+- **`s_setprio(1)` … `s_setprio(0)` around MFMA clusters: race the placement, do not port it** (shipped placement beat
+  priority everywhere by 2.0–3.4% on one loop, small gaps that can differ by GPU) *(field, E56)*. Nor remove a shipped
+  priority unraced: on the fp8 port removing it cost up to 1.066×, most at 16+ K steps and 256+ tiles *(field, E72)*.
 - **If a third full stage overflows LDS, give one operand a third stage:** ~11% on a bf16 192×256×64 tile at M=9397
   *(field, E10)*; neutral to 4% slower on 224–352-row tiles of another kernel *(field, E11)*; mixed readings at K=512
-  *(field, E33, E36)*; A or B alike, also at short K (two stages 18.68 against 17.56 µs at K 512, 51.56 against 45.46 at K 2048)
-  *(field, E57)*. Race it. Do
-  not halve the K tile to make room (`datapath.md`).
+  *(field, E33, E36)*; A or B alike, also at short K (two stages 18.68 against 17.56 µs at K 512, 51.56 against 45.46 at
+  K 2048) *(field, E57)*. Race it. Do not halve the K tile to make room (`datapath.md`).
 - **Edge case the prologue must cover:** it primes k=0 and k=1, so when `K_ITERS == 2` the main loop is skipped and
   the prologue's own wait must drain what the epilogue reads (FP8:257-262).
 - **Code size grows with K** (fully unrolled): one reason the whole loop exists.
@@ -221,8 +219,8 @@ error:
    write of it:** without `&` no output was exact, and some forms pass by luck *(field, E59)*. `&` combines with a tied
    operand (`"=&v,v,v,0"`, GH:1627; `correctness.md` §7).
 3. **An unwritten `=&s` output is a register-allocation hazard** (FP8:1430): write every declared output.
-4. **A loop inside the asm needs `~{scc}` in the clobbers:** without it a rolled outer loop faulted every run, an
-   unrolled one did not *(field, E16)*. Check the ISA for an `s_cmp` between the asm's end and the loop branch.
+4. **A loop inside the asm needs `~{scc}` in the clobbers:** without it, in a HIP microkernel (K 2048),
+   a rolled outer loop faulted every run, an unrolled one did not *(field, E16)*. Check the ISA for an `s_cmp` between the asm's end and the loop branch.
 5. **Waits that order an intrinsic DMA must be side-effecting asm (`has_side_effects=True`, as Turbo's `wait_barrier`,
    GH:484-491) or carry `~{memory}`** *(field, E42)*. Asm `ds_read`s must drain their own `lgkmcnt` before their
    consumer (`datapath.md` §4).
@@ -232,15 +230,15 @@ error:
 - A scaled MFMA needs `dst` and `src2` in one file but takes srcA/srcB from either: FP4 keeps accumulators in arch
   VGPRs and fragments in AGPRs, so the C store packs with no shuttle (`_MXFP4_ARCH_ACC`, FP4:578-582). On the fp8 NT
   whole loop the same trade "measured a wash" (FP8:2045-2047).
-- **At unchanged occupancy, freed registers are not a gain by themselves:** re-reading an operand from LDS to free
-  registers cost 1.031–1.079× where one or two MFMAs covered each extra read *(field, E17)*. Name the gain the
-  headroom is for and check in the ISA that it happened.
+- **At unchanged occupancy, freed registers are not a gain by themselves:** in a HIP microkernel, re-reading an operand
+  from LDS to free registers cost 1.031–1.079× where one or two MFMAs covered each extra read, nothing at four
+  *(field, E17)*. Name the gain the headroom is for and check in the ISA that it happened.
 
 **Set `amdgpu-agpr-alloc` to the accumulators' AGPR count, and declare every AGPR the asm names.** Without the
-attribute, at `waves_per_eu=2` accumulators of 32–128 AGPRs all got `.agpr_count` 4 and were shuttled, wrong on some
-outputs; an undeclared `a[0:3]` was handed to the compiler's own accumulator *(field, E60)*. After any kernel
-attribute, read `.agpr_count`, `.vgpr_count`, the waves-per-eu fields and the loop's `v_accvgpr_read/write` count
-(§10).
+attribute, at `waves_per_eu=2` accumulators of 32–128 AGPRs all got `.agpr_count` 4 and were shuttled, 78% and 83% of
+outputs exact at 32 and 64 (a passing test does not show the allocation is right); an undeclared `a[0:3]` was handed to
+the compiler's own accumulator and 0.4% of outputs were exact *(field, E60)*. After any kernel attribute, read
+`.agpr_count`, `.vgpr_count`, the waves-per-eu fields and the loop's `v_accvgpr_read/write` count (§10).
 
 In FlyDSL: `../flydsl/gemm.md` § mainloop §4.
 
@@ -249,10 +247,10 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §4.
 - FlyDSL's guide lists the atom per dtype (`../flydsl/guides.md` § gemm-optimization (FlyDSL's §6.2)).
 - fp8 and MX formats on gfx950 use `v_mfma_f32_16x16x128_f8f6f4` or its scaled form; operand formats come from `cbsz`
   (A) and `blgp` (B), and the tuple width must match the format (fp4 takes 4 dwords).
-- **bf16 atoms: race 16x16x32 and 32x32x16 on the target kernel and ruler, including at the power cap.** At the cap a
-  swap raised the clock to 1.667 GHz and cut dispatch time 10.8% while cycles rose 8% and MFMA utilization fell
-  *(field, E18)*; off the cap 32x32x16 cost up to 1.052× or nothing *(field, E61)*. Rank atoms on wall time and
-  energy, not on utilization counters.
+- **bf16 atoms: race 16x16x32 and 32x32x16 on the target kernel and ruler, including at the power cap.** In one bf16
+  grouped GEMM at the cap a swap raised the clock to 1.667 GHz and cut dispatch time 10.8% while cycles rose 8% and MFMA
+  utilization fell *(field, E18)*; in a FlyDSL bf16 GEMM 32x32x16 cost up to 1.052× or nothing *(field, E61)*. Rank
+  atoms on wall time and energy, not on utilization counters.
 
 In FlyDSL: `../flydsl/gemm.md` § mainloop §5.
 
@@ -279,9 +277,9 @@ In FlyDSL: `../flydsl/gemm.md` § mainloop §6.
   after any hint.
 - **Fully unrolling a short K loop pays only without spills, and not always then:** rolled took 1.032–1.090× where
   unrolled fit; a spilling unroll took 485.5 against 53.7 µs *(field, E64)*.
-- **Two loop bodies in one launch:** tail-body values derived from the thread id can stay live across the head loop;
-  an opaque copy of the thread id (side-effecting asm `v_mov_b32`) lowered VGPRs but changed no time *(field, E65)*:
-  use it only where the plain build spills.
+- **Two loop bodies in one launch:** tail-body values derived from the thread id can stay live across the head loop; an
+  opaque copy of the thread id (side-effecting asm `v_mov_b32`) lowered VGPRs but changed no time *(field, E65)*: use it
+  only where the plain build spills, and race it.
 - The 4-wave whole loop runs at `waves_per_eu=1` with the full register file (FP8:1992); FP4 also sets
   `amdgpu-agpr-alloc=256` (FP4:3095).
 - Arch VGPRs and AGPRs share one 512-entry file per SIMD, in granules of 8; occupancy tiers are
@@ -307,7 +305,7 @@ GEMM at N = K = 8192 read at most 3.44 TB/s and computed at most 1555 TFLOP/s, a
 near M = 509, with time growing gradually *(field, E66)*. With N and K much larger than M, intensity is about M FLOP/B
 (bf16) or 2M (fp8). Compute `2MNK / (M·K·a + N·K·b + M·N·c)` for your shape and compare it with the ridge of the best
 kernel on your box, not the datasheet or a fixed "M ≤ 512 is memory-bound" (`../flydsl/guides.md` §
-gemm-optimization (FlyDSL's §8.1–§8.3)).
+gemm-optimization (FlyDSL's §8.1–§8.3)). fp8's working ridge was not measured.
 
 ## 10. Reading the ISA
 
@@ -353,19 +351,23 @@ Counter-signals).
 
 - (§1) On an MXFP4 GEMM at M=N=8192, Turbo's 4-wave whole loop led its 8-wave build by 6.4–10.5%, growing with K
   *(field, E2, E3)*; Turbo's comment: "the whole-loop moves a third less LDS traffic per MFMA, which buys clock"
-  (FP8:3200). Two 4-wave groups sharing an operand through LDS lost 2–18% *(field, E25)*.
+  (FP8:3200). Two 4-wave groups sharing an operand through LDS ran 14–18% slower, and 2–5% with two waves per group
+  (256 VGPRs, no spill) *(field, E25)*.
 - (§2) One barrier per phase can be enough if every refill still follows all waves' reads of its slot and every read
   follows all waves' DMAs into it *(field, E39)*.
-- (§2) At two waves per SIMD, `s_setprio` around both waves' clusters does not keep the matrix pipe for the first
-  wave; the older wave takes it *(field, E40)*. Always drop priority afterwards.
+- (§2) At two waves per SIMD, `s_setprio` around both waves' clusters does not keep the matrix pipe for the first wave;
+  the older wave takes it *(field, E40)*; what it changes in a loop with LDS and VMEM traffic was not isolated. Always
+  drop priority afterwards.
 - (§3) A fully unrolled K loop can outgrow the instruction cache ("full unroll -> 111KB > 32KB I-cache", FlyDSL's
   `kernels/gemm/fp4_gemm_4wave.py:651`).
-- (§3) At two waves per SIMD, moving the last 4 of 12 VMEM loads behind the first MFMA group gained 1.1%
-  *(field, E24)*.
+- (§3) At two waves per SIMD, moving the last 4 of 12 VMEM loads behind the first MFMA group gained 1.1% on a fused-MoE
+  stage 1 *(field, E24)*.
 - (§6) Turbo's fp8 kernel accepts any K ≥ 129; MXFP4 needs K % 64 == 0, MXFP8 K % 128 == 0 and K ≥ 256.
-- (§7) **Reach a register tier by shortening A's live range, not by a hint; race the extra wave.** Reading A from LDS
-  in 16-row groups one to three ahead of their MFMAs took fused-MoE expert GEMMs from 2 to 3 waves per SIMD and 6–8%
-  off the call *(field, E21, E22, E23)*; in a HIP bf16 GEMM the extra wave ran 16–17% slower *(field, E44)*.
+- (§7) **Reach a register tier by shortening A's live range, not by a hint; race the extra wave.** Reading A from LDS in
+  16-row groups one to three ahead of their MFMAs took fused-MoE expert GEMMs from 202 to 168 VGPRs (2 → 3 waves per
+  SIMD) and 7.6–7.9% off the call *(field, E23)*, 202 → 148 VGPRs and 6.1/6.8% off MoE time *(field, E22)*; at 146 → 122
+  VGPRs `waves_per_eu` 4 built with no spill where it had spilled 19–43 *(field, E21)*. In a HIP bf16 GEMM the same
+  change reached 3 waves per SIMD with no spill yet ran 16–17% slower than at 2 *(field, E44)*.
 
 ## Evidence
 

@@ -17,8 +17,8 @@ measured:
 # bf16 GEMM at N 256–2048 × K 4096, and kernels built from the same designs: split K, fold in a fixed order
 
 `out = a @ b.T`, `a` (m, k) and `b` (n, k) bf16 row-major, not preshuffled, no bias, bf16 `out`; "m" is M. Bitwise:
-every reduction runs in a fixed order, so two runs give the same bytes. Baseline: aiter's tuned bf16 GEMM (this page
-measured against aiter `dbd8bf5`; a task runs aiter 0.1.30, whose tables name FlyDSL kernels at many GEMM shapes, so
+every reduction run at a size where they beat aiter is in a fixed order, so two runs give the same bytes. Baseline: aiter's tuned bf16 GEMM (this page
+measured against aiter `dbd8bf5`, the stored values E68, E69 do not say which; a task runs aiter 0.1.30, whose tables name FlyDSL kernels at many GEMM shapes, so
 time the baseline at your shape). The first sections cover four DeepSeek-V4 kernels, K 4096 with N 256, 512, 1024,
 2048, each built for m = 1, 2, 4, …, 4096; the later sections add kernels from the same designs for other shapes.
 
@@ -46,21 +46,21 @@ pay.** Stored values, one run *(field, E69)*; baseline µs estimated as stored s
 | m | Stored speedup (kernel µs) | Baseline µs, est. | What the kernel runs | Try first, not timed |
 |---|---|---|---|---|
 | 4 | 0.532 (9.54) | 5.08 | Two launches: a pack copies the whole 8 MiB `b` into MFMA lane order (2,048 workgroups), then 64 workgroups of 16×16 tiles, K over 4 waves. Slower than m 8 (5.9). The docstring describes a cached relayout; the code repacks on every call (`../pitfalls/state_kept_across_calls.md`) | The file's own m 4 row of the m 8–256 path on `b` as stored, one launch (the packed table is tested first, so no size reaches it). The fp8 kernel of this N × K runs this tile, split and grid without a pack in 4.31 µs (`a8w8_small_n_large_k.md` E6); `kernel_3.py` stores 4.43 µs at N 512 |
-| 8, 16, 32, 64, 128 | 0.856 (5.9), 0.773 (6.79), 0.897 (6.65), 0.87 (6.61), 0.968 (8.26) | 5.05, 5.25, 5.97, 5.75, 8.00 | One launch, in-workgroup K split, 4-slot ring per wave, 16×16 tiles (16×32 at m 128) on 64–256 workgroups; 6.61–6.79 µs from m 16 to 64 while the grid grows fourfold | At m 8–32 a grid of 256 workgroups: 64 took 38% longer than 256 on another such kernel (`../gemm/small_m.md` §3); this builder needs tiles of 16+ columns. `kernel_3.py`'s design stores 4.45–5.01 µs at m 8–64 at N 512 (its N is a literal; at N 1024 its tiles give 512 workgroups unless their columns double). `kernel_1.py` stores 5.22 µs at m 8 at N 2048 but 0.903–0.964 at m 16–64 |
-| 512, 1024, 2048 | 0.829 (18.0), 0.87 (21.9), 0.924 (30.0) | 14.9, 19.1, 27.7 | The pack, then 256 workgroups of 32×64 / 64×64 / 128×64 tiles, K over 4 waves | The file's own m 4096-path rows at these m (no pack, one launch; a comment gives 10.1 µs at m 512), unreachable for the same reason; reading the weight as stored: `../patterns/delivered_kernel_under_bar.md` § Candidate techniques. The fp8 kernel stores 8.5 µs at m 512 on this tile (`a8w8_small_n_large_k.md` E6). `kernel_1.py` stores 0.952–1.019 at N 2048: no better text |
-| 4096 | 1.009 (39.0) | 39.4 | One launch, no K split, 128×128 tiles, 8 waves on one shared 4-slot ring | Under 1% off: time it again first (`../patterns/delivered_kernel_under_bar.md` § Rule out first); loop designs to race: `../gemm/mainloop.md` §1. `kernel_1.py` stores 0.855 at N 2048 |
+| 8, 16, 32, 64, 128 | 0.856 (5.9), 0.773 (6.79), 0.897 (6.65), 0.87 (6.61), 0.968 (8.26) | 5.05, 5.25, 5.97, 5.75, 8.00 | One launch, in-workgroup K split, 4-slot ring per wave, 16×16 tiles (16×32 at m 128) on 64–256 workgroups; 6.61–6.79 µs from m 16 to 64 while the grid grows fourfold | At m 8–32 a grid of 256 workgroups: 64 took 38% longer than 256 on another such kernel (N 1024, K 7168, m 16; `../gemm/small_m.md` §3); this builder needs tiles of 16+ columns. `kernel_3.py`'s design stores 4.45–5.01 µs at m 8–64 at N 512 (its N is a literal; at N 1024 its tiles give 512 workgroups unless their columns double). `kernel_1.py` stores 5.22 µs at m 8 at N 2048 but 0.903–0.964 at m 16–64 |
+| 512, 1024, 2048 | 0.829 (18.0), 0.87 (21.9), 0.924 (30.0) | 14.9, 19.1, 27.7 | The pack, then 256 workgroups of 32×64 / 64×64 / 128×64 tiles, K over 4 waves | The file's own m 4096-path rows at these m (no pack, one launch; a comment gives 10.1 µs at m 512), unreachable for the same reason; reading the weight as stored: `delivered_kernel_under_bar` § Candidate techniques. The fp8 kernel stores 8.5 µs at m 512 on this tile (`a8w8_small_n_large_k.md` E6). `kernel_1.py` stores 0.952–1.019 at N 2048: no better text |
+| 4096 | 1.009 (39.0) | 39.4 | One launch, no K split, 128×128 tiles, 8 waves on one shared 4-slot ring | Under 1% off: time it again first (`delivered_kernel_under_bar` § Rule out first); loop designs to race: `../gemm/mainloop.md` §1. `kernel_1.py` stores 0.855 at N 2048 |
 
 - **N 512 m ≤ 64 (0.793–0.941) *(field, E4)* and N 1024 m 8–32 (0.907–0.980) *(field, E2)*: K split only inside the
   workgroup on 32–128 workgroups stays below aiter; two kernels, not a rule.** N 256 at m 4–64 on 64 workgroups with
   K split 8 or 4 across workgroups read 1.036–1.130 in the same run *(field, E3)*. For N 512 m 1–64 use `kernel_3.py`
   (§ N 512 at m 1–64).
 - **m ≥ 512: N 2048 (0.858–1.026) *(field, E1)* and N 1024 (0.819–0.973) *(field, E2)* below 1.03.** These runs do
-  not isolate the K split (N 256 m 512–4096 and N 512 m 512, 2048, 4096 were at 1.03+ *(field, E3, E4)*): compare
+  not isolate the K split (N 256 m 512–4096 and N 512 m 512, 2048, 4096 were at 1.03+ in that run *(field, E3, E4)*): compare
   split and unsplit versions of one pipeline before blaming or crediting the split. N 512 ported to narrower N:
   `../gemm/mainloop.md` §11.
 - **Arrival counters kept across calls** (N 2048 zeroes them once per shape; N 256 allocates them on the first
   call); the reducing block resets each. For a new kernel, zero counters on every call (`../gemm/small_m.md` §4).
-  N 2048's partials use system scope (`sc0 sc1`); §4 there found agent scope enough across XCDs; not raced here.
+  N 2048's partials use system scope (`sc0 sc1`); §4 there found agent scope enough across XCDs on other kernels; not raced here.
 - **Code no measured size runs** (not measured): N 512's cross-workgroup split-K with a reduce kernel; N 1024's
   register path with a last-arriver split at m ≤ 32 and its unreachable table rows; N 256's bf16-atomic split-K.
 
@@ -70,7 +70,8 @@ Shared by the four kernels:
 
 - **`mfma_f32_16x16x32_bf16` into fp32** (`../gemm/mainloop.md` §5); N 1024 at m 1, 2 runs none (`v_dot2_f32_bf16`,
   a `ds_bpermute` butterfly).
-- **Operands into LDS by buffer→LDS DMA** in XOR-swizzled 16 B chunks (`../gemm/datapath.md` §2, §5).
+- **Operands into LDS by buffer→LDS DMA** in XOR-swizzled 16 B chunks (`../gemm/datapath.md` §2, §5); not N 1024 at m 1,
+  2, nor its packed copy of `b`, which go straight into registers.
 - **K split for parallelism at small M, fp32 partials summed in a fixed order, one bf16 rounding**
   (`../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4, §5, `../gemm/correctness.md` §8). N 2048 ports aiter's
   split-K HGEMM but replaces its arrival-order bf16 atomic adds into C with an fp32 workspace and a last-arriver
@@ -92,7 +93,7 @@ Per kernel, at its sizes at 1.03+:
 |---|---|---|---|---|
 | Path, tile, waves | m 1–8: 8×8 tile, 8 waves. m 16, 32: 16×8 / 16×16, 4 waves, 6-slot ring per wave. m 64–256: split-K port, 32×32 / 32×64 / 64×64, 4 waves | m 1, 2: one column per wave, 4 waves, `b` vector feeding both rows at m 2. m 64–256: 16×16 / 16×32 / 32×32, 4 waves | m 4–64: 16×32, 1 wave (m ≤ 16), or 32×32, 2 waves. m 128–1024: 32×32, 2 waves. m 2048, 4096: 32×64 / 64×64, 2 along N × 2 along K | m 128–512: 16×16 / 16×32 / 32×32, 4 waves along K, 4-stage ring per wave. m 2048, 4096: 64×64 / 128×64, ping-pong |
 | K split and fold | m ≤ 32 in the workgroup, LDS in slice order; m 64–256 split 4 across workgroups, agent-scope ticket, last arriver folds | m 64–256: a contiguous K quarter per wave, no `s_barrier` in the loop, fold in fixed order | split 8 (m ≤ 32) or 4 (m 64–512) across workgroups, `sc1` stores, last arriver folds in index order; m ≥ 2048 two K waves via LDS | m 128–512: wave 0 folds the 4 partials in wave order; m 2048, 4096 none |
-| Workgroups | 256 (m ≤ 32), 512 (m 64–256) | 256 | 64 (m 4–64), 128, 256, 512 (m 512) | 256 |
+| Workgroups | 256 (m ≤ 32), 512 (m 64–256) | 256 | 64 (m 4–64), 128 (m 128), 256 (m 256, 1024–4096), 512 (m 512) | 256 |
 | Tile order (`../gemm/schedule_and_locality.md` §2, `../gemm/small_m.md` §6) | m 32: pairs sharing a `b` tile on one XCD; else linear | linear | m ≥ 512: each XCD a contiguous eighth of M tiles | m 128–512: each XCD a box of 8 × 4 tiles |
 
 **Porting** (read from the source): `kernel_1.py`, `kernel_2.py`, `kernel_4.py`, `kernel_5.py` build for the call's
@@ -142,7 +143,7 @@ for jj in range_constexpr(J):
 
 ### 3. The plan per m of the N 64 × K 4096 kernel, its K walk and the bucket rule
 
-`kernel_2.py`, `_CONFIGS` and `_launcher`: each workgroup starts at its own K tile so concurrent loads spread over K.
+`kernel_2.py`, `_CONFIGS` and `_launcher`: the table, and the K tile each workgroup starts at.
 `k_tiles = K // KW // BK` is a floor and nothing asserts K a multiple of `KW * BK`. Per-column worth at these shapes:
 `../gemm/mainloop.md` §11.
 
@@ -185,15 +186,16 @@ ships 0.3.4.1 (`../pitfalls/measured_a_different_build.md`).
 | N 256 *(field, E3)* | 1.000 | 1.002 | **1.101** | **1.081** | **1.130** | **1.071** | **1.036** | 0.992 | **1.109** | **1.207** | **1.153** | **1.172** | **1.057** |
 | N 512 *(field, E4)* | 0.925 | 0.898 | 0.877 | 0.850 | 0.793 | 0.851 | 0.941 | **1.187** | **1.194** | **1.237** | 1.025 | **1.116** | **1.059** |
 
-29 of 52 sizes at 1.03+ in that run and in the latest (N 256 also at m 128, N 512 not at m 4096) *(field, E64)*.
+29 of 52 sizes at 1.03+ in that run and 29 in the latest, not the same (N 256 also at m 128, N 512 not at m 4096)
+*(field, E64)*.
 
 ## N 64–256 at m 256–4096: N 512 × K 4096's K split over waves, ported
 
 N 512's m 128–512 path (K over the waves of one workgroup, private LDS ring per wave) ported to N 64 × K 4096
 (m 256–4096), N 128 × K 6144 (m 256–2048) and N 256 × K 6144 (m 256–1024); narrow N at small m is on
 [bf16_glm52_narrow_n.md](bf16_glm52_narrow_n.md), N 2048 × K 2048 at m 256–4096 on
-[bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md). Each wave streams its K part through its own ring,
-waits only on its own counters, no `s_barrier` in the K loop; after one barrier the fp32 partials meet in LDS in a
+[bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md). Except at N 64 m 4096 (waves split the tile on one shared
+ring), each wave streams its K part through its own ring, waits only on its own counters, no `s_barrier` in the K loop; after one barrier the fp32 partials meet in LDS in a
 fixed order; one bf16 rounding; 256 workgroups at every size (`../gemm/grid_pricing.md` §1).
 
 | | N 64 × K 4096 | N 128 × K 6144 | N 256 × K 6144 |
@@ -230,7 +232,8 @@ Counter-signals:
   ([bf16_glm52_narrow_n.md](bf16_glm52_narrow_n.md)).
 
 Result: N 64 1.360–1.508 *(field, E60)*, N 128 1.207–1.308 *(field, E61)*, N 256 1.379–1.627 *(field, E62)*, each
-highest at m 512, every size accurate; a separate run read 1.211–1.624 *(field, E65)*.
+on the build before the current one (N 256 without the m 1024 barrier), highest at m 512, every size accurate; a
+separate run, its ruler not recorded, read 1.211–1.624 *(field, E65)*.
 
 **N 64 × K 7168 at m 256–2048** is `kernel_2.py` with a table by exact (m, N, K) (else `torch.matmul`): m 256 on 8×8
 (BK 64, 4 slots), m 512 on 16×8 (BK 128, 2 slots), m 1024, 2048 on the m 4096 fold, split 8. Stored: 1.124, 0.994,
@@ -255,12 +258,13 @@ m 2048 row *(field, E69)*: no better stored row at m 2048; at m 512 try BK 64 wi
   sg = lr % S  # which of the S K slices
   ```
 - **No LDS ring:** 16 B `buffer_load`s straight into registers, against `../gemm/small_m.md` §5 (B to registers
-  2.6× slower on o_proj, m 8, N 6144, K 16384); at m 64 DMA-ing A into a per-wave ring instead read 5.11 against
-  4.90 µs *(field, E9)*. At m 64 loads run 10 of 16 K windows ahead; odd M-blocks start 8 windows later.
+  2.6× slower on o_proj, m 8, N 6144, K 16384); at m 64 DMA-ing A into a per-wave ring instead (not read back; no full
+  ring built) read 5.11 against 4.90 µs *(field, E9)*. At m 64 loads run 10 of 16 K windows ahead; odd M-blocks start 8 windows later.
 - **Fold in a fixed order:** LDS at m ≤ 32 (K slices ascending, then the two waves); at m 64 DPP within a lane quad,
   wave 1 to wave 0 through LDS (`../gemm/correctness.md` §8). Pointer arguments preloaded (`../gemm/small_m.md` §6).
 
-Result: 1.153–1.269, highest at m 32 *(field, E5)*; a separate run 1.139–1.269 *(field, E66)*. At m 1–8 kernel
+Result: 1.153–1.269, highest at m 32 *(field, E5)*; a separate run (ruler not recorded) 1.139–1.269
+*(field, E66)*. At m 1–8 kernel
 4.20–4.38 µs, aiter 4.86–5.33 *(field, E6)*; a timer floor near there was not ruled out
 (`../pitfalls/profiled_timer_floor.md`). Stress: every size gave the output of the call alone *(field, E8)*.
 
@@ -274,7 +278,8 @@ lane stores four adjacent columns in one 8 B write; partials added in wave order
   16×16 and 8 (m 32), 16×32 and 3 (m 64), 32×32 and 2 (m 128). At m 64, 128 workgroup (m-tile, n-group) starts at
   K line 2·m-tile + 3·n-group mod 8 (`../gemm/small_m.md` §6).
 
-Result: 1.433–1.886, highest at m 32 *(field, E7)*; a separate run 1.410–1.856 *(field, E67)*. Stress: every size
+Result: 1.433–1.886, highest at m 32 *(field, E7)*; a separate run (ruler not recorded) 1.410–1.856
+*(field, E67)*. Stress: every size
 gave the output of the call alone *(field, E8)*.
 
 ## Evidence

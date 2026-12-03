@@ -52,7 +52,7 @@ each with its own tile table by m; a FlyDSL kernel covers N 19360 × K 6144 as a
 - **Margins step inside one tile:** N 25256 stores 1.347–1.361 at m 6–16 and 1.274–1.29 at m 17–32 at 61.4–62.2 µs;
   the FlyDSL kernel 1.11 at m 24 between 1.294–1.312 *(field, E1)*. Time the baseline at your m.
 - **`kernel_1/`'s fold waits without a bound** (§ Code 3): with part of the grid not resident the polling wave spins.
-  Use `kernel_2/`'s header, which waits only for a started partner (§ Code 4); `kernel_3/`, `kernel_4/` carry the
+  `kernel_2/`'s header waits only for a started partner (§ Code 4); `kernel_3/`, `kernel_4/` carry the
   waiting version but do not split K. Not run for this page.
 - **Scratch is `at::empty`:** flags count only when equal to this launch's tag (dispatch id × odd constant + queue
   pointer); a leftover equal word would read as an arrival, untested (`../gemm/wait_free_fold.md` § Counter-signals).

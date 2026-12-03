@@ -57,9 +57,9 @@ The N 2624 × K 6144 kernel is not carried: § Code 1, 2, 4 hold its code.
   ([triton/kernels/kernel_library](../triton/kernels/kernel_library.md) §1); at another N `kernel_1.py`'s remaps
   need not be permutations (§ Code 3).
 - **`.cg` and the XCD remap pay behind a flush and cost with a warm weight.** Without `.cg`: 1.1–3.4% more time
-  flushed (no stable difference at N 6144 × K 2048, M = 32) but 0.58–0.95× the time when calls re-read the weight
+  flushed (no stable difference at N 6144 × K 2048, M = 32) but 0.58–0.95× the time when calls re-read the weight, 1 run
   *(field, E5)*. Program order instead of the remap: up to 1.8% more flushed, but 5–16% less at N 6144 × K 2048,
-  M ≤ 16 with a warm weight *(field, E6)*. The ruler flushes before each call ([triton/tuning](../triton/tuning.md) §1).
+  M ≤ 16 with a warm weight, 1 run *(field, E6)*. The ruler flushes before each call ([triton/tuning](../triton/tuning.md) §1).
 - **The split's reduce is a second launch:** at N 2624 × K 6144, M = 64 the call read 12.49–12.65 µs *(field, E7)*,
   4.2 µs more than its GEMM alone under Kineto (the timer's per-kernel cost) *(field, E8)* and 1.87 µs more under a
   device-graph event timer *(field, E9)* ([triton/authoring](../triton/authoring.md) §7). Its XCD runs (30 or 31
@@ -93,7 +93,7 @@ construction ([triton/gemm/small_m_gemm](../triton/gemm/small_m_gemm.md) §1), i
 - **Warps beyond the tile replicate it:** N 2624 × K 6144, M ≤ 8, 16 × 16 on 4 warps is `warpsPerCTA = [4, 1]`,
   every wave issuing all 192 MFMAs: copy bandwidth, not MFMA parallelism (kept, not separated).
 - **Resources** *(field, E14)*: 7 compiled kernels, `num_warps` 2, 4 or 8, `waves_per_eu` 2 in 6, VGPR 26–106, LDS
-  up to about 148 KiB, `v_mfma_f32_16x16x32_bf16`; every GEMM kernel holds `buffer_load_dwordx4 … lds`.
+  up to about 148 KiB, `v_mfma_f32_16x16x32_bf16`; every kernel but the split-K reduce holds `buffer_load_dwordx4 … lds`.
 
 ## Code
 
@@ -196,7 +196,7 @@ Not this: a float atomic add of each split into `out`: on a test GEMM of these M
 
 `kernel_1.py`, the 16 < M ≤ 32 launch from line 149: 32-row tile, `BLOCK_K` 64, `CHUNK` 8, `KROT` 1, `UNROLL` 4;
 `waves_per_eu = 2`, `num_stages = 3` on every GEMM launch, `matrix_instr_nonkdim = 16` on all but the M ≤ 16 one.
-Only `num_stages` was timed alone: 1 in place of 3 took 3.246–3.258× the time at M 32 and 1.469–1.473× at M 64
+Only `num_stages` was timed alone: 1 in place of 3 on all three of this kernel's launches took 3.246–3.258× the time at M 32 and 1.469–1.473× at M 64
 *(field, E28)*. `schedule_hint` does nothing on Triton 3.8.0 (S1; byte-identical AMDGCN *(field, E19)*), and at
 k 2048 the K loop is fully unrolled (64 MFMAs) with `UNROLL` 4 or 1 *(field, E21)*. To keep 3.7.0's `iterative-ilp`
 scheduler on 3.8.0 pass `llvm_fn_attrs=[["amdgpu-sched-strategy", "iterative-ilp"]]` *(field, E19)* and refuse
@@ -243,7 +243,7 @@ in adds in order, [gemm/wait_free_fold](../gemm/wait_free_fold.md)). It keeps pa
 so concurrent replays share them: 30–33 of 400 outputs wrong beside eager calls, 164–214 of 400 with two graphs on
 two streams (relative error up to 2.2); eager calls gave none *(field, E24)*. Use scratch each call owns (§ Code 4).
 Allocating and zeroing per captured call fixed it, but the captured zeroing runs on every replay: 0.77–1.10 over
-aiter against 1.33–1.95 *(field, E25)*; a slice of a region zeroed once before capture was not tested.
+aiter against 1.33–1.95 with the cached workspace *(field, E25)*; a slice of a region zeroed once before capture was not tested.
 
 ```python
 @functools.cache

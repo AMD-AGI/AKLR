@@ -29,7 +29,7 @@ m 1–8 on this shape (§ Unverified records).
 
 - **m ≥ 4096: the table's large tiles only tie the baseline; at m 16384 the kernel is 5% slower.** Route those sizes
   to another kernel; do not port the last row (one 256×160 tile a workgroup on 2 × 2 waves, a three-stage ring)
-  above m 2048. `../gemm/mainloop.md` §1 has two designs (aiter's 8-wave two-stage half-tile ping-pong, a four-wave
+  above m 2048. `../gemm/mainloop.md` §1 has two designs measured on bf16 at N 3072 and N 6144 (aiter's 8-wave two-stage half-tile ping-pong, a four-wave
   one-tile ring with K-start rotation, on 256-row tiles in whole rounds) timed against each other, not hipBLASLt:
   time both beside the baseline at your shape.
 - **A strip width that leaves a partial last round**: count workgroups (`../gemm/small_m.md` §3).
@@ -57,7 +57,8 @@ m 1–8 on this shape (§ Unverified records).
 The kept kernel of round 6 passed the driver's correctness and stress checks (streams limited to 16 and 64 CUs, and
 beside a second call on another stream). The book keeps only its table: the run is unverified and has no test case.
 To rebuild it, write the strip mainloop from `## Mechanism` with the strip width changed so that N / `N_ROWS` is a
-whole number of 256-CU rounds, rows for m ≤ 2048 only, and time it.
+whole number of 256-CU rounds, rows for m ≤ 2048 only, and time it. A delivered column-strip kernel with its whole
+source (N 6144, other K): [bf16_small_m_column_strip.md](bf16_small_m_column_strip.md).
 
 ```python
 # m upper bound -> (BLOCK_M, BLOCK_N, BLOCK_K, STAGES, M waves, N waves, GROUP_M, B non-temporal, unroll by STAGES,
@@ -84,7 +85,7 @@ def _config(m):
 
 ## Result
 
-Measured once, with no test case: § Unverified records.
+Measured once, in one process, with no test case; do not act on it without measuring: § Unverified records.
 
 ## Unverified records
 

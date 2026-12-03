@@ -22,8 +22,8 @@ measured:
 
 Seven FlyDSL kernels for `out = a @ b.T` are the Kimi-K3 set, one per (N, K), each built for a list of m: at N 7168
 named by K (k768, k1536, k1792, k3584, k4224), the others by N (n18432: N 18432 × K 1536; n20480: N 20480 × K 7168).
-Not carried: k768, k3584, k4224, n18432, n20480. Their m 256–4096 builders:
-[bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
+Not carried: k768, k3584, k4224, n18432, n20480. k1536's tiled builder and k768's tiled and pipelined builders also
+run N 6144 × K 1536 and N 7168 × K 512 at m 256–4096: [bf16_large_m_whole_k_tiles.md](bf16_large_m_whole_k_tiles.md).
 
 | File under `sources/k3_bf16_band_stream/` | Kernel | Lines |
 |---|---|---|
@@ -51,13 +51,14 @@ Not carried: k768, k3584, k4224, n18432, n20480. Their m 256–4096 builders:
   51.3 µs at m 40, 93.2–97.5 at m 131–160 (1.528–1.566 on 60.7–62.6 µs).
   **Try (not timed):** 1.05 needs 41.6–44.0 µs to m 38, B at 6.7–7.1 TB/s (estimated): first measure the read
   ceiling at this B (`../gemm/small_m.md` §1); nearby shapes' kernels stored B at 6.3–6.7 TB/s at m ≤ 32 and won
-  only on a slower baseline ([bf16_hip_weight_stream_wide_n](bf16_hip_weight_stream_wide_n.md)). The shape's other
+  only on a slower baseline, estimated the same way ([bf16_hip_weight_stream_wide_n](bf16_hip_weight_stream_wide_n.md)). The shape's other
   texts stored no less, within 2 µs *(field, E26)*. In the split-K tile: a K-start stagger (+0.2–8.4% on k1792 at
   m ≥ 35 *(field, E9)*); at m 97–128 the unsplit 80-column tile of m ≤ 96, without planes (20 MiB at split 2).
 - **`kernel_5/` at m 641–1024 runs an untimed default**: `_default_cfg` gives 128×64 tiles on 2 waves, K unsplit, B
   `sc0`: 1,920 and 2,560 workgroups, 7.5 and 10 rounds (`../gemm/grid_pricing.md` §1); above 1024, chunks of 1024
   rows. No file imports `hgemm.py`.
-- **Texts not carried that hold a best value under 1.05** (stored speedup (kernel µs) *(field, E27)*). k3584: m 48
+- **Other texts that hold the best stored value at a size under 1.05** (read from their sources; stored speedup
+  (kernel µs) *(field, E27)*). k3584: m 48
   1.042 (12.1), m 96 1.034 (16.0), rows 48 and 96 of its band table; the baseline moved (estimated 12.6, 16.5 µs;
   15.1, 17.3 at m 56, 80). Per-shape texts of `kernel_5/`'s family at m 16384, K 3584 and K 4224: 0.995 (565.0), 0.979
   (679.0), four-wave 256×256 tiles on the same persistent grid. One for m 80–336 at K 4224 stores 1.053 (22.7) at m
@@ -78,7 +79,7 @@ Not carried: k768, k3584, k4224, n18432, n20480. Their m 256–4096 builders:
   µs at m 98, worse at every size than the single-pass kernel (6.13–11.55 µs) *(field, E18)*.
 - **m 9397 is two launches** (head over 9216 rows, tail over 181) in k768, k1536, k3584, k4224.
 - **Hard-coded 256 CUs** (grids of 256, `256 − 224` prefetch workgroups, tiles 256 apart): on fewer CUs the result
-  is right but one workgroup per CU no longer holds.
+  is right but one workgroup per CU no longer holds (read in the code).
 - **Untimed rows:** k3584's 128 and 2731, k4224's 128, k1536's 2731; k1792's m ≤ 48 branch.
 
 ## Mechanism
@@ -132,12 +133,12 @@ them, so the compute workgroups find them in L2 (`../gemm/small_m.md` §6). k422
 
 | Kernel | Step: gain |
 |---|---|
-| k1792 *(field, E9)* | single-pass ring + fixed-order K-wave fold +3.5% (m 98) to +50.6% (m 35); K-start stagger +0.2–8.4% at m ≥ 35; row split at m 84, 98 +6.4–6.6%; per-m wave layouts +12.9% at m 98; argument preload +2.0–4.3%; `nt` B +0.6–3.4% to m 84; L2-prefetch workgroups −3.3% to +2.6% |
+| k1792 *(field, E9)* | single-pass ring + fixed-order K-wave fold +3.5% (m 98) to +50.6% (m 35); K-start stagger +0.2–8.4% at m ≥ 35; row split at m 84, 98 in one step with L2 prefetch and a leaner epilogue +6.4–6.6% for the step; per-m wave layouts +12.9% at m 98; argument preload +2.0–4.3%; `nt` B +0.6–3.4% to m 84; L2-prefetch workgroups −3.3% to +2.6% |
 | k3584 *(field, E10, E14)* | skinny/tiled pair +17.2–45.7% at m ≤ 112; persistent grid +1.5% (m 9397), +0.9% (16384) |
 | k4224 *(field, E11, E17)* | k3584 design +24.2–107.5% at m ≤ 893; split-K over one M block +3.6–10.4% at m 56–112; one-round 112×224 tile +6.7% at m 893; persistent grid +1.4% (9397), +2.6% (16384) |
 | k768 *(field, E12, E14)* | A in LDS with fewer waves +6.7–46.1% at m ≤ 112; per-wave DMA ring +6.7–13.6% at m 24–112; small-tile deep pipelines +1.9–7.7% at m 56–112; 8-wave tile +5.4% at m 9397; persistent grid +6.1% (9397), +6.5% (16384) |
 | k1536 *(field, E13, E14)* | aiter's async-LDS HGEMM with a per-m table +17.0–42.9% at m ≤ 112; 3-stage 160×256 8-wave tile +25.2% at m 2732; head + tail +4.4% at m 9397; `nt` C +1.0–2.4% at m ≥ 2732; persistent grid +3.5% (9397), +3.6% (16384) |
-| n18432 *(field, E15, E16)* | one-workgroup-per-CU port +7.5–113.4%; 72-column blocks, A first, +17.2% at m 112; line-aligned block plus strip −0.4% to +3.1%; n20480 is that kernel at K 7168 |
+| n18432 *(field, E15, E16)* | one-workgroup-per-CU port +7.5–113.4%; 72-column blocks, A first, in a step that also retiled m 112, +17.2% there; line-aligned block plus strip, in a step that also dropped an epilogue barrier, −0.4% to +3.1%; n20480 is that kernel at K 7168 |
 
 **Porting the carried kernels** (read from the source; not timed):
 
@@ -216,8 +217,10 @@ pipeline on for 256-column tiles at BK 64 on 2 × 4 waves (`../gemm/grid_pricing
 
 ## Result
 
-The one-run ratio bound of § Evidence; the last column counts sizes at or above 1.03 in a repeat on FlyDSL 0.3.2
-pinned over the image's 0.3.4.1 *(field, E23)* (`../pitfalls/measured_a_different_build.md`).
+The one-run ratio bound of § Evidence; the last column counts sizes at or above 1.03 in a repeat (one-sided lower bound over
+16 rounds of CUDA-graph replays with L2 flushed; for n18432 an earlier repeat whose ruler is not stated) on FlyDSL
+0.3.2 pinned over the image's 0.3.4.1, read from the run's setup, not its log *(field, E23)*
+(`../pitfalls/measured_a_different_build.md`).
 
 | Kernel | m ≤ 112 | m 893 | m 2732 | m 9397 | m 16384 | ≥ 1.03 in one run | ≥ 1.03 in the repeat |
 |---|---|---|---|---|---|---|---|

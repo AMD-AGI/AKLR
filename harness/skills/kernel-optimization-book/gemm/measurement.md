@@ -74,8 +74,8 @@ sources:
 ## 3. Warmup, clocks and load
 
 - **Warm up with real-shape load and check that a second pass matches the first:** one MXFP4 config climbed from
-  3984 to 4910 TF/s while each reading looked stable *(field, E9)*. A minute-long warm-up is not needed: after 5 idle
-  minutes, holding the context, GEMMs ran within 1.6% of steady from the first batch; only the first ~20 ms after a
+  3984 to 4910 TF/s while each reading looked stable *(field, E9)*. A minute-long warm-up is not a general requirement:
+  after 5 idle minutes, holding the context, hipBLASLt MXFP4 and FP8 GEMMs ran within 1.6% of steady from the first batch; only the first ~20 ms after a
   pause read low (up to 10%; 15% at process start) *(field, E42)*: discard those reads.
 - **On a power-capped kernel the first arm of a batch runs slow** (0.9–1.7% at 3–4% lower sclk) *(field, E10)*. Burn
   a throwaway arm first.
@@ -88,10 +88,11 @@ sources:
   processes. Compare each cell with a known reading of the same build, discard contaminated readings, keep a
   same-binary control in every batch.
 - **An under-filled kernel got no clock advantage alone, and a CU-fill lever kept its sign in a mix**
-  *(field, E12)*: split-K 8 lost to hipBLASLt alone and right after an 8192³ GEMM at every shape, the neighbour moving
+  *(field, E12)*: split-K 8 lost to hipBLASLt alone and right after an 8192³ GEMM at every shape tested (3), the neighbour moving
   the ratio 2.2–3.4 points, never across 1 *(field, E45)*. Measure where it will run, and say which place a number
   comes from.
-- **A lever that deletes bytes keeps its sign between an isolated loop and the step, not its size.** Deleting a
+- **A lever that deletes bytes keeps its sign between an isolated loop and the step, not its size, in either
+  direction.** Deleting a
   cast's second read saved 1.085× to 0.73× of its isolated saving inside a producer → cast → GEMM → consumer step
   *(field, E35)*. Re-measure it there.
 
@@ -101,10 +102,11 @@ sources:
   same-binary arm read in the same paired rounds, at the cell; never from two reads, which understate the spread 2–5×
   *(field, E15)*.
 - **Do not compare readings from different batches, nor correct them with untouched cells.** The same binary in a
-  later batch moved 3.3% at m=64; subtracting the other cells' geomean made the error larger; the shortest cells
+  later batch moved 3.3% at m=64 (a gap that can differ by GPU); subtracting the other cells' geomean made the error larger; the shortest cells
   moved most. A same-binary pair in the same rounds differed by 0.03% *(field, E46)*: read the candidate and its
   reference there.
-- **Report per cell, not only the geometric mean:** the geomean stayed within 0.05% while one cell read 0.33%
+- **Report per cell, not only the geometric mean:** between two labels of one binary the geomean stayed within 0.05%
+  while one cell read 0.33%
   *(field, E18)*.
 
 ## 5. Statistics
@@ -119,7 +121,7 @@ sources:
   was a mode of its own (slowest 1.002–1.013× fastest), and a second allocation read within 2% *(field, E32)*. If
   readings split, report both modes; do not average them.
 - **A win count separates a change from placement only from 2% up:** a 2.8% planted delay won every round; at 0.3%
-  the count matched what the same code on a second allocation reached against itself *(field, E30)*. Measure a
+  the count matched what the same code on a second allocation reached against itself on a 7.8 µs GEMM *(field, E30)*. Measure a
   same-code count at your kernel first.
 
 ## 6. Apparatus traps
@@ -127,8 +129,8 @@ sources:
 - **Operands made outside the real path change GEMM time:** all-zero operands ran 155 against 205 µs
   *(field, E20)*; zeros or a constant cut a power-capped GEMM 28% (fp8) and 14% (bf16) *(field, E37)*. Time on
   tensors from the real path; SNR-gate every probe.
-- **Give every arm the same output buffers, pre-warmed:** separate outputs moved a quantizer by 2.5–4.5%
-  *(field, E49)*. Per-arm allocation in a sweep can hand the win to a placement.
+- **Give every arm the same output buffers, pre-warmed:** separate outputs moved aiter's Triton MXFP8 quantizer by 2.5–4.5% at
+  8192 × 4096 (three of five offsets) *(field, E49)*. Per-arm allocation in a sweep can hand the win to a placement.
 - **Input placement moves a GEMM too:** where B was allocated moved one binary from 91 to 102 µs and reversed a
   ranking within 2% *(field, E33)*; byte-identical B at different offsets moved Triton GEMMs up to 8%
   *(field, E38)*. Rank address-sensitive settings on the mean over several offsets (`small_m.md` §1).
@@ -153,7 +155,8 @@ In FlyDSL: `../flydsl/gemm.md` § measurement §6.
 - **Benchmark the deployment's per-call shape:** M per call (not per step) and the contraction padding. Check the
   launched grid against a trace.
 - **Each arm at its own best configuration, swept at every shape compared.** Pinning one tile width for two
-  structures hid a 22.5% gap, made 15.0% of a tie and reversed winners; the wrong width cost up to 2.3×
+  structures hid a 22.5% gap, made 15.0% of a tie and reversed winners by
+  gaps that can differ by GPU; the wrong width cost up to 2.3×
   *(field, E51)*.
 - **A library baseline can run untuned at your shape:** aiter's bf16 GEMM fell back to its default at
   M 32 × N 4096 × K 7168 *(field, E51)*. Check which path the baseline took at each shape.
@@ -174,7 +177,7 @@ A per-shape race is a measurement too, with its own noise and order bias. How to
 ## 9. Closing a series of changes
 
 - **Price every component per cell, on the whole table:** on one GEMM a K-start offset was worth 18.5% at m 512 and
-  nothing from m 4096, an epilogue overlap nothing until 3.0% at m 16384 *(field, E53)*. Keep a change only if, cell
+  nothing from m 4096, an epilogue overlap nothing until 3.0% at m 16384 (a gain that can differ by GPU) *(field, E53)*. Keep a change only if, cell
   by cell, it clears the BASE-to-BASE floor and no cell reverses its sign.
 - **Two components that do not use each other add up** (within −1.05 to +0.11%) *(field, E53)*; expect an
   interaction only where one enables or uses the other.

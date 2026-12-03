@@ -18,15 +18,12 @@ sources:
   - cases/a8w8_small_n_large_k.md
   - cases/bf16_small_m_column_strip.md
   - cases/dsa_sparse_mla_8_heads.md
-  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
   - cases/fused_moe_interleave_swiglu_hidden7168.md
   - cases/k3_bf16_splitk_narrow_n.md
-  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
   - cases/mla_cprr_split_kv.md
   - cases/mla_sparse_fp8_kv_pool.md
-  - cases/topk_page_slots_radix_select.md
 ---
 
 # Per-shape autotune and the launch path
@@ -49,13 +46,13 @@ For each candidate `(cfg, factory)`:
 1. Build it and run it once on scratch output; drop it if it raises or the first 1024 outputs are not finite.
 2. Run 200 throwaway launches of the first candidate so the clock is up (`_PICK_RAMP_ITERS`, FP8:80).
 3. Time every candidate over forward and reversed passes, three round trips, keeping each one's minimum
-   (`_pick_dense_candidate`, FP8:3067). This order favours the ends and the turn: with three or more candidates
-   within the slot effect, shuffle the order per pass (`measurement.md` §2).
+   (`_pick_dense_candidate`, FP8:3067). This order puts the first candidate at both ends of every pass and the last
+   at the turn: with three or more candidates within the slot effect, shuffle the order per pass (`measurement.md` §2).
 4. Cache the winner per static shape key; `torch.cuda.empty_cache()` releases the race buffers.
 
 **Keep the race: a static plan tuned on the scored shapes can be right on all of them and wrong off them.**
 *(field, E1)* A FlyDSL per-token fp8 GEMM's m-threshold tile plan, tuned at n 6288 k 7168, was the fastest of its
-candidates at its scored m and at three other shapes, but took 1.46× the time of the 256-row tile at n 4096 k 11008
+candidates at its scored m and no slower at three other shapes, but took 1.46× the time of the 256-row tile at n 4096 k 11008
 m 4096 (170.4 against 117.0 µs); neither tile height wins across N and K. Count each candidate's workgroups against
 the 256 CUs (estimated: at n 4096 m 4096, 256 workgroups for 256-row tiles, one full wave, against 320 for 208-row
 tiles); where the last wave's fill differs, a fixed plan is a guess. Race per shape on the first call, or time a
@@ -66,9 +63,9 @@ model's pick against every candidate off the scoring set, varying N and K as wel
 - List the heuristic or incumbent first, and adopt a challenger only when it wins by more than the race's own A-vs-A
   spread (race the incumbent against itself, after idle and after load, take the largest gap). *(field, E20)* On
   hipBLASLt GEMMs a fixed-order race keeping minima over 8 reps adopted an identical challenger at a 0.5% margin in
-  25–75% of races; a palindrome `(base, cand, cand, base)` × 8 in one window adopted none at 1.5%. Timing the base
-  first in its own window right after idle is the worst ruler (the identical candidate read 0.878–0.953× and was
-  always adopted at 1.5%). Turbo's margins, shipped with no measurement behind them:
+  25–50% of races with one challenger and 50–75% with three; a palindrome `(base, cand, cand, base)` × 8 in one
+  window adopted none at 1.5%. Timing the base first in its own window right after idle is the worst ruler (the
+  identical candidate read 0.878–0.953× and was always adopted at 1.5%). Turbo's margins, shipped with no measurement behind them:
   - whole-loop depth: 2% (`_WL_MARGIN = 1.02`, FP4:3274);
   - speculative swizzles: 0.5% (`_SWZ_MARGIN = 1.005`, FP4:3278); its fixed order gave the first-listed candidate a
     2.3–2.4% discount in one MXFP4 replay *(field, E15)*, an A-vs-A replay on hipBLASLt at most 0.4% with single
@@ -193,8 +190,8 @@ Recorded once on kernels not in the book; measure before acting on them.
 - §1: keep the candidate list short: every candidate compiles on the first call (FP8:3188-3191); Turbo's NT 8-wave
   tables are four wide, two with whole-loop geometries (`_NT_CANDIDATES`, FP8:3193-3198). A candidate that won
   nowhere only added compile time *(field, E16)*.
-- §2: starting a grouped fp8 dgrad's `num_xcd` list at the end on the side of the optimum, not the middle, read
-  0.08–0.35% better *(field, E3)*.
+- §2: starting a grouped fp8 dgrad's `num_xcd` list at one end instead of the middle (one candidate also swapped) read
+  0.08–0.35% better *(field, E3)*; start at the end on the side of the measured optimum.
 - §2: hard-coding beats a race that scores the wrong point: a grouped MXFP4 race on synthetic balanced offsets missed
   a candidate 7.0–7.8% faster on its worst cells; fixing it per family raised the lowest per-cell ratio 1.1843 →
   1.2271 *(field, E7)*. Do not let two dispatch paths share one default constant.
@@ -207,7 +204,7 @@ Recorded once on kernels not in the book; measure before acting on them.
   (`epilogue.md` §7); on a grouped wgrad the beta=1 ranking had another winner on two of four shapes *(field, E9)*.
 - §7: a swallowed exception removed a launch path or axis three times while every benchmark stayed green
   *(field, E12, E13, E14)*.
-- §7: a timing defect in the race can be load-bearing: fixing the race's warm-up and order lost 0.68% of a score
+- §7: a timing defect in the race can be load-bearing: fixing the race's warm-up and order lost 0.68% in one read of a score
   whose step ran quantization before each GEMM *(field, E15)*. Change race timing only when race and scorer measure
   the same way.
 

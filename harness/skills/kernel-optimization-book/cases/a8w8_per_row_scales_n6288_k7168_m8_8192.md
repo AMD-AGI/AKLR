@@ -42,8 +42,8 @@ All ten sizes under 1.05 (five under 1) are on the 8-wave tiles of `kernel_2/` *
 (§ Code 5) runs there, read from the source, not timed against another plan:
 
 - **m 1049, 1244: 0.947, 0.903.** First sizes past `m <= 1024`: 208-row 8-wave tiles, 6 × 25 = 150 workgroups (56.9,
-  62.5 µs), against 50.2 µs for the four-wave grid at m 1024 on 400 workgroups. Try the four-wave kernel: on this op
-  and shape it was faster with 160 or fewer 8-wave workgroups (`../moe/grouped_tile_pricing.md` §2,
+  62.5 µs), against 50.2 µs for the four-wave grid at m 1024 on 400 workgroups. On a GEMM of this op and shape a
+  four-wave kernel was the faster one with 160 or fewer 8-wave workgroups (`../moe/grouped_tile_pricing.md` §2,
   `../gemm/mainloop.md` §1).
 - **m 2243: 0.669.** 11 × 25 = 275 workgroups, 25 past the one round the 208-row tile is sized for; 68.7 µs at m 2048
   becomes 113.0, and stays 117.0–133.0 up to m 4096 (350–500 workgroups): 0.968, 0.982, 1.01 at m 2725, 3072, 3122.
@@ -52,9 +52,9 @@ All ten sizes under 1.05 (five under 1) are on the 8-wave tiles of `kernel_2/` *
 - **m 5180, 6661, 6716: 1.031, 1.036, 1.03.** One launch of 256-row tiles, 525 and 675 workgroups (206.0–220.0 µs
   against 253.0 for 7685): the four-wave tail is split off only within 640 rows past a multiple of 7680.
 - **The plan's thresholds are literals for this N and K** (1024, 4096, 7680, 640, the five-tile rule, the 208-row
-  tile, written for 50 and 25 column tiles). A static plan tuned at one shape took 1.46× the time of the 256-row tile
-  off it (N 4096 × K 11008, m 4096; `../gemm/autotune.md` §1).
-- **Above one round the four-wave grid loses its margin:** m 747 and 1024 (300, 400 workgroups) stored 1.129 and
+  tile, written for 50 and 25 column tiles). A static plan of this kind, tuned at this N and K, took 1.46× the time of
+  the 256-row tile off its shape (N 4096 × K 11008, m 4096; `../gemm/autotune.md` §1).
+- **Above one round the four-wave grid loses most of its margin:** m 747 and 1024 (300, 400 workgroups) stored 1.129 and
   1.083 against 1.778–1.784 at m 587 and 600 (250).
 - **The step at m 517 is the baseline's:** the kernel goes 26.1–26.2 → 27.6–27.9 µs from m 480 to 517, the estimated
   baseline (speedup × time) from about 34 to about 52 µs. A margin at one m says little about the next.

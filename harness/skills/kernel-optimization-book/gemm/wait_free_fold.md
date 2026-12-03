@@ -10,8 +10,6 @@ flydsl: 0.3.2
 basis: "measured N=3 (the bounded-wait comparison N=2), graph timer with the cache flushed, rerun on a second GPU, where an Evidence line ends with a check; the rest on field records"
 sources:
   - cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md
-  - cases/attn_residual_inplace_prefix_hidden7168.md
-  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bf16_hip_weight_stream_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
   - cases/bf16_n1536_k7168_m_bands.md
@@ -21,12 +19,10 @@ sources:
   - cases/bf16_narrow_n_k7168_m_bands.md
   - cases/bf16_small_m_column_strip.md
   - cases/bf16_triton_small_m.md
-  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
-  - cases/mla_qkv_a_norm_gluon_hidden6144.md
 ---
 
 # Wait-free split-K fold
@@ -34,11 +30,11 @@ sources:
 ## What it does
 
 A one-launch split-K GEMM has to add the splits' partial tiles. A fold in which an owner polls until its partners
-publish is right only while every workgroup is resident: with fewer free CUs, waiters hold the slots their
-partners need, and the fold gives up wrong or hangs. Here no workgroup waits. Each split publishes its partial and counts itself in on an atomic counter for its
-tile; the split that finds all the others counted folds, the others exit. A second form has no counter: each split
-tags what it publishes with the launch, and whichever split finds all partners' tags folds (§ Folding without a
-counter: launch-tagged slots).
+publish is right only while every workgroup is resident: with fewer free CUs, waiters hold the slots their partners
+need, and the fold gives up wrong or hangs. Here no workgroup waits. Each split publishes its partial and counts
+itself in on an atomic counter for its tile; the split that finds all the others counted folds, the others exit. A
+second form has no counter: each split tags what it publishes with the launch, and whichever split finds all
+partners' tags folds (§ Folding without a counter: launch-tagged slots).
 
 Alternatives, none closed here (time them at each m): a bounded-wait fold (§ Counter-signals), a separate reduce
 launch (§ When it applies), XCD-local partials (`small_m.md` §4), no split across workgroups.
@@ -118,35 +114,37 @@ What it costs:
 
 - **Keep the `vmcnt(0)`:** removing it was 13–17% slower on the per-element fold *(field, E42)* and no faster on
   the per-wave one *(field, E43)*.
-- **What the fold costs depends on its layout**; time the ladder partials / published / full fold on yours. Per element, the peer reads were 65–80% of the fold
-  *(field, E42)*; per (tile, wave), only the folding wave reads and publication costs most (peer reads 19–29%)
-  *(field, E43)*; on the reset-then-add counter fold the peer reads were about half, the arrival 0.43–0.63 µs
-  *(field, E46)*.
+- **What the fold costs depends on its layout**; time the ladder partials / published / full fold on yours. Per
+  element, the peer reads were 65–80% of the fold *(field, E42)*; per (tile, wave), only the folding wave reads and
+  publication costs most (peer reads 19–29%) *(field, E43)*; on the reset-then-add counter fold the peer reads were
+  0.98 and 1.01 of a 2.05 and 2.52 µs fold, the arrival 0.43–0.63 µs *(field, E46)*.
 - **Counter or slots.** The per-wave slots beat a tagged compare-and-swap chain by 5.0–12.6% at m 16–56; a tagged
   counter reset once then counted by one atomic add was no different from the slots or 2.1–4.7% faster
   *(field, E45)*. Time both at your shape.
-- **Spacing tiles' counters apart** was worth 3% or nothing on one fold *(field, E46)*, 19–33% on another
-  (`small_m.md` §4). Time it on yours.
+- **Spacing tiles' counters apart** was worth 3% or nothing on one fold at m 2048–4096 *(field, E46)*, 19–33% on
+  another at small m (`small_m.md` §4). Time it on yours.
 
 One launch with this fold against the same kernel without a split:
 
-- N=2048, K=7168, 256 workgroups each: split 4 lost at m=1 and 8 and won clearly from m=16 (7.918 against 8.908 µs);
-  the crossover lies between m=8 and m=12 *(field, E37)*.
+- N=2048, K=7168, 256 workgroups each: split 4 lost at m=1 and 8 and won clearly from m=16 (7.918 against 8.908 µs;
+  at m 32 and 64 against whole-K builds that kernel does not run); the crossover lies between m=8 and m=12
+  *(field, E37)*.
 - N=384, K=7168: the split lost while the whole-K grid fits one round of 256 CUs (m=140, 216 workgroups) and won
   once it needs a second (m=196: 8.401 against 12.615 µs) *(field, E38)*. The XCD grouping of tiles and splits sets
   the size of the gain and its best changes with m: time the groupings at each m.
-- N=64, K=4096 and N=256, K=6144: the split lost while its own grid was under 256 workgroups and won once it
-  filled a round *(field, E46, E47)*. Time split and unsplit at each m you serve.
+- N=64, K=4096 and N=256, K=6144: at the places timed the split lost while its own grid was under 256 workgroups and
+  won once it filled a round *(field, E46, E47)*. Time split and unsplit at each m you serve.
 
 ## When it applies
 
-- Any kernel whose workgroups combine results through global memory: split-K GEMM folds, split-KV attention
-  merges, cross-workgroup reductions. Whether a one-launch split pays is a separate question, and the split count
-  decides it as much as M: the folder reads `SPLIT - 1` planes, against the launches a separate reduce adds. With 4
-  splits the one-launch fold beat a separate fixed-order reduce at N=6144 (36.693 against 39.417 µs at K=16384,
-  m=32); with 8 splits there was no difference *(field, E39)*. Split-K 1 read 1.83–3.53× the fold's time with the
-  same tile *(field, E39)*, and still 119.921 against 48.533 µs with tiles that fill all 256 CUs *(field, E40)*. Outside N=6144, K 4096–16384, m 32–256, or above 4
-  splits, time the fold against split-K 1 on a filling tile and against a separate reduce at each M you are scored on.
+- Any kernel whose workgroups combine results through global memory: split-K GEMM folds, split-KV attention merges,
+  cross-workgroup reductions. Whether a one-launch split pays is a separate question, and the split count decides it
+  as much as M: the folder reads `SPLIT - 1` planes, against the launches a separate reduce adds. With 4 splits the
+  one-launch fold (counters zeroed in the call, the zero kernel timed with it) beat a separate fixed-order reduce at
+  N=6144 (36.693 against 39.417 µs at K=16384, m=32); with 8 splits there was no difference *(field, E39)*. Split-K 1
+  read 1.83–3.53× the fold's time with the same tile *(field, E39)*, and still 119.921 against 48.533 µs with tiles
+  that fill all 256 CUs (K=16384, m=128) *(field, E40)*. Outside N=6144, K 4096–16384, m 32–256, or above 4 splits,
+  time the fold against split-K 1 on a filling tile and against a separate reduce at each M you are scored on.
 - The result is bitwise reproducible when the fold adds in split order: fp32 atomics in arrival order changed a
   median of 4–36 outputs every call, which only a bitwise repeat test catches *(field, E29)*.
 
@@ -156,15 +154,16 @@ One launch with this fold against the same kernel without a split:
   planes: on N=3648, K=7168 (split 4, 228 workgroups) the bounded-wait fold below, each split summing a quarter of
   the tile, beat a wait-free exchange-arrival tree by 6.7–10.4% at m 40–48 and 80–240, with no difference at m 24,
   32 and 64. Time both at each m.
-- A fold that waits is faster where its work spreads over all splits: the owner-per-slice spin fold beat this one
-  by 15.6% at m=128 (8 splits) and 22% at m=256 *(field, E1)*, but returned millions of NaN on streams limited to 64
-  and 128 CUs (E3). A waiting fold is safe when each wait is bounded and a split that runs out hands its share on
-  instead of writing (`../attention/split_kv.md` §2, Bounded wait): on N 3648 × K 7168 a split waits at most 2000
-  `s_memrealtime` ticks (20 µs) for the launch-tagged arrival mask, then hands its share by compare-and-swap to the
-  split that completes it. No wrong or nondeterministic output in any concurrency arm *(field, E21)*; the kernel
-  reads 1.146–1.870 over aiter's tuned bf16 GEMM *(field, E22)*, the fold's share not separated.
-  Without a wait, fewer splits win back part of the speed, fp16 partials 2.7%; bf16-rounded partials broke the
-  accuracy bound *(field, E18)*.
+- A fold that waits is faster where its work spreads over all splits: the owner-per-slice spin fold beat this one by
+  15.6% at m=128 (8 splits) and 22% at m=256 on a larger tile *(field, E1)*, but returned millions of NaN on streams
+  limited to 64 and 128 CUs (E3). A waiting fold is safe when each wait is bounded and a split that runs out hands
+  its share on instead of writing (`../attention/split_kv.md` §2, Bounded wait): on N 3648 × K 7168 a split waits at
+  most 2000 `s_memrealtime` ticks (20 µs) for the launch-tagged arrival mask, then hands its share by
+  compare-and-swap to the split that completes it. No wrong or nondeterministic output in any concurrency arm, though
+  the records do not say whether any wait ran out *(field, E21)*; the kernel reads 1.146–1.870 over aiter's tuned
+  bf16 GEMM *(field, E22)*, the fold's share not separated. Without a wait, at m=128 fewer splits win back part of
+  the speed, fp16 partials (only while the sums fit fp16) 2.7%; bf16-rounded partials broke the accuracy bound
+  *(field, E18)*.
 - A separate fold launch can still win: on N = K = 6144 at m=128 the launch-tagged counter fold read 24.66 µs
   against 23.87 for the fold launch *(field, E7)*.
 
@@ -177,12 +176,12 @@ One launch with this fold against the same kernel without a split:
 - A loop or `s_sleep` is a reason to look closer, not proof of a wait: a folder that re-reads partner slots with
   `s_sleep` only after its counter is full waits on splits that already ran, and passed *(field, E30, E31)*.
 - The stress test: run each split-K workload on streams limited to 16 and 64 CUs (`hipExtStreamCreateWithCUMask`),
-  alone and beside a second call on other inputs on a full-GPU stream, and compare every output bitwise with the
-  call alone. Create the stream through the HIP runtime torch has loaded, not under a tool that intercepts HIP queues (it drops
-  the CU mask). Check the mask holds:
-  an 8192³ bf16 matmul took 0.77–0.79 ms full, 2.6–3.1 on 64 CUs, 7.7 on 16 *(field, E31)*. Every wait-free fold on
-  this page gave 0 differing and 0 non-finite outputs *(field, E31)*; a polling fold with far partners fails
-  *(field, E28)*. Re-run after every toolchain upgrade; passing does not prove the worst interleaving safe.
+  alone and beside a second call on other inputs on a full-GPU stream, and compare every output bitwise with the call
+  alone. Create the stream through the HIP runtime torch has loaded, not under a tool that intercepts HIP queues (it
+  drops the CU mask). Check the mask holds: an 8192³ bf16 matmul took 0.77–0.79 ms full, 2.6–3.1 on 64 CUs, 7.7 on 16
+  *(field, E31)*. Every wait-free fold on this page gave 0 differing and 0 non-finite outputs *(field, E31)*; a
+  polling fold with far partners fails *(field, E28)*. Re-run after every toolchain upgrade; passing does not prove
+  the worst interleaving safe.
 
 ## Cost and risk
 

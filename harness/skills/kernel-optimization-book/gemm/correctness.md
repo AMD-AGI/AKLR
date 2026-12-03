@@ -22,14 +22,12 @@ sources:
   - cases/bf16_ring_refill_barrier.md
   - cases/bf16_small_m_column_strip.md
   - cases/bmm_bf16_one_launch.md
-  - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
   - cases/mhc_fused_post_pre.md
-  - cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md
 ---
 
 # Correctness for a GEMM
@@ -94,7 +92,7 @@ counts.
   from a fresh one: a race reading the previous call's partials showed 0 of 2000 times with a fixed seed, 114 with
   the workspace NaN-filled each call *(field, E31)*.
 - Repeat **at the shapes you time, and scan the tile count:** a race can follow the grid. Split-K partial stores
-  without `sc0 sc1` were bit-exact at 16–1024 tiles and wrong 20 of 20 at 85 and 100 tiles, where a tile's splits
+  without `sc0 sc1` were bit-exact at 16, 64, 128 and 1024 tiles and wrong 20 of 20 at 85 and 100 tiles, where a tile's splits
   land on different XCDs (tile count not a multiple of 8) *(field, E39)*.
 - **Test any workgroup-to-workgroup handoff (a split-K fold) with two input sets alternating between calls, at a
   tile count that splits a tile across XCDs:** with one input set the stale partial equals the fresh one and read
@@ -119,11 +117,12 @@ counts.
   `sched_barrier(0)`; read the order in the final ISA per toolchain.
 - `s_barrier` does not drain `vmcnt`; `lgkmcnt` is 4 bits (max 15), `vmcnt` 6 bits (max 63).
 - **A ring barrier that lets a DMA refill a slot the waves have read must also wait `lgkmcnt(0)`:** `vmcnt(N)` alone
-  gave wrong output in 83–137 of 300 calls at M 1–4, only while a second process ran on the GPU *(field, E43)*. Test a
+  gave wrong output in 83–137 of 300 calls at M 1, 2 and 4 while a second process ran on the GPU, in none at M 16
+  or at M 2 and 4 run alone *(field, E43)*. Test a
   ring beside a second GPU process (`datapath.md` §4).
 - **No result may depend on a workgroup that may not have started.** A spin on another workgroup holds only while the
-  grid fits what the stream holds at once; past that a capped spin writes garbage and an uncapped one hangs (NaN in
-  every launch exactly past that limit, and with a second launch beside it) *(field, E44)*. Polling only by the split
+  grid fits what the stream holds at once; past that a capped spin writes garbage and an uncapped one hangs (on a
+  probe, NaN in every launch exactly past that limit; 4 of 5 beside a second launch) *(field, E44)*. Polling only by the split
   dispatched last never failed *(field, E44)*. Fold split-K by arrival (`small_m.md` §4), or bound the wait
   (`../attention/split_kv.md` §2; `wait_free_fold.md` § Counter-signals).
 - **Read another workgroup's data with a load that misses the CU cache:** `sc1` (aux=16), `nt` (aux=2) or `sc0 sc1`.
@@ -175,7 +174,7 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §6.
 - **asm that writes an MFMA accumulator into AGPRs hides the hazard from the compiler:** put the wait states in the
   asm string, after the tail iteration's MFMAs. LLVM's gfx950 model wants 8 (`16x16x32` bf16, fp4 `16x16x128`), 12
   (fp8 `16x16x128`, fp4 `32x32x64`) or 20 (fp8 `32x32x64`) before a `v_accvgpr_read`; those were exactly the fewest
-  that stayed right *(field, E53)*. Read the count for your instruction from an `llc` probe with the intrinsic. Wrong
+  that stayed right when the last-written accumulator is read first *(field, E53)*. Read the count for your instruction from an `llc` probe with the intrinsic. Wrong
   values are not only a lost tail contribution: compare bitwise or per accumulator, not by SNR.
 - **asm that reads an MFMA destination gets no wait states either:** a split-K GEMM with an asm `v_max3_f32` 3
   instructions after the MFMA left 1.4–1.5% of outputs wrong, bitwise right with 46 in between *(field, E53, E54)*.
@@ -210,8 +209,8 @@ In FlyDSL: `../flydsl/gemm.md` § correctness §8.
 4. performance. Block-scaled probes need random E8M0 exponents (e.g. `torch.randint(122, 132)`), not scales from
 `randn` data: N(0, 1) puts 77.3% of 32-element blocks on one exponent *(field, E58)*, so a wrong scale set can read
 almost right.
-   - A tail phase reusing stale scales read about 6 dB more leniently with `randn` scales, and less broken the longer
-     K is (12.9 dB at K 1024, 24.9 at 16384) *(field, E58)*: a fixed dB gate tuned at short K passes a broken tail at
+   - A tail phase reusing stale scales read about 6 dB more leniently with `randn` scales on an exact MXFP4 model, and less
+     broken the longer K is (`randn` scales, tail of 128: 12.9 dB at K 1024, 24.9 at 16384) *(field, E58)*: a fixed dB gate tuned at short K passes a broken tail at
      long K. Use random exponents and gate on the right kernel's own SNR against the dequantized reference.
 
 ## Related
@@ -220,7 +219,8 @@ almost right.
 
 ## Unverified records
 
-- §1: a grouped MXFP4 steady-state bug passed repeatedly at 55.09 dB and read 19.40 dB at four times the K
+- §1: a grouped MXFP4 steady-state bug passed repeatedly at 55.09 dB and read 19.40 dB at four times the K on one
+  of its two GEMMs
   *(field, E1)*.
 - §2: a kernel clean on its first call (55.54 dB) was 33 dB from the second on; the harness scored the first call
   *(field, E2)*.

@@ -17,8 +17,6 @@ sources:
   - cases/a8w8_row_major_a_scale.md
   - cases/a8w8_shuffled_b_n6144_n2048.md
   - cases/a8w8_small_n_large_k.md
-  - cases/attn_residual_inplace_prefix_hidden7168.md
-  - cases/attn_residual_prefix_out_hidden7168.md
   - cases/bf16_glm52_narrow_n.md
   - cases/bf16_hip_weight_stream_wide_n.md
   - cases/bf16_k4096_splitk_hgemm.md
@@ -28,22 +26,14 @@ sources:
   - cases/bf16_narrow_n_k7168_m_bands.md
   - cases/bf16_small_m_column_strip.md
   - cases/bmm_bf16_one_launch.md
-  - cases/dsa_sparse_mla_speculative_steps.md
   - cases/fp8_paged_mqa_logits.md
-  - cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md
   - cases/fused_moe_interleave_swiglu.md
   - cases/fused_moe_shuffled_16x16.md
-  - cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md
-  - cases/fused_moe_situv2_a4w4_dim3584.md
-  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
   - cases/k3_bf16_splitk_narrow_n.md
   - cases/k3_bf16_splitk_wide_n.md
-  - cases/kda_chain_verify_hip.md
-  - cases/kda_chunked_flydsl.md
   - cases/mhc_fused_post_pre.md
-  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # Wave placement, XCD order, scheduling and epilogue in a GEMM
@@ -87,7 +77,7 @@ gfx950 has 8 XCDs of 32 CUs, L2 per XCD. Workgroup ids equal mod 8 share an XCD,
 - **A slab of its own** larger than one XCD's L2: XCD count and GROUP_M trade evenly (8 XCDs with GROUP_M 4 against 4 with
   GROUP_M 8: no difference) *(field, E40)*; not worth a sweep.
 - **Split-K: give each XCD a contiguous run of one split's tiles** when the fold makes splits wait for each other:
-  the round-robin (tile, split) deal took 1.21× split-major at 220 workgroups, and nothing at 44–88; the gain grows
+  the round-robin (tile, split) deal took 1.21× and 1.19× split-major at 220 workgroups, and nothing at 44–88; the gain grows
   with workgroups against 256 CUs *(field, E48)*. Below half a grid the order is not where the time is. Race the order
   with the fold you ship (`small_m.md` §4).
 
@@ -109,7 +99,7 @@ values differed by up to 15.5%, the best ranged from 2 to 6 by shape, and past 8
 - **Make each XCD's resident set a rectangle:** the fp8 TN whole loop snaps the group height to a divisor of 8
   (`_tn4_band_group`, `_tn_wave4_band`, `gemm_fp8_kernel.py:3280-3297`).
 - **A persistent loop strides by the grid, not by 1**, so one round's tiles stay in one band: a consecutive chunk per
-  workgroup took up to 1.16× the strided loop's time *(field, E9)*.
+  workgroup took up to 1.16× the strided loop's time, with no difference at 1 tile per workgroup *(field, E9)*.
 - **Keep the tile decode cheap:** it sits before the first load at occupancy 1. Unsigned division and modulo, N a
   compile-time constant, and a fixed-point reciprocal proven exact over the reachable range for a runtime divisor.
 
@@ -167,7 +157,8 @@ made no difference (within 1.4%) *(field, E52)*, costs 12–14 VGPRs, and on til
 *(field, E20)*. Do not add it for speed.
 
 **In a 2-stage loop, put the stage barrier before the last K step's final MFMA groups and refill the freed stage
-under them:** 0.91–0.95× the time at large M; prefetching the next block's first fragments across it added nothing
+under them:** against a barrier after the last group with every refill behind it, 0.91–0.95× the time at M 35107
+and 104093 and 2.9–3.6% faster at M 2048, 8192 and 342073; prefetching the next block's first fragments across it added nothing
 *(field, E24)*. The gain is where the refills go.
 
 In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §3.
@@ -179,7 +170,8 @@ In FlyDSL: `../flydsl/gemm.md` § schedule_and_locality §3.
 count in `vmcnt`, in order:** a load issued after S stores and waited with `vmcnt(0)` waits for the stores to drain
 (1.55× to 2.53× the load-first wait at 1 wave per CU) *(field, E53)*. Issue the operand load before the stores, or
 count the stores in the wait.
-- Dripping C stores into the main loop: 1 store per step cost 1.12–1.36× in a probe, but on a persistent-walk GEMM
+- What dripping C stores into the main loop costs depends on what else is in flight: in a probe 1 store per step
+  cost 1.12–1.36×, 4 per step 1.27–1.29× at 1 and 8 waves per CU but 0.89× at 4; on a persistent-walk GEMM
   keeping the previous tile's stores out of the next entry wait made no difference *(field, E53, E54)*. Time it on
   your kernel.
 - MFMA, VALU and SALU occupy neither counter: the MFMAs are the medium to hide a wait under.
@@ -244,19 +236,23 @@ Recorded once, no test case; measure before acting.
   one split per XCD lost (`small_m.md` §4) *(field, E34)*.
 - §2. **Judge by wall time; explain with stall counters, not L2 hit rate.** A 3% faster XCD order left `TCC_HIT`,
   `TCC_REQ` and `TCP_TCC_READ_REQ` unchanged and showed in `MemUnitStalled` (S1) *(field, E10)*; 1–2% differences
-  flipped sign between sweeps *(field, E11)*; `MemUnitStalled` improved in winning and losing cells alike
-  *(field, E2, E12, E13)*.
+  flipped sign between sweeps *(field, E11)*; `MemUnitStalled` improved in winning and losing cells alike,
+  and only on a grouped NT forward did it agree with wall time *(field, E2, E12, E13)*.
 - §3. Relaxing an MXFP4 epilogue fence from `0` to `0x001` took VGPRs 476 → 512 and spills 0 → 30 *(field, E14)*;
-  `0x004 | 0x008 | 0x080` did not spill but was net negative or 2.3% slower elsewhere *(field, E15, E16, E17)*.
+  `0x004 | 0x008 | 0x080` did not spill; it added 0.16–0.6 points of a tuning run score beside a barrier removal, was
+  net negative with a vector-sum rewrite, and on a dense MXFP4 GEMM's epilogue any relaxation was 2.3% slower
+  *(field, E15, E16, E17)*.
 - §3. On other split-K partial GEMMs the fence after up-front loads ranged from −1.5% to +12% *(field, E45)*.
 - §3. On a fused-MoE expert GEMM with hand-placed waits no scheduler strategy paid (1–19% slower) *(field, E36)*.
-- §3. In `splitk_hgemm`, all of the next stage's DMAs in K step 0 lost up to 5% to splitting them *(field, E23)*.
+- §3. In `splitk_hgemm`, all of the next stage's DMAs in K step 0 lost up to 5% to half in each of steps 0–1
+  *(field, E23)*.
 - §4. Turbo's MXFP4 whole loop races `(vmcnt, lgkmcnt)` `(10, 9)` and `(16, 15)` (the deeper only for K ≥ 8192, at a
   2% margin; `gemm_mxfp4_kernel.py:3208, 3274`); at K = 4096 they read within 0.02% *(field, E32)*.
 - §4. The depth at which a wait stops being bitwise repeatable is per kernel: a grouped fp8 whole loop stayed
   repeatable at `lgkmcnt` 15 over 4500 launches *(field, E25, E26)*. Prove a deeper setting by repetition
   (`correctness.md` §3).
-- §4. The lgkm-side partial drain carried over between kernels (+0.3–0.7%); a one-`s_nop` pad after the barrier did
+- §4. The lgkm-side partial drain carried over between kernels (+0.3%; +0.6–0.7% with two further
+  drain edits); a one-`s_nop` pad after the barrier did
   not *(field, E27)*.
 - §5. At occupancy 1 near a full file, the early `ds_write` gained 0.6%, the inserted loads lost 2.0% and the
   write moved into the MFMA stream lost 2.6% *(field, E28)*.

@@ -73,7 +73,8 @@ In FlyDSL: `../flydsl/gemm.md` § workflow Step 0 — start from a reference ker
 For a skinny GEMM (m 1-32), build the LDS-staged MFMA loop first. An LDS-DMA ring into MFMA 16x16 was not slower than
 a direct-to-VGPR fdot2 GEMV at n 896-4096, k 1024-7168, except m=1 k=7168 (1.05x) *(field, E1)*. Staging pays from
 re-use by 8 rows at long K (0.93x at m 8) and by 16 at both K (0.87x and 0.69x), up to 0.39x at m 32; below that,
-build both and time.
+build both and time. The comparison also swaps fdot2 for MFMA, so much of what LDS buys at m ≥ 16 is the matrix
+core, not re-use as such.
 
 Read kernel and launcher: logical M, N, K (which vary at run time), how waves divide the tile and share SIMDs, how
 operands arrive, what is re-read enough to stage, what the epilogue does. A kernel with incidental
@@ -81,8 +82,8 @@ MFMA is not a GEMM.
 
 ## Step 2 — let the evidence pick the problem
 
-Time on random operands of a realistic distribution: on a compute-bound bf16 GEMM, random inputs took 1.15-1.16x the
-time of all-zero or all-1.0 ones at m 4096-16384 *(field, E2)*; zeros or constants overstate speed.
+Time on random operands of a realistic distribution: on a compute-bound bf16 GEMM (n 3584, k 7168), random inputs took
+1.15-1.16x the time of all-zero or all-1.0 ones at m 4096-16384 *(field, E2)*; zeros or constants overstate speed.
 
 First the arithmetic: tiles, dispatch rounds, last-round fill (`grid_pricing.md` §1). Then wall time across shapes,
 an ATT trace (`vmcnt`, `lgkmcnt`, `s_barrier`, `ds_*`, `buffer_load_*`, `v_mfma_*`), and the ISA hot loop.
@@ -101,9 +102,9 @@ Symptom table with first actions and the hot-loop instruction count: `../flydsl/
 **Two misreadings.**
 - TF/s rising with K does not prove memory-bound: a fixed per-tile cost gives the same curve (`grid_pricing.md` §6).
 - A busy matrix core is not enough. At the power cap time follows energy per instruction: the same kernel and
-  instruction stream ran 1.15-1.16x longer on random than on constant operands at m ≥ 4096, 4.8-5.0% at m 2048, none
-  at m 64 *(field, E2)*. A cut in register-file, LDS or datapath traffic can win as clock with no counter moving:
-  judge on wall time with random inputs.
+  instruction stream ran 1.15-1.16x longer on random than on constant operands at m 4096-16384, 4.8-5.0% at m 2048 (a gap
+  that can differ by GPU), none at m 64 *(field, E2)*. A cut in register-file, LDS or datapath traffic can win as
+  clock with no counter moving (which unit's traffic matters was not isolated): judge on wall time with random inputs.
 
 ## Step 3 — fix in this order
 
@@ -118,8 +119,8 @@ A race run while steps 1–4 still have known problems may need repeating.
 ## The round discipline
 
 - **One change per measured round** (a configuration sweep on unchanged code counts as one). Two changes neither add
-  nor multiply: 2 K-splitting waves (W2) and a 2-slot ring (R2) took 1.23x and 1.31x alone at n 1024 k 7168 m 16 and
-  2.29x together *(field, E3)*. If two must land together, also measure each alone (a 2×2).
+  nor multiply: on a bf16 FlyDSL split-K GEMM, 2 K-splitting waves (W2) and a 2-slot ring (R2) took 1.23x and 1.31x
+  the tuned kernel's time alone at n 1024 k 7168 m 16 and 2.29x together *(field, E3)*. If two must land together, also measure each alone (a 2×2).
 - **State the hypothesis before building:** bottleneck, change, expected gain and its ceiling (`grid_pricing.md` §7),
   risk, and the signal that will confirm it.
 - **Two levels of validation.**
@@ -140,7 +141,8 @@ A race run while steps 1–4 still have known problems may need repeating.
 - **No benchmark-only gains.**
   - A cache keyed on an input tensor's identity.
   - A shortcut that assumes uniform shapes or distributions (`../cases/mla_causal_bf16_fixed_rows.md` §1).
-  - A packed or reshuffled weight kept across calls (`../pitfalls/state_kept_across_calls.md`): repack every call
+  - A packed or reshuffled weight kept across calls where the kernel may keep nothing derived from its arguments
+    (`../pitfalls/state_kept_across_calls.md`): repack every call
     (`../cases/bf16_k4096_splitk_hgemm.md`) or have the caller pass it shuffled (`../cases/fused_moe_shuffled_16x16.md`).
   - A gain larger than the change could structurally produce: suspect one of these.
 
@@ -150,15 +152,15 @@ A race run while steps 1–4 still have known problems may need repeating.
   (`schedule_and_locality.md` §2).
 - LDS stages or prefetch added until occupancy or registers collapse.
 - Every LDS symptom treated as swizzle without checking the write-to-read distance.
-- Tuning one shape until it wins. A per-m table's m=16 row took 1/1.72 of the m=128 row's time at m 16 but
-  1.93-2.03x at m 128-256, and 1.50x at n 4096 *(field, E4)*. Score on the served m range plus a shape across each
+- Tuning one shape until it wins. On a bf16 split-K GEMM at n 1024 k 7168, a per-m table's m=16 row took 1/1.72 of
+  the m=128 row's time at m 16 but 1.93-2.03x at m 128-256, and 1.50x at m 16 with n 4096 *(field, E4)*. Score on the served m range plus a shape across each
   boundary, and keep a per-shape table.
 - Replacing a measured choice with a model because it agreed on the scored shapes (`autotune.md` §1).
 
 ## Verifying a change
 1. Correctness first, with a gate that exercises the changed path (`correctness.md` §1).
-2. Re-measure the baseline's shapes in the same session, each arm at its own best configuration per shape. A FlyDSL
-   GEMM at its own per-m tile beat aiter at every m (aiter 1.07-1.50x); at another m's tile it took 1.10-2.92x and
+2. Re-measure the baseline's shapes in the same session, each arm at its own best configuration per shape. A bf16 FlyDSL
+   GEMM (n 3072, k 1024) at its own per-m tile beat aiter at the 4 m timed, 512-16384 (aiter 1.07-1.50x); at another m's tile it took 1.10-2.92x and
    lost to aiter at 5 of 8 places *(field, E5)*. An off-configuration arm names the wrong winner: key tile tables per
    m, no nearest-m fallback. Pair the rounds in one session.
 3. With trace or ISA evidence, confirm the specific stall moved; if wall time dropped and it did not, find what did

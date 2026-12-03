@@ -10,7 +10,7 @@ flydsl: 0.3.2
 basis: measured N=1
 measured:
   - {metric: "speedup over aiter's tuned bf16 GEMM, lower bound of the CUDA-graph time ratio, one run, per size", value: "0.875–2.000 (2.000 is the bound's cap) over the five kernels; 62 of 79 sizes ≥ 1.03 in a repeat measurement", gpu: MI355X, workload: "K 7168 with N 6016, 6144, 6288, 8448, and N 7168 × K 35840, m 8–16384", date: "2026-10-26"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.001–1.415 at m 1–256 (47 sizes), 0.994–1.256 at m 268–32768 (35 sizes); torch.matmul fallback at m 209–224 and 2856–32768", gpu: MI355X, workload: "N 6144 × K 30720, K split 8 or 4 ways, folded by a second launch", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.005–1.415 at m 1–256 (47 sizes; 1.001 at m 209–224, which run torch.matmul), 1.013–1.256 at m 268–640 (0.994–1.006 at m 2856–32768, which run torch.matmul; 35 sizes)", gpu: MI355X, workload: "N 6144 × K 30720, K split 8 or 4 ways, folded by a second launch", date: "2026-12"}
   - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run per stored copy", value: "0.983–1.36 at m 8–384; 0.639–0.654 at m 385–480, which run a default configuration", gpu: MI355X, workload: "N 8448 × K 7168, tile classes with m read at run time (54 sizes, m 8–480)", date: "2026-12"}
 ---
 
@@ -42,8 +42,8 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 24.9, 28.5 µs at m 8, 64,
 - K 7168 with N 6016–8448 (82–115.5 MiB weight), N 7168 × K 35840 (490 MiB), N 6144 × K 30720 (360 MiB). At
   m ≤ 112 a grid of 48–256-wide column tiles has 28–128 tiles per row block, so a split of 2–8 fills the 256 CUs
   (`../gemm/small_m.md` §3, §4).
-- Yardstick: aiter's tuned bf16 GEMM; a size counts as won from 1.03. 62 of 79 sizes at or above 1.03 in a repeat
-  measurement *(field, E16)*.
+- Yardstick: aiter's tuned bf16 GEMM; a size counts as won from 1.03. 62 of the five K 7168 and K 35840 kernels' 79 sizes at or
+  above 1.03 in a repeat measurement *(field, E16)*.
 
 ## Counter-signals
 
@@ -90,7 +90,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 24.9, 28.5 µs at m 8, 64,
   | n6288 | two K halves swap output halves (m 32–60) | this launch's tag | 2²², `s_sleep 0` | adds the stale slot | each strip's pair |
   | k35840 | every split waits for all (split 8, 4, 2) | this launch's tag | 2²², `s_sleep 0` | sums stale planes | yes, 224–256 |
 
-  A grid not resident at once makes the last two silently wrong (every value finite): n6288 on a stream limited
+  A grid not resident at once can make the last two silently wrong (every value finite): n6288 on a stream limited
   to 64 or 16 CUs or beside a kernel holding half of every XCD; k35840 beside a kernel holding one XCD; a ~8 ms
   matmul chain on another stream left both bit-exact *(field, E15)*. An idle GPU hides a broken hand-off
   (`../gemm/small_m.md` §4).
@@ -127,7 +127,7 @@ At N 8448 × K 7168 run `kernel_3.py` to m 112 (21.1, 24.9, 28.5 µs at m 8, 64,
 
 **What each part bought** (paired ablations, per kernel in E6–E11): the port of the n2112 structure +8.6–71.5% at
 m ≤ 112; tagged chunks +0.8–2.0% (n6016) *(field, E6)*; n6288's tagged pair exchange instead of flags +2.6–7.6%
-*(field, E8)*; n8448's appended reducers +0.8–5.3% and 24-bit planes −0.3% to +4.6% *(field, E9)*; k35840's
+*(field, E8)*; n8448's appended reducers +0.8–5.3% and 24-bit planes with padding masks −0.3% to +4.6% *(field, E9)*; k35840's
 in-launch fold with one K slice per XCD +2.8–8.1% at m ≤ 112 and +10.4% at 893, its 2732 tail +8.3% *(field, E10)*;
 the 4-wave AGPR tile +6.0–7.2% at m 9397 / 16384 (n6016, n6144) *(field, E11)*; n6144's split 2 at 893 +13.0%
 *(field, E7)*.
@@ -261,7 +261,7 @@ Counter-signals:
   m 40–48), 4, 1 and 6 of 9 on the 128-, 192-, 256-row tiles, and the 5 fallback sizes. `kernel_5.py`: m 352, 368,
   384 (1.025, 1.015, 1.027), 640 (1.013) and the six fallback sizes.
 - **m 1–64: both sit on the 360 MiB weight's stream**: 62.9–65.1 µs is 5.80–6.00 TB/s; the baseline 63.6–68.0 µs
-  (estimated); 1.05 needs 60.6–62.9 µs, 6.00–6.23 TB/s (estimated). A card measured 5.90 and 5.91 TB/s at m 8,
+  (both estimated); 1.05 needs 60.6–62.9 µs, 6.00–6.23 TB/s (estimated). A card measured a FlyDSL kernel and the baseline at 5.90 and 5.91 TB/s at m 8 on this shape,
   the baseline's median moving up to 5.8% between processes (`../gemm/small_m.md` §1). **To try, not timed: the fold
   inside the launch**: `kernel_4.py`, same builder, 490 MiB weight, reads B at 6.27–6.47 TB/s at m 8–32 and
   5.95–6.15 at m 40–64 (estimated) *(field, E20)* on 32-row 4-wave tiles to m 32; in-launch fold with XCD slices

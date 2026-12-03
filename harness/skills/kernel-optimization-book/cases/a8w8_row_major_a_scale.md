@@ -50,8 +50,8 @@ measured:
   without it (estimated); elsewhere the copy's share is not measured. Against a baseline handed its own scale
   layout, re-measure all four before trusting their m ≥ 2 margins.
 - **N 4096 at m = 1 is below 1.03:** K 256 1.025, K 512 0.993 *(field, E3, E4)*; across five runs K 256 reads
-  1.006–1.033 and K 512 0.989–1.009, below it in all five *(field, E6)*. At m = 1 K 512 runs its register body, four
-  16×16×32 fp8 MFMAs per K block on a 16×16 tile: the place to try another body first.
+  1.006–1.033, on either side of 1.03, and K 512 0.989–1.009, below it in all five *(field, E6)*. At m = 1 K 512 runs its register body, four
+  16×16×32 fp8 MFMAs per K block on a 16×16 tile.
 - **The N 1024 × K 4096 kernel is delivered for FlyDSL ≥ 0.3.2 and < 0.3.4 and stores no values** at any of its 13
   sizes *(field, E8)*; its source gives no reason, and its numbers here are of the 0.3.2 run *(field, E2)*: build
   `kernel_2.py` on your FlyDSL and time it before starting from it.

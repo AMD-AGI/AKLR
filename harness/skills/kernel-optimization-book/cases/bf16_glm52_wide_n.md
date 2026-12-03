@@ -51,20 +51,20 @@ FlyDSL kernel is not carried) and N 6144 × K 2048 (output projection) also have
   order before the GEMM (§ Code 3): about three passes over 24–36 MiB instead of one, plus a launch (estimated). The
   pack alone takes 13–16 µs, 56–64% of the call at m = 16 and 10% at N 6144 × K 3072 m = 4096; with it skipped the
   GEMM reads 1.27 at N 2624 m = 1024 and about 1.0 at N 6144 × K 3072 m = 16, but still 0.87 and 0.78 at m = 256 and
-  4096 *(field, E7)*. A copy kept between calls is not allowed (`../pitfalls/state_kept_across_calls.md`) and the
+  4096 *(field, E7)*. A kernel that may not depend on an earlier call cannot keep the copy (`../pitfalls/state_kept_across_calls.md`) and the
   caller hands over only the row-major weight; the preshuffle of `../gemm/datapath.md` §10 pays only when done once.
   Read `b` in its (n, k) layout. The N 6144 × K 2048 docstring says packed weights are reused; the code packs every call.
-- **At m 2–64 the Triton kernels win where they exist**, reading the unpacked weight once with one N tile per
-  workgroup over all rows, all of K, no split: N 2624 m 2, 4, 8, 64 at 1.077–1.195 *(field, E5)*, N 6144 × K 2048
+- **At m 2–64 the Triton kernels win where they exist**, reading the unpacked weight once (the N 6144 × K 2048 one
+  at m ≤ 16: one N tile per workgroup over all rows, all of K, no split): N 2624 m 2, 4, 8, 64 at 1.077–1.195 *(field, E5)*, N 6144 × K 2048
   m 2–64 at 1.078–1.285 *(field, E6)*. At N 6144 × K 2048 m = 2 the FlyDSL path reads 1.075 *(field, E3)* against
   Triton's 1.139 *(field, E6)*, about 0.94× (estimated).
 - **Compilation and scratch allocation run inside the first call at each m** (launches kept in a module-level dict).
 - **`kernel_4.py` (N 6144 × K 4096) stores under 1.05 at m 36, 42 and 66–84, none under 1.0** *(field, E9)*: 1.038
-  (12.9 µs) and 1.022 (13.1) at m 36 and 42; 1.014 (15.4), 1.019 (15.6), 1.019 (15.9), 1.048 (16.1) at m 66–84.
-  - **What runs:** one launch of 256 workgroups, K split only over a workgroup's four waves. m 36–60: K tiles of 256,
+  (12.9 µs) and 1.022 (13.1) at m 36 and 42; 1.014 (15.4), 1.019 (15.6), 1.019 (15.9), 1.048 (16.1) at m 66–84; one run each.
+  - **What runs** (read from the source): one launch of 256 workgroups, K split only over a workgroup's four waves. m 36–60: K tiles of 256,
     4-slot ring, 128 strips of 48 columns, two workgroups a strip on 32-row tiles (18 and 21 live rows at m 36, 42).
     m 66–96: K tiles of 128, 5 slots, 48-row tiles (33–42 live at m 66–84).
-  - **The stored time steps with the table row** (`../patterns/delivered_kernel_under_bar.md` § Likely causes, cause
+  - **The stored time steps with the table row** (`delivered_kernel_under_bar` § Likely causes, cause
     2): 11.1 µs at m 30 (one 32-row tile), 12.9–13.8 at m 36–60, 15.4–16.6 at m 66–96. The baseline (estimated,
     speedup × time) moves less at m 36 and 66 (+0.2, +1.0 µs against the kernel's +1.8, +1.6) and more at m 54 and 90
     (+3.0, +1.2), which is why m 54 stores 1.243 and m 90, 96 1.093–1.095.
@@ -74,7 +74,7 @@ FlyDSL kernel is not carried) and N 6144 × K 2048 (output projection) also have
     drop the row split: the asserts hold with K tiles of 128 and up to 8 slots, `b` fetched by one workgroup (not
     built; on a band kernel at N 7168 × K 768 the split lost 5.0% and 6.2% at m 48 and 64, `../gemm/small_m.md` §3).
     At m 66–84 split K across workgroups with a fold (`../gemm/INDEX.md` § By M, m 32–256): at N 7168 × K 4224 96-column
-    tiles split 3 ways gained 5.8–10.4% at m 60–96 ([k3_bf16_band_stream](k3_bf16_band_stream.md) § Mechanism, its
+    tiles split 3 ways gained a recorded 5.8–10.4% at m 60–96 ([k3_bf16_band_stream](k3_bf16_band_stream.md) § Mechanism, its
     E11; its fold's flaw in its § Counter-signals) and stored 1.103 (15.9 µs) at m 80; at N 6144 × K 6144 a 4-way
     split with a fold launch beat the strip from m 64 (`../gemm/small_m.md` §5) and stored 0.933 (19.6 µs) at m 64.
     The shape's m 1–128 delivery is this builder, 1.191 (13.3 µs) at m 64 *(field, E9)*.

@@ -27,7 +27,7 @@ Wide N and K 35840: [k3_bf16_splitk_wide_n.md](../cases/k3_bf16_splitk_wide_n.md
 |---|---|---|
 | `kernel_1.py` | FlyDSL, N 2048 × K 7168, m 1–128 (8 sizes): § N 1024 and 2048 | 493 |
 | `kernel_2.py` | FlyDSL, N 2048 × K 7168, m 7–224 (20 sizes): `kernel_1.py`'s builders, K split 4 ways from m 14 (2 from m 196), folded with no wait on per-split tags (m 14, 35) or a launch-tagged counter word per (tile, wave) | 598 |
-| `kernel_3.py` | FlyDSL, N 896 × K 7168 with fp32 output (an MoE router), m 2–32 (16 sizes): four waves split K at m 2–9; at even m 8–32 four workgroups split K per 16-column tile, folded on the launch-tagged slots of § Code 1 | 673 |
+| `kernel_3.py` | FlyDSL, N 896 × K 7168 with fp32 output (an MoE router), m 2–32 (16 sizes): four waves split K at m 2, 3, 4, 6, 9; at even m 8–32 four workgroups split K per 16-column tile, folded on the launch-tagged slots of § Code 1 | 673 |
 | `kernel_4.py` | FlyDSL, N 3584 × K 7168, m 7–98 (11 sizes), a kernel per m: n3584 as delivered | 686 |
 | `kernel_5/` (4 files, entry `kernel.py`) | FlyDSL, N 2112 × K 7168, m 8–384 (14 sizes; delivered again for m 148–380, 54 sizes), m read at run time: the split-K tile of [bf16_n3648_k7168_tile_classes](bf16_n3648_k7168_tile_classes.md) folded on a tagged counter, a class per row tile, 64-column tiles (96 at m 257–384) with K split 7 ways to m 160 and 3 ways to m 384, `tiled.py` above; its tables also serve N 1536 × K 7168, to m 512 on `skw.py`: `kernel_1.py`'s ring and fold with m a kernel argument | 2,513 |
 | `kernel_6.py` | FlyDSL, N 384 × K 7168, m 7–256 (21 sizes), a kernel per m: § N 384 | 634 |
@@ -41,8 +41,8 @@ even m 2–32 (4.78–6.78 µs against `kernel_7/`'s 5.1–7.86), else `kernel_7
 size; either sends the other's to `torch.matmul`.
 
 `kernel_5/`, `kernel_9/` (the tile-classes page's family): a class launches its largest m's grid and masks rows
-past m; m 1057–1152 fall to a default 128×64, unsplit, 297-workgroup configuration. `skw.py` (N 1536, to m 512): K
-split 4 ways (2 from m 257), each XCD one K split from m 17. `kernel_7/` keeps fp32 sums unrounded; a bf16 `out` or
+past m; `kernel_5/`'s m 1057–1152 fall to a default 128×64, unsplit, 297-workgroup configuration. `skw.py` (N 1536, to m 512): whole
+K to m 4, then K split 4 ways (2 from m 257), each XCD one K split from m 17. `kernel_7/` keeps fp32 sums unrounded; a bf16 `out` or
 m above 16384 raises.
 
 ## Applies when
@@ -59,8 +59,8 @@ m above 16384 raises.
 
 - **n1280 m 9397 (0.962), n1536 m 9397 (0.956) and 16384 (0.976)**, one-run measurement: unsplit 192×256 (245
   workgroups) *(field, E3)*; unsplit 224×256 (252) and 256×192 (512, two rounds) *(field, E4)*.
-- **As delivered, 110 sizes store their best value under 1.05 on a text other than `kernel_1.py`–`kernel_4.py`**
-  (stored values, one run per kernel; ruler's settings and baseline version not stored; a baseline time is
+- **As delivered, 110 sizes store their best value under 1.05 on a text other than `kernel_1.py`–`kernel_4.py`**,
+  not counting N 3584's other texts nor N 2112 m 8–32 (best on the tile-classes page's `kernel_2/`) (stored values, one run per kernel; ruler's settings and baseline version not stored; a baseline time is
   estimated as stored speedup × stored kernel time) *(field, E29, E30, E31, E32)*:
 
   | Text | What it is | Under 1.05 where it is the best stored, m: speedup (µs) | What runs there (read from the source) |
@@ -89,14 +89,14 @@ m above 16384 raises.
 - **What to try at those sizes** (none timed beside these kernels):
   - N 2112, m 8–112: `kernel_8.py`, but at m 8, 16, 24, 32 the tile-classes page's `kernel_2/` text (7.94, 8.12,
     8.69, 8.87 µs against 7.98, 8.18, 8.74, 8.92). `kernel_5/` m 164–192: a row class between 160 and 224 rows; m
-    128, 152, 156: a fold spread over the splits, 6.7–10.4% faster at N 3648 (`../gemm/wait_free_fold.md` § Counter-signals).
+    128, 152, 156: a fold spread over the splits, 6.7–10.4% faster at N 3648, split 4 (`../gemm/wait_free_fold.md` § Counter-signals).
   - N 1536, m ≤ 112: n1536 (lowest stored time at its eight shared sizes, 6.43–9.77 µs against 6.54–10.6; any m by
-    formula; m 105, 110 on its m 112 row, 11.0 µs, 1.027). `sched_barrier(0)` before its wait: 2.4% faster at M 112
-    (`../gemm/schedule_and_locality.md` §3).
+    formula; m 105, 110 on its m 112 row, 11.0 µs, 1.027). `sched_barrier(0)` before its wait: 2.4% faster at M 112,
+    a gain that can differ by GPU (`../gemm/schedule_and_locality.md` §3).
   - N 1536, m 115–125, 245–255: `kernel_4.py` of [bf16_ring_refill_barrier](bf16_ring_refill_barrier.md) (split 8,
-    144-column tiles; 144 does not divide 1536, so re-derive the tiles), against split 4, which beat split 8 by 24% on
+    144-column tiles; 144 does not divide 1536, so re-derive the tiles; its folds store NaN if 65536 polls run out), against split 4, which beat split 8 by 24% on
     N 896 at m 256 (`../gemm/small_m.md` §5): time both. Fold: a tagged counter, as in `kernel_2.py`, was 4.7% / 2.4%
-    faster than per-wave tag slots at N 2048 m 126 / 128 (`../gemm/wait_free_fold.md` § Folding without a counter).
+    faster (gains that can differ by GPU) than per-wave tag slots at N 2048 m 126 / 128 (`../gemm/wait_free_fold.md` § Folding without a counter).
   - fp32 output, m 40–120 and 475: the second delivery's rotated K walks (7.8, 9.37 µs at m 50, 80 against
     `kernel_7/`'s 9.1, 10.6; 20.0 at m 480 against 21.3 at m 475). m 8000 and up: `kernel_5/`'s N 2112 class for m
     8065–16384 (224×352 tiles) is stored at no size.
@@ -113,7 +113,8 @@ m above 16384 raises.
 
   A grid not resident at once turns these waits into a hang (n144), NaN, or a silently wrong sum (n1536); an idle
   GPU hides it (`../gemm/small_m.md` §4). Where the tag is the same every call, the `torch.empty` workspace relies on
-  the previous call's clear. `kernel_5/`, `kernel_6.py`, `kernel_7/` wait for no workgroup.
+  the previous call's clear. `kernel_5/`, `kernel_6.py`, `kernel_7/` wait for no workgroup; their `torch.empty`
+  scratch is right only while no leftover word equals the launch's tag.
 - **24-bit partials** (n1280 m 56–112, 893 and the 2732 tail; n3584 m 21–56): at most 2⁻¹⁶ of each partial, about
   96 dB under it against a 45 dB bound (computed). Deterministic.
 - **n1280's docstring is stale**: m 16–112 load into registers, m 2732 runs two workgroups a tile, m 16–48 keep fp32.
@@ -156,10 +157,10 @@ At m ≥ 893 A and B go by buffer→LDS DMA into XOR-swizzled rings (`../gemm/da
 raises `s_setprio` around its first K step's MFMAs (`../gemm/mainloop.md` §2).
 
 **What each part bought** (each kept step timed beside the one before):
-n144 in-launch fold +5.3–94.0% at m ≤ 112, all changes off +26.2–148.8% *(field, E7)*; n768 aiter 10.4–14.8 µs →
-6.4–9.7 *(field, E8)*; n1280 in-launch reducers +5.2–33.0% at m 16–112, one-round re-tiles +10.0% / +23.0% at m
+n144 in-launch fold +5.3–94.0% at m ≤ 112, all changes off +26.2–148.8% *(field, E7)*; n768 6.4–9.7 µs against
+aiter's 10.4–14.8 on its own bench *(field, E8)*; n1280 in-launch reducers +5.2–33.0% at m 16–112, one-round re-tiles +10.0% / +23.0% at m
 9397 / 16384, owner + tail +5.0% at m 2732 (off: m 16384 unchanged *(field, E26)*) *(field, E9)*; n1536 dispatch-
-tagged single-launch fold +33.9–84.9% at m ≤ 112 *(field, E10)*; n2112 flag-gated fold +39.1–82.2%, split-major XCD
+tagged single-launch fold +33.9–84.9% at m ≤ 112 *(field, E10)*; n2112 flag-gated fold +39.1–82.2% at m ≤ 112, split-major XCD
 order +22.8% at m 893 *(field, E11)*; n3584 224-workgroup split +15.1–76.1%, all off +23.2–125.2% *(field, E12)*.
 
 ## Code
@@ -184,8 +185,9 @@ Not this: a split that polls another split's flag until it appears, as every fol
 
 ## Result
 
-One-run ratio bounds (Evidence); the last column is a repeat on FlyDSL 0.3.2, aiter dbd8bf5's pin, not the image's
-0.3.4.1 (`../pitfalls/measured_a_different_build.md`) *(field, E19)*.
+One-run ratio bounds (Evidence); the last column is a repeat (for n1280 an earlier one, ruler not stated) on FlyDSL
+0.3.2, aiter dbd8bf5's pin, not the image's 0.3.4.1 (read from the setup, not a run's log;
+`../pitfalls/measured_a_different_build.md`) *(field, E19)*.
 
 | Kernel | m ≤ 112 | m 893 | m 2732 | m 9397 | m 16384 | ≥ 1.03 in one run | ≥ 1.03 in the repeat |
 |---|---|---|---|---|---|---|---|
@@ -216,7 +218,7 @@ run too *(field, E13, E14, E27)*: N 1024 1.069–1.466 (highest at m 1, the GEMV
 - **N 2048, m 16–128**: K split four ways across workgroups (splits 8 ids apart), tiles 16×32 to 64×64, the
   tagged-slot fold of § Code 1: no workgroup waits; two waves that fold a fragment write the same bytes.
 
-As delivered (`kernel_1.py`, N 2048) both store less at every size but m 2 *(field, E32)*: 1.011, 0.999, 0.961, 0.894
+As delivered both store less at every size but N 2048's m 2 *(field, E32)*; `kernel_1.py`: 1.011, 0.999, 0.961, 0.894
 at m 16–128 (estimated baseline 8.0, 8.9, 10.8, 12.7 µs), where E14 read 1.114, 1.180, 1.154, 1.224; N 1024 0.913,
 0.902, 0.825 at m 32–128. To try: `kernel_2.py`'s counter-word fold stores 8.44 µs at m 28, 10.6 at m 56 and 13.5 at
 m 126 *(field, E28)*; it has no row for m 32, 64, 128.
@@ -227,7 +229,7 @@ Counter-signals:
   wraparound, a garbage word equal to the tag.
 - **N 2048 splits K across workgroups from m 16**: at m 8 a 4-way split read 7.71 µs against 7.00 whole-K
   *(field, E18)*. **The GEMV stops at m 2**: it lost to the ring at m 4 *(field, E16)*. **No K-start rotation at m ≤
-  8**: 5.27–5.34 µs against 5.246 unrotated at m 4; at m 8 the unrotated 6-slot ring's 5.793 beat the best rotation,
+  8** (N 1024): 5.27–5.34 µs against 5.246 unrotated at m 4; at m 8 the unrotated 6-slot ring's 5.793 beat the best rotation,
   5.856 *(field, E17)*.
 - **Fallback** to `torch.matmul` outside the tables. At N 384 a split won at m 8 (§ N 384); why was not measured.
 
@@ -245,9 +247,10 @@ over a few candidates per m (`../gemm/autotune.md` §2).
   § How to write it, step 5), waits `vmcnt(0)`, reads the other splits' slots and writes the split-ordered sum where
   all tags match. No workgroup waits.
 
-Kept steps *(field, E20)*: XCD-blocked order m 256 +17.2%; kernarg preload +0.3–1.4% (`../flydsl/gemm.md` § small_m
-§6; `../flydsl/language/limits.md` § By design); the m 256 split with the 2 × 3 block 9.44–9.47 → 8.48–8.50 µs (1 × 6
-tiles: 11.17) *(field, E21)*. Fewer workgroups lost: 120 read 1.07–1.13, 216–240 read 1.23–1.26 *(field, E25)*. Result: 1.142–1.360 over aiter (16 rounds) *(field, E22)*; as delivered (`kernel_6.py`) 0.923–1.154, under
+Kept steps *(field, E20)*: XCD-blocked order m 256 +17.2%; kernarg preload +0.3–1.4%, noise floor 0.4% (`../flydsl/gemm.md` § small_m
+§6; `../flydsl/language/limits.md` § By design); the m 256 split with the 2 × 3 block 9.44–9.47 → 8.48–8.50 µs (on 3
+ring slots 8.55 with 2 × 3, 11.17 with 1 × 6) *(field, E21)*. Fewer workgroups lost at m 35, 70, 140, 154: 120 read
+1.07–1.13, 216–240 read 1.23–1.26 *(field, E25)*. Result: 1.142–1.360 over aiter (16 rounds) *(field, E22)*; as delivered (`kernel_6.py`) 0.923–1.154, under
 1.05 at twelve sizes *(field, E31)*. Every stress try matched the call alone *(field, E24)*.
 
 Counter-signals:
@@ -255,7 +258,7 @@ Counter-signals:
 - **m 168–224 compute 256 rows** (12–34% of the MFMA work on zero rows); still faster than whole-K tiles *(field, E25)*.
 - **Not kept or not raced**: one K split per XCD at m 128 read 6.43 µs against 6.92 *(field, E21)*; N 2048's split-K
   builder (split 8, one wave, 192 workgroups) read 4.38–4.44 µs at m 1 and 4.56 at m 8 *(field, E23)* and measured
-  1.247 at m 8 against this kernel's earlier 1.205 *(field, E22)*; not raced at m 7 and 14.
+  1.247 at m 8 against this kernel's earlier 1.205, each on its own *(field, E22)*; not raced at m 7 and 14.
 - **Tags in a `torch.empty` workspace**, as N 2048's: right only while no leftover word equals the tag; a slot seen
   half written (new tag, old sums) would be wrong, and no test forces that.
 

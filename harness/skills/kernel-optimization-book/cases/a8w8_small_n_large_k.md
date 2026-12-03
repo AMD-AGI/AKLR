@@ -40,10 +40,9 @@ measured:
 
 - **N 1024 at m = 4096: 0.966, below aiter** *(field, E2)*, below 1.0 in each of five runs *(field, E4)*. It runs
   `kernel_2.py`'s unsplit main body: 64×128 tile, four waves along N, A from registers into a 2-stage swizzled LDS
-  ping-pong, B two tiles ahead in registers, no K split, 2-byte stores, 512 workgroups. What the other two do at
-  m = 4096, and read 1.278 and 1.449 *(field, E1, E3)*, is what to try: N 512 keeps its four-wave K split (64×128, A
-  by DMA, 8-byte stores); N 1536 runs a 64×192 tile whose two waves share one A tile in LDS, with transposed 8-byte
-  stores.
+  ping-pong, B two tiles ahead in registers, no K split, 2-byte stores, 512 workgroups. At m = 4096 N 512
+  keeps its four-wave K split (64×128, A by DMA, 8-byte stores) and N 1536 runs a 64×192 tile whose two waves share
+  one A tile in LDS, with transposed 8-byte stores; they read 1.278 and 1.449 *(field, E1, E3)*.
 - **The margin shrinks as m grows:** 3.802–4.638 (N 512), 1.999–2.400 (N 1024), 3.233–4.461 (N 1536) at m ≤ 64 to
   1.278–1.959, 0.966–1.416 and 1.323–1.449 at m ≥ 1024 *(field, E1, E2, E3)*.
 - **Cross-workgroup split-K is in `kernel_1.py` and `kernel_2.py` but no measured size reaches it.** Its arrival

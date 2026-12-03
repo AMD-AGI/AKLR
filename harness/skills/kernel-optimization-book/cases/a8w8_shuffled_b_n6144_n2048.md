@@ -44,7 +44,7 @@ stored (§ Result).
 ## Counter-signals
 
 - **N 6144 × K 4096 at m 200 (1.056, the page's lowest) and m 168–192 (1.084–1.095)** *(field, E1)*; none under
-  1.05. `_choose_tiles` (§ Code 1) keeps the 32-row tile to m 256 with the thresholds of the N 4096 kernel (64
+  1.05. Read from the source: `_choose_tiles` (§ Code 1) keeps the 32-row tile to m 256 with the thresholds of the N 4096 kernel (64
   column tiles, at most 512 workgroups). N 6144 has 96: 480 workgroups at m 136–160, 576 at 168–192, 672 at 200;
   the stored time steps 13.6 → 16.5 µs between m 160 and 168 (11.2 → 13.4 µs at K 3072). The 64-row tile of the
   next table row would make 288–384 workgroups at these m; not timed.
@@ -136,7 +136,7 @@ zero". At the two other shapes none takes memory of its own.
   m 35–56 and 64 × 64 at m 70–126 (224 workgroups); at m 140–224, 64 × 64 (336 or 448) and 64 × 128 with K stages
   of 256 (168 or 224). 12 of the 20 sizes are not multiples of 4 and only m 224 a multiple of its tile's rows: check
   accuracy at each. The time to beat is the code objects' stored 4.42–11.1 µs, not only the baseline's 6.73–14.2 µs
-  (stored speedup × stored time) *(field, E2)*.
+  (estimated as stored speedup × stored time) *(field, E2)*.
 - **`kernel_2.py` at another K**: `K // 128` groups must divide by the folded groups times the batch; the masks and
   the early-weight count index this K's groups. At another N the grid is `N // 32` programs per row block.
 - **`kernel_3.py` at another shape**: K slices per wave follow from K; `N // columns` must be a multiple of

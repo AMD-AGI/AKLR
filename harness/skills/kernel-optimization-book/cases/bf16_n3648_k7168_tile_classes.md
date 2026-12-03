@@ -79,7 +79,8 @@ E1)*; of 252 at N 3584, 38 and 84 *(field, E2)*. By design:
     eight sizes it shares: 9.81 µs at m 7, 11.0–13.2 at m 14–56 (`kernel_6/` 11.3, 11.3–14.4); 1.062–1.222 at m 7,
     21, 70, 98, 1.026–1.047 at m 14, 28, 35–56, 84. Its folds poll with a bound and store NaN past it; an unlisted
     m builds on the next listed row, untimed.
-  - No delivered text stores 1.05 at m 1–3, 5, 6, 9–20, 22–64, 84–96, 4000–4100, 8192, 8300 (others within 1.4 µs).
+  - No delivered text stores 1.05 at m 1–3, 5, 6, 9–20, 22–64, 84–96, 4000–4100, 8192, 8300 (others within 1.4 µs
+    of `kernel_6/`; `kernel_7/` 2 and 4 µs under at m 4100, 8192).
 - **N 3584, `kernel_7/`: under 1.05 at 13 of 18 (m 1–8192, 9 under 1) and 13 of 136 (m 85–480, 5 under 1)**
   *(field, E2, E4)*. At m 1–56, 4100 (256×256, 238 workgroups for 256 CUs), 8192 (256×224, 512: two whole rounds)
   its rows are `kernel_6/`'s (times within 0.2 µs, 2 and 4 at large m). The others end two classes of 224
@@ -89,7 +90,7 @@ E1)*; of 252 at N 3584, 38 and 84 *(field, E2)*. By design:
 - **N 3648, m 4096–7688: `kernel_8/` under 1.05 at 10 of 13, 8 under 1; the second text the same 10 and 8**
   *(field, E3)*: 0.925–1.071 at twelve of thirteen sizes each, 1.221 and 1.224 at m 6240. Four-wave tiles, K
   unsplit: 256×256 at m 4096 (240 workgroups), 320×224 at m 4624–4712 (255), 320×256 at m 5120 (240), 288×160 at
-  m 6144–6240 (506, a second round of 250), 256×224 at m 7672, 7680 (510), 352×160 at m 7688 (506). The kernel
+  m 6144–6240 (506, a second round of 250), 256×224 at m 7672, 7680 (510), 352×160 at m 7688 (506). Estimated, the kernel
   takes 35.6–36.8 ns a row (38.5–39.1 at m 6144–6240), the baseline 142 µs at m 4096, 165–166 at m 4624–4704, 177
   at 4712, 227 at 6144 and 6232, 293 at 6240: at m 4712 and 6240 the ratio rose with the baseline. The last column
   block is part dead (64 of 256 or 224 columns live, 128 of 160).
@@ -258,7 +259,7 @@ B stages, workgroups per band, wave grid, A DMAs first, real band width, B non-t
 
 ## Result
 
-Speedup over aiter's tuned bf16 GEMM *(field, E1, E2)*; a range is over the stored sizes of the row. N 3648,
+Speedup over aiter's tuned bf16 GEMM, one run per kernel, ruler settings not stored *(field, E1, E2)*; a range is over the stored sizes of the row. N 3648,
 `kernel_1/` (49 sizes) and its second delivery (m 130–470, 64 sizes):
 
 | m | Class | Stored speedup | Kernel, µs |

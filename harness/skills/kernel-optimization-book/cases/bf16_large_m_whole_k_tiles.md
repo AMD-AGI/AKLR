@@ -58,10 +58,10 @@ against `kernel_8/`'s 4.8–6.23 at m 24–64; within 0.1 µs at m 8 and 16) *(f
   C staged in two halves) read 0.982 *(field, E5)*.
 - **N 2048 × K 2048, m 2048 and 4096 are thin:** 1.071 and 1.041 *(field, E1)*.
 - **N 3584 at m 256, separate A and B ring depths:** an earlier build (64×64, BK 64, A 5 / B 4 slots, C through LDS)
-  gave 2 bad outputs in 20 runs on 16- and 64-CU streams; the symmetric ring, or C from registers, gave none; cause
-  not found *(field, E8)*. Every stage barrier now also waits `lgkmcnt(0)` (`kernel_2.py`, `barrier`), and the
-  configuration run now (A 3, B 4 slots at BK 128) passed every stress try *(field, E9)*. Keep that fence when
-  porting split-depth rings.
+  gave 2 bad outputs in 20 runs on each of a 16- and a 64-CU stream; the symmetric ring, or C from registers, gave none; cause
+  not found *(field, E8)*. Every stage barrier now also waits `lgkmcnt(0)` (`kernel_2.py`, `barrier`), meant so that
+  no wave's read of a stage is in flight when another wave refills it; the configuration run now (A 3, B 4 slots at
+  BK 128) passed every stress try *(field, E9)*.
 - **Stress, every size of the five kernels:** 16- and 64-CU streams, a concurrent second call, a graph replayed 24
   times with rotated inputs, two streams at once: every try gave the output of the call alone *(field, E9)*. A full
   model's decode graph was not run.
@@ -72,7 +72,8 @@ against `kernel_8/`'s 4.8–6.23 at m 24–64; within 0.1 µs at m 8 and 16) *(f
   (`../gemm/grid_pricing.md` §1).
 - **C store** (registers or LDS-staged; `nt`, `sc1` or default) is chosen per kernel and m; the winner changed with
   N, m and build (`../gemm/epilogue.md` §3, §5). Moving N 28672's store into the next tile's K loop lost (§4 there).
-- **Fallback:** an m outside the tables goes to `torch.matmul` (N 28672: m < 256).
+- **Fallback:** at N 2048 × K 2048, N 3584 and N 6144 × K 1536 an m outside the tables goes to `torch.matmul`; at
+  N 28672, m < 256.
 - **Other m: where `kernel_5/`–`kernel_8/` store under 1.05** *(field, E11, E12, E13, E14)*: 11 of `kernel_5/`'s
   72 sizes at K 1024, 10 of `kernel_6.py`'s 98, 5 of `kernel_7/`'s 75, 6 of `kernel_8/`'s 7. Estimated baseline =
   stored speedup × kernel time.
@@ -103,7 +104,7 @@ against `kernel_8/`'s 4.8–6.23 at m 24–64; within 0.1 µs at m 8 and 16) *(f
   - N 7168 × K 1024, m 32–64: `kernel_5/` (4.65 µs at m 30, 5.13–5.44 at m 44–60), 0.3–0.8 µs under `kernel_8/`.
   - N 7168, m 193–384: the m 80–336 text (row blocks of 64×112 or 96×112 tiles on 256 workgroups): 1.071 (8.8) at
     m 240 of K 1024 against `kernel_5/`'s 1.03 (9.16); 1.187 (8.83) at m 336 of K 768 against `kernel_7/`'s 1.092
-    (9.75); 1.172 (14.6) at m 336 of K 1536 against 1.059–1.072 (16.0). It has rows at seven m only.
+    (9.75) at m 335; 1.172 (14.6) at m 336 of K 1536 against 1.059–1.072 (16.0) at m 335 and 340. It has rows at seven m only.
   - N 7168 × K 1536, m 260–315: add the K 1024/1792/4224 tables' class to 320,
     `(320, (80, 128, 64, 8, 3, 4, 4, (1, 8, 1), 1, 112, 1, 0, 0))`; with it m 256 → 260 stored 9.45 → 10.6 µs at
     K 1024, without it 12.9 → 15.3 here. To m 240 start from the band classes (lower µs at the 12 shared m), but at
@@ -134,8 +135,8 @@ Shared by `kernel_1.py`–`kernel_4.py`:
 - **One round:** 224 or 256 workgroups; only N 7168 at m 4096 and N 28672 from m 1024 walk more tiles, on a
   persistent grid of 256 that loads the next tile's first K stage as the current one drains
   (`../gemm/grid_pricing.md` §1, §10).
-- **Tiles grouped per XCD** so tiles sharing an L2 share A rows or B panels (`../gemm/schedule_and_locality.md` §2);
-  kernel arguments preloaded into SGPRs.
+- **Tiles grouped per XCD** so tiles sharing an L2 share A rows or B panels (`../gemm/schedule_and_locality.md` §2),
+  not at N 6144 × K 1536 or N 7168 at m 256–512; kernel arguments preloaded into SGPRs, except N 28672 at m 2048.
 
 **N 2048 × K 2048**, BK 64, 256 workgroups:
 
@@ -190,7 +191,7 @@ build for the exact m. `kernel_5/` is the entry of [bf16_n3648_k7168_tile_classe
 with N 7168 band tables (§ Mechanism there has `band.py`, `tiled.py` and the split-K tile); `kernel_7/` adds
 `small.py` (A and B over all K into LDS in 12 chunks of 64) and `hgemm.py`, aiter's HGEMM at split-K 1. None calls
 `torch.matmul`; `kernel_5/` raises above m 1023 at K 1024, 1792, 4224; a shape their tables lack gets an untimed
-default split-K configuration. E9's stress runs are not of these four; their rings refill after a `vmcnt`-only wait
+default split-K configuration. E9's stress runs are not of these four; outside `tiled.py` their rings refill after a `vmcnt`-only wait
 and a bare `s_barrier`, except `band.py`'s `gpu.barrier()`, which FlyDSL emits with an `lgkmcnt(0)` wait
 (`bf16_ring_refill_barrier.md` §1, `../flydsl/gemm.md` § datapath §4).
 
@@ -268,7 +269,7 @@ call, against aiter's tuned `gemm_a16w16`, one MI355X, FlyDSL 0.3.2; every size 
 
 | Kernel | m 256, 512, 1024, 2048, 4096 |
 |---|---|
-| N 2048 × K 2048 *(field, E1)* | 1.214, 1.231, 1.224, 1.071, 1.041 |
+| N 2048 × K 2048, the build before, differing only in the stream passed *(field, E1)* | 1.214, 1.231, 1.224, 1.071, 1.041 |
 | N 3584 × K 512 *(field, E2)* | 1.625, 1.527, 1.358, 1.538, 1.372 |
 | N 7168 × K 512 *(field, E3)* | 1.164, 1.369, 1.816, 1.366, 1.323 |
 | N 28672 × K 512 *(field, E4)* | 1.339, 1.408, 1.298, 1.452, 1.173 |

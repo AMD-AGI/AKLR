@@ -23,7 +23,6 @@ sources:
   - cases/fp8_paged_mqa_logits.md
   - cases/k3_bf16_band_stream.md
   - cases/k3_bf16_short_k_large_m.md
-  - cases/mxfp4_moe_norm_per_route_dim4096.md
 ---
 
 # The GEMM epilogue
@@ -136,7 +135,7 @@ At one wave per SIMD nothing overlaps the epilogue unless it sits in MFMA shadow
   stores, so an in-flight store delays operand waits unless counted. FP4 stores in a peeled tail with no fills, paced
   at `_CRATE` lines per MFMA (FP4:776, 1095-1233, 1745); dead accumulators become pack registers (`acc_dead`, FP4:679).
   - *(field, E79)* Deferring the last LDS-staged C pass into the next tile's K loop (exact `vmcnt`) took 5.6% off at
-    m=6144 on a persistent N=28672 GEMM and nothing at most m. Race it per m bucket where the store is large; carry
+    m=6144 on a persistent N=28672 GEMM, 2.0% longer at m=4096, and nothing at most m. Race it per m bucket where the store is large; carry
     the pass in LDS (in registers it spilled).
 - The trailing `s_nop` pad after asm MFMAs costs no measurable time *(field, E91)*; keep it.
 

@@ -40,12 +40,13 @@ kernels, carried:
 
 ## Counter-signals
 
-- **The middle of the M range, m 16–1024, is below 1.03 in all three K 6144 kernels**: N 128 at m ≥ 8 0.565–0.977 *(field, E1)*, N 256 at
-  m 16–1024 0.490–0.970 *(field, E2)*, N 32 at m 16–1024 0.694–1.012 *(field, E3)*; in the later run N 32 is above
-  it at m 128 (1.081) *(field, E8)*. These run split-K MFMA paths that, all but N 256 at m 1024, first pack `b` into
-  MFMA fragment order on every call, a second launch over the whole weight, though both docstrings say the pack is
-  redone only for a new or changed weight (`../pitfalls/state_kept_across_calls.md`). Packing sizes at 1.03 or more:
-  N 32 at m 2048 (1.062) *(field, E3)* and m 128 in the later run *(field, E8)*.
+- **The middle of the M range, m 16–1024, was below 1.03 in all three K 6144 kernels in the earlier run**: N 128 at m
+  ≥ 8 0.565–0.977 *(field, E1)*, N 256 at m 16–1024 0.490–0.970 *(field, E2)*, N 32 at m 16–1024 0.694–1.012
+  *(field, E3)*; in the later run N 32 is above it at m 128 (1.081) *(field, E8)*. These run split-K MFMA paths that,
+  all but N 256 at m 1024, first pack `b` into MFMA fragment order on every call, a second launch over the whole
+  weight, though both docstrings say the pack is redone only for a new or changed weight
+  (`../pitfalls/state_kept_across_calls.md`). Packing sizes at 1.03 or more: N 32 at m 2048 (1.062) *(field, E3)* and
+  m 128 in the later run *(field, E8)*.
 - **m = 1 is at aiter's speed in every kernel** (0.993–1.002 *(field, E1, E2, E3)*), and N 32 at m 2: its 4×4×4 MFMA
   path with 16 K partitions on 128 workgroups reads 0.997 *(field, E3)*.
 - **N 128, m 16: a reduction in arrival order — do not copy.** 24 K partitions add fp32 tiles into an fp64

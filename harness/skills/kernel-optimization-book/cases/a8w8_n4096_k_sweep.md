@@ -46,8 +46,8 @@ The N 8192 × K 1024, N 16384 × K 1536 and N 7168 × K 384 kernels are describe
 
 ## Counter-signals
 
-- **N 4096 × K 256, 512, 1024 at m ≤ 128 (K 1024 also to m 1024): at or near aiter; the kernel sits on the timer's
-  floor, so try first to remove fixed cost, not bandwidth.** K 256 reads 1.010–1.026 at m ≤ 64 and 1.022 at m = 128
+- **N 4096 × K 256, 512, 1024 at m ≤ 128 (K 1024 also to m 1024): at or near aiter; at the smallest m the kernel sits
+  near the timer's floor.** K 256 reads 1.010–1.026 at m ≤ 64 and 1.022 at m = 128
   *(field, E1)*. K 512 reads 0.986–1.000 at m ≤ 128 *(field, E2)*: no K split, one 16×64 tile holds all of K at
   m ≤ 64 (64 workgroups at m ≤ 16); `kernel_7.py` stores 0.995–1.032 at m 1–256 on 4.46–4.68 µs, best 1.018 at m = 1,
   where 1.05 needs 4.32 µs (estimated: stored speedup × stored time, over 1.05), under an empty kernel's 4.34 µs in
@@ -64,7 +64,7 @@ The N 8192 × K 1024, N 16384 × K 1536 and N 7168 × K 384 kernels are describe
   per kernel: N 4096 × K 256 m ≤ 64 0.986–1.043 (≥ 1.03 only in the first), m = 128 1.002–1.038; K 512 m = 256
   0.997–1.044; K 1024 m = 4, 8, 16 0.998–1.085, below 1.03 in four of ten runs, the latest among them, m = 32
   1.004–1.032; K 2048 m = 2048 1.023–1.073; K 8192 m = 4096 1.005–1.100; N 32768 × K 1024 m = 64 1.016–1.026 in five
-  runs, then 1.061 *(field, E9)*. Between Kineto and the tracer every time read 0.2–3.2% higher, ratios moved −1.2%
+  runs, then 1.061 *(field, E9)*. For the three newer kernels, between Kineto and the tracer every time read 0.2–3.2% higher, ratios moved −1.2%
   to +1.0%, and N 7168 × K 384 m = 8 (1.031 → 1.028) and N 65536 × K 1536 m = 32 (1.035 → 1.026) crossed 1.03
   *(field, E13, E11, E12)*.
 - **N 32768 × K 1024 m = 64 and N 65536 × K 1536 m = 32, where the skinny path widens to 128 columns: try the 64-row
@@ -105,13 +105,14 @@ The N 8192 × K 1024, N 16384 × K 1536 and N 7168 × K 384 kernels are describe
 Shared by the eleven kernels:
 
 - **One 16×16×128 fp8 MFMA per 128-wide K block** into a zeroed fp32 partial, folded into the accumulator with
-  S_a·S_b by one FMA (`../gemm/mainloop.md` §5; `kernel_4.py` line 241); N 4096 × K 256 and N 7168 × K 384 keep
+  S_a·S_b by one FMA in most bodies (`../gemm/mainloop.md` §5; `kernel_4.py` line 241); N 4096 × K 256 and N 7168 × K 384 keep
   their two or three K-block partials apart and combine them once at the end. S_a·S_b is formed before the K loop,
-  in registers or staged in LDS once per workgroup (N 4096 × K 512, 2048, 8192, N 8192 and 32768 × K 1024).
+  in registers or staged in LDS once per workgroup (at some or all sizes of N 4096 × K 512, 2048, 8192, N 8192 and
+  32768 × K 1024).
 - **B straight to registers** from the 16×16 preshuffled layout, two 16-byte loads per lane per K block
   (`../gemm/datapath.md` §10); N 4096 × K 4096 at m ≥ 64 and N 32768 × K 1024 at m ≥ 128 DMA B into LDS, where
   several waves share it (`../gemm/datapath.md` §7).
-- **A through XOR-swizzled LDS** (`../gemm/datapath.md` §2, §5); the skinny paths (N 32768 × K 1024 at m ≤ 64,
+- **A through XOR-swizzled LDS** for most sizes (`../gemm/datapath.md` §2, §5); the skinny paths (N 32768 × K 1024 at m ≤ 64,
   N 16384 and 65536 × K 1536) store the whole slab once with its row stride padded by 16 bytes (`../gemm/datapath.md`
   §3).
 - **No K split at K ≤ 2048** except N 4096 × K 1024 at m 4–16. K 4096 splits inside the workgroup at m ≤ 256; K 8192
@@ -254,7 +255,8 @@ Baseline aiter `gemm_a8w8_blockscale_bpreshuffle` (dbd8bf5, FlyDSL 0.3.2, read f
 `../pitfalls/measured_a_different_build.md`); the ruler is a one-sided lower bound of the
 aiter / kernel time ratio over CUDA-graph replays with L2 flushed, at 16 rounds (32 where undecided), α = 0.025. The
 first eight rows come from two runs (tracer-timed, or Kineto-timed for K 512, 2048, 8192), the last three from a
-separate tracer-timed run (aiter 0.1.21.dev66+gdbd8bf5bd); another run, its ruler not stated, read 1.03 or more at
+separate tracer-timed run (aiter 0.1.21.dev66+gdbd8bf5bd; the N 65536 × K 1536 row is of the build before the
+current one, E11); another run, its ruler not stated, read 1.03 or more at
 every size those three are built for *(field, E18)*.
 
 | Kernel | m 1–64 | m 128–512 | m 1024–4096 | ≥ 1.03 |

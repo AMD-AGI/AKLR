@@ -78,7 +78,8 @@ When a part cannot be removed safely, run it one extra time and fold the result 
   paired by round. Read your kernel's own cross-process spread (base alone, three processes, two placements) before
   trusting an unpaired comparison: within 0.9% on a bf16 GEMM N=1024, K=7168 *(field, E9)*.
 - **The margin prices a second copy, not the saving from removing the first.** On that GEMM a second fold added
-  0.08–0.12 µs (no difference) while removing the fold saved 0.13–0.15 µs *(field, E9)*. Use margins to rank parts;
+  0.08–0.12 µs (no difference) while removing the fold (wrong output, a timing bound) saved
+  0.13–0.15 µs *(field, E9)*. Use margins to rank parts;
   to decide a removal, build it and time it.
 - The same trick prices a whole launch: `rocprofv3 --kernel-trace` start→end overstated a small grouped-GEMM kernel
   2–3.2× against its marginal cost in the stream *(field, E11)*.
@@ -121,7 +122,8 @@ pipe, waiting on `s_waitcnt` or `s_barrier`.
 `SQ_WAIT_INST_LDS` (rocprofv3 1.3.5) counts waves waiting to issue to the LDS port, not waits for LDS data
 *(field, E43)*: it read 0.495 of wave cycles with the port saturated, but 0.0008–0.003 at 1 wave per SIMD while
 exposed LDS latency made halving the reads 17–26% faster (those waits show in `SQ_WAIT_ANY`). A low value does not
-rule out exposed LDS latency, and at 8 waves per SIMD halving the reads made no difference. Decide with a
+rule out exposed LDS latency, and at 8 waves per SIMD with 2 reads per 8 or 16 MFMAs halving the
+reads made no difference. Decide with a
 halve-the-reads probe and ISA counts.
 
 `SQ_LDS_IDX_ACTIVE / SQ_VALU_MFMA_BUSY_CYCLES` is the instruction mix (4 per `ds_read_b128` over 16 per 16x16x32
@@ -162,8 +164,8 @@ was measured; with conflicts or LDS writes, compare against a halve-the-reads pr
   not a stall measure (`grid_pricing.md` §5). For another opcode or format, measure its issue rate (fp4 forms:
   `correctness.md` §7). In such a microbenchmark put the whole unrolled sequence in one `asm` statement: one per
   instruction makes hipcc insert an `s_nop 0` between them *(field, E40)*.
-- `v_exp_f32`, `v_log_f32`, `v_rcp_f32`, `v_sqrt_f32`: 8 cycles per wave64 instruction per SIMD at any wave count;
-  `v_mul_f32` 2.06 per SIMD at 2+ waves *(field, E32)* (`../attention/softmax.md` §1). Under an MFMA the budget is
+- `v_exp_f32`, `v_log_f32`, `v_rcp_f32`, `v_sqrt_f32`: 8 cycles per wave64 instruction per SIMD at 1, 2 and 4 waves
+  per SIMD; `v_mul_f32` 4 from one wave and 2.06 per SIMD at 2 and 4 *(field, E32)* (`../attention/softmax.md` §1). Under an MFMA the budget is
   the shadow above. Check a per-class model against `SQ_ACTIVE_INST_VALU`.
 
 ## 9. Readings you cannot trust
