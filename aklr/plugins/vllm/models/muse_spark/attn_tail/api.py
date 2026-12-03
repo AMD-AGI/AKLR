@@ -42,12 +42,11 @@ _LOGGER = logging.getLogger(__name__)
 _VERSIONS = ("0.34.0",)
 _WHAT = "Muse Spark attention tail"
 _ID = MUSE_SPARK_ATTN_TAIL.contract_id
-# the first eager call of each row count is checked against vLLM's tail (``_checked``)
-_CHECK = True
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
 _GROUPS: dict[tuple[torch.device, str], object | None] = {}
-# the first-call check's agreed verdict by (device, rows)
+# the first-call check's agreed verdict by (device, rows): the op against vLLM's tail on the first eager call of the
+# row count whose rows are finite. A row count without a verdict is not captured into a graph with the op.
 _CHECKED: dict[tuple[torch.device, int], bool] = {}
 # the dispatcher's agreed verdict by (device, rows, the scalars, capturing)
 _VERDICTS: dict[tuple, tuple[FallbackReason | None, str | None]] = {}
@@ -234,15 +233,16 @@ def _tail(layer, vllm_model, stream, attn_output, gate):
         _once("the peer memory could not be set up")
         return _vllm_tail(layer, vllm_model, stream, attn_output, gate)
     checked = (device, n)
-    if _CHECK and not capturing and checked not in _CHECKED:
+    if not capturing and checked not in _CHECKED:
         given = attn_output.clone()  # both tails write their gated o-norm over it
         ours = ranks.served(muse_spark_attn_tail, args, kwargs, _WHAT, _ID)
         theirs = _vllm_tail(layer, vllm_model, stream, given, gate)
-        # rows that are not finite (a warm-up step's, on an unwritten cache) say nothing: the next eager step checks
+        # rows that are not finite say nothing, so no verdict is kept: the next eager call of the row count is
+        # checked, and a graph captured before one keeps vLLM's tail (below)
         finite = ranks.all_ranks(all(bool(t.isfinite().all()) for t in theirs), group.cpu_group)
         if not finite:
             _once(
-                f"the first call's check at {n} rows met rows that are not finite; checked again at the next"
+                f"the first call's check at {n} rows met rows that are not finite; the next eager call is checked"
             )
             return theirs
         agreed = ranks.all_ranks(
@@ -259,7 +259,10 @@ def _tail(layer, vllm_model, stream, attn_output, gate):
             )
             return theirs
         return ours
-    if not _CHECKED.get(checked, True):
-        _once(f"the first call's check at {n} rows failed")
+    verdict = _CHECKED.get(checked)
+    if not verdict:
+        # without a verdict a graph is being captured: its replays run no check, so it keeps vLLM's tail
+        why = "failed" if verdict is False else "has no verdict yet and a graph is being captured"
+        _once(f"the first call's check at {n} rows {why}")
         return _vllm_tail(layer, vllm_model, stream, attn_output, gate)
     return ranks.served(muse_spark_attn_tail, args, kwargs, _WHAT, _ID)

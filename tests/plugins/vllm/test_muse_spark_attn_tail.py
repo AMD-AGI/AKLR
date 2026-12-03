@@ -9,6 +9,7 @@ each row count's first-call check and each layer's judgement; every test starts 
 
 import inspect
 import itertools
+import logging
 import sys
 import types
 from dataclasses import dataclass
@@ -343,8 +344,8 @@ def test_a_row_count_whose_first_call_disagrees_stays_with_vllm(vllm, op):
 
 
 def test_a_first_call_on_rows_that_are_not_finite_is_checked_again(vllm, op):
-    """A warm-up step's rows can be NaN (attention over an unwritten cache): vLLM's tail leaves, and the next eager
-    step of the row count is the one checked."""
+    """Rows that are not finite cannot be compared: vLLM's tail leaves, no verdict is kept, and the next eager call
+    of the row count is the one checked."""
     vllm.boundary = float("nan")
     decoder, _ = layer(vllm)
     out = LAYER(decoder, None, before())
@@ -353,6 +354,28 @@ def test_a_first_call_on_rows_that_are_not_finite_is_checked_again(vllm, op):
     for _ in range(2):
         out = LAYER(decoder, None, before())
     assert bool((out.stream == 1).all()) and len(op.calls) == 3 and names(vllm).count("back") == 2
+
+
+def test_a_graph_captured_before_the_check_has_a_verdict_keeps_vllms_tail(vllm, op, monkeypatch, caplog):
+    """A first eager call on rows that are not finite leaves no verdict. The graph vLLM captures next replays without
+    a check, so it keeps vLLM's tail and the log says why; the op enters a graph captured after an eager call
+    passed the check."""
+    caplog.set_level(logging.DEBUG, logger=api.__name__)
+    decoder, _ = layer(vllm)
+    vllm.boundary = float("nan")
+    LAYER(decoder, None, before())
+    vllm.boundary = 1.0
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    vllm.calls.clear()
+    LAYER(decoder, None, before())
+    assert names(vllm) == [*FRONT, "back", "norm_residual_then_norm", "feed_forward"] and len(op.calls) == 1
+    assert "has no verdict yet and a graph is being captured" in caplog.text
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    LAYER(decoder, None, before())
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    vllm.calls.clear()
+    LAYER(decoder, None, before())
+    assert names(vllm) == [*FRONT, "feed_forward"] and len(op.calls) == 3
 
 
 def test_a_tail_the_dispatcher_declines_is_vllms(vllm, op):
