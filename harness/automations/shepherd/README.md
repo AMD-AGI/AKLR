@@ -19,6 +19,7 @@ whether it is `queued`, `running`, `idle`, `done`, or waits for its owner (`need
 | [`foreman/scripts/shepherd.py`](foreman/scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, batches, limits, the progress comment, labels, pull request records. |
 | [`foreman/scripts/safe_job.py`](foreman/scripts/safe_job.py) | A shell script as one Primus-SaFE workload. |
 | [`playbooks/optimize-and-deliver-kernels`](playbooks/optimize-and-deliver-kernels/SKILL.md) | The first playbook: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. |
+| [`doctor/SKILL.md`](doctor/SKILL.md) | A second agent, in its own workflow: why a request stopped or a run failed, and a draft pull request when the shepherd's own files are the cause. |
 | [`policy.yaml`](policy.yaml) | Where batches run, the guards, and the ranges a request chooses within. |
 | [`models/`](models) | Which schemas each model's serving calls, and how often. |
 
@@ -44,6 +45,17 @@ environment once, then per campaign: a script runs `forge_task prepare`, an agen
 `harness/skills/forge-loop-campaign/SKILL.md` from the loop to the commit, and a script checks the result
 in a fresh clone with no model access (`aklr export check`, `aklr validate`, the stress gate). The pull
 request's GPU CI is the independent check.
+
+## When it stops
+
+[`.github/workflows/shepherd-doctor.md`](../../../.github/workflows/shepherd-doctor.md) starts when a request
+gets the `shepherd:needs-owner` label and when a shepherd run fails. The doctor reads the progress comment,
+the batches' returns and the failed jobs' logs, and tells a stop that belongs to the request or the moment
+from one the next request would hit too. For the second kind it opens one draft pull request, titled
+`[shepherd-doctor]`, that changes what the shepherd follows (`playbooks/`, `foreman/*.md`, `runner/`); a cause
+anywhere else it reports in a comment. It cannot change `policy.yaml`, `foreman/scripts/`, `playbooks.yaml`,
+a workflow or itself, and it never touches the request: the owner labels the issue `shepherd` again once the
+fix is merged.
 
 ## Who can ask, and what
 
