@@ -78,10 +78,7 @@ def _boundaries(model) -> list[tuple[SimpleNamespace, SimpleNamespace]] | None:
     layers = model.layers
     if (
         # a draft that runs its backbone with kernels of its own
-        getattr(model, "specialized_draft", None) is not None
-        or len(layers) == 0
-        or model.config.residual_dtype != torch.float32
-        or model.default_dtype != torch.bfloat16
+        getattr(model, "specialized_draft", None) is not None or len(layers) == 0
     ):
         return None
     dtype = model.default_dtype

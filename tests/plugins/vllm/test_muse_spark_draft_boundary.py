@@ -243,8 +243,6 @@ def test_embeddings_passed_in_the_streams_dtype_are_not_written(op):
         "weight_after_the_post_norm",
         "input_norm_without_weight",
         "variance_of_a_part",
-        "another_stream_dtype",
-        "another_compute_dtype",
         "no_layers",
     ],
 )
@@ -265,10 +263,6 @@ def test_a_draft_whose_boundaries_no_contract_states_is_vllms_forward(op, case):
         layer.pre_ffn_norm.has_weight, layer.pre_ffn_norm.weight = False, None
     elif case == "variance_of_a_part":
         model.norm.variance_size_override = HIDDEN // 2
-    elif case == "another_stream_dtype":
-        model.config.residual_dtype = BF16
-    elif case == "another_compute_dtype":
-        model.default_dtype = torch.float16
     else:
         model.layers = []
 
