@@ -7,8 +7,8 @@ rank on its own columns: a round is muse_spark_draft_markov_round on them and an
 and after the last round an all-gather of the biased logits and muse_spark_draft_markov_finish. Any other draft,
 and a request count whose first call the ranks did not agree on, is vLLM's _sample_sequential.
 
-The route keeps, for the process, a speculator's verdict by its request count: every test here has a speculator
-of its own, kept alive, so that no test meets what another left."""
+The route keeps a speculator's verdict by its request count for as long as the speculator lives: every test
+here has a speculator of its own."""
 
 import sys
 import types
@@ -27,7 +27,6 @@ CALLEE = "vllm.v1.worker.gpu.spec_decode.dspark.speculator.DSparkSpeculator._sam
 TP, REQS, ROUNDS, COLS, RANK, SLOTS, HIDDEN = 8, 2, 3, 16, 16, 8, 4
 VOCAB = TP * COLS
 BF16 = torch.bfloat16
-KEPT = []
 
 
 class Ops:
@@ -116,6 +115,12 @@ def peers(monkeypatch, ranks):
     return said
 
 
+class Speculator(SimpleNamespace):
+    """vLLM's DSparkSpeculator as a key: hashed by identity, weakly referenced."""
+
+    __hash__ = object.__hash__
+
+
 def speculator(tp, **changed):
     """vLLM's DSparkSpeculator with Muse Spark's draft, as the route reads it: REQS requests of ROUNDS draft
     positions, the request r in slot 5 - r; the draft LM head gives this rank its COLS columns."""
@@ -137,7 +142,7 @@ def speculator(tp, **changed):
         output_logit_transform_params=lambda: (0.25, 20.0),
         compute_draft_logits_local=lambda hidden: hidden[:, :1].expand(hidden.shape[0], COLS).contiguous(),
     )
-    spec = SimpleNamespace(
+    spec = Speculator(
         model=model,
         num_speculative_steps=ROUNDS,
         sample_indices=torch.arange(REQS * ROUNDS),
@@ -159,7 +164,6 @@ def speculator(tp, **changed):
         vocab_size=VOCAB,
     )
     vars(spec).update(changed)
-    KEPT.append(spec)
     return spec
 
 

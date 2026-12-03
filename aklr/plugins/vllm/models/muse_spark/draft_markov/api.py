@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+import weakref
 from types import SimpleNamespace
 
 import torch
@@ -11,21 +12,21 @@ import torch.distributed as dist
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.vllm.hook import original, vllm_route
+from aklr.plugins.vllm.models.muse_spark.draft_markov._sampling import near_tie
 from aklr.plugins.vllm.models.muse_spark.draft_markov.contract import (
     MUSE_SPARK_DRAFT_MARKOV_FINISH,
     MUSE_SPARK_DRAFT_MARKOV_ROUND,
 )
-from aklr.plugins.vllm.models.muse_spark.draft_markov.reference import near_tie
 
 __all__ = ["muse_spark_draft_markov_finish", "muse_spark_draft_markov_round"]
 
 _LOGGER = logging.getLogger(__name__)
 
-# (the speculator's id, requests) -> None where the ranks agreed, at that request count's first call,
-# that the sharded rounds are vLLM's loop, else why the request count stays vLLM's; absent until that call
-_VERDICTS: dict[tuple[int, int], FallbackReason | None] = {}
-# a speculator's id -> whether its draft-to-target map sends every token to itself
-_SAME_VOCABULARY: dict[int, bool] = {}
+# a speculator -> requests -> None where the ranks agreed, at that request count's first call, that the
+# sharded rounds are vLLM's loop, else why the request count stays vLLM's; absent until that call
+_VERDICTS: weakref.WeakKeyDictionary[object, dict[int, FallbackReason | None]] = weakref.WeakKeyDictionary()
+# a speculator -> whether its draft-to-target map sends every token to itself
+_SAME_VOCABULARY: weakref.WeakKeyDictionary[object, bool] = weakref.WeakKeyDictionary()
 
 
 @api(MUSE_SPARK_DRAFT_MARKOV_ROUND)
@@ -88,12 +89,12 @@ def _sample_sequential(self, num_reqs, head_hidden):
     draft = _sharded_draft(self) if same_vocabulary else None
     if draft is None:
         return FallbackReason.OUT_OF_CONTRACT
-    key = (id(self), num_reqs)
-    if key not in _VERDICTS:
+    verdicts = _VERDICTS.setdefault(self, {})
+    if num_reqs not in verdicts:
         if torch.cuda.is_current_stream_capturing():
             # the first call is checked against vLLM's, which a capture must not record
             return FallbackReason.NOT_WARMED
-        declined = _VERDICTS[key] = _first_call(self, num_reqs, head_hidden, draft)
+        declined = verdicts[num_reqs] = _first_call(self, num_reqs, head_hidden, draft)
         if declined is not None and draft.tp.rank_in_group == 0:
             # once a request count: the reason is the same on every rank
             _LOGGER.warning(
@@ -101,7 +102,7 @@ def _sample_sequential(self, num_reqs, head_hidden):
             )
         # vLLM's loop ran last: its tokens and logits stand
         return None
-    declined = _VERDICTS[key]
+    declined = verdicts[num_reqs]
     if declined is not None:
         return declined
     _rounds(self, num_reqs, head_hidden, draft)
@@ -118,13 +119,13 @@ def _same_vocabulary(speculator) -> bool | None:
     index = speculator._d2t_scatter_index
     if index is None:
         return False
-    same = _SAME_VOCABULARY.get(id(speculator))
+    same = _SAME_VOCABULARY.get(speculator)
     if same is None:
         if torch.cuda.is_current_stream_capturing():
             return None
         tokens = torch.arange(index.numel(), device=index.device, dtype=index.dtype)
         same = index.numel() == speculator.vocab_size and torch.equal(index, tokens)
-        _SAME_VOCABULARY[id(speculator)] = same
+        _SAME_VOCABULARY[speculator] = same
     return same
 
 
