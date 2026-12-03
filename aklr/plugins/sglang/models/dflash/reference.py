@@ -11,6 +11,7 @@ from aklr.core.contract.reference import OpReference
 __all__ = [
     "NOPE_DIM",
     "ROPE_DIM",
+    "DflashCommitStepsReference",
     "MlaKvStoreFp8CastReference",
     "MlaQkAbsorbRopeCatReference",
     "MlaQkRopeCatReference",
@@ -74,3 +75,15 @@ class MlaKvStoreFp8CastReference(OpReference):
         own = (loc != 0) & (loc % cp_world_size == rank)
         stored[torch.div(loc[own], cp_world_size, rounding_mode="floor")] = rows[own]
         return {"no_values": torch.zeros(0, device=kv_buffer.device), "kv_buffer": stored}
+
+
+class DflashCommitStepsReference(OpReference):
+    def reference(self, *, seq_lens_pre, seq_lens_post, commit_lens, track_interval, **_):
+        """Each request's last accepted step, and the step whose state lands on the tracking grid (-1: none)."""
+        commit = commit_lens.to(torch.int64)
+        crossed = seq_lens_pre // track_interval != seq_lens_post // track_interval
+        step = torch.clamp(seq_lens_post // track_interval * track_interval - seq_lens_pre - 1, min=0)
+        return {
+            "last_steps": commit - 1,
+            "track_steps": torch.where(crossed & (step < commit), step, torch.full_like(step, -1)),
+        }

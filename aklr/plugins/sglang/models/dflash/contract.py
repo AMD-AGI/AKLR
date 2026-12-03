@@ -31,6 +31,7 @@ from aklr.core.contract.spec import (
     axis,
 )
 from aklr.plugins.sglang.models.dflash.baseline import (
+    DflashCommitStepsBaseline,
     MlaKvStoreFp8CastBaseline,
     MlaQkAbsorbRopeCatBaseline,
     MlaQkRopeCatBaseline,
@@ -38,12 +39,19 @@ from aklr.plugins.sglang.models.dflash.baseline import (
 from aklr.plugins.sglang.models.dflash.reference import (
     NOPE_DIM,
     ROPE_DIM,
+    DflashCommitStepsReference,
     MlaKvStoreFp8CastReference,
     MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
 )
 
-__all__ = ["CONTRACTS", "MLA_KV_STORE_FP8_CAST", "MLA_QK_ABSORB_ROPE_CAT", "MLA_QK_ROPE_CAT"]
+__all__ = [
+    "CONTRACTS",
+    "DFLASH_COMMIT_STEPS",
+    "MLA_KV_STORE_FP8_CAST",
+    "MLA_QK_ABSORB_ROPE_CAT",
+    "MLA_QK_ROPE_CAT",
+]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
@@ -302,4 +310,68 @@ MLA_KV_STORE_FP8_CAST = OpContract(
     baseline=MlaKvStoreFp8CastBaseline(),
 )
 
-CONTRACTS = (MLA_QK_ROPE_CAT, MLA_QK_ABSORB_ROPE_CAT, MLA_KV_STORE_FP8_CAST)
+_INT64 = DTypeSpec(any_of=(DType.INT64,))
+_SAME = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
+# lengths small enough for the tracking grid's cases to all occur among a call's requests
+_LENS = IntRangeDistribution(lo=0, hi=255)
+
+DFLASH_COMMIT_STEPS = OpContract(
+    contract_id="dflash_commit_steps@1.0",
+    description=(
+        "The two step indices a DFLASH verify commits a recurrent target's states by after its accept, in one "
+        "call where sglang 0.5.24's ROCm path makes a dozen (elementwise torch calls in "
+        "DFlashWorkerV2._update_target_mamba_state_after_verify; its fused kernel runs on CUDA only): "
+        "last_steps = commit_lens - 1, a request's last accepted step; track_steps the step whose state lands "
+        "on the tracking grid, max(seq_lens_post // track_interval * track_interval - seq_lens_pre - 1, 0) "
+        "where seq_lens_pre // track_interval != seq_lens_post // track_interval and that step is below "
+        "commit_lens, else -1. Lengths and the interval are below 2^31 and not negative."
+    ),
+    op_type="dflash",
+    axes={"n_requests": axis("Requests of the verify step.", 1, 4096, is_var=True)},
+    inputs={
+        "seq_lens_pre": TensorSpec(
+            description="Each request's length before the verify step.",
+            shape=("n_requests",),
+            dtype=_INT64,
+            distribution=_LENS,
+        ),
+        "seq_lens_post": TensorSpec(
+            description="Each request's length after it (sglang's is seq_lens_pre + commit_lens).",
+            shape=("n_requests",),
+            dtype=_INT64,
+            distribution=_LENS,
+        ),
+        "commit_lens": TensorSpec(
+            description="Tokens each request commits of the step.",
+            shape=("n_requests",),
+            dtype=DTypeSpec(any_of=(DType.INT32, DType.INT64)),
+            distribution=IntRangeDistribution(lo=1, hi=8),
+        ),
+        "track_interval": ScalarSpec(
+            description="The tracking grid's pitch in tokens.",
+            dtype=DType.INT64,
+            interval=(1, 2**31 - 1),
+            default=16,
+        ),
+    },
+    outputs={
+        "last_steps": TensorSpec(
+            description="Each request's last accepted step.",
+            shape=("n_requests",),
+            dtype=_INT64,
+            error_bounds=_SAME,
+        ),
+        "track_steps": TensorSpec(
+            description="Each request's step to track, -1 for none.",
+            shape=("n_requests",),
+            dtype=_INT64,
+            error_bounds=_SAME,
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(by_name={"row_major": LayoutVariant()}),
+    compare=CompareSpec(determinism=DeterminismLevel.BITWISE),
+    reference=DflashCommitStepsReference(),
+    baseline=DflashCommitStepsBaseline(),
+)
+
+CONTRACTS = (MLA_QK_ROPE_CAT, MLA_QK_ABSORB_ROPE_CAT, MLA_KV_STORE_FP8_CAST, DFLASH_COMMIT_STEPS)

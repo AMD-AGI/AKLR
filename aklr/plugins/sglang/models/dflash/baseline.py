@@ -12,7 +12,12 @@ from torch.utils.weak import WeakTensorKeyDictionary
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["MlaKvStoreFp8CastBaseline", "MlaQkAbsorbRopeCatBaseline", "MlaQkRopeCatBaseline"]
+__all__ = [
+    "DflashCommitStepsBaseline",
+    "MlaKvStoreFp8CastBaseline",
+    "MlaQkAbsorbRopeCatBaseline",
+    "MlaQkRopeCatBaseline",
+]
 
 
 class MlaQkRopeCatBaseline(OpBaseline):
@@ -139,3 +144,22 @@ class MlaKvStoreFp8CastBaseline(OpBaseline):
             if no_values is None
             else no_values
         }
+
+
+class DflashCommitStepsBaseline(OpBaseline):
+    def baseline(
+        self, *, seq_lens_pre, seq_lens_post, commit_lens, track_interval, last_steps=None, track_steps=None
+    ):
+        """DFlashWorkerV2._update_target_mamba_state_after_verify's torch calls where its fused kernel is
+        off (sglang 0.5.24 keeps it for CUDA) and the batch tracks states: a launch each."""
+        last_correct_step_indices = commit_lens.to(torch.int64) - 1
+        to_track_mask = seq_lens_pre // track_interval != seq_lens_post // track_interval
+        tracking_point = seq_lens_post // track_interval * track_interval
+        to_track_ith = torch.clamp(tracking_point - seq_lens_pre - 1, min=0)
+        can_track_mask = to_track_mask & (to_track_ith < commit_lens.to(to_track_ith.dtype))
+        mamba_steps_to_track = torch.where(
+            can_track_mask,
+            to_track_ith.to(torch.int64),
+            torch.full_like(to_track_ith, -1, dtype=torch.int64),
+        )
+        return {"last_steps": last_correct_step_indices, "track_steps": mamba_steps_to_track}

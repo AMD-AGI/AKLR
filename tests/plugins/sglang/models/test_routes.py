@@ -25,6 +25,9 @@ DRAFT_ROPE_IN_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention._app
 DRAFT_KV_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 DRAFT_CORE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_core"]
 DRAFT_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_prepare"]
+DFLASH_COMMIT = ROUTES[
+    "sglang.srt.speculative.dflash_worker_v2.DFlashWorkerV2._update_target_mamba_state_after_verify"
+]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -522,3 +525,89 @@ def test_a_key_already_in_fp8_or_a_write_the_op_declines_stays_on_sglang(monkeyp
     cast = (k_nope.to(torch.float8_e4m3fn), k_rope.to(torch.float8_e4m3fn))
     assert DRAFT_KV_WRITE(pool, buffer, loc, *cast) is FallbackReason.OUT_OF_CONTRACT
     assert DRAFT_KV_WRITE(pool, buffer, loc.int(), k_nope, k_rope) is FallbackReason.OUT_OF_CONTRACT
+
+
+def verifying_worker(monkeypatch, **changes):
+    """A DFLASH worker of sglang 0.5.24 on ROCm about to commit a recurrent target's states after a verify
+    step of three requests: its fused commit kernel off, no megakernel commit, a batch that tracks states,
+    ``changes`` over the worker. The worker, the batch, the step's lengths and what the backend's commit and
+    sglang's own function were called with."""
+    calls = {}
+    backend = SimpleNamespace(
+        update_mamba_state_after_mtp_verify=lambda **commit: calls.update(commit=commit)
+    )
+    state = dict(
+        _need_mamba_verify_commit=True,
+        _use_commit_metadata=False,
+        _megakernel_kda=None,
+        target_worker=SimpleNamespace(model_runner=SimpleNamespace(attn_backend=backend, model="model")),
+    )
+    worker = SimpleNamespace(**(state | changes))
+    batch = SimpleNamespace(
+        mamba_track_indices=torch.arange(3),
+        tree_cache=SimpleNamespace(page_size=64),
+        req_pool_indices=torch.arange(5),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "sglang.srt.speculative.dflash_worker_v2",
+        SimpleNamespace(mamba_track_grid=lambda page_size: 2 * page_size),
+    )
+    lens = dict(
+        seq_lens_pre_verify=torch.tensor([100, 126, 300]),
+        seq_lens_post_verify=torch.tensor([105, 129, 301]),
+        commit_lens=torch.tensor([5, 3, 1], dtype=torch.int32),
+    )
+    return worker, batch, lens, calls, lambda *args, **own: calls.update(own=(args, own))
+
+
+def test_a_dflash_verifys_commit_steps_come_from_one_op_call(monkeypatch):
+    """The two step tensors of the backend's commit are the op's; the rest of the call is sglang's."""
+    worker, batch, lens, calls, own = verifying_worker(monkeypatch)
+    monkeypatch.setattr(
+        dflash, "dflash_commit_steps", lambda **asked: calls.update(op=asked) or ("last", "track")
+    )
+    assert DFLASH_COMMIT(own, worker, batch=batch, **lens) is None
+    assert "own" not in calls
+    asked = calls["op"]
+    assert (
+        asked["seq_lens_pre"] is lens["seq_lens_pre_verify"] and asked["commit_lens"] is lens["commit_lens"]
+    )
+    assert asked["seq_lens_post"] is lens["seq_lens_post_verify"] and asked["track_interval"] == 128
+    commit = calls["commit"]
+    assert (commit["last_correct_step_indices"], commit["mamba_steps_to_track"]) == ("last", "track")
+    assert commit["mamba_track_indices"] is batch.mamba_track_indices and commit["model"] == "model"
+    assert torch.equal(commit["req_pool_indices"], torch.arange(3))
+
+
+@pytest.mark.parametrize(
+    ("changes", "tracks", "declines"),
+    [
+        ({"_use_commit_metadata": True}, True, False),
+        ({"_megakernel_kda": "megakernel"}, True, False),
+        ({"_need_mamba_verify_commit": False}, True, False),
+        ({}, False, False),
+        ({}, True, True),
+    ],
+    ids=[
+        "sglangs_fused_kernel",
+        "megakernel_commit",
+        "nothing_to_commit",
+        "no_tracked_states",
+        "the_op_declines",
+    ],
+)
+def test_a_dflash_verifys_commit_the_route_does_not_restate_is_sglangs(
+    monkeypatch, changes, tracks, declines
+):
+    worker, batch, lens, calls, own = verifying_worker(monkeypatch, **changes)
+    if not tracks:
+        batch.mamba_track_indices = None
+    monkeypatch.setattr(
+        dflash,
+        "dflash_commit_steps",
+        lambda **asked: calls.update(op=asked) or FallbackReason.NO_SCHEMA,
+    )
+    DFLASH_COMMIT(own, worker, batch=batch, **lens)
+    assert calls["own"] == ((worker,), dict(batch=batch, **lens))
+    assert "commit" not in calls and ("op" in calls) == declines

@@ -989,6 +989,23 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # a DFLASH verify's commit steps: more requests than a wave, commit lengths as sglang's and as int64
+    *(
+        PointSpec(
+            contract_id="dflash_commit_steps@1.0",
+            axes={"n_requests": 70},
+            dtypes={
+                "seq_lens_pre": "int64",
+                "seq_lens_post": "int64",
+                "commit_lens": commit_lens,
+                "last_steps": "int64",
+                "track_steps": "int64",
+            },
+            attrs={},
+            layout_variant_name="row_major",
+        )
+        for commit_lens in ("int32", "int64")
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

@@ -11,6 +11,7 @@ from torch.utils.weak import WeakTensorKeyDictionary
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
 from aklr.plugins.sglang.models.dflash.contract import (
+    DFLASH_COMMIT_STEPS,
     MLA_KV_STORE_FP8_CAST,
     MLA_QK_ABSORB_ROPE_CAT,
     MLA_QK_ROPE_CAT,
@@ -18,7 +19,7 @@ from aklr.plugins.sglang.models.dflash.contract import (
 )
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["mla_kv_store_fp8_cast", "mla_qk_absorb_rope_cat", "mla_qk_rope_cat"]
+__all__ = ["dflash_commit_steps", "mla_kv_store_fp8_cast", "mla_qk_absorb_rope_cat", "mla_qk_rope_cat"]
 
 _ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
@@ -424,3 +425,55 @@ def _rows(t, width, tokens=None):
     if n * heads > 1 and step < width:
         return None
     return t.as_strided((n * heads, 1, width), (max(step, width), width, 1), t.storage_offset())
+
+
+@api(DFLASH_COMMIT_STEPS)
+def dflash_commit_steps(
+    seq_lens_pre, seq_lens_post, commit_lens, track_interval, last_steps=None, track_steps=None
+): ...
+
+
+_WORKER = "sglang.srt.speculative.dflash_worker_v2"
+
+
+@sglang_route(
+    f"{_WORKER}.DFlashWorkerV2._update_target_mamba_state_after_verify", versions=_VERSIONS, around=True
+)
+def _update_target_mamba_state_after_verify(
+    update, self, *, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens
+):
+    """_update_target_mamba_state_after_verify where sglang computes the commit's step indices by torch
+    calls (its fused kernel off, the batch tracking states, no megakernel commit): the indices from one op
+    call, then the backend's commit as sglang calls it. Every other state is sglang's whole."""
+    backend = self.target_worker.model_runner.attn_backend
+    steps = FallbackReason.OUT_OF_CONTRACT
+    if (
+        self._need_mamba_verify_commit
+        and not self._use_commit_metadata
+        and self._megakernel_kda is None
+        and batch.mamba_track_indices is not None
+        and hasattr(backend, "update_mamba_state_after_mtp_verify")
+    ):
+        steps = dflash_commit_steps(
+            seq_lens_pre=seq_lens_pre_verify,
+            seq_lens_post=seq_lens_post_verify,
+            commit_lens=commit_lens,
+            track_interval=sys.modules[_WORKER].mamba_track_grid(batch.tree_cache.page_size),
+        )
+    if isinstance(steps, FallbackReason):
+        return update(
+            self,
+            batch=batch,
+            seq_lens_pre_verify=seq_lens_pre_verify,
+            seq_lens_post_verify=seq_lens_post_verify,
+            commit_lens=commit_lens,
+        )
+    last_steps, track_steps = steps
+    backend.update_mamba_state_after_mtp_verify(
+        last_correct_step_indices=last_steps,
+        mamba_track_indices=batch.mamba_track_indices,
+        mamba_steps_to_track=track_steps,
+        model=self.target_worker.model_runner.model,
+        req_pool_indices=batch.req_pool_indices[: commit_lens.shape[0]],
+    )
+    return None
