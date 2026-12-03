@@ -146,7 +146,7 @@ def _layer(self, positions, x):
     stream = x if isinstance(x, torch.Tensor) else x.stream
     n = stream.shape[0]
     if n not in _committed_rows():
-        _once(f"{n} rows, not the committed schemas' {sorted(_committed_rows())}")
+        _once("a row count the committed schemas have no workload for")
         return FallbackReason.NO_WORKLOAD
     failed = _out_of_contract(self)
     if failed:

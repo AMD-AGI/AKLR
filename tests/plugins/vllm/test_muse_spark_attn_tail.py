@@ -217,8 +217,10 @@ def test_the_contract_states_the_ops_rows():
 def test_rows_without_a_kernel_go_back_to_vllm_untouched(vllm, op, n):
     """Rows the contract states that no committed schema has a workload for: vLLM's forward runs, nothing of the
     route's."""
-    decoder, _ = layer(vllm, n)
-    assert LAYER(decoder, None, before(n)) is FallbackReason.NO_WORKLOAD
+    decoder, _ = layer(vllm)
+    # the route declines on the row count alone, so the rows hold nothing
+    rows = Stream(torch.empty(n, HIDDEN), torch.empty(n, HIDDEN, dtype=BF16), object(), object())
+    assert LAYER(decoder, None, rows) is FallbackReason.NO_WORKLOAD
     assert vllm.calls == [] and op.asked == [] and op.calls == [] and op.setups == []
 
 
@@ -236,6 +238,10 @@ def changed(vllm, case):
         decoder.add_attn.alpha = 1.0
     elif case == "post_norm_weight":
         decoder.post_attn_norm.has_weight = True
+    elif case == "partial_norm":
+        decoder.post_attn_norm.variance_size_override = HIDDEN // 2
+    elif case == "no_pre_norm_weight":
+        decoder.pre_ffn_norm.has_weight = False
     elif case == "weight_first":
         decoder.pre_ffn_norm.applies_weight_before_norm = True
     elif case == "pipeline":
@@ -252,14 +258,16 @@ def changed(vllm, case):
         "plain_residual",
         "scalar_alpha",
         "post_norm_weight",
+        "partial_norm",
+        "no_pre_norm_weight",
         "weight_first",
         "pipeline",
     ],
 )
 def test_a_layer_whose_tail_is_not_the_ops_goes_back_to_vllm_untouched(vllm, op, case):
-    """A layer computing something else than the op (a draft model's layer without the o-gate, a biased or
-    unreduced projection, a plain residual, a post-attention norm with a weight, pipeline stages): declined before
-    anything of the layer runs."""
+    """A layer computing something else than the op (no o-gate, a biased or unreduced projection, a plain residual, a
+    post-attention norm with a weight or over a part of the row, a pre-FFN norm without a weight or applying it
+    first, pipeline stages): declined before anything of the layer runs."""
     decoder = changed(vllm, case)
     assert LAYER(decoder, None, before()) is FallbackReason.OUT_OF_CONTRACT
     assert vllm.calls == [] and op.asked == [] and op.calls == [] and op.setups == []

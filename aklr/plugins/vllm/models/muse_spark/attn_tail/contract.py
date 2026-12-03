@@ -7,11 +7,11 @@ after_attention``, ``models/muse_spark/amd/model.py``).
 
 Each rank holds its own heads of the attention output and of the output gate (a column slice of its QKV + gate
 projection's rows, so its rows lie apart), and its columns of the row-parallel output projection. vLLM normalizes
-each head and gates it (``rms_norm_gated``, one Triton kernel, which writes over the attention output), projects it (the rank's partial of the hidden rows),
-all-reduces the partials over the group, and runs the attention boundary on every rank (``fused_norm_residual_norm_
-fwd``: the post-attention RMSNorm, which has no weight, the gated residual on the float32 stream, and the pre-FFN
-RMSNorm): four launches, one of them a collective. The op is those four as vLLM calls them: the attention output is
-written in place, as vLLM's kernel writes it (vLLM reads it no more)."""
+each head and gates it (``rms_norm_gated``, one Triton kernel, which writes over the attention output), projects it
+(the rank's partial of the hidden rows), all-reduces the partials over the group, and runs the attention boundary on
+every rank (``fused_norm_residual_norm_fwd``: the post-attention RMSNorm, which has no weight, the gated residual on
+the float32 stream, and the pre-FFN RMSNorm): four launches, one of them a collective. The op is those four as vLLM
+calls them: the attention output is written in place, as vLLM's kernel writes it (vLLM reads it no more)."""
 
 from __future__ import annotations
 
