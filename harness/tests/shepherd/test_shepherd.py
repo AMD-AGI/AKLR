@@ -39,6 +39,8 @@ class FakeSafe:
         if job is None:
             return {"name": name, "phase": "absent"}, []
         status = {"name": name, "phase": job["phase"]}
+        if job.get("message"):
+            status["message"] = job["message"]
         if "files" in job:
             status["exit_code"] = 0
         return status, []
@@ -239,6 +241,17 @@ def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shep
     assert shepherd.inbox()["requests"][0]["why"] == ["resumed"]
     shepherd.batch(SCHEMA)
     assert list(shepherd.safe.submitted) == ["shp-5-b1", "shp-5-b2"]
+
+
+def test_a_workload_safe_ended_without_a_marker_ends_the_batch_at_once_with_safes_reason(shepherd):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    shepherd.batch(SCHEMA)
+    shepherd.safe.jobs["shp-5-b1"] = {"phase": "Failed", "message": "image pull back-off"}
+    shepherd.run("observe")
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "SaFE ended the workload: Failed image pull back-off" in record["alert"]
+    assert shepherd.safe.deleted == ["shp-5-b1"]
 
 
 def test_a_batch_safe_refuses_asks_the_owner_with_safes_reason(shepherd):
