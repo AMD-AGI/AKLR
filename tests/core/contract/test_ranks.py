@@ -54,3 +54,24 @@ def test_each_rank_draws_its_own_inputs() -> None:
     assert not any(torch.equal(rank0[n], rank1[n]) for n in tensors)
     again = case.inputs("timing", rank=1)
     assert all(torch.equal(again[n], rank1[n]) for n in tensors)
+
+
+def _declared_shared(contract_id: str, field: str, name: str) -> dict:
+    """``contract_id``'s fields, with ``name`` among its ``field`` (inputs or outputs) declared shared."""
+    contract = ContractRegistry.default().get(contract_id)
+    fields = {f: getattr(contract, f) for f in OpContract.model_fields}
+    specs = dict(fields[field])
+    return fields | {field: specs | {name: specs[name].model_copy(update={"shared": True})}}
+
+
+def test_only_an_input_is_shared() -> None:
+    """An output is each rank's own, also where the ranks share inputs."""
+    outputs = ContractRegistry.default().get("mega_moe@1.0").outputs
+    with pytest.raises(ValueError, match="shared: an output is each rank's own"):
+        OpContract(**_declared_shared("mega_moe@1.0", "outputs", next(iter(outputs))))
+
+
+def test_only_the_ranks_of_a_group_share_an_input() -> None:
+    """A contract without ``ranks`` has no group to share an input."""
+    with pytest.raises(ValueError, match="shared: only the inputs of a ranks contract are shared"):
+        OpContract(**_declared_shared("gemm@1.0", "inputs", "a"))
