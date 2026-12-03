@@ -16,6 +16,10 @@ on:
     types: [completed]
     conclusion: [failure, timed_out]
     branches: [main]
+  # TEMPORARY, for the branch run of #435: diagnoses issue 438. Remove before merge.
+  push:
+    branches: [zhenhuang12/shepherd-gh-aw]
+    paths: [.github/workflows/shepherd-doctor.lock.yml]
   bots: ["aklr-shepherd[bot]"]
   roles: [admin, maintainer, write]
 
@@ -68,7 +72,8 @@ safe-outputs:
     draft: true
     max: 1
     title-prefix: "[shepherd-doctor] "
-    base-branch: main
+    # TEMPORARY, for the branch run of #435: main has no shepherd files yet. `main` before merge.
+    base-branch: zhenhuang12/shepherd-gh-aw
     # What the shepherd's agents and batches follow. Not what bounds them: policy.yaml, foreman/scripts,
     # playbooks.yaml, the workflows and the doctor itself stay a person's
     # (harness/tests/shepherd/test_doctor.py).
@@ -94,6 +99,7 @@ with its report.
 
 - Event: `${{ github.event_name }}`
 - Request that stopped for its owner (an `issues` event): #${{ github.event.issue.number }}
+- TEMPORARY, remove before merge: on a `push` event the request is #438
 - Shepherd run that failed (a `workflow_run` event): ${{ github.event.workflow_run.id }},
   ${{ github.event.workflow_run.html_url }}, at ${{ github.event.workflow_run.head_sha }}
 
