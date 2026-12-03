@@ -66,6 +66,7 @@ flowchart TD
 
 - 替换本次运行的组，保留本次跳过或未选中的组；
 - 保留已由更新的 `main` commit 发布的组；
+- 本次运行某组没有得到任何一对匹配的 AKLR on / off 测量点时，保留该组此前成功的结果：该组的行在 `last_attempt` 中记录这次失败，首页在结果旁注明；已发布的 run key 仍是旧的，下一次定时运行会重新测量该组；
 - 删除 `e2e.yaml` 中已不存在的组，并把每组的 `results.json` 归档到 `e2e/runs/<run-id>/`；
 - 重写 `e2e/latest.json`、`e2e/index.html` 和 `e2e/section.json`。
 

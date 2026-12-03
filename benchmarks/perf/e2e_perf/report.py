@@ -295,7 +295,20 @@ def index_page(
         parallel = f" · TP{row['gpus']}" if row.get("gpus") else ""
         detail = f'<br><span class="muted">{escape(row["target"]["id"])} · {escape(row["framework"]["id"])}{parallel}</span>'
         error = str(row.get("error") or "")
-        error_line = f'<br><span class="muted">{escape(error[:300])}{"…" if len(error) > 300 else ""}</span>'
+        error_line = (
+            f'<br><span class="muted">{escape(error[:300])}{"…" if len(error) > 300 else ""}</span>'
+            if error
+            else ""
+        )
+        if failed := row.get("last_attempt"):
+            reason = str(failed.get("error") or "")
+            reason = f": {escape(reason[:300])}{'…' if len(reason) > 300 else ''}" if reason else ""
+            failed_link = run_link(lang, failed.get("run_id"), failed.get("run_url"))
+            error_line += (
+                f'<br><span class="bad">{tr(lang, "Latest run failed", "最近一次运行失败")}</span>'
+                f'<span class="muted"> ({failed_link}, {escape(str(failed.get("at") or "")[:10])}){reason}; '
+                f"{tr(lang, 'showing the last good results', '显示的是此前成功的结果')}</span>"
+            )
         span = (
             f"{times(row['min_ratio'])} – {times(row['max_ratio'])}"
             if row.get("min_ratio") is not None
@@ -306,7 +319,7 @@ def index_page(
         link = run_link(lang, row.get("run_id"), row.get("run_url"))
         rows.append(
             f"<tr><td>{label}{detail}</td>"
-            f"<td>{escape(status_label(lang, row['status']))}{error_line if error else ''}</td>"
+            f"<td>{escape(status_label(lang, row['status']))}{error_line}</td>"
             f"<td>{row.get('matched', 0)}/{row.get('expected') or '—'}</td>"
             f'<td class="{delta_class(gain)}">{times(gain)}</td><td>{span}</td>'
             f"<td>{measured}{'<br>' + link if link else ''}</td>"

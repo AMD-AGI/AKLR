@@ -67,6 +67,7 @@ Every result on the site comes from `main`; PR runs only upload the `e2e-site` a
 
 - replaces this run's groups and keeps the groups the run skipped or did not select;
 - keeps a group already published from a newer `main` commit;
+- keeps a group's last good results when this run measured it without one matched AKLR on / off pair: its row records the failed attempt in `last_attempt`, and the index notes it beside those results. The published run key stays the old one, so the next scheduled run measures the group again;
 - drops groups no longer in `e2e.yaml`, and archives each group's `results.json` under `e2e/runs/<run-id>/`;
 - rewrites `e2e/latest.json`, `e2e/index.html` and `e2e/section.json`.
 

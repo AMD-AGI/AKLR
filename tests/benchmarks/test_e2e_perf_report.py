@@ -227,13 +227,40 @@ def test_publish_keeps_groups_of_a_newer_commit(tmp_path):
     assert "1.100×" in (tmp_path / "section" / GROUP / "index.html").read_text()
 
 
-def test_publish_replaces_a_group_with_its_latest_failed_attempt(tmp_path):
+def test_publish_keeps_the_last_good_results_of_a_group_whose_latest_attempt_failed(tmp_path):
     site_from(tmp_path, {GROUP: results()}, run_id="1", name="a")
     publish_run(tmp_path, tmp_path / "a", "1")
     site_from(tmp_path, {GROUP: None}, run_id="2", name="b")
     latest = publish_run(tmp_path, tmp_path / "b", "2", commit="d" * 40)
+    row = latest["groups"][GROUP_KEY]
+    assert row["status"] == "ok" and row["source"]["run_id"] == "1" and row["report"] is True
+    assert row["last_attempt"]["status"] == "failed" and row["last_attempt"]["run_id"] == "2"
+    assert "the sweep saved no results" in row["last_attempt"]["error"]
+    assert (tmp_path / "section" / GROUP / "results.json").is_file()
+    index = (tmp_path / "section/index.html").read_text()
+    assert "1.100×" in index and "runs/2" in index and "最近一次运行失败" in index
+    rerendered = publish.rerender(tmp_path / "section")
+    assert rerendered["groups"][GROUP_KEY]["last_attempt"]["run_id"] == "2"
+
+
+def test_publish_replaces_a_group_without_good_results_by_its_failed_attempt(tmp_path):
+    site_from(tmp_path, {GROUP: None}, run_id="2", name="b")
+    latest = publish_run(tmp_path, tmp_path / "b", "2")
     assert latest["groups"][GROUP_KEY]["status"] == "failed"
+    assert "last_attempt" not in latest["groups"][GROUP_KEY]
     assert not (tmp_path / "section" / GROUP).exists()
+
+
+def test_a_good_attempt_clears_the_failed_one(tmp_path):
+    site_from(tmp_path, {GROUP: results()}, run_id="1", name="a")
+    publish_run(tmp_path, tmp_path / "a", "1")
+    site_from(tmp_path, {GROUP: None}, run_id="2", name="b")
+    publish_run(tmp_path, tmp_path / "b", "2")
+    site_from(tmp_path, {GROUP: results(run_id="3")}, run_id="3", name="c")
+    latest = publish_run(tmp_path, tmp_path / "c", "3")
+    assert latest["groups"][GROUP_KEY]["source"]["run_id"] == "3"
+    assert "last_attempt" not in latest["groups"][GROUP_KEY]
+    assert "最近一次运行失败" not in (tmp_path / "section/index.html").read_text()
 
 
 def test_rerender_recomputes_rows_and_counts_and_names_the_measured_workloads(tmp_path):

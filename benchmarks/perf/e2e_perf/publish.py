@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Merge one run's report site into site-data's e2e/ section; groups the run skipped keep their results.
+"""Merge one run's report site into site-data's e2e/ section; groups the run skipped keep their results,
+and so do groups whose attempt measured no matched pair, beside a note of that attempt.
 
 `rerender` rebuilds that section's pages from the results it already holds, with this checkout's code.
 """
@@ -62,6 +63,24 @@ def index_workloads(section: Path, rows: list[dict], configured: list[dict]) -> 
     return list(measured.values()) or configured
 
 
+def usable(row: dict | None) -> bool:
+    """Whether a group's row has a report with at least one matched AKLR on / off pair."""
+    return bool(row and row.get("report") and row.get("matched"))
+
+
+def attempt(row: dict, source: dict) -> dict:
+    """A failed attempt to note beside the last good results it did not replace."""
+    return {
+        "status": row["status"],
+        "error": row.get("error"),
+        "run_key": row.get("run_key"),
+        "run_id": source["run_id"],
+        "run_url": row.get("run_url") or source["run_url"],
+        "commit": source["commit"],
+        "at": utc_now(),
+    }
+
+
 def write_summary(section: Path, latest: dict, last_run: dict | None) -> None:
     """The section's entry for the dashboard home page: its groups' status counts and last run."""
     rows = list(latest["groups"].values())
@@ -94,6 +113,8 @@ def merge(
     """Replace the run's groups, keep the others, drop groups no longer configured, and rebuild the index.
 
     A group published from a newer main commit is kept: re-running an older commit must not replace it.
+    A group whose attempt measured no matched pair keeps its last good results, noting the attempt in
+    `last_attempt`; their run key still differs from the plan's, so the next scheduled run retries it.
     Groups are dropped only when no published group is newer than this run, so an older config cannot
     remove groups added since.
     """
@@ -119,6 +140,11 @@ def merge(
             print(f"{key}: kept the result of newer commit {entries[key]['source']['commit'][:12]}")
             continue
         relative = group_path(*key.split("/"))
+        prior_row = entries.get(key)
+        if not usable(row) and usable(prior_row) and (section / relative / "results.json").is_file():
+            entries[key] = {**prior_row, "last_attempt": attempt(row, source)}
+            print(f"{key}: {row['status']}; kept the results of run {prior_row['source']['run_id']}")
+            continue
         remove_tree(section / relative, section)
         if (site / relative).is_dir():
             shutil.copytree(site / relative, section / relative)
@@ -158,6 +184,8 @@ def rerender(section: Path, *, config: Path | str = DEFAULT_CONFIG) -> dict:
         if group_key(results["model"]["id"], results["target"]["id"], results["framework"]["id"]) != key:
             raise ValueError(f"{key} holds results of another group")
         fresh = {**entry(row, results, row.get("run_url")), "source": row.get("source")}
+        if row.get("last_attempt"):
+            fresh["last_attempt"] = row["last_attempt"]
         (path.parent / "index.html").write_text(render_group(results, fresh, repo))
         latest["groups"][key] = fresh
     write_json(latest_path, latest)
