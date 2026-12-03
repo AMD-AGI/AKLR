@@ -179,27 +179,28 @@ class KimiK3LayerPostBaseline(DistOpBaseline):
 
     def _routes(self, x, router_weight, correction_bias, topk):
         """(weights, ids) of each token's topk experts: the gate's float32 logits (vLLM's GateLinear on gfx950) and
-        aiter's biased grouped top-k with one group, which renormalizes the picked sigmoid scores. A piece this
-        image's torch or aiter lacks is torch's own from then on."""
+        aiter's biased grouped top-k with one group, which renormalizes the picked sigmoid scores. Off a GPU torch's
+        own; on one, torch's float32 product where this image's torch.mm takes no out_dtype and torch's top-k where
+        it has no aiter, from then on. Any other failure of the two is raised."""
         declined = self.__dict__.setdefault("declined", set())
         weights = torch.empty((x.shape[0], topk), dtype=torch.float32, device=x.device)
         ids = torch.empty((x.shape[0], topk), dtype=torch.int32, device=x.device)
         logits = None
-        if "mm" not in declined:
+        if x.is_cuda and "mm" not in declined:
             try:
                 logits = torch.mm(x, router_weight.T, out_dtype=torch.float32)
-            except Exception:  # noqa: BLE001 -- a torch without out_dtype
+            except TypeError:  # a torch whose mm takes no out_dtype
                 declined.add("mm")
         if logits is None:
             logits = torch.mm(x.float(), router_weight.float().T)
         if x.is_cuda and "topk" not in declined:
             try:
                 from aiter.ops.topk import biased_grouped_topk
-
+            except ImportError:
+                declined.add("topk")
+            else:
                 biased_grouped_topk(logits, correction_bias, weights, ids, 1, 1, True, 1.0)
                 return weights, ids
-            except Exception:  # noqa: BLE001 -- no aiter, or a signature that moved
-                declined.add("topk")
         scores = torch.sigmoid(logits)
         chosen = torch.topk(scores + correction_bias, topk, dim=-1).indices
         picked = scores.gather(-1, chosen)
