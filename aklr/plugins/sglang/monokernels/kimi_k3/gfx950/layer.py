@@ -70,8 +70,9 @@ H0 = K2_ROWS  # the shared SiTU's CTAs (after their AttnRes work)  # aklr: past 
 SD0 = k2b.DOWN_TASKS  # 224: the shared down's CTAs
 # timeline points: 0 start, 1 o_proj done / AR reduced, 2 early done / slice,
 # 3 ug, 4 down/sdown, 5 lnorm, 6 up, 7 reduce, 8 gate, 9 mix (x published),
-# 10 route, 11 route table, 12 latent quant, 13 route starts
-TL_POINTS = 25  # + 20-24 router: x / LDS / GEMV / parts / pushed; + 14 route logits in, 15 INTER loaded, 16 down done, 17-19 route keys / select / rank
+# 10 route, 11 route table, 12 latent quant, 13 the route's candidates (18: its T)
+TL_POINTS = 30  # + 20-24 router: x / LDS / GEMV / parts / pushed; + 14 route logits in, 15 INTER loaded, 16 down done, 17-19 route keys / select / rank
+# + 25-26 mix: WGT / MSQ polled; 27 lnorm: LATR in; 28-29 up: LN ready / GEMV done
 
 assert E0 + k2b.R_TASKS + k2b.L_TASKS <= BLOCKS and k2b.G_TASKS <= E0 - O0
 
@@ -95,10 +96,26 @@ OPT_SENT_FINAL = 32  # the final all-reduce through a sentinel region
 OPT_SDOWN_FIRST = 64  # the shared-down tasks up waits on before the others
 OPT_RLOG_PARTS = 256  # every router part pushes its partial: no part-0 sum hop
 OPT_BATCH = 512  # the route's, down's and up's polls in one batch each
+# not bit for bit the launch without it (the same math, the rstd applied after the GEMV):
+OPT_LN_FOLD = 4096  # the latent's rstd applied by the up GEMV (no LMSQ hop before LN goes out)
+# bit for bit:
+OPT_OPROJ_ONE = 8192  # every o_proj CTA runs one copy of stage_oproj, before its early-task branch
+OPT_OPROJ_ALL = 16384  # (with OPROJ_ONE) o_proj on all 256 CTAs, two tasks at most: an AttnRes CTA one
+OPT_LN_WIDE = 32768  # (with LN_FOLD, SENT_LATR) lnorm 4 columns a thread: one round to 16 rows, re-arm after LNRDY
+ALL_T0 = OTASKS - NA  # 392: OPROJ_ALL's tasks from here are the AttnRes CTAs', one each
 OPT_SENTS = OPT_SENT | OPT_SENT_LATR | OPT_SENT_FINAL
 K2_OPT = (
-    OPT_SENTS | OPT_PRELOAD | OPT_TAG_X | OPT_SDOWN_FIRST | OPT_RLOG_PARTS | OPT_BATCH
+    OPT_SENTS
+    | OPT_PRELOAD
+    | OPT_TAG_X
+    | OPT_SDOWN_FIRST
+    | OPT_RLOG_PARTS
+    | OPT_BATCH
+    | OPT_LN_FOLD
+    | OPT_OPROJ_ONE
+    | OPT_OPROJ_ALL
 )
+RS_WORDS = 512  # EarlyLds.rs: OPT_LN_FOLD's rstd [112, 128) and LMSQ words [128, 128 + 28 s)
 NARROW_ROWS = K2_ROWS  # this launch's widest step: the sentinel and tagged rows' size  # aklr: K2_ROWS (8)
 
 _STREAM = fx.Stream(None)
@@ -236,6 +253,18 @@ def scratch_bytes(key: K2Build) -> int:
 
 
 @flyc.jit
+def stage_oproj_all(c, gi):
+    """OPROJ_ALL: o_proj tasks gi, gi + 200 (< ALL_T0) of CTA O0 + gi, their
+    weights in flight at once; the AttnRes CTAs take the tasks from ALL_T0."""
+    ops = [k2a.o_loads(c, fx.min(gi + O_N * j, ALL_T0 - 1)) for j in range(2)]
+    k2a.load_core(c)
+    for j in range_constexpr(2):
+        t = gi + O_N * j
+        if t < ALL_T0:
+            k2a.stage_o(c, t, ops[j])
+
+
+@flyc.jit
 def stage_oproj(c, gi):
     """o_proj tasks gi, gi + 200, gi + 400 (< 448): every task's weights in
     flight at once (one memory latency, not three), then the MFMAs."""
@@ -255,6 +284,11 @@ def build(key: K2Build):
         return _BUILDS[key]
     s, ns = key.tokens, key.nblocks + 1
     assert 1 <= s <= K2_ROWS  # aklr: K2_ROWS (8)
+    assert not key.opt & OPT_OPROJ_ALL or key.opt & OPT_OPROJ_ONE, "OPROJ_ALL needs OPROJ_ONE"
+    assert not key.opt & OPT_LN_FOLD or k2b.LN_TASKS * s <= THREADS, "LN_FOLD: an LMSQ word a thread"
+    assert not key.opt & OPT_LN_WIDE or (
+        key.opt & OPT_LN_FOLD and key.opt & OPT_SENT_LATR and s * 32 <= THREADS
+    ), "LN_WIDE needs LN_FOLD and SENT_LATR"
     lay = scratch_layout(key)
     play = peer_layout(s)
     half = peer_bytes(s) // 2
@@ -271,6 +305,8 @@ def build(key: K2Build):
     @fx.struct
     class EarlyLds:
         xl: fx.Array[fx.Int32, s * (HIDDEN + gemv.LDS_PAD) // 2, 16]
+        # OPT_LN_FOLD: the up rows' rstd and the LMSQ words it comes from
+        rs: fx.Array[fx.Float32, RS_WORDS, 16]
 
     @fx.struct
     class AttnLds:
@@ -406,6 +442,8 @@ def build(key: K2Build):
                 "route_v": 2,
                 "latq_push": True,
                 "gate_local": False,
+                "ln_fold": bool(key.opt & OPT_LN_FOLD),
+                "ln_wide": bool(key.opt & OPT_LN_WIDE),
                 "debug": False,
                 "eps": key.eps,
                 "out_eps": key.out_eps,
@@ -422,6 +460,7 @@ def build(key: K2Build):
                 "ar_peer": peer["ar"],
                 "ar_own": peer["ar_own"],
                 "xl": el.xl.ptr,
+                "rs": el.rs.ptr,
                 "vals": al.vals.ptr,
                 "delta_lds": al.dl.ptr,
                 "latq": ul.latq.ptr,
@@ -440,6 +479,7 @@ def build(key: K2Build):
                 "xbuf": scratch + fx.Int64(lay["xrow"][0]),
                 "xflags": NA,
                 "tl_on": key.timeline,
+                "tl_ext": True,  # marks 25 .. 29 of the stages
                 "tls": lds.tls.ptr,
                 "ln": scratch + fx.Int64(lay["ln"][0]),
                 "shp": scratch + fx.Int64(lay["shp"][0]),
@@ -514,26 +554,51 @@ def build(key: K2Build):
             is_l = (bid >= E0 + k2b.R_TASKS) & (lb < k2b.L_TASKS)
             # o_proj first (every AttnRes CTA waits on the slowest partial; loads
             # retire in order), the early weights after: they land before x does
-            if is_r:
-                stage_oproj(c, bid - O0)
-                stamp(on, tls, tid, 1)
-                rops = k2b.early_loads(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS)
-                k2b.early_compute(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS, rops)
-            if is_l:
-                stage_oproj(c, bid - O0)
-                stamp(on, tls, tid, 1)
-                lops = k2b.early_loads(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS)
-                k2b.early_compute(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS, lops)
-            if (bid >= O0) & ~is_r & ~is_l:
-                stage_oproj(c, bid - O0)
-                stamp(on, tls, tid, 1)
-                gi = bid - O0
-                if gi < k2b.G_TASKS:
-                    k2b.early_compute(c, 2, gi, 0, k2b.early_loads(c, 2, gi, 0))
+            if const_expr(key.opt & OPT_OPROJ_ONE):
+                if bid >= O0:
+                    if const_expr(key.opt & OPT_OPROJ_ALL):
+                        stage_oproj_all(c, bid - O0)
+                    else:
+                        stage_oproj(c, bid - O0)
+                    stamp(on, tls, tid, 1)
+                if is_r:
+                    rops = k2b.early_loads(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS)
+                    k2b.early_compute(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS, rops)
+                if is_l:
+                    lops = k2b.early_loads(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS)
+                    k2b.early_compute(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS, lops)
+                if (bid >= O0) & ~is_r & ~is_l:
+                    gi = bid - O0
+                    if gi < k2b.G_TASKS:
+                        k2b.early_compute(c, 2, gi, 0, k2b.early_loads(c, 2, gi, 0))
+            else:
+                if is_r:
+                    stage_oproj(c, bid - O0)
+                    stamp(on, tls, tid, 1)
+                    rops = k2b.early_loads(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS)
+                    k2b.early_compute(c, 0, eb // k2b.R_PARTS, eb % k2b.R_PARTS, rops)
+                if is_l:
+                    stage_oproj(c, bid - O0)
+                    stamp(on, tls, tid, 1)
+                    lops = k2b.early_loads(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS)
+                    k2b.early_compute(c, 3, lb // k2b.LQ_PARTS, lb % k2b.LQ_PARTS, lops)
+                if (bid >= O0) & ~is_r & ~is_l:
+                    stage_oproj(c, bid - O0)
+                    stamp(on, tls, tid, 1)
+                    gi = bid - O0
+                    if gi < k2b.G_TASKS:
+                        k2b.early_compute(c, 2, gi, 0, k2b.early_loads(c, 2, gi, 0))
             # ---- AttnRes: the reduced o_proj -> x; then route / SiTU
             if bid < NA:
                 # PRELOAD: the slice's loads in flight across the o_proj poll
-                sld = slice_loads(c, bid) if key.opt & OPT_PRELOAD else None
+                if const_expr(key.opt & OPT_OPROJ_ALL):
+                    # this CTA's o_proj task first, its weights ahead of the slice's loads
+                    aops = k2a.o_loads(c, ALL_T0 + bid)
+                    sld = slice_loads(c, bid) if key.opt & OPT_PRELOAD else None
+                    k2a.load_core(c)
+                    k2a.stage_o(c, ALL_T0 + bid, aops)
+                else:
+                    sld = slice_loads(c, bid) if key.opt & OPT_PRELOAD else None
                 k2a.stage_reduce(c, bid)
                 stamp(on, tls, tid, 1)
                 stage_slice(c, bid, sld)
@@ -546,7 +611,6 @@ def build(key: K2Build):
                     # the words stage_reduce took, off the path to x
                     k2a.rearm_ar(c, bid)
                 stamp(on, tls, tid, 9)
-                stamp(on, tls, tid, 13)
                 if bid < s:
                     k2b.stage_route(c, bid)
                 stamp(on, tls, tid, 10)
@@ -588,7 +652,10 @@ def build(key: K2Build):
                 k2b.run_sdown(c, bid, w_sd)
             stamp(on, tls, tid, 4)
             if (bid >= k2b.LN0) & (bid < k2b.LN0 + k2b.LN_TASKS):
-                k2b.stage_lnorm(c, bid - k2b.LN0)
+                if const_expr(key.opt & OPT_LN_WIDE):
+                    k2b.stage_lnorm_wide(c, bid - k2b.LN0)
+                else:
+                    k2b.stage_lnorm(c, bid - k2b.LN0)
             stamp(on, tls, tid, 5)
             if bid < k2b.UP_TASKS:
                 k2b.stage_up(c, bid)

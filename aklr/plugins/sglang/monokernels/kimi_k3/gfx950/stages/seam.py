@@ -27,6 +27,7 @@ from aklr.plugins.sglang.monokernels.common.ops import (
 )
 from aklr.plugins.sglang.monokernels.common.plan import THREADS
 from aklr.plugins.sglang.monokernels.common.sync import publish
+from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stamps import stamp
 from aklr.plugins.sglang.monokernels.kimi_k3.gfx950.stages.dims import (
     COLS,
     GSL,
@@ -301,6 +302,8 @@ def stage_mix(c, task):
     a = c["args"]
     # read before the traced branches (a dict lookup inside one is carried state)
     tag_x = c.get("tag_x", False)
+    # the layer launch's marks 25, 26 (``tl_ext``: its record has them)
+    tl_on, tls = c.get("tl_on", False) and c.get("tl_ext", False), c.get("tls")
     c0 = task * COLS
     nw = s * (ns + 1)
     if const_expr(c.get("gate_local", False)):
@@ -310,6 +313,7 @@ def stage_mix(c, task):
             v = c["poll"]([(c["wgt"], tid, 1)])[0][0]
             fx.ptr_store(f32_of(v), red + tid)
         gpu.barrier()
+    stamp(tl_on, tls, tid, 25)  # WGT in
     mine = tid < s * QC
     t = fx.min(tid // QC, s - 1)
     cc = (tid % QC) * 4
@@ -337,6 +341,7 @@ def stage_mix(c, task):
         vals = c["poll"]([(c["msq"], (g * GSL + k) * s + tt, 1) for k in range(GSL)])
         fx.ptr_store(sum_polled(vals), red + (128 + g * s + tt))
     gpu.barrier()
+    stamp(tl_on, tls, tid, 26)  # MSQ in
     tot = fx.ptr_load(red + (128 + t))
     for g in range_constexpr(1, 8):
         tot = tot + fx.ptr_load(red + (128 + g * s + t))

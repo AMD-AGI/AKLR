@@ -87,8 +87,11 @@ from aklr.plugins.sglang.monokernels.common.plan import (
     pair_layout,
 )
 from aklr.plugins.sglang.monokernels.common.sync import (
+    _SCOPE_CM,
     POLL_MAX,
+    SENT,
     Mailbox,
+    _spin,
     poll_sent,
     preg,
     publish,
@@ -547,6 +550,9 @@ def poll_rows_to_lds(c, region, k, s, xl, xrow, ldk, k0):
     gpu.barrier()
 
 
+LN_RS = 112  # ``rs`` words of ln_fold: the rstd [112, 128), the LMSQ words [128, 128 + 28 s)
+
+
 def rlogp_pair(src, q, s, t, r):
     """RLOGP's pair of (source rank, router K part q, token t, the rank's row r)."""
     return ((src * R_PARTS + q) * s + t) * (E // TP) + r
@@ -675,7 +681,7 @@ CAND0 = E  # route 2: the candidates' u64s after the experts' sigmoids in ``lds`
 
 
 @flyc.jit
-def _route_rank(lane, keys, sigs, lds):
+def _route_rank(lane, keys, sigs, lds, mark=None):
     """The top-16 with no serial pick rounds: the same picks, order and
     sigmoids as the radix select, bit for bit. T is the least of
     the 16-lane rows' 4th largest lane maxima (a bitonic sort a row, DPP
@@ -706,6 +712,8 @@ def _route_rank(lane, keys, sigs, lds):
     for r in range_constexpr(4):
         v = fx.Uint32(read_lane_i32(fx.Int32(mx), 16 * r + 3))
         th = v if th is None else fx.min(th, v)
+    if const_expr(mark is not None):
+        mark(18)  # T
     # the candidates, slot by slot: a slot's lanes in lane order after the
     # earlier slots' (a ballot a slot; the running base is wave-uniform)
     base = fx.Int32(0)
@@ -723,6 +731,8 @@ def _route_rank(lane, keys, sigs, lds):
             )
         base = base + popcount(bal)
     total = base
+    if const_expr(mark is not None):
+        mark(13)  # the candidates in LDS
     j = fx.min(lane, fx.Int32(63))
     mine = (
         fx.Uint64(fx.Uint32(fx.ptr_load(lds + (CAND0 + 2 * j + 1)).bitcast(fx.Int32)))
@@ -776,6 +786,10 @@ def stage_route(c, t):
     route_v = c.get("route_v", 0)
     rlog_parts = c.get("rlog_parts", False)
     batch = c.get("batch", False)
+    # the bias words in flight before the logits' wait, not after it (a cold
+    # f32 a lane and slot, on the path to the keys)
+    per = E // 64
+    bias = [bo_ld_f32(a["bias"], lane + 64 * i) for i in range(per)]
     if const_expr(rlog_parts):
         route_parts(c, t)
     if wave == 0:
@@ -812,13 +826,15 @@ def stage_route(c, t):
             e = lane + 64 * i
             lg = lgs[i]
             sg = hw_rcp(fx.Float32(1.0) + hw_exp2(lg * fx.Float32(-LOG2E)))
-            sc = sg + bo_ld_f32(a["bias"], e)
+            sc = sg + bias[i]
             # a NaN logit (a warmup's garbage row) ranks last
             keys.append(_okey((sc == sc).select(sc, fx.Float32(-3.0e38))))
             sigs.append((sg == sg).select(sg, fx.Float32(0.0)))
         stamp(c["tl_on"], c["tls"], c["tid"], 17)  # keys (sigmoid + bias)
         if const_expr(route_v == 2):
-            ev, sv = _route_rank(lane, keys, sigs, red)
+            ev, sv = _route_rank(
+                lane, keys, sigs, red, mark=lambda p: stamp(c["tl_on"], c["tls"], c["tid"], p)
+            )
             stamp(c["tl_on"], c["tls"], c["tid"], 19)  # selected and ranked
             total = fx.Float32(0.0)
             for j in range_constexpr(TOPK):
@@ -1523,8 +1539,10 @@ def run_sdown_rest(c, bid, w_sd):
 @flyc.jit
 def stage_lnorm(c, j):
     """Columns 128 j ..: the ranks' LATR (rank order, fp32 -> bf16), every
-    task's sum of squares -> rstd -> bf16(acc rstd w) -> LN, LNRDY."""
+    task's sum of squares -> rstd -> bf16(acc rstd w) -> LN, LNRDY. ``ln_fold``:
+    LN = bf16(acc w) and the task's LMSQ; the up GEMV applies the rstd."""
     sent_latr = c.get("sent_latr", False)
+    ln_fold = c.get("ln_fold", False)
     s, tid, lane, red = c["S"], c["tid"], c["lane"], c["red"]
     a = c["args"]
     cp = tid % 64
@@ -1551,29 +1569,32 @@ def stage_lnorm(c, j):
                 TP,
             )
         lo, hi = bf16_round(lo), bf16_round(hi)
+        if const_expr(i == 0):
+            stamp(c["tl_on"] and c.get("tl_ext", False), c["tls"], tid, 27)  # LATR in
         sq = wave_sum(lo * lo + hi * hi)
         if mine & (lane == 0):
             c["put"](c["lmsq"], j * s + t, sq)
-        gpu.barrier()
-        if mine & (lane < LN_TASKS):
-            v = c["poll"]([(c["lmsq"], lane * s + t, 1)])[0][0]
-            fx.ptr_store(f32_of(v), red + (t * 32 + lane))
-        gpu.barrier()
-        tot = fx.ptr_load(red + t * 32)
-        for q in range_constexpr(1, LN_TASKS):
-            tot = tot + fx.ptr_load(red + (t * 32 + q))
-        r = hw_rsq(tot * fx.Float32(1.0 / LAT) + fx.Float32(c["ln_eps"]))
+        if const_expr(not ln_fold):
+            gpu.barrier()
+            if mine & (lane < LN_TASKS):
+                v = c["poll"]([(c["lmsq"], lane * s + t, 1)])[0][0]
+                fx.ptr_store(f32_of(v), red + (t * 32 + lane))
+            gpu.barrier()
+            tot = fx.ptr_load(red + t * 32)
+            for q in range_constexpr(1, LN_TASKS):
+                tot = tot + fx.ptr_load(red + (t * 32 + q))
+            r = hw_rsq(tot * fx.Float32(1.0 / LAT) + fx.Float32(c["ln_eps"]))
         w0 = fx.Float32(
             fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col, vec_width=1, dtype=T.bf16))
         )
         w1 = fx.Float32(
             fx.BFloat16(bo.buffer_load(rsrc(a["ln_w"]), col + 1, vec_width=1, dtype=T.bf16))
         )
-        y = (
-            fx.Vector.from_elements([lo * r * w0, hi * r * w1], fx.Float32)
-            .to(fx.BFloat16)
-            .bitcast(fx.Int32)[0]
-        )
+        if const_expr(ln_fold):
+            ys = [lo * w0, hi * w1]
+        else:
+            ys = [lo * r * w0, hi * r * w1]
+        y = fx.Vector.from_elements(ys, fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)[0]
         if mine:
             bo.buffer_store(y, rsrc(c["ln"]), (t * LAT + col) // 2, cache_modifier=CM_DEV)
         if const_expr(sent_latr):
@@ -1583,15 +1604,97 @@ def stage_lnorm(c, j):
 
 
 @flyc.jit
+def stage_lnorm_wide(c, j):
+    """``ln_wide`` (with ``ln_fold`` and ``sent_latr``): ``stage_lnorm`` with 4
+    columns a thread, 32 threads a token, so every token in one round up to 16
+    rows; a rank's two words of a thread in one load. LN = bf16(acc w) and the
+    task's LMSQ (a 32-lane sum); the words re-armed once LNRDY is out (vmcnt
+    counts stores: re-armed before, the flag waited on them)."""
+    s, tid, lane = c["S"], c["tid"], c["lane"]
+    a = c["args"]
+    own = c["latrs_own"]
+    cm = _SCOPE_CM[own.space]
+    q = tid % 32
+    col = j * 128 + 4 * q
+    t = fx.min(tid // 32, s - 1)
+    mine = tid < s * 32
+    # (col, col + 2)'s words are neighbours in a [16 columns][token][8 pairs] block
+    idx = [sent_ix(src, col, t, s, LAT) for src in range(TP)]
+
+    def load_all():
+        words = []
+        for i in idx:
+            w = fx.Vector(
+                bo.buffer_load(
+                    rsrc(own.value), fx.Int32(i), vec_width=2, dtype=T.i32, cache_modifier=cm
+                )
+            )
+            words += [w[0], w[1]]
+        return fx.Vector.from_elements(words, fx.Int32)
+
+    def pending(v):
+        bad = None
+        for e in range_constexpr(2 * TP):
+            b = (v[e] == fx.Int32(SENT)) & mine
+            bad = b if bad is None else bad | b
+        return bad
+
+    v = _spin(load_all, pending)
+    acc = None
+    for src in range_constexpr(TP):
+        l0, h0 = bf2_f32(v[2 * src])
+        l1, h1 = bf2_f32(v[2 * src + 1])
+        acc = [l0, h0, l1, h1] if acc is None else [acc[0] + l0, acc[1] + h0, acc[2] + l1, acc[3] + h1]
+    x = [bf16_round(e) for e in acc]
+    stamp(c["tl_on"] and c.get("tl_ext", False), c["tls"], tid, 27)  # LATR in
+    sq = butterfly(x[0] * x[0] + x[1] * x[1] + x[2] * x[2] + x[3] * x[3], (16, 8, 4, 2, 1))
+    if mine & (lane % 32 == 0):
+        c["put"](c["lmsq"], j * s + t, sq)
+    ww = fx.Vector(bo.buffer_load(rsrc(a["ln_w"]), col // 2, vec_width=2, dtype=T.i32))
+    w = [bf_lo(ww[0]), bf_hi(ww[0]), bf_lo(ww[1]), bf_hi(ww[1])]
+    y = fx.Vector.from_elements([x[k] * w[k] for k in range(4)], fx.Float32).to(fx.BFloat16).bitcast(fx.Int32)
+    if mine:
+        bo.buffer_store(y, rsrc(c["ln"]), (t * LAT + col) // 2, cache_modifier=CM_DEV)
+    publish(c["put"], c["lnrdy"], j, fx.Int32(1), tid == 0)
+    gpu.barrier()
+    if mine:
+        sent2 = fx.Vector.from_elements([fx.Int32(SENT), fx.Int32(SENT)], fx.Int32)
+        for i in idx:
+            bo.buffer_store(sent2, rsrc(own.value), fx.Int32(i), cache_modifier=cm)
+
+
+@flyc.jit
 def stage_up(c, j):
     """This rank's up rows 16 j .. of its shard (hidden rows 896 rank ..): LN GEMV
-    + SHP -> bf16 -> FINAL."""
+    + SHP -> bf16 -> FINAL. ``ln_fold``: the LMSQ words polled with the LNRDY
+    flags (stage_lnorm's sums, its rstd bit for bit) and the GEMV's sums times
+    the rstd."""
     sent_final = c.get("sent_final", False)
+    ln_fold = c.get("ln_fold", False)
     s, tid, lane, wave, red = c["S"], c["tid"], c["lane"], c["wave"], c["red"]
     a = c["args"]
+    rs = c.get("rs")
     row0 = c["rank"] * UP_N + j * ROWS  # the hidden column; w_up is the shard
     ops = gemv.loads(lane, wave, a["w_up"], j * ROWS, LAT)
-    if const_expr(c.get("batch", False)):
+    if const_expr(ln_fold):
+        # thread e (< 28 s) LMSQ word e = (task e // s, token e % s), each with an
+        # LNRDY flag; thread 0 also SHRDY: one round trip
+        e = fx.min(tid, LN_TASKS * s - 1)
+        fl = fx.min(tid, LN_TASKS - 1)
+        if tid == 0:
+            got = c["poll"]([(c["lmsq"], e, 1), (c["lnrdy"], fl, 1), (c["shrdy"], j, 1)])
+            fx.ptr_store(f32_of(got[0][0]), rs + (LN_RS + 16 + e))
+        if (tid > 0) & (tid < LN_TASKS * s):
+            got = c["poll"]([(c["lmsq"], e, 1), (c["lnrdy"], fl, 1)])
+            fx.ptr_store(f32_of(got[0][0]), rs + (LN_RS + 16 + e))
+        gpu.barrier()
+        if tid < s:
+            tot = fx.ptr_load(rs + (LN_RS + 16 + tid))
+            for q in range_constexpr(1, LN_TASKS):
+                tot = tot + fx.ptr_load(rs + (LN_RS + 16 + q * s + tid))
+            r = hw_rsq(tot * fx.Float32(1.0 / LAT) + fx.Float32(c["ln_eps"]))
+            fx.ptr_store(r, rs + (LN_RS + tid))
+    elif const_expr(c.get("batch", False)):
         # thread 0's two flags in one round trip
         if tid == 0:
             c["poll"]([(c["lnrdy"], 0, 1), (c["shrdy"], j, 1)])
@@ -1603,11 +1706,14 @@ def stage_up(c, j):
         if tid == 0:
             c["poll"]([(c["shrdy"], j, 1)])
     gpu.barrier()
+    tl_ext = c["tl_on"] and c.get("tl_ext", False)  # the layer launch's marks 28, 29
+    stamp(tl_ext, c["tls"], tid, 28)  # LN ready
     lrow = LAT + gemv.LDS_PAD
     gemv.dev_rows_to_lds(tid, c["ln"], LAT, s, c["xl"], lrow)
     acc = gemv.mfmas(lane, wave, c["xl"], lrow, LAT, s, ops)
     fx.ptr_store(acc, red + (wave * 64 + lane) * 4)
     gpu.barrier()
+    stamp(tl_ext, c["tls"], tid, 29)  # GEMV done
     if tid < (ROWS // 2) * s:
         rp = tid % (ROWS // 2)
         tt = tid // (ROWS // 2)
@@ -1620,8 +1726,11 @@ def stage_up(c, j):
                 cache_modifier=CM_DEV,
             )
         )
-        v0 = bf16_round(bf_lo(w) + row_sum(red, 2 * rp, tt))
-        v1 = bf16_round(bf_hi(w) + row_sum(red, 2 * rp + 1, tt))
+        u0, u1 = row_sum(red, 2 * rp, tt), row_sum(red, 2 * rp + 1, tt)
+        if const_expr(ln_fold):
+            u0, u1 = u0 * fx.ptr_load(rs + (LN_RS + tt)), u1 * fx.ptr_load(rs + (LN_RS + tt))
+        v0 = bf16_round(bf_lo(w) + u0)
+        v1 = bf16_round(bf_hi(w) + u1)
         put_final(c, row0 + 2 * rp, tt, v0, v1, sent_final)
     gpu.barrier()
 
