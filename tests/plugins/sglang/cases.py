@@ -315,6 +315,29 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={"cp_world_size": 8},
         layout_variant_name="strided_rows",
     ),
+    # the global top-k and the absorbing prep in one call: 8 ranks' candidates of 8K-context rows, more than 16
+    # rows (the absorbing kernel's second step), q_nope and q_rope the column parts of q_b's heads
+    PointSpec(
+        contract_id="dsa_dcp_global_topk_absorb_prep@1.0",
+        axes={"n_rows": 19, "n_gathered": 152, "n_pages": 18, "n_heads": 16, "n_queries": 304, "topk": 2048},
+        dtypes={
+            "gathered": "float32",
+            "positions": "int32",
+            "global_lens": "int32",
+            "page_table": "int32",
+            "q_nope": "bfloat16",
+            "w_kc": "bfloat16",
+            "q_rope": "bfloat16",
+            "out": "int32",
+            "local_slots": "int32",
+            "lengths": "int32",
+            "q_fp8": "float8_e4m3fn",
+            "q_scale": "uint8",
+            "q_rope_out": "bfloat16",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # the fp8_ds_mla KV write under DCP 8: k_nope and k_rope slices of a wider projection, a small KV buffer
     PointSpec(
         contract_id="dsa_kv_store_fp8@1.0",

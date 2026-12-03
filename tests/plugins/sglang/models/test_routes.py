@@ -22,6 +22,7 @@ DEEPSEEK_V2_MOE = ROUTES["sglang.srt.models.deepseek_v2.DeepseekV2MoE.forward_no
 QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_normal"]
 SPARSE_PREPARE = ROUTES["sglang.srt.models.kimi_k3.KimiK3MLAAttention.forward_absorb_rocm_prepare"]
 DCP_PARTIAL = ROUTES["sglang.srt.layers.attention.dsa.dsa_backend_hip.forward_triton_dcp_partial"]
+GLOBAL_TOPK = ROUTES["sglang.kernels.ops.attention.dsa.dcp_topk_hip.dcp_global_slots_hip"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -136,14 +137,16 @@ def sparse_layer(monkeypatch, tokens=5, heads=16, capturing=False, **changes):
     for name, stand_in in stand_ins.items():
         monkeypatch.setitem(sys.modules, name, stand_in)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
-    for op in ("dsa_dcp_decode_absorb_prep", "dsa_dcp_decode_prep"):
+    for op in ("dsa_dcp_decode_absorb_prep", "dsa_dcp_decode_prep", "dsa_dcp_global_topk_absorb_prep"):
         monkeypatch.setattr(
             dsa_backend,
             op,
             lambda op=op, **operands: (
                 calls.setdefault(op, operands)
                 and tuple(
-                    operands[name] for name in ("local_slots", "lengths", "q_fp8", "q_scale", "q_rope_out")
+                    operands[name]
+                    for name in ("out", "local_slots", "lengths", "q_fp8", "q_scale", "q_rope_out")
+                    if name in operands
                 )
             ),
         )
@@ -315,3 +318,94 @@ def test_a_prepare_the_absorption_route_does_not_restate_is_sglangs_and_leaves_n
         assert "prepare" in calls and "indexer" not in calls
         decoded(state, decode)
         assert "dsa_dcp_decode_absorb_prep" not in calls and not dsa_backend.absorb_seen(batch.forward_mode)
+
+
+def top_k_call(out, rows=5, **changes):
+    """dcp_global_slots_hip's arguments as dsa_dcp_sharded_hip.dcp_global_topk passes them on 8 ranks: lengths and a
+    page table of more rows than the call's, ``changes`` over them."""
+    call = dict(
+        gathered=torch.randn(8 * rows, 2048),
+        positions=torch.zeros(rows, 2048, dtype=torch.int32),
+        global_lens=torch.full((rows + 2,), 9000, dtype=torch.int32),
+        page_table=torch.zeros(rows + 4, 18, dtype=torch.int32),
+        out=out,
+        span=512,
+        world=8,
+        rank=3,
+    )
+    return call | changes
+
+
+def indexing_layer(monkeypatch, **top_k):
+    """sparse_layer's, its indexer running the global top-k's route as sglang's DCP indexer runs
+    dcp_global_slots_hip (``top_k`` over its arguments) into the top-k it returns; the absorption seen."""
+    held = {}
+
+    def indexer(*args):
+        held["calls"]["indexer"] = (args, {})
+        held["calls"]["top-k"] = GLOBAL_TOPK(**top_k_call(top_k.pop("out", held["topk"]), **top_k))
+        return held["topk"]
+
+    layer, batch, prepare, decode, calls = sparse_layer(monkeypatch, _run_or_reuse_indexer=indexer)
+    held.update(calls=calls, topk=decode[1])
+    decoded(prepared(layer, batch, prepare), decode)
+    calls.clear()
+    return layer, batch, prepare, decode, calls
+
+
+def test_a_sparse_layers_global_top_k_makes_its_decodes_inputs_in_its_launch(monkeypatch):
+    """The prepare offers the queries before absorption while its indexer runs: the global top-k's route asks
+    the fused op into sglang's top-k, with the queries, their RoPE parts and the replica's rows 512 first, and the
+    decode takes what it made without asking a prep op. The offer ends with the indexer."""
+    layer, batch, prepare, decode, calls = indexing_layer(monkeypatch)
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    asked = calls["dsa_dcp_global_topk_absorb_prep"]
+    assert calls["top-k"] is decode[1] and asked["out"] is decode[1]
+    assert asked["q_nope"].shape == (5 * 16, 1, 128) and asked["storage"] == "strided_rows"
+    assert asked["q_nope"].data_ptr() == q_pe.data_ptr() - 128 * 2
+    assert asked["q_rope"].data_ptr() == q_pe.data_ptr()
+    assert torch.equal(asked["w_kc"], layer.w_kc_qrep.transpose(1, 2))
+    assert (asked["global_lens"].shape, asked["page_table"].shape, asked["span"], asked["rank"]) == (
+        (5,),
+        (5, 18),
+        512,
+        3,
+    )
+    decoded((q_pe, k_pe, absorbed), decode)
+    assert "dsa_dcp_decode_absorb_prep" not in calls and "dsa_dcp_decode_prep" not in calls
+    ran = calls["decode"][0]
+    assert ran[0] is asked["q_fp8"] and ran[1] is asked["q_scale"] and ran[2] is asked["q_rope_out"]
+    assert ran[4] is asked["local_slots"] and ran[5] is asked["lengths"]
+    assert GLOBAL_TOPK(**top_k_call(decode[1])) is FallbackReason.OUT_OF_CONTRACT
+
+
+@pytest.mark.parametrize(
+    "top_k",
+    [{"world": 4}, {"rows": 6}, {"declines": True}],
+    ids=["four_ranks", "rows_not_the_queries", "the_op_declines"],
+)
+def test_a_global_top_k_the_route_does_not_fuse_leaves_the_decode_to_its_absorbing_prep(monkeypatch, top_k):
+    declines = top_k.pop("declines", False)
+    if "rows" in top_k:
+        top_k["out"] = torch.zeros(top_k["rows"], 2048, dtype=torch.int32)
+    layer, batch, prepare, decode, calls = indexing_layer(monkeypatch, **top_k)
+    if declines:
+        monkeypatch.setattr(
+            dsa_backend,
+            "dsa_dcp_global_topk_absorb_prep",
+            lambda **operands: calls.setdefault("fused", operands) and FallbackReason.NO_WORKLOAD,
+        )
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    assert isinstance(calls["top-k"], FallbackReason)
+    assert ("fused" in calls) == declines and "dsa_dcp_global_topk_absorb_prep" not in calls
+    decoded((q_pe, k_pe, absorbed), decode)
+    assert calls["dsa_dcp_decode_absorb_prep"]["slots"] is decode[1]
+
+
+def test_inputs_made_from_another_top_k_are_not_the_decodes(monkeypatch):
+    """A decode handed other slots than the top-k the fused op wrote runs its absorbing prep on those."""
+    layer, batch, prepare, decode, calls = indexing_layer(monkeypatch)
+    q_pe, k_pe, absorbed, *_ = prepared(layer, batch, prepare)
+    other = decode[1].clone()
+    decoded((q_pe, k_pe, absorbed), (decode[0], other, decode[2]))
+    assert calls["dsa_dcp_decode_absorb_prep"]["slots"] is other

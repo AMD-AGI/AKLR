@@ -9,7 +9,7 @@ import sys
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version, sglang_version_matches
-from aklr.plugins.sglang.layers.dsa_backend.api import absorb_seen, leave_absorb
+from aklr.plugins.sglang.layers.dsa_backend.api import absorb_seen, leave_absorb, offer_absorb
 from aklr.plugins.sglang.layers.mla_decode.api import dcp_target_verify
 from aklr.plugins.sglang.models import moe_blocks
 from aklr.plugins.sglang.models.kimi_k3.contract import (
@@ -589,10 +589,13 @@ def _forward_absorb_rocm_prepare(
     q = module.a16w16_linear(q, self.q_b_proj_qrep_weight).view(
         -1, self.num_local_heads * self.dcp_size, self.qk_head_dim
     )
+    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    # the queries before absorption, for the global top-k's route to absorb and quantize in its launch
+    offer_absorb(layer, q_nope, q_pe, self.w_kc_qrep)
     topk_indices = self._run_or_reuse_indexer(
         hidden_states, q_lora, positions, forward_batch, prev_topk_indices
     )
-    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    offer_absorb(layer)
     q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
     leave_absorb(layer, mode, q_nope_out, q_nope, self.w_kc_qrep)
     return (

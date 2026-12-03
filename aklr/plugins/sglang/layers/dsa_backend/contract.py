@@ -34,6 +34,7 @@ from aklr.core.contract.spec import (
 from aklr.plugins.sglang.layers.dsa_backend.baseline import (
     DsaDcpDecodeAbsorbPrepBaseline,
     DsaDcpDecodePrepBaseline,
+    DsaDcpGlobalTopkAbsorbPrepBaseline,
     DsaKvStoreFp8Baseline,
     DsaSparseMlaDecodeBaseline,
     DsaSparseMlaPrefillBaseline,
@@ -44,6 +45,7 @@ from aklr.plugins.sglang.layers.dsa_backend.reference import (
     ROPE_DIM,
     DsaDcpDecodeAbsorbPrepReference,
     DsaDcpDecodePrepReference,
+    DsaDcpGlobalTopkAbsorbPrepReference,
     DsaKvStoreFp8Reference,
     DsaSparseMlaReference,
     DsaTopkTransformReference,
@@ -53,6 +55,7 @@ __all__ = [
     "CONTRACTS",
     "DSA_DCP_DECODE_ABSORB_PREP",
     "DSA_DCP_DECODE_PREP",
+    "DSA_DCP_GLOBAL_TOPK_ABSORB_PREP",
     "DSA_KV_STORE_FP8",
     "DSA_SPARSE_MLA_DECODE",
     "DSA_SPARSE_MLA_PREFILL",
@@ -420,6 +423,83 @@ DSA_DCP_DECODE_ABSORB_PREP = OpContract(
     baseline=DsaDcpDecodeAbsorbPrepBaseline(),
 )
 
+# The decode context parallel group of sglang's top-k kernel the op takes: 8 ranks (its template has 2, 4 and 8)
+_DCP_WORLD = 8
+
+DSA_DCP_GLOBAL_TOPK_ABSORB_PREP = OpContract(
+    contract_id="dsa_dcp_global_topk_absorb_prep@1.0",
+    description=(
+        "What a DSA layer's decode or target verify under decode context parallelism over 8 ranks runs on sglang "
+        "0.5.24's ROCm path from the all-gathered candidate scores to its attention kernel, in one call where "
+        "sglang makes up to four. out is dcp_global_slots_hip's: row r's candidates are rank k's first "
+        "min((global_lens[r] + 7 - k) // 8, topk) scores of gathered[k * n_rows + r]; out[r] holds its topk highest "
+        "(all of them when fewer), page_table[r, p // span] * span + p % span for one of this rank's (p: positions[r] "
+        "at its entry), -1 for another rank's, then -1. Scores rank by their float32 bits as numbers (-0 under +0); "
+        "of equal ones at the cut, the first in sglang's order are taken; a row's order is the kernel's (the "
+        "reference's check). The other outputs are dsa_dcp_decode_absorb_prep's with out as its slots."
+    ),
+    op_type="dsa_backend",
+    axes={
+        "n_rows": DSA_DCP_DECODE_PREP.axes["n_rows"],
+        "n_gathered": axis("Rows of the gathered scores: 8 a query row.", 8, 8 * 65536, is_var=True),
+        "n_pages": axis("Page table columns.", 1, _CONTEXT_LIMIT, is_var=True, any_size=True),
+        "n_heads": DSA_DCP_DECODE_PREP.axes["n_heads"],
+        "n_queries": DSA_DCP_DECODE_PREP.axes["n_queries"],
+        "topk": DSA_DCP_DECODE_PREP.axes["topk"],
+    },
+    constraints=(f"n_gathered == {_DCP_WORLD} * n_rows", "n_queries == n_rows * n_heads"),
+    inputs={
+        "gathered": TensorSpec(
+            description="Each rank's candidate scores, rank-major: rank k's of row r at k * n_rows + r.",
+            shape=("n_gathered", "topk"),
+            dtype=DTypeSpec(any_of=(DType.FLOAT32,)),
+            distribution=_FINITE,
+        ),
+        "positions": TensorSpec(
+            description="This rank's candidates' positions in their sequence.",
+            shape=("n_rows", "topk"),
+            dtype=_INT32,
+            distribution=IntRangeDistribution(lo=0, hi="512 * n_pages - 1"),
+        ),
+        "global_lens": TensorSpec(
+            description="Each row's visible keys over the whole group.",
+            shape=("n_rows",),
+            dtype=_INT32,
+            distribution=IntRangeDistribution(lo="448 * n_pages", hi="512 * n_pages"),
+        ),
+        "page_table": TensorSpec(
+            description="This rank's physical pages of each row's request.",
+            shape=("n_rows", "n_pages"),
+            dtype=_INT32,
+            distribution=IntRangeDistribution(lo=0, hi=2**20),
+        ),
+        "q_nope": DSA_DCP_DECODE_ABSORB_PREP.inputs["q_nope"],
+        "w_kc": DSA_DCP_DECODE_ABSORB_PREP.inputs["w_kc"],
+        "q_rope": DSA_DCP_DECODE_ABSORB_PREP.inputs["q_rope"],
+        "span": ScalarSpec(
+            description="Positions a page holds over the group: the page size times 8.",
+            dtype=DType.INT32,
+            interval=(1, 2**20),
+            default=512,
+        ),
+        "rank": DSA_DCP_DECODE_PREP.inputs["rank"],
+    },
+    outputs={
+        "out": TensorSpec(
+            description="Each row's winners as this rank's slots, -1 for another rank's, then -1.",
+            shape=("n_rows", "topk"),
+            dtype=_INT32,
+            error_bounds=ToleranceBound(absolute_tolerance=0, relative_tolerance=0),
+        ),
+        **DSA_DCP_DECODE_ABSORB_PREP.outputs,
+    },
+    layout_variants=DSA_DCP_DECODE_PREP.layout_variants,
+    # a row's order in out and in local_slots is the kernel's (the reference's check)
+    compare=CompareSpec(determinism=DeterminismLevel.BOUNDED),
+    reference=DsaDcpGlobalTopkAbsorbPrepReference(),
+    baseline=DsaDcpGlobalTopkAbsorbPrepBaseline(),
+)
+
 _INT64 = DTypeSpec(any_of=(DType.INT64,))
 
 DSA_KV_STORE_FP8 = OpContract(
@@ -517,4 +597,5 @@ CONTRACTS = (
     DSA_DCP_DECODE_PREP,
     DSA_DCP_DECODE_ABSORB_PREP,
     DSA_KV_STORE_FP8,
+    DSA_DCP_GLOBAL_TOPK_ABSORB_PREP,
 )

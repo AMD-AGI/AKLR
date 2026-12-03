@@ -14,6 +14,7 @@ from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM
 __all__ = [
     "DsaDcpDecodeAbsorbPrepBaseline",
     "DsaDcpDecodePrepBaseline",
+    "DsaDcpGlobalTopkAbsorbPrepBaseline",
     "DsaKvStoreFp8Baseline",
     "DsaSparseMlaDecodeBaseline",
     "DsaSparseMlaPrefillBaseline",
@@ -236,3 +237,51 @@ class DsaKvStoreFp8Baseline(OpBaseline):
             if no_values is None
             else no_values
         }
+
+
+class DsaDcpGlobalTopkAbsorbPrepBaseline(OpBaseline):
+    def baseline(
+        self,
+        *,
+        gathered,
+        positions,
+        global_lens,
+        page_table,
+        q_nope,
+        w_kc,
+        q_rope,
+        span=512,
+        rank=0,
+        storage="row_major",
+        out=None,
+        local_slots=None,
+        lengths=None,
+        q_fp8=None,
+        q_scale=None,
+        q_rope_out=None,
+    ):
+        """sglang 0.5.24's dcp_global_slots_hip (a 1024-thread block a row), then DsaDcpDecodeAbsorbPrepBaseline's
+        three launches on its out."""
+        from sglang.kernels.ops.attention.dsa.dcp_topk_hip import dcp_global_slots_hip
+
+        if out is None:
+            out = torch.empty(positions.shape, dtype=torch.int32, device=positions.device)
+        world = gathered.shape[0] // positions.shape[0]
+        dcp_global_slots_hip(
+            gathered, positions, global_lens, page_table, out, span=span, world=world, rank=rank
+        )
+        prep = DsaDcpDecodeAbsorbPrepBaseline().baseline(
+            slots=out,
+            q_nope=q_nope,
+            w_kc=w_kc,
+            q_rope=q_rope,
+            cp_world_size=world,
+            storage=storage,
+            rank=rank,
+            local_slots=local_slots,
+            lengths=lengths,
+            q_fp8=q_fp8,
+            q_scale=q_scale,
+            q_rope_out=q_rope_out,
+        )
+        return {"out": out, **prep}
