@@ -293,7 +293,8 @@ def test_a_served_layer_runs_vllms_functions_around_the_op(vllm, op):
 def test_a_served_tail_hands_vllms_operands_over(vllm, op):
     """vLLM's own tensors, no copy: the attention output and the gate as heads (the gate's rows lying apart in the
     QKV + gate projection's output), this rank's output projection, the stream the input norm left, the residual's
-    coefficients, the pre-FFN norm's weight; the group set up once, over vLLM's TP group, its fail-stop watched."""
+    coefficients, the pre-FFN norm's weight; the group set up once, over vLLM's TP group, its fail-stop
+    watched until the route forgets it."""
     decoder, made = layer(vllm)
     LAYER(decoder, None, before())
     LAYER(decoder, None, before())
@@ -315,6 +316,8 @@ def test_a_served_tail_hands_vllms_operands_over(vllm, op):
         "storage": "strided_rows",
     }
     assert op.setups == [(0, TP, attn.device)] and plugin.AFTER_STEP == [ranks.after_step]
+    api.forget()
+    assert ranks.after_step() is None  # the forgotten group is no longer watched
 
 
 def test_the_first_layer_takes_the_embedded_rows(vllm, op):

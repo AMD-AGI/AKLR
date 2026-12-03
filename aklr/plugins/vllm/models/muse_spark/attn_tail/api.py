@@ -76,10 +76,11 @@ def muse_spark_attn_tail(
 
 
 def forget() -> None:
-    """Forget what the route agreed and set up in this process (the verdicts, the checks, the groups, the layers'
-    judgements, the logged reasons): the next step agrees anew. For a model reloaded in the process and for tests,
-    never under a running step."""
-    for state in (_SEEN, _GROUPS, _CHECKED, _VERDICTS, _LAYERS):
+    """Forget what the route agreed and set up in this process (the verdicts, the checks, the groups and their
+    watches, the layers' judgements, the logged reasons): the next step agrees anew. For a model reloaded in the
+    process and for tests, never under a running step."""
+    ranks.forget(_GROUPS)
+    for state in (_SEEN, _CHECKED, _VERDICTS, _LAYERS):
         state.clear()
 
 
