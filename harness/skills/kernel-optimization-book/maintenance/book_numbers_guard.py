@@ -56,12 +56,11 @@ def main(argv: list[str] | None = None) -> int:
     ).stdout.splitlines()
     if renamed:  # the oldest rename since --rev gives the page's path there
         rel = renamed[-1].split("\t")[1]
-    old_text = subprocess.run(
-        ["git", "-C", top, "show", f"{args.rev}:{rel}"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    shown = subprocess.run(["git", "-C", top, "show", f"{args.rev}:{rel}"], capture_output=True, text=True)
+    if shown.returncode:
+        print(f"{rel} is not at {args.rev}: a new page, every number in it is new")
+        return 0
+    old_text = shown.stdout
     old = numbers(old_text.split("\n---\n", 1)[-1] if old_text.startswith("---\n") else old_text)
     new = numbers(read_page(path).body)
     removed, added = old - new, new - old
