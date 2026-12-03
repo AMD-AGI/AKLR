@@ -12,7 +12,7 @@ on:
     types: [labeled, closed]
   schedule:
     - cron: '7,37 * * * *'
-  # TEMPORARY, for the branch run of #435: takes issue 438. Remove before merge.
+  # DEBUG: a push to this branch starts a pass that takes issue 438 (issues and schedule events run only main's copy).
   push:
     branches: [zhenhuang12/shepherd-gh-aw]
     paths: [.github/workflows/shepherd-foreman.lock.yml, "harness/automations/shepherd/**"]
@@ -154,6 +154,7 @@ jobs:
           fi
       - name: Take the dispatched issue
         # As an issues event of now: dispatching it approves its text as it stands.
+        # DEBUG: `|| github.event_name == 'push'`, and the `|| '438'` of ISSUE.
         if: steps.actor.outputs.ok == 'true' && (inputs.issue != '' || github.event_name == 'push')
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -168,6 +169,7 @@ jobs:
       - name: Freeze or stop the issue's request
         # From the event's own copy of the issue, as the member saw it; later edits are never read.
         id: request
+        # DEBUG: `|| github.event_name == 'push'`, here and in EVENT.
         if: >-
           steps.actor.outputs.ok == 'true' && ((inputs.issue != '' || github.event_name == 'push') ||
           github.event.action == 'labeled' && github.event.label.name == 'shepherd' ||
