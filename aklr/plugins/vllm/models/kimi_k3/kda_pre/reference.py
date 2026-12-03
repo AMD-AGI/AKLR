@@ -11,7 +11,7 @@ The two states are read and written in the one tensor the op takes them in, the 
 (``state_views``). That tensor is declared as what it is stored as, rows of bf16 words, but only its convolution
 inputs are bf16 values: a recurrent state is a float32 in two words, and its low word read as bf16 is noise, one
 in 256 not even finite. Whatever reads the values reads each state in its own type (``typed``): the check holds
-each to its bound so."""
+each to its bound so, and the slots the call does not write (``written_slots``) to their words as they were."""
 
 import torch
 import torch.nn.functional as F
@@ -26,6 +26,8 @@ __all__ = ["HEAD_DIM", "KimiK3KdaPreReference", "state_views"]
 HEAD_DIM = 128  # every KDA head's width
 _TAPS = 4  # the causal convolution's width
 _STATES = ("the convolution inputs", "the recurrent states")
+# a state's values as the integer words that hold them
+_WORDS = {torch.bfloat16: torch.int16, torch.float32: torch.int32}
 
 
 def state_views(states, heads: int):
@@ -73,6 +75,20 @@ def _convolved(mixed, conv_weight, conv_state, slots, accepted, steps):
     return out, state
 
 
+def _written_slots(slots, accepted, steps, n_slots):
+    """The slots of the pool the call writes, a row a state (``_STATES``) of a flag a slot: the convolution inputs
+    at a request's first token's slot, where that is positive; the recurrent states at its tokens' positive slots,
+    where its start slot (its token n - 1's) is positive."""
+    written = torch.zeros((len(_STATES), n_slots), dtype=torch.bool)
+    for r, n in enumerate(accepted):
+        mine = slots[r * steps : (r + 1) * steps]
+        if mine[0] > 0:
+            written[0, mine[0]] = True
+        if mine[n - 1] > 0:
+            written[1, [slot for slot in mine if slot > 0]] = True
+    return written
+
+
 class KimiK3KdaPreReference(OpReference):
     def reference(
         self,
@@ -98,7 +114,8 @@ class KimiK3KdaPreReference(OpReference):
         lower_bound,
         **_,
     ):
-        """core, then the prefix, the bank and the states as the call leaves them."""
+        """core, then the prefix, the bank and the states as the call leaves them; and which slots of each state
+        the call writes (``written_slots``), which the check reads."""
         heads = a_log.shape[0]
         proj = heads * HEAD_DIM
         conv_state, state_cache = state_views(states, heads)
@@ -120,9 +137,8 @@ class KimiK3KdaPreReference(OpReference):
         f_a = projected[:, 4 * proj : 4 * proj + HEAD_DIM]
         b = projected[:, 4 * proj + HEAD_DIM : 4 * proj + HEAD_DIM + heads]
         a = rounded_to_bfloat16(f_a @ fb_weight.float().T)
-        qkv, state = _convolved(
-            mixed, conv_weight, conv_state, state_indices.tolist(), num_accepted_tokens.tolist(), steps
-        )
+        slots, accepted = state_indices.tolist(), num_accepted_tokens.tolist()
+        qkv, state = _convolved(mixed, conv_weight, conv_state, slots, accepted, steps)
         stepped = KimiK3KdaDecodeSpecReference().reference(
             qkv=qkv.view(-1, 3 * heads, HEAD_DIM).to(prefix.dtype),
             raw_g=a.view(-1, heads, HEAD_DIM).to(prefix.dtype),
@@ -147,6 +163,7 @@ class KimiK3KdaPreReference(OpReference):
             "prefix": seam["prefix"],
             "bank": seam["bank"],
             "states": left,
+            "written_slots": _written_slots(slots, accepted, steps, states.shape[0]).to(states.device),
         }
 
     def typed(self, outputs, heads=None):
@@ -162,7 +179,8 @@ class KimiK3KdaPreReference(OpReference):
         }
 
     def check(self, outputs, expected, schema):
-        """The outputs under their bounds, each value in its own type (``typed``)."""
+        """The outputs under their bounds, each value in its own type (``typed``); of each state the slots the
+        call does not write (``written_slots``) also word for word as they were."""
         failures = {}
         heads = expected["core"].shape[1] // HEAD_DIM
         ours, theirs = self.typed(outputs, heads), self.typed(expected, heads)
@@ -170,8 +188,14 @@ class KimiK3KdaPreReference(OpReference):
             if not spec.error_bounds:
                 continue
             bound = spec.error_bounds[0][1]
-            for (what, actual), (_, wanted) in zip(ours[name], theirs[name]):
+            for i, ((what, actual), (_, wanted)) in enumerate(zip(ours[name], theirs[name])):
                 is_passed, why = bound.compare(actual, wanted)
+                if is_passed and name == "states":
+                    kept = ~expected["written_slots"][i]
+                    words = _WORDS[actual.dtype]
+                    changed = int((actual[kept].view(words) != wanted[kept].view(words)).sum())
+                    is_passed = not changed
+                    why = f"{changed} values of the {int(kept.sum())} slots no token writes changed"
                 if not is_passed:
                     failures.setdefault(name, why if what is None else f"{what}: {why}")
         return failures

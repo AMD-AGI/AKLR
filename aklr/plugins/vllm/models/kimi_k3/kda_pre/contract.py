@@ -55,9 +55,9 @@ _FINITE = FiniteDistribution()
 _NORM_WEIGHT = LogUniformDistribution(log2_lo="-1", log2_hi="0.58")
 _EXACT = ToleranceBound(absolute_tolerance=0, relative_tolerance=0)
 # Each state is bounded in its own type over the whole pool (the reference's check), of which a call writes its
-# requests' slots and leaves the rest as they were. A convolution input is a projection's output rounded to bf16,
-# which a kernel that sums it in another order lands, next to a rounding midpoint, on the other neighbour: no
-# per-element bound fits next to zero. vLLM's own test of the launch against its ops holds both states to a
+# requests' slots and leaves the rest as they were: the check holds those word for word. A convolution input is a
+# projection's output rounded to bf16, which a kernel that sums it in another order lands, next to a rounding
+# midpoint, on the other neighbour: no per-element bound fits next to zero. vLLM's own test of the launch against its ops holds both states to a
 # relative error of 1e-3 (60 dB) on caches of the call's slots alone.
 _STATE = SqnrBound(min_sqnr_db=60.0)
 
