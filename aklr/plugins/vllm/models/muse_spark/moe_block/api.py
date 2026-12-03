@@ -9,17 +9,21 @@ decides before anything is launched, so a declined step reaches them untouched.
 
 As for every op its ranks call together (``aklr.plugins.vllm.ranks``), a step is served only where every rank's
 dispatcher agrees, the first eager call of a row count is checked against the path it replaces (vLLM's router,
-pooler, experts, finalize, all-reduce and unpooler on the same rows; on rows of the check's own where the call's
-are all zeros, as a graph capture's warm-up hands them), and a rank whose in-kernel wait gives up stops the step. ``AKLR_DISABLE=muse_spark_moe_block@1.0`` hands every step back to the scope."""
+pooler, experts, finalize, all-reduce and unpooler on the same rows; on rows of the check's own unless every rank
+holds the same call rows and they are not all zeros: a graph capture's warm-up hands rows vLLM's all-reduce did not
+write), and a rank whose in-kernel wait gives up stops the step. ``AKLR_DISABLE=muse_spark_moe_block@1.0`` hands
+every step back to the scope."""
 
 from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import json
 import logging
 
 import torch
+import torch.distributed as dist
 
 from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason, api
@@ -35,9 +39,9 @@ _ID = MUSE_SPARK_MOE_BLOCK.contract_id
 _CHECK = True
 # the check's bound: each row of the kernel's out against vLLM's, in dB, the op's own bound against its reference
 # (MOE_MXFP4_SNR). Both paths quantize the experts' activations to MXFP4 twice, and a pooled value the two round
-# apart (their poolers sum in another order) may take another fp4 code, which the second quantization spreads: on
-# the same rows two correct paths agree to about 19 dB a row, not to bf16 roundings. A missing or doubled stage is
-# off by whole rows (0 to 3 dB)
+# apart may take another fp4 code, which the second quantization spreads: on random weights two correct paths
+# agree to about 19 dB a row, and on Muse Spark's weights on the check's own rows of 16 to 23 dB. So it catches a
+# missing or doubled stage (0 to 3 dB), not a wrong route of a low weight (about 15 dB)
 _MIN_ROW_SQNR_DB = 10.0
 _SEEN: set[str] = set()
 # the group state by (device, the serving kernel's package), None where the ranks agreed it cannot be set up
@@ -205,7 +209,7 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
     ours = ranks.served(muse_spark_moe_block, args, kwargs, _WHAT, _ID)
     if _CHECK and not capturing and (device, n) not in _CHECKED:
         agreed = ranks.all_ranks(
-            _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp), group.cpu_group
+            _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, group.cpu_group), group.cpu_group
         )
         _CHECKED[(device, n)] = agreed
         if not agreed:
@@ -221,14 +225,17 @@ def block(moe, hidden_states) -> torch.Tensor | FallbackReason:
     return ours
 
 
-def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp) -> bool:
+def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp, cpu_group) -> bool:
     """Whether the kernel's out is vLLM's on this rank, at a row count's first eager call: on the call's rows
-    (``ours`` the kernel's out for them) where any value is not zero, else on rows of the check's own, the same on
-    every rank (a graph capture's warm-up hands rows of zeros, which every path maps to zeros). vLLM's collectives
-    do their work for the check (``_reducing``); a path of vLLM's that still answers zeros for rows that are not
+    (``ours`` the kernel's out for them) where every rank holds the same rows and they are not all zeros, else on
+    rows of the check's own, the same on every rank. A graph capture's warm-up hands rows vLLM's all-reduce did not
+    write (``torch.empty_like``): zeros, which every path maps to zeros, or whatever the memory held, which differs
+    by rank while the kernel shares the ranks' pooled columns. The ranks agree on which rows before any of them
+    launches the kernel again (the kernel's hand-offs pair the ranks' launches by count). vLLM's collectives do
+    their work for the check (``_reducing``); a path of vLLM's that still answers zeros for rows that are not
     proves nothing, and the row count stays with it."""
     rows = hidden_states
-    if not bool(rows.any()):
+    if not _alike(rows, cpu_group):
         rows = _probe(rows)
         ours = ranks.served(muse_spark_moe_block, (*ranks.aligned(rows), *args[1:]), kwargs, _WHAT, _ID)
     with _reducing(tp):
@@ -238,10 +245,22 @@ def _first_call_agrees(moe, hidden_states, ours, args, kwargs, tp) -> bool:
         "aklr %s: first call of %d rows (%s), dB a row against vLLM's: %s",
         _WHAT,
         rows.shape[0],
-        "the call's" if rows is hidden_states else "the check's own: the call's are zeros",
+        "the call's" if rows is hidden_states else "the check's own: the call's are zeros or differ by rank",
         db,
     )
     return bool(theirs.any()) and min(db) >= _MIN_ROW_SQNR_DB
+
+
+def _alike(rows: torch.Tensor, cpu_group) -> bool:
+    """Whether every rank of ``cpu_group`` (None: this rank alone) holds these rows and they are not all zeros,
+    the same answer on every rank; every rank calls it at the same point."""
+    data = rows.contiguous().view(torch.uint8).cpu().numpy().tobytes()
+    mine = (bool(rows.any()), hashlib.sha256(data).digest())
+    if cpu_group is None:
+        return mine[0]
+    theirs = [None] * dist.get_world_size(cpu_group)
+    dist.all_gather_object(theirs, mine, group=cpu_group)
+    return theirs[0][0] and all(t == theirs[0] for t in theirs)
 
 
 def _probe(x: torch.Tensor) -> torch.Tensor:
@@ -255,8 +274,8 @@ def _probe(x: torch.Tensor) -> torch.Tensor:
 @contextlib.contextmanager
 def _reducing(tp):
     """vLLM's TP collectives reducing for the block: inside a graph capture's warm-up (its context entered, nothing
-    being captured yet) a custom all-reduce only mimics its allocation and answers zeros, so its capturing flag is
-    down for the check's call of vLLM's path and put back after it."""
+    being captured yet) a custom all-reduce only mimics its allocation and answers a buffer it did not write, so its
+    capturing flag is down for the check's call of vLLM's path and put back after it."""
     comm = getattr(tp, "device_communicator", None)
     lowered = []
     for name in ("aiter_ar_comm", "ca_comm"):

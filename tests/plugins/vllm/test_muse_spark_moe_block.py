@@ -336,7 +336,7 @@ def test_the_first_call_allows_what_mxfp4_activations_allow(op, ours, served):
 
 
 def test_warm_up_rows_of_zeros_are_checked_on_rows_of_the_checks_own(op):
-    """A graph capture's warm-up hands rows of zeros, which every path maps to zeros: the check runs the op and
+    """A graph capture's warm-up may hand rows of zeros, which every path maps to zeros: the check runs the op and
     vLLM's path on rows of its own, none of them zeros, and the call returns the op's out for the call's rows."""
     layer = moe()
     zeros = torch.zeros(8, HIDDEN, dtype=BF16)
@@ -354,6 +354,46 @@ def test_warm_up_rows_of_zeros_are_checked_on_rows_of_the_checks_own(op):
     assert len(op.calls) == 3 and len(layer.pooled) == 1
 
 
+@pytest.fixture
+def peers(op, monkeypatch):
+    """vLLM's TP group with a CPU group of three ranks, this one rank 0: ``rows`` is what ranks 1 and 2 answer
+    when the ranks compare their rows (a function of this rank's answer), the same as this rank's by default; every
+    other collective, they answer as this rank."""
+    group = object()
+    state = SimpleNamespace(rows=lambda mine: mine)
+
+    def all_gather_object(object_list, obj, group=None):
+        assert group is not None
+        peer = state.rows(obj) if isinstance(obj, tuple) else obj
+        object_list[:] = [obj, peer, peer]
+
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=group)
+    monkeypatch.setattr(sys.modules["vllm.distributed"], "get_tp_group", lambda: tp)
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: 3)
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    return state
+
+
+@pytest.mark.parametrize(
+    "theirs, own",
+    [
+        (lambda mine: mine, False),
+        (lambda mine: (mine[0], b"another rank's rows"), True),
+        (lambda mine: (False, b"zeros"), True),
+    ],
+    ids=["the-same-rows", "other-rows", "zeros"],
+)
+def test_the_ranks_agree_on_the_rows_the_first_call_is_checked_on(op, peers, theirs, own):
+    """Where any rank's rows are not the call's rows on this rank, or are zeros there, every rank checks on rows of
+    the check's own, so every rank launches the kernel the same number of times."""
+    peers.rows = theirs
+    layer, x = moe(), rows()
+    api.block(layer, x)
+    assert len(op.calls) == (2 if own else 1)
+    checked = op.calls[-1][0][0]
+    assert (checked is not x) is own and torch.equal(layer.pooled[0], checked)
+
+
 def test_a_path_of_vllms_that_answers_zeros_for_rows_that_are_not_proves_nothing(op):
     """A collective that only mimics its work answers zeros: zeros against zeros is no check, and the rows stay
     with vLLM."""
@@ -365,8 +405,8 @@ def test_a_path_of_vllms_that_answers_zeros_for_rows_that_are_not_proves_nothing
 
 
 def test_vllms_all_reduce_reduces_for_the_check(op, monkeypatch):
-    """Inside a graph capture's warm-up vLLM's custom all-reduce answers zeros in place of the sum: its capturing
-    flag is down while the check calls vLLM's path, and up again after it."""
+    """Inside a graph capture's warm-up vLLM's custom all-reduce answers a buffer it did not write in place of the
+    sum: its capturing flag is down while the check calls vLLM's path, and up again after it."""
     flag = "_IS_CAPTURING"
     reducer = SimpleNamespace(**{flag: True})
     tp = SimpleNamespace(
