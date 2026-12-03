@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "commit": "68b399f286c65afccfebd0e0930b32c65d3e75e1",
- "generated_at": "2026-12-03T00:55:41Z",
+ "commit": "48cd7762b5710d10e26b4a8dedd0aa2d8e1f153c",
+ "generated_at": "2026-12-03T03:43:12Z",
  "contracts": [
   {
    "contract_id": "add_attn_res@1.0",
@@ -54812,8 +54812,8 @@
    },
    "group": "aiter.provider.gemm",
    "status": "partial",
-   "served": 1983,
-   "geomean": 1.2421510267374218,
+   "served": 1881,
+   "geomean": 1.242998626809634,
    "points": [
     {
      "dims": {
@@ -96248,15 +96248,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.206,
-     "microseconds": 146.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96266,15 +96264,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.204,
-     "microseconds": 146.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96284,15 +96280,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.204,
-     "microseconds": 146.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96302,15 +96296,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.197,
-     "microseconds": 146.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96320,15 +96312,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.205,
-     "microseconds": 146.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96338,15 +96328,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.202,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96356,15 +96344,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.198,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96374,15 +96360,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.196,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96392,15 +96376,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.193,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96410,15 +96392,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.19,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96428,15 +96408,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.185,
-     "microseconds": 147.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96446,15 +96424,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.495,
-     "microseconds": 150.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96464,15 +96440,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.295,
-     "microseconds": 156.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96482,15 +96456,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.292,
-     "microseconds": 157.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96500,15 +96472,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.293,
-     "microseconds": 157.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96518,15 +96488,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.293,
-     "microseconds": 157.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96536,15 +96504,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.08,
-     "microseconds": 165.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96554,15 +96520,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.069,
-     "microseconds": 167.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96572,15 +96536,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.366,
-     "microseconds": 168.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96590,15 +96552,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.351,
-     "microseconds": 170.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96608,15 +96568,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.367,
-     "microseconds": 171.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96626,15 +96584,13 @@
       "k": "4096",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n124160_k4096",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n124160_k4096/8960372ae54256a1.json",
-     "speedup": 1.355,
-     "microseconds": 172.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96662,15 +96618,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.359,
-     "microseconds": 61.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96680,15 +96634,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.361,
-     "microseconds": 61.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96698,15 +96650,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.357,
-     "microseconds": 61.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96716,15 +96666,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.351,
-     "microseconds": 61.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96734,15 +96682,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.353,
-     "microseconds": 61.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96752,15 +96698,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.353,
-     "microseconds": 61.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96770,15 +96714,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.357,
-     "microseconds": 61.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96788,15 +96730,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.347,
-     "microseconds": 61.4,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96806,15 +96746,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.354,
-     "microseconds": 61.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96824,15 +96762,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.35,
-     "microseconds": 61.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96842,15 +96778,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.349,
-     "microseconds": 61.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96860,15 +96794,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.283,
-     "microseconds": 61.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96878,15 +96810,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.29,
-     "microseconds": 61.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96896,15 +96826,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.283,
-     "microseconds": 61.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96914,15 +96842,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.279,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96932,15 +96858,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.281,
-     "microseconds": 62.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96950,15 +96874,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.279,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96968,15 +96890,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.28,
-     "microseconds": 62.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -96986,15 +96906,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.286,
-     "microseconds": 62.1,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97004,15 +96922,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.274,
-     "microseconds": 62.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97022,15 +96938,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.354,
-     "microseconds": 62.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97040,15 +96954,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.358,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97058,15 +96970,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.362,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97076,15 +96986,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.358,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97094,15 +97002,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.354,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97112,15 +97018,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.357,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97130,15 +97034,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.359,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97148,15 +97050,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.356,
-     "microseconds": 61.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97166,15 +97066,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.354,
-     "microseconds": 61.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97184,15 +97082,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.274,
-     "microseconds": 62.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97202,15 +97098,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.27,
-     "microseconds": 62.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97220,15 +97114,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.267,
-     "microseconds": 62.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97238,15 +97130,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.244,
-     "microseconds": 63.4,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97256,15 +97146,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.241,
-     "microseconds": 63.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97274,15 +97162,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.229,
-     "microseconds": 63.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97292,15 +97178,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.238,
-     "microseconds": 64.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97310,15 +97194,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.237,
-     "microseconds": 63.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97328,15 +97210,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.236,
-     "microseconds": 64.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97346,15 +97226,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.228,
-     "microseconds": 64.4,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97364,15 +97242,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.219,
-     "microseconds": 64.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97382,15 +97258,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.221,
-     "microseconds": 65.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97400,15 +97274,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.202,
-     "microseconds": 64.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97418,15 +97290,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.232,
-     "microseconds": 68.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97436,15 +97306,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.231,
-     "microseconds": 68.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97454,15 +97322,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.232,
-     "microseconds": 68.1,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97472,15 +97338,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.227,
-     "microseconds": 68.3,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97490,15 +97354,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.228,
-     "microseconds": 68.3,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97508,15 +97370,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.229,
-     "microseconds": 68.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97526,15 +97386,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.23,
-     "microseconds": 68.1,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97544,15 +97402,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.224,
-     "microseconds": 68.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97562,15 +97418,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.164,
-     "microseconds": 69.3,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97580,15 +97434,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.165,
-     "microseconds": 69.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97598,15 +97450,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.163,
-     "microseconds": 69.3,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97616,15 +97466,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.16,
-     "microseconds": 69.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97634,15 +97482,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.163,
-     "microseconds": 69.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97652,15 +97498,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.165,
-     "microseconds": 69.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97670,15 +97514,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.159,
-     "microseconds": 69.6,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97688,15 +97530,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.092,
-     "microseconds": 79.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97706,15 +97546,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.069,
-     "microseconds": 83.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97724,7 +97562,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -97740,7 +97578,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -97756,7 +97594,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -97772,7 +97610,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -97788,7 +97626,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -97804,15 +97642,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.052,
-     "microseconds": 89.2,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97822,15 +97658,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.175,
-     "microseconds": 93.8,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97840,15 +97674,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.17,
-     "microseconds": 94.3,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97858,15 +97690,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.171,
-     "microseconds": 94.1,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97876,15 +97706,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.156,
-     "microseconds": 95.5,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97894,15 +97722,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.157,
-     "microseconds": 95.7,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97912,15 +97738,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.15,
-     "microseconds": 95.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97930,15 +97754,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.15,
-     "microseconds": 95.9,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97948,15 +97770,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.085,
-     "microseconds": 104.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97966,15 +97786,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.087,
-     "microseconds": 104.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -97984,15 +97802,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.128,
-     "microseconds": 104.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98002,15 +97818,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.103,
-     "microseconds": 104.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98020,15 +97834,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.081,
-     "microseconds": 106.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98038,7 +97850,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -98054,7 +97866,7 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "not_qualified",
+     "reason": "not_measured",
      "kernel": null,
      "language": null,
      "path": null,
@@ -98070,15 +97882,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.05,
-     "microseconds": 107.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98088,15 +97898,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.068,
-     "microseconds": 113.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98106,15 +97914,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.071,
-     "microseconds": 113.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98124,15 +97930,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.076,
-     "microseconds": 113.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98142,15 +97946,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.073,
-     "microseconds": 114.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98160,15 +97962,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.074,
-     "microseconds": 114.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98178,15 +97978,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.076,
-     "microseconds": 114.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
@@ -98196,15 +97994,13 @@
       "k": "8192",
       "out.dtype": "bfloat16"
      },
-     "reason": "served",
-     "kernel": "gemm_n25256_k8192",
-     "language": "hip",
-     "path": "aklr/plugins/aiter/provider/gemm/impls/hip/gemm_n25256_k8192/a435fa6cead5c1be.json",
-     "speedup": 1.059,
-     "microseconds": 114.0,
-     "requires": {
-      "hip": ">=7.15"
-     },
+     "reason": "not_measured",
+     "kernel": null,
+     "language": null,
+     "path": null,
+     "speedup": null,
+     "microseconds": null,
+     "requires": null,
      "candidates": 1
     },
     {
