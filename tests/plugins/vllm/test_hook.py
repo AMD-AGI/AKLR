@@ -5,21 +5,44 @@
 
 import importlib
 import importlib.metadata
+import importlib.util
 import inspect
 import itertools
+import json
 import pkgutil
 import sys
+import threading
 import tomllib
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
 import torch
+from packaging.version import Version
 
 import aklr.plugins.vllm as plugin
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.platform.env import ENV_AITER_PLUGIN, ENV_DISABLE, ENV_TRACE, ENV_VLLM_PLUGIN
 from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
+from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
+from aklr.plugins.vllm.aside import standing_aside, vllms_own
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE
+from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
+from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
+from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
+    Plan,
+    aiter_moe_choice,
+    check_verdict,
+    graph_route,
+    layer_check,
+    moe_bounds,
+    served_rows,
+    step_reason,
+    step_verdict,
+)
+from aklr.plugins.vllm.models.kimi_k3.layer_post.contract import KIMI_K3_LAYER_POST
 
 # at collection, as the plugin does in each worker: importing them declares the routes
 importlib.import_module("aklr.plugins.vllm.layers")
@@ -45,10 +68,20 @@ def installed_vllm():
         pytest.skip("vllm is not installed")
 
 
+def fork_only(declaration):
+    """Whether a route is declared on builds of no release alone (vLLM's Kimi-K3.1-Pro image reports
+    0.0.0+kk31.020490a.rocm100.rocm100): what it replaces is in that image only, in no vLLM release."""
+    return all(Version(v).release == (0, 0, 0) for v in declaration.versions)
+
+
 def test_every_route_was_tested_on_the_installed_vllm():
-    """A new vLLM image needs the routes adapted."""
+    """A new vLLM image needs the routes adapted; the routes of a build of no release stay on that build."""
     installed = installed_vllm()
-    assert [declared.caller for declared in DECLARED if installed not in declared.versions] == []
+    assert [
+        declared.caller
+        for declared in DECLARED
+        if installed not in declared.versions and not fork_only(declared)
+    ] == []
 
 
 def parameters(fn):
@@ -58,7 +91,9 @@ def parameters(fn):
 
 @pytest.mark.parametrize("declared", DECLARED, ids=[declared.callee for declared in DECLARED])
 def test_every_route_takes_its_callees_parameters(declared):
-    installed_vllm()
+    installed = installed_vllm()
+    if fork_only(declared) and installed not in declared.versions:
+        pytest.skip(f"{declared.callee} is in the image of {', '.join(declared.versions)} only")
     assert parameters(declared.route) == parameters(pkgutil.resolve_name(declared.callee))
 
 
@@ -83,6 +118,25 @@ def test_only_a_local_label_is_dropped(monkeypatch, installed, release):
     """A development build is not the release it precedes."""
     monkeypatch.setattr(hook, "version", lambda dist: installed)
     assert hook.vllm_version() == release
+
+
+@pytest.mark.parametrize(
+    ("installed", "declared", "hooked"),
+    [
+        ("0.0.0+fork.1a2b3c4.rocm100", "0.0.0+fork.1a2b3c4.rocm100", True),
+        ("0.0.0+fork.5d6e7f8.rocm100", "0.0.0+fork.1a2b3c4.rocm100", False),
+        ("0.0.0+fork.9a0b1c2.rocm100", "0.0.0", False),
+    ],
+    ids=["its_build", "another_build", "every_unreleased_build"],
+)
+def test_a_build_of_no_release_is_told_apart_by_its_label(fake, monkeypatch, installed, declared, hooked):
+    """A build of no release (vLLM's Kimi-K3.1-Pro image reports 0.0.0+kk31.020490a.rocm100.rocm100): its
+    label names the commit, so a route tested on one such build is not hooked on another."""
+    monkeypatch.setattr(hook, "version", lambda dist: installed)
+    assert hook.vllm_version() == installed
+    fake.declare(lambda x: f"aklr({x})", versions=(declared,))
+    hook.install()
+    assert caller(1) == ("aklr(1)" if hooked else "aiter(1)")
 
 
 def caller(x):
@@ -145,6 +199,35 @@ def test_a_fallback_reason_runs_aiter(fake):
     fake.declare(lambda x: FallbackReason.NOT_MEASURED)
     hook.install()
     assert caller(1) == "aiter(1)"
+
+
+def test_in_a_block_vllm_runs_on_its_own_no_route_is_entered_or_traced(fake, monkeypatch, caplog):
+    """A route that hands a whole step to vLLM opens ``standing_aside``: a hooked call made in the block on this
+    thread is vLLM's own at once, its route not entered and no decision traced, whatever the trace is set to. The
+    routes are asked again after the block, a nested one and one that raises, and on another thread meanwhile."""
+    monkeypatch.setenv(ENV_TRACE, "plugin")
+    entered, elsewhere = [], []
+
+    def route(x):
+        entered.append(x)
+        return f"aklr({x})"
+
+    fake.declare(route)
+    hook.install()
+    with standing_aside():
+        assert caller(1) == "aiter(1)"
+        with standing_aside():
+            assert caller(2) == "aiter(2)"
+        assert caller(3) == "aiter(3)"
+        other = threading.Thread(target=lambda: elsewhere.append(caller("another thread")))
+        other.start()
+        other.join()
+    assert entered == ["another thread"] and elsewhere == ["aklr(another thread)"]
+    assert len([r for r in caplog.records if r.name == "aklr.trace.plugin"]) == 1
+    assert caller(4) == "aklr(4)"
+    with pytest.raises(RuntimeError, match="in the block"), standing_aside():
+        raise RuntimeError("in the block")
+    assert caller(5) == "aklr(5)" and entered == ["another thread", 4, 5]
 
 
 @pytest.mark.parametrize(
@@ -239,6 +322,60 @@ def test_a_caller_that_does_not_call_the_callee_raises(fake):
     fake.declare(lambda x: x, f"{__name__}.test_a_route_serves")
     with pytest.raises(RuntimeError, match="does not call"):
         hook.install()
+
+
+def replaced_caller(x):
+    """What another package leaves under a caller's name when it wraps it without functools.wraps."""
+    return caller(x)
+
+
+@pytest.mark.parametrize(
+    ("caller_name", "route", "refused"),
+    [
+        (CALLER, lambda x: FallbackReason.NO_WORKLOAD, None),
+        (
+            f"{__name__}.replaced_caller",
+            lambda x: FallbackReason.NO_WORKLOAD,
+            "replaced_caller does not call callee",
+        ),
+        (CALLER, lambda x, y: FallbackReason.NO_WORKLOAD, "fake_aiter.callee takes ['x'], not ['x', 'y']"),
+        ("no_such_package.caller", lambda x: FallbackReason.NO_WORKLOAD, "No module named 'no_such_package'"),
+    ],
+    ids=[
+        "a_caller_that_calls_it",
+        "a_caller_another_package_replaced",
+        "other_parameters",
+        "a_caller_that_is_not_there",
+    ],
+)
+def test_a_route_on_vllms_graph_machinery_the_installer_would_refuse_is_not_declared(
+    fake, monkeypatch, caplog, caller_name, route, refused
+):
+    """The installer refuses a route whose caller's source does not call the callee by name, or whose parameters
+    are not the callee's, and the worker dies of it: a served start lost all eight workers to a route declared
+    on GPUModelRunner.execute_model, which a step-log patch had replaced by a closure of its own by then. The
+    layer kernels' two routes on vLLM's graph machinery serve no op, and vLLM without them is a working server:
+    they read what the installer will read, the same way, and a route it would refuse is not declared and says
+    why. With no vLLM at all (these tests' process) the route is declared as any other, and installs by its
+    versions."""
+    caplog.set_level("WARNING")
+    find_spec = importlib.util.find_spec
+    with monkeypatch.context() as no_vllm:
+        no_vllm.delitem(sys.modules, "vllm", raising=False)
+        no_vllm.setattr(
+            importlib.util,
+            "find_spec",
+            lambda name, *args: None if name == "vllm" else find_spec(name, *args),
+        )
+        anywhere = graph_route("no_such_package.caller", "fake_aiter.callee")(lambda x: None)
+    assert anywhere in [declared.route for declared in hook.routes()]
+    monkeypatch.setitem(sys.modules, "vllm", ModuleType("vllm"))
+    assert graph_route(caller_name, "fake_aiter.callee")(route) is route
+    assert (route in [declared.route for declared in hook.routes()]) is (refused is None)
+    lines = [r.getMessage() for r in caplog.records if "is not declared on this vLLM" in r.getMessage()]
+    assert len(lines) == (refused is not None) and all(refused in line for line in lines)
+    hook.install()
+    assert caller(1) == "aiter(1)"
 
 
 @pytest.fixture
@@ -455,3 +592,1368 @@ def test_capture_only_aiter_routing_ends_the_process(monkeypatch, aiter_plugin):
     with pytest.raises(SystemExit, match="no capture-only mode"):
         plugin.register()
     assert aiter_plugin.status()["enabled"] == ("other",)
+
+
+# Kimi-K3's and Kimi-K3.1's decoder layers on the two layer kernels (models/kimi_k3/layer_post)
+
+
+def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_layers_are_in():
+    """The layer kernels run the decoder's layer loop, so their route is the forward vLLM's model class calls, on
+    the two vLLMs whose layers they are built for: the Kimi-K3.1 image, and the release Kimi-K3's recipe runs."""
+    callee = "vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"
+    (declaration,) = [d for d in DECLARED if d.callee == callee]
+    assert declaration.caller == "vllm.models.kimi_k3.amd.linear.KimiLinearForCausalLM.forward"
+    assert declaration.versions == ("0.0.0+kk31.020490a.rocm100.rocm100", "0.34.0")
+
+
+def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
+    """The two routes on vLLM's graph machinery are there for the Kimi-K3.1 image's sequence-parallel prefill,
+    which vLLM 0.34.0 has not: Kimi-K3's graphs stay vLLM's."""
+    graphs = [d for d in DECLARED if d.callee.startswith(f"{GRAPHS}.")]
+    assert graphs and all(
+        d.versions == ("0.0.0+kk31.020490a.rocm100.rocm100",) and fork_only(d) for d in graphs
+    )
+
+
+def verify_step(requests=1, **changes):
+    """vLLM's KDA metadata of a decode step of ``requests`` requests verifying five tokens each."""
+    step = {
+        "spec_sequence_masks": torch.ones(5 * requests, dtype=torch.bool),
+        "num_prefills": 0,
+        "num_decodes": 0,
+        "num_spec_decodes": requests,
+        "spec_state_indices_tensor": torch.zeros((requests, 5), dtype=torch.int32),
+        "uniform_spec_sequence_length": 5,
+    }
+    return SimpleNamespace(**(step | changes))
+
+
+@pytest.mark.parametrize(
+    ("metadata", "rows", "is_served"),
+    [
+        (verify_step(), 5, True),
+        (verify_step(requests=2), 10, True),
+        (None, 5, False),
+        (verify_step(spec_sequence_masks=None), 5, False),
+        (verify_step(num_prefills=1), 5, False),
+        (verify_step(num_decodes=1), 5, False),
+        (verify_step(num_spec_decodes=0), 5, False),
+        (verify_step(uniform_spec_sequence_length=None), 5, False),
+        (verify_step(requests=2), 5, False),
+        (verify_step(), 10, False),
+    ],
+    ids=[
+        "one_request",
+        "two_requests",
+        "no_kda_metadata",
+        "plain_decodes",
+        "with_a_prefill",
+        "with_a_plain_decode",
+        "no_request",
+        "requests_of_different_lengths",
+        "more_requests_than_rows",
+        "padded_rows",
+    ],
+)
+def test_the_layer_kernels_take_whole_requests_of_one_length_alone(metadata, rows, is_served):
+    """The layer kernels' step is a speculative verify step of whole requests of one length that fill its rows
+    (vLLM's own test of the steps its layer kernels serve); anything else is vLLM's forward."""
+    assert (step_reason(metadata, rows) is None) is is_served
+
+
+# Kimi-K3.1 on one rank of TP8 as the daily recipe serves it (--max-num-seqs 48, four drafts): its shapes, and the
+# KDA states as the first served run logged them, (48, 12, 128, 128) float32 with strides (5040704, 16384, 128, 1)
+HIDDEN, HEADS, HEAD_DIM, LATENT, EXPERTS, INTER, SHARED_INTER = 7168, 12, 128, 3584, 896, 384, 768
+LAYERS, BLOCK_LAYERS, WINDOW, SLOTS, BLOCK_BYTES = 93, 12, 5, 48, 20162816
+PROJ = HEADS * HEAD_DIM
+# the layers whose attention is KDA: every layer but each fourth and the last
+KDA_LAYERS = frozenset(i for i in range(LAYERS) if (i + 1) % 4 and i != LAYERS - 1)
+
+
+def weight(*shape, dtype=torch.bfloat16):
+    """A parameter as vLLM holds it: memory of its own, reserved and never touched."""
+    return torch.nn.Parameter(torch.empty(*shape, dtype=dtype), requires_grad=False)
+
+
+def kda_states(recurrent_dtype=torch.float32, recurrent_offset=0, offset=0):
+    """A KDA layer's (convolution state, recurrent states) as vLLM binds them: two views of one pool of a block row
+    a slot, BLOCK_BYTES apart, a slot's convolution state (WINDOW + 2 inputs of q|k|v channels, bf16) followed by its
+    recurrent states (a (128, 128) state a head), ``recurrent_offset`` bytes later than vLLM puts them; the layer's
+    page ``offset`` bytes later in the block row."""
+    pool = torch.empty(SLOTS * BLOCK_BYTES, dtype=torch.uint8)
+    page, conv_bytes = 37 * 4096 + offset, (WINDOW + 2) * 3 * PROJ * 2
+    conv = pool.view(torch.bfloat16).as_strided(
+        (SLOTS, WINDOW + 2, 3 * PROJ), (BLOCK_BYTES // 2, 3 * PROJ, 1), page // 2
+    )
+    size = torch.empty((), dtype=recurrent_dtype).element_size()
+    recurrent = pool.view(recurrent_dtype).as_strided(
+        (SLOTS, HEADS, HEAD_DIM, HEAD_DIM),
+        (BLOCK_BYTES // size, HEAD_DIM * HEAD_DIM, HEAD_DIM, 1),
+        (page + conv_bytes + recurrent_offset) // size,
+    )
+    return conv, recurrent
+
+
+def served_model(states, requests=1):
+    """(Kimi-K3.1's decoder on one rank as the route reads it, the route's plan of it, the KDA metadata by layer
+    of a verify step of ``requests`` requests): every layer's weights at their shapes (one set stands for every
+    layer's), its place in the attention-residual bank, and the KDA layers' ``states``; a request's slots are a
+    row of vLLM's table."""
+    experts = SimpleNamespace(
+        w13_weight=weight(EXPERTS, 2 * INTER, LATENT // 2, dtype=torch.uint8),
+        w2_weight=weight(EXPERTS, LATENT, INTER // 2, dtype=torch.uint8),
+        w13_weight_scale=weight(EXPERTS * 2 * INTER, LATENT // 32, dtype=torch.uint8),
+        # aiter's shuffle_scale pads the columns to 8
+        w2_weight_scale=weight(EXPERTS * LATENT, -(-(INTER // 32) // 8) * 8, dtype=torch.uint8),
+    )
+    experts.w13_weight.data = experts.w13_weight.data.view(torch.float4_e2m1fn_x2)
+    experts.w2_weight.data = experts.w2_weight.data.view(torch.float4_e2m1fn_x2)
+    mlp = SimpleNamespace(
+        gate=SimpleNamespace(
+            weight=weight(EXPERTS, HIDDEN), e_score_correction_bias=weight(EXPERTS, dtype=torch.float32)
+        ),
+        routed_expert_down_proj=SimpleNamespace(weight=weight(LATENT, HIDDEN)),
+        shared_experts=SimpleNamespace(
+            gate_up_proj=SimpleNamespace(weight=weight(2 * SHARED_INTER, HIDDEN)),
+            down_proj=SimpleNamespace(weight=weight(HIDDEN, SHARED_INTER)),
+        ),
+        routed_expert_norm=SimpleNamespace(weight=weight(LATENT)),
+        # replicated: the route hands this rank's rows over
+        routed_expert_up_proj=SimpleNamespace(weight=weight(HIDDEN, LATENT)),
+        routed_output_transform=SimpleNamespace(row_sharded=False),
+        experts=experts,
+    )
+    kda = SimpleNamespace(
+        prefix="kda",
+        in_proj_qkvgfab=SimpleNamespace(weight=weight(-(-(4 * PROJ + HEAD_DIM + HEADS) // 16) * 16, HIDDEN)),
+        f_b_proj=SimpleNamespace(weight=weight(PROJ, HEAD_DIM)),
+        conv1d=SimpleNamespace(weight=weight(3 * PROJ, 1, 4, dtype=torch.float32)),
+        A_log=weight(HEADS, dtype=torch.float32),
+        dt_bias=weight(PROJ, dtype=torch.float32),
+        o_norm=SimpleNamespace(weight=weight(HEAD_DIM)),
+        o_proj=SimpleNamespace(weight=weight(HIDDEN, PROJ)),
+        kv_cache=states,
+    )
+    dsa = SimpleNamespace(prefix="dsa", o_proj=kda.o_proj)
+
+    def layer(i):
+        written = -(-i // BLOCK_LAYERS)  # the bank rows written before layer i
+        return SimpleNamespace(
+            self_attn=kda if i in KDA_LAYERS else dsa,
+            mlp=mlp,
+            is_block_write_layer=i % BLOCK_LAYERS == 0,
+            prev_valid_blocks=written,
+            block_write_idx=written,
+            self_attention_res_proj=SimpleNamespace(weight=weight(1, HIDDEN)),
+            self_attention_res_norm=SimpleNamespace(weight=weight(HIDDEN)),
+            input_layernorm=SimpleNamespace(weight=weight(HIDDEN)),
+            mlp_res_proj=SimpleNamespace(weight=weight(1, HIDDEN)),
+            mlp_res_norm=SimpleNamespace(weight=weight(HIDDEN)),
+            post_attention_layernorm=SimpleNamespace(weight=weight(HIDDEN)),
+        )
+
+    model = SimpleNamespace(
+        layers=[layer(i) for i in range(LAYERS)],
+        end_layer=LAYERS,
+        config=SimpleNamespace(hidden_size=HIDDEN, attn_res_block_size=BLOCK_LAYERS),
+    )
+    table = torch.zeros((SLOTS, WINDOW), dtype=torch.int32)
+    table[:requests] = torch.arange(1, requests * WINDOW + 1).view(requests, WINDOW)
+    step = verify_step(
+        requests,
+        spec_state_indices_tensor=table[:requests],
+        num_accepted_tokens=torch.ones(SLOTS, dtype=torch.int32)[:requests],
+    )
+    return model, Plan(KDA_LAYERS - {0}, 1e-5, -5.0, kda.prefix), {kda.prefix: step}
+
+
+class KeyedOp:
+    """An op as its dispatcher answers one rank: the contract's own dispatch key reads the call and is matched
+    against the Points of the committed schemas, of which ``asked`` holds the ones served; nothing is launched."""
+
+    def __init__(self, contract, name):
+        self.__name__, self.asked, self.calls = name, set(), []
+        codec = FastKeyCodec.from_contract(contract)
+        self.key, self.match = FastKeyFnGenerator(codec, torch.device("cpu")).generate(), codec.match_key
+        self.points = set()
+        for path in committed_schema_paths(op_dir(contract.op_package)):
+            data = json.loads(path.read_text())
+            for workload in data["workloads"]:
+                point = contract.point_from_json(data, workload["axes"])
+                self.points.add(codec.match_key(codec.to_fast_key(point)))
+
+    def serving(self, **call):
+        self.calls.append(call)
+        key = self.key(call)
+        if key is None:
+            return FallbackReason.OUT_OF_CONTRACT
+        if self.match(key) not in self.points:
+            return FallbackReason.NO_WORKLOAD
+        self.asked.add(self.match(key))
+        return SimpleNamespace(misc={"module_name": f"{self.__name__}.kernel"})
+
+
+@pytest.fixture
+def keyed_ops(monkeypatch):
+    """The two layer ops answering by their dispatch keys: (kimi_k3_kda_pre, kimi_k3_layer_post)."""
+    ops = KeyedOp(KIMI_K3_KDA_PRE, "kimi_k3_kda_pre"), KeyedOp(KIMI_K3_LAYER_POST, "kimi_k3_layer_post")
+    monkeypatch.setattr(layer_kernels, "kimi_k3_kda_pre", ops[0])
+    monkeypatch.setattr(layer_kernels, "kimi_k3_layer_post", ops[1])
+    return ops
+
+
+def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
+    """vLLM binds a KDA layer its convolution state and its recurrent states as two views of one pool, a slot's
+    convolution state right before its recurrent states, and AKLR's dispatch key declines a call whose written
+    tensor shares its bytes' range with another tensor, whatever their strides (the first served run handed every
+    step back for it). kimi_k3_kda_pre takes the pool's rows as one tensor: at the logged layouts every layer's
+    calls of a one-request verify step are Points of the committed schemas, the 15 layer variants of each op at
+    the step's rows, and the op is handed vLLM's own memory, nothing copied."""
+    kda_pre, layer_post = keyed_ops
+    conv, recurrent = kda_states()
+    model, plan, metadata = served_model((conv, recurrent))
+    reason, why, packages = step_verdict(
+        model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16
+    )
+    assert (reason, why, packages) == (None, "", ("kimi_k3_kda_pre", "kimi_k3_layer_post"))
+    assert kda_pre.asked < kda_pre.points and (len(kda_pre.asked), len(kda_pre.points)) == (15, 30)
+    assert layer_post.asked < layer_post.points and (len(layer_post.asked), len(layer_post.points)) == (
+        15,
+        30,
+    )
+    states = kda_pre.calls[0]["states"]
+    slot_rows = HEADS * (3 * (WINDOW + 2) + 2 * HEAD_DIM)
+    assert states.data_ptr() == conv.data_ptr() and states.dtype == torch.bfloat16
+    assert (tuple(states.shape), states.stride()) == (
+        (SLOTS, slot_rows, HEAD_DIM),
+        (BLOCK_BYTES // 2, HEAD_DIM, 1),
+    )
+
+
+@pytest.mark.parametrize(
+    ("kda_pre", "packages", "kda_calls"),
+    [
+        (False, ("kimi_k3_layer_post",), 0),
+        (True, ("kimi_k3_kda_pre", "kimi_k3_layer_post"), len(KDA_LAYERS - {0})),
+    ],
+    ids=["after_vllms_own_kda_attention", "after_the_kda_launch"],
+)
+def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, packages, kda_calls):
+    """A verify step of two requests is ten rows. Its layers' calls are the committed schemas' other fifteen
+    Points of each op: kimi_k3_layer_post's alone where a KDA layer's attention stays vLLM's own at those rows
+    (no call of kimi_k3_kda_pre is asked about, nor are the layer's states read), both ops' where the KDA launch
+    runs there too."""
+    kda, post = keyed_ops
+    model, plan, metadata = served_model(kda_states(), requests=2)
+    step_verdict(*served_model(kda_states()), WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    one_request = {op: set(op.asked) for op in keyed_ops}
+    for op in keyed_ops:
+        op.asked.clear(), op.calls.clear()
+    verdict = step_verdict(
+        model, plan, metadata, 2 * WINDOW, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
+    )
+    assert verdict == (None, "", packages)
+    assert post.asked == post.points - one_request[post] and len(post.asked) == 15
+    assert len(kda.calls) == kda_calls
+    assert kda.asked == (kda.points - one_request[kda] if kda_pre else set())
+
+
+@pytest.mark.parametrize(
+    ("requests", "kda_pre"),
+    [(1, True), (2, False), (2, True)],
+    ids=["one_request", "two_requests", "two_requests_with_the_kda_launch_on"],
+)
+def test_a_kda_layer_whose_in_projection_the_kernel_does_not_take_is_asked_of_the_layer_kernel_alone(
+    keyed_ops, requests, kda_pre
+):
+    """Kimi-K3's recipe has vLLM quantize the KDA layers' in-projection (fp8 per channel), which kimi_k3_kda_pre,
+    a bf16 in-projection, does not compute: such a layer runs vLLM's own attention up to o_proj's input and then
+    kimi_k3_layer_post, as an MLA layer does, at every step the route takes. Its step's calls are
+    kimi_k3_layer_post's alone, the 15 layer variants at the step's rows among them, whatever the layer's states
+    and in-projection are and whether the step runs the KDA launch where it can."""
+    kda_pre_op, layer_post = keyed_ops
+    conv, recurrent = kda_states()
+    model, plan, metadata = served_model((conv, recurrent.clone()), requests=requests)
+    model.layers[1].self_attn.in_proj_qkvgfab.weight = weight(8, HIDDEN, dtype=torch.float8_e4m3fn)
+    plan = Plan(frozenset(), plan.eps, 0.0, plan.kda_prefix, "MLA", plan.kda, "float8_e4m3fn")
+    verdict = step_verdict(
+        model, plan, metadata, requests * WINDOW, 3, torch.device("cpu"), torch.bfloat16, kda_pre=kda_pre
+    )
+    assert verdict == (None, "", ("kimi_k3_layer_post",))
+    assert kda_pre_op.calls == [] and kda_pre_op.asked == set()
+    assert layer_post.asked < layer_post.points and len(layer_post.asked) == 15
+
+
+def test_the_checks_line_counts_a_kda_layer_on_vllms_own_attention_as_kda():
+    """A KDA layer is one in the check's line whichever way its attention runs."""
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    checks = [layer_check(2, [stream, bank, stream], [2 * stream, bank, stream])]
+    plan = Plan(frozenset(), 1e-5, 0.0, "layers.1.self_attn", "MLA", frozenset({1, 2}))
+    is_passed, measured = check_verdict(checks, plan)
+    assert not is_passed and "1 of 1 layers (1 KDA, 0 MLA) apart" in measured
+    assert "the first layer 2 (KDA): the stream " in measured
+
+
+@pytest.mark.parametrize(
+    ("environ", "rows"),
+    [
+        ({}, ({5, 10}, {5})),
+        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5, 10}, {5, 10})),
+        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "0"}, ({5, 10}, set())),
+        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5"}, ({5}, {5})),
+        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "5", "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "10"}, ({5}, {5})),
+        ({"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "0"}, (set(), set())),
+        ({"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": ""}, ({5, 10}, {5})),
+        (
+            {"AKLR_KIMI_K3_KDA_PRE_MAX_ROWS": "ten"},
+            "AKLR_KIMI_K3_KDA_PRE_MAX_ROWS='ten' is not a count of rows",
+        ),
+        (
+            {"AKLR_KIMI_K3_LAYER_POST_MAX_ROWS": "-5"},
+            "AKLR_KIMI_K3_LAYER_POST_MAX_ROWS='-5' is not a count of rows",
+        ),
+    ],
+    ids=[
+        "the_recipe",
+        "the_kda_launch_at_two_requests_too",
+        "no_kda_launch",
+        "one_request_steps_alone",
+        "one_request_steps_alone_whatever_the_kda_launch_may",
+        "no_step",
+        "an_empty_value_is_none",
+        "not_a_number",
+        "not_a_count",
+    ],
+)
+def test_the_route_takes_the_committed_rows_and_runs_the_kda_launch_on_one_request_steps(environ, rows):
+    """The route takes the verify steps of the rows kimi_k3_layer_post's schemas hold: one request's (5) and two
+    requests' (10). A KDA layer's attention runs on kimi_k3_kda_pre at a one-request step alone: from five to
+    ten rows the two launches grow by more than vLLM's own ops do, and at two requests the layer launch is tried
+    behind vLLM's own KDA attention. Two variables of the server's environment move the two limits, so that
+    served arms of one build tell what each launch is worth at ten rows; a value that is no count of rows takes
+    every step back to vLLM, with the reason."""
+    assert served_rows(environ) == (rows if isinstance(rows, str) else tuple(map(frozenset, rows)))
+
+
+@pytest.mark.parametrize(
+    ("states", "said"),
+    [
+        (
+            {"offset": 8},
+            "kimi_k3_kda_pre would not serve layer 1: out_of_contract (states's first byte is 8 past a multiple of "
+            "16): prefix (5, 7168)/",
+        ),
+        (
+            {"recurrent_offset": 8},
+            "kimi_k3_kda_pre would not serve layer 1: its two states are not the rows of one pool: the recurrent "
+            "states lie 64520 bytes after the convolution state's first, not at its end (64512)",
+        ),
+        (
+            {"recurrent_dtype": torch.bfloat16},
+            "kimi_k3_kda_pre would not serve layer 1: its two states are not the rows of one pool: the recurrent "
+            "states are (48, 12, 128, 128) bfloat16, not float32 states of 128 by 128 a head",
+        ),
+    ],
+    ids=["off_the_alignment", "recurrent_states_apart", "bf16_recurrent_states"],
+)
+def test_a_declined_step_names_what_declines_it(keyed_ops, states, said):
+    """A step the route cannot hand the kernels goes back to vLLM with one line. Where the dispatcher declines a
+    call: the op and layer, its reason, the rule of its key the call breaks, and every operand as the key reads it
+    (a tensor's shape, strides, dtype and its first byte past the alignment, a scalar's value). Where a KDA
+    layer's two states are not the rows of one pool, which is how the op takes them: what is in the way."""
+    model, plan, metadata = served_model(kda_states(**states))
+    reason, why, packages = step_verdict(
+        model, plan, metadata, WINDOW, 3, torch.device("cpu"), torch.bfloat16
+    )
+    assert reason is FallbackReason.OUT_OF_CONTRACT and packages == () and why.startswith(said)
+    if "out_of_contract" in why:
+        assert "states (48, 3324, 128)/(10081408, 128, 1) bfloat16 +8" in why
+        assert (
+            "state_indices (5,)/(1,) int32 +0" in why
+            and "storage='strided_rows'" in why
+            and "n_blocks=1" in why
+        )
+
+
+def scale_row_3(tensor):
+    tensor[3] *= 0.25
+
+
+def scale_every_row(tensor):
+    tensor *= 1.1
+
+
+def nudge_every_row(tensor):
+    tensor *= 1.03
+
+
+def lose_row_1(tensor):
+    tensor[1, 0] = float("nan")
+
+
+EQUAL = (
+    "the stream equal, the bank equal, the MoE's output equal, the hidden states the draft reads equal, the "
+    "convolution state equal, the recurrent states equal"
+)
+
+
+@pytest.mark.parametrize(
+    ("layer", "tensor", "change", "is_ok", "said"),
+    [
+        (
+            None,
+            None,
+            None,
+            True,
+            "every one of 2 layers within its bounds of vLLM's own on the same inputs; the least over the layers: "
+            + EQUAL,
+        ),
+        (
+            2,
+            2,
+            scale_row_3,
+            False,
+            "1 of 2 layers (0 KDA, 1 DSA) apart from vLLM's own on the same inputs, the first layer 2 (DSA): the "
+            "stream equal, the bank equal, the MoE's output 9.5 dB of 15 (worst row 3: 2.5 dB; norm 5.701, vLLM's "
+            "6.325); the least over the layers: the stream equal, the bank equal, the MoE's output 9.5 dB of 15 "
+            "(layer 2, worst row 3: 2.5 dB), the hidden states the draft reads 15.5 dB (layer 2, worst row 3: 8.5 "
+            "dB), the convolution state equal, the recurrent states equal",
+        ),
+        (
+            1,
+            2,
+            scale_every_row,
+            True,
+            "the MoE's output 20.0 dB of 15 (layer 1, worst row 0: 20.0 dB), the hidden states",
+        ),
+        (2, 1, scale_every_row, False, "the first layer 2 (DSA): the stream equal, the bank 20.0 dB of 40 ("),
+        (
+            1,
+            0,
+            lose_row_1,
+            False,
+            "the first layer 1 (KDA): the stream not finite (row 1; norm nan, vLLM's 6.325), the bank equal, the "
+            "MoE's output equal, the convolution state equal, the recurrent states equal; the least over the "
+            "layers: the stream not finite (layer 1), the bank equal",
+        ),
+        (
+            1,
+            4,
+            scale_row_3,
+            False,
+            "the first layer 1 (KDA): the stream equal, the bank equal, the MoE's output equal, the convolution "
+            "state equal, the recurrent states 9.5 dB of 30 (worst row 3: 2.5 dB; norm 8.062, vLLM's 8.944); the",
+        ),
+        (2, 0, nudge_every_row, False, "the first layer 2 (DSA): the stream 30.5 dB of 40 ("),
+        (
+            1,
+            0,
+            nudge_every_row,
+            True,
+            "the least over the layers: the stream 30.5 dB of 25 (layer 1, worst row 0: 30.5 dB), the",
+        ),
+    ],
+    ids=[
+        "equal",
+        "one_row_of_a_moe_output",
+        "a_moe_output_within_its_bound",
+        "a_bank_under_its_bound",
+        "a_value_that_is_not_finite",
+        "a_state_the_kernels_leave_apart",
+        "a_dsa_layers_stream_under_its_bound",
+        "a_kda_layers_stream_within_its_attentions_bound",
+    ],
+)
+def test_the_first_steps_check_says_which_layer_and_tensor_is_how_far_from_vllms(
+    layer, tensor, change, is_ok, said
+):
+    """The route checks its first step's layers against vLLM's own on the same inputs, and says what it measured
+    whatever the verdict: the layers apart and the first of them with every tensor's figure against its bound,
+    its worst row and the two norms; each tensor's lowest figure over the layers with its worst row (one row far
+    under the others is a routing tie's mark), the hidden states the draft reads and the KDA layers' states at the
+    step's slots among them. A value that is not finite is apart; a KDA
+    layer's stream, which carries its attention's output, is held to the attention's bound."""
+    plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn")
+    checks = []
+    for i in (1, 2):
+        ours, theirs = (
+            [
+                torch.ones(WINDOW, 8),
+                torch.ones(WINDOW, 2, 8),
+                torch.ones(WINDOW, 8),
+                torch.ones(WINDOW, 7, 8),
+                torch.ones(WINDOW, 2, 8),
+            ]
+            for _ in range(2)
+        )
+        if i == layer and change is not None:
+            change(ours[tensor])
+        states = tuple(zip(ours[3:], theirs[3:])) if i == 1 else ()
+        checks.append(layer_check(i, ours[:3], theirs[:3], is_kda=i == 1, reads_draft=i == 2, states=states))
+    is_passed, measured = check_verdict(checks, plan)
+    assert is_passed is is_ok and said in measured
+
+
+def toy_moe(gap, tied=(2,)):
+    """A toy MoE layer of 18 experts of which a row takes 16, on a step's five rows: (vLLM's output, the gate's
+    input, weight and bias). The gate reads a row's logits off its input, and every row scores experts 0 to 14
+    highest and expert 15 sixteenth, at 0.5; in the ``tied`` rows expert 16 follows ``gap`` under it, in the others
+    far under. An expert's output is its own unit column, a row's the sum of its sixteen, row 2's twice that."""
+    x = torch.full((WINDOW, 18), 3.0, dtype=torch.bfloat16)
+    x[:, 15] = 0.0
+    x[:, 16:] = -3.0
+    x[list(tied), 16] = 0.0
+    bias = torch.zeros(18)
+    bias[16] = -gap
+    out = torch.zeros(WINDOW, 18)
+    out[:, :16] = 1.0
+    out[2] *= 2.0
+    return out, (x, torch.eye(18, dtype=torch.bfloat16), bias)
+
+
+def swap_row_2(out):
+    """Row 2 with expert 16 in expert 15's place."""
+    out[2, 15], out[2, 16] = 0.0, 2.0
+
+
+def swap_row_2_and_scale_row_4(out):
+    swap_row_2(out)
+    out[4] *= 1.5
+
+
+def halve_row_2(out):
+    out[2] *= 0.5
+
+
+def lose_row_2(out):
+    out[2] = 0.0
+
+
+def quadruple_row_2(out):
+    out[2] *= 4.0
+
+
+def scale_by(factor):
+    def scale(out):
+        out *= factor
+
+    return scale
+
+
+def move_row_0(db):
+    """Row 0 that far from itself, in one value."""
+
+    def move(out):
+        out[0, 0] += 4.0 * 10 ** (-db / 20)
+
+    return move
+
+
+SAME = "the MoE's output on the kernels' own input"
+TIE = "vLLM's 16th and 17th scores 0.500000 (expert 15) and 0.499990 (expert 16) are 1.0e-05 apart"
+CLEAR = "vLLM's 16th and 17th scores 0.500000 (expert 15) and 0.490000 (expert 16) are 1.0e-02 apart"
+FAR = "vLLM's 16th and 17th scores 0.500000 (expert 15) and 0.047426 (expert 17) are 4.5e-01 apart"
+SWAPPED = "12.0 dB of 21 (worst row 2: 9.0 dB of 17; norm 11.31, vLLM's 11.31)"
+MISSED = (
+    f"the first layer 2 (DSA): the stream equal, the bank equal, {SAME} {SWAPPED}, the MoE's output 12.0 dB of 10 "
+    "(worst row 2: 9.0 dB; norm 11.31, vLLM's 11.31), its worst row "
+)
+
+
+@pytest.mark.parametrize(
+    ("gap", "change", "own", "layers", "is_ok", "said"),
+    [
+        (
+            1e-5,
+            swap_row_2,
+            None,
+            (2,),
+            True,
+            "every one of 2 layers within its bounds of vLLM's own on the same inputs, 1 of them with a row at a "
+            f"routing near-tie excused; the least over the layers: the stream equal, the bank equal, {SAME} 12.0 dB "
+            f"of 21 (layer 2, worst row 2: 9.0 dB of 17, where {TIE}; against vLLM's own step 12.0 dB), the MoE's output "
+            "12.0 dB of 10 (layer 2, worst row 2: 9.0 dB; on the kernels' own input 12.0 dB); excused: layer 2 row "
+            f"2, a routing near-tie: {TIE}, within 1.2e-04; the row 9.0 dB, the other rows equal",
+        ),
+        (
+            1e-2,
+            swap_row_2,
+            None,
+            (2,),
+            False,
+            "1 of 2 layers (0 KDA, 1 DSA) apart from vLLM's own on the same inputs, "
+            + MISSED
+            + f"no routing near-tie: {CLEAR}, not within 1.2e-04; the least",
+        ),
+        (
+            1e-5,
+            swap_row_2_and_scale_row_4,
+            None,
+            (2,),
+            False,
+            f"{SAME} 10.3 dB of 21 (worst row 4: 6.0 dB of 17; norm 12.17, vLLM's 11.31), the MoE's output 10.3 dB of 10 "
+            f"(worst row 4: 6.0 dB; norm 12.17, vLLM's 11.31), its worst row no routing near-tie: {FAR}, not within "
+            "1.2e-04; the least",
+        ),
+        (
+            1e-2,
+            halve_row_2,
+            None,
+            (2,),
+            False,
+            f"{SAME} 9.0 dB of 21 (worst row 2: 6.0 dB of 17; norm 8.944, vLLM's 11.31), the MoE's output 9.0 dB of 10 "
+            "(worst row 2: 6.0 dB; norm 8.944, vLLM's 11.31), its worst row no routing near-tie: ",
+        ),
+        (
+            1e-5,
+            lose_row_2,
+            None,
+            (2,),
+            False,
+            f"{SAME} 3.0 dB of 21 (worst row 2: 0.0 dB of 17; norm 8, vLLM's 11.31), the MoE's output 3.0 dB of 10 (worst "
+            f"row 2: 0.0 dB; norm 8, vLLM's 11.31), its worst row at a routing near-tie ({TIE}) but off by as much "
+            "as the row itself; the least",
+        ),
+        (
+            1e-5,
+            scale_by(1.1),
+            None,
+            (2,),
+            False,
+            f"{SAME} 20.0 dB of 21 (worst row 0: 20.0 dB of 17; norm 12.45, vLLM's 11.31), the MoE's output 20.0 dB of 10 "
+            f"(worst row 0: 20.0 dB; norm 12.45, vLLM's 11.31), its worst row no routing near-tie: {FAR}, not within "
+            "1.2e-04; the least",
+        ),
+        (
+            1e-5,
+            scale_by(1.07),
+            None,
+            (2,),
+            True,
+            "every one of 2 layers within its bounds of vLLM's own on the same inputs; the least over the layers: "
+            f"the stream equal, the bank equal, {SAME} 23.1 dB of 21 (layer 2, worst row 0: 23.1 dB of 17; against "
+            "vLLM's own step 23.1 dB), the MoE's output 23.1 dB of 10 (",
+        ),
+        (
+            1e-5,
+            move_row_0(16.0),
+            None,
+            (2,),
+            False,
+            f"{SAME} 25.0 dB of 21 (worst row 0: 16.0 dB of 17; norm 11.39, vLLM's 11.31), the MoE's output 25.0 dB "
+            f"of 10 (worst row 0: 16.0 dB; norm 11.39, vLLM's 11.31), its worst row no routing near-tie: {FAR}, not "
+            "within 1.2e-04; the least",
+        ),
+        (
+            1e-5,
+            {2: scale_by(1.07), 3: move_row_0(18.0)},
+            None,
+            (2, 3),
+            True,
+            f"{SAME} 23.1 dB of 21 (layer 2, worst row 0: 23.1 dB of 17; against vLLM's own step 23.1 dB; the "
+            "layers' least row 18.0 dB, layer 3 row 0), the MoE's output 23.1 dB of 10 (",
+        ),
+        (
+            1e-5,
+            None,
+            swap_row_2,
+            (2,),
+            True,
+            "every one of 2 layers within its bounds of vLLM's own on the same inputs; the least over the layers: "
+            f"the stream equal, the bank equal, {SAME} equal, the MoE's output 12.0 dB of 10 (layer 2, worst row 2: "
+            "9.0 dB; on the kernels' own input equal)",
+        ),
+        (
+            1e-5,
+            None,
+            quadruple_row_2,
+            (2,),
+            False,
+            f"the first layer 2 (DSA): the stream equal, the bank equal, {SAME} equal, the MoE's output 2.8 dB of 10 "
+            "(worst row 2: 2.5 dB; norm 11.31, vLLM's 32.98); the least",
+        ),
+        (
+            1e-5,
+            swap_row_2,
+            halve_row_2,
+            (2,),
+            False,
+            f"{SAME} {SWAPPED}, the MoE's output 6.0 dB of 10 (worst row 2: -1.0 dB; norm 11.31, vLLM's 8.944), its "
+            f"worst row at a routing near-tie ({TIE}), which excuses no other figure; the least",
+        ),
+        (
+            1e-5,
+            swap_row_2,
+            None,
+            (2, 3, 4, 5),
+            True,
+            "every one of 5 layers within its bounds of vLLM's own on the same inputs, 4 of them with a row at a "
+            "routing near-tie excused; ",
+        ),
+        (
+            1e-5,
+            swap_row_2,
+            None,
+            (2, 3, 4, 5, 6),
+            False,
+            "5 of 6 layers (0 KDA, 5 DSA) apart from vLLM's own on the same inputs, "
+            + MISSED
+            + f"at a routing near-tie ({TIE}), as 5 layers' are, more than the 4 a step may hold; the least",
+        ),
+    ],
+    ids=[
+        "a_swap_at_a_near_tie",
+        "the_swap_at_a_clear_gap",
+        "a_second_row_off",
+        "a_wrong_output_of_the_right_experts",
+        "a_row_lost_at_a_near_tie",
+        "an_output_a_tenth_large",
+        "an_output_inside_the_bound",
+        "one_row_under_its_own_bound",
+        "the_least_row_in_another_layer",
+        "vllms_own_step_apart_by_its_own_input",
+        "vllms_own_step_far_apart",
+        "a_near_tie_row_with_the_step_under_its_floor",
+        "four_layers_with_a_near_tie_row",
+        "five_layers_with_a_near_tie_row",
+    ],
+)
+def test_the_check_holds_the_moe_to_vllms_on_the_kernels_own_input(gap, change, own, layers, is_ok, said):
+    """The kernels' MoE reads a gate input made of the kernels' own stream, a rounding from vLLM's, and experts on
+    4-bit activations turn a rounding of their input into a difference of the output that no bound can tell from
+    a fault. So the MoE's output is held to vLLM's MoE run on the kernels' own gate input (21 dB on all rows
+    together, 17 dB on each), and against vLLM's own step only to what a gross error trips (10 dB); the line gives
+    both for the least layer, and the least row of all layers.
+
+    Two correct routers may still rank a row's 16th and 17th experts either way where vLLM's scores for them, by
+    that input, are within the route's slack (2**-13): such a row is excused, one a layer and four layers a step, where
+    the layer's other rows meet the bound together and the row is off by less than itself, and is named with its
+    two scores and their gap. A swap at a clear gap, a second row off, a wrong output of the right experts, a
+    lost row, an output a tenth large, one row under its own bound in a layer within the bound on all rows
+    together, and a fifth layer with a near-tie row fail the check; and a near-tie excuses the figure it
+    is read for alone, not a step under its floor against vLLM's own."""
+    plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn")
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    checks = [layer_check(1, [stream, bank, stream], [stream, bank, stream], same_input=stream)]
+    changes = change if isinstance(change, dict) else dict.fromkeys(layers, change)
+    for i in layers:
+        same, router = toy_moe(gap)
+        ours, theirs = same.clone(), same.clone()
+        if changes[i] is not None:
+            changes[i](ours)
+        if own is not None:
+            own(theirs)
+        checks.append(
+            layer_check(i, [stream, bank, ours], [stream, bank, theirs], router=router, same_input=same)
+        )
+    is_passed, measured = check_verdict(checks, plan)
+    assert is_passed is is_ok and said in measured
+
+
+def test_the_check_runs_vllms_moe_on_the_launchs_own_rows_and_says_how_far_vllms_ops_are():
+    """The layer kernel computes the MoE's input inside its launch and leaves the rows in its rank's scratch. The
+    check runs vLLM's MoE on exactly those rows, so that the two MoEs are held together on one input: the same
+    stream through vLLM's attention-residual op gives rows a bf16 step from the launch's in some elements, which
+    4-bit activations turn into a difference of the MoE's output as large as a fault's. How far vLLM's op's rows
+    are from the launch's is in the line, for the layer where they are furthest: their SQNR and the elements of
+    the worst row that differ. It has no bound: the op is not the kernels'."""
+    plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn")
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    own = torch.ones(WINDOW, 8)
+    by_op = own.clone()
+    by_op[3, :2] += 0.5
+    outputs = ([stream, bank, stream], [stream, bank, stream])
+    checks = [
+        layer_check(1, *outputs, same_input=stream, gate_inputs=(own, own)),
+        layer_check(2, *outputs, same_input=stream, gate_inputs=(by_op, own)),
+    ]
+    is_passed, measured = check_verdict(checks, plan)
+    assert is_passed
+    assert (
+        "the MoE's output equal, vLLM's op's MoE input against the launch's own 19.0 dB (layer 2, worst row 3: "
+        "12.0 dB, 2 of its 8 elements apart)" in measured
+    )
+    assert "not read" not in measured
+    is_passed, measured = check_verdict(checks[:1], plan)
+    assert is_passed and "vLLM's op's MoE input against the launch's own equal" in measured
+
+
+def launchs_route(picks_of_row_2, sigmoid_of_its_last=0.5):
+    """What a launch leaves of its routing, as the check reads it: each row's sixteen experts and their weights,
+    the pre-bias sigmoids over their sum. Every row takes experts 0 to 15 of ``toy_moe``; row 2 takes
+    ``picks_of_row_2``, the last of them with ``sigmoid_of_its_last`` for its sigmoid."""
+    ids = torch.arange(16).repeat(WINDOW, 1)
+    ids[2] = torch.tensor(picks_of_row_2)
+    sigmoids = torch.full((WINDOW, 16), float(torch.sigmoid(torch.tensor(3.0))))
+    sigmoids[:, 15] = 0.5
+    sigmoids[2, 15] = sigmoid_of_its_last
+    return ids, sigmoids / sigmoids.sum(-1, keepdim=True)
+
+
+@pytest.mark.parametrize(
+    ("routes", "said"),
+    [
+        (
+            launchs_route([*range(15), 16]),
+            f"{CLEAR}, not within 1.2e-04; the launch chose 15 of vLLM's 16 experts there: not expert 15 (0.500000) but expert 16 "
+            "(0.490000 by vLLM's rule, 0.490000 by the launch's own weight for it)",
+        ),
+        (
+            launchs_route([*range(15), 16], sigmoid_of_its_last=0.52),
+            f"{CLEAR}, not within 1.2e-04; the launch chose 15 of vLLM's 16 experts there: not expert 15 (0.500000) but expert 16 "
+            "(0.490000 by vLLM's rule, 0.510000 by the launch's own weight for it)",
+        ),
+        (
+            launchs_route([*range(16)]),
+            f"{CLEAR}, not within 1.2e-04; the launch chose the same 16 experts there, its weights within ",
+        ),
+        ((), f"{CLEAR}, not within 1.2e-04; the launch's choice of experts there was not read"),
+        (None, f"{CLEAR}, not within 1.2e-04; the least"),
+    ],
+    ids=[
+        "another_expert_by_the_same_scores",
+        "another_expert_the_launch_scored_higher",
+        "the_same_experts",
+        "a_launch_whose_choice_is_not_read",
+        "no_launch_to_read",
+    ],
+)
+def test_the_check_says_whether_the_launch_chose_vllms_experts_in_the_row_under_its_bound(routes, said):
+    """A row of the MoE's output far under its bound with no routing near-tie is one expert of the row's sixteen
+    taken differently, or a fault after the routing: the output alone cannot tell. The layer kernel leaves each
+    row's sixteen experts and their weights in its rank's scratch, and where the MoE's output is under its bound
+    the line says, for the worst row, whether the launch chose the sixteen experts vLLM's rule gives on the same
+    rows (the 16 highest of sigmoid(x . w) + bias, in exact sums), and if not which differ, with their scores by
+    the rule and, for an expert the launch took, the score its own weight for it stands for (the launch's
+    weights are its sigmoids over their sum, and the experts both chose give the sum)."""
+    plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn")
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    same, router = toy_moe(1e-2)
+    ours = same.clone()
+    swap_row_2(ours)
+    checks = [
+        layer_check(1, [stream, bank, stream], [stream, bank, stream], same_input=stream),
+        layer_check(
+            2, [stream, bank, ours], [stream, bank, same], router=router, same_input=same, routes=routes
+        ),
+    ]
+    is_passed, measured = check_verdict(checks, plan)
+    assert not is_passed and said in measured
+
+
+def test_the_check_says_where_vllms_moe_ran_on_the_ops_rows():
+    """A kernel of other sources may keep no such rows, or keep them elsewhere: rows that were not read, or that
+    are not within 30 dB of vLLM's op's (the launch's own are within a bf16 step an element of them), are not
+    taken for the launch's gate input. vLLM's MoE then runs on the rows vLLM's op makes of the kernels' stream,
+    as before, and the line says at how many layers, with what was read against the op's rows."""
+    plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn")
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    outputs = ([stream, bank, stream], [stream, bank, stream])
+    elsewhere = torch.zeros(WINDOW, 8)
+    elsewhere[:, 0] = 1.0
+    checks = [
+        layer_check(1, *outputs, same_input=stream, gate_inputs=(stream, stream)),
+        layer_check(2, *outputs, same_input=stream),
+        layer_check(3, *outputs, same_input=stream, gate_inputs=(stream, elsewhere), is_on_ops_rows=True),
+    ]
+    is_passed, measured = check_verdict(checks, plan)
+    assert is_passed
+    assert (
+        "vLLM's op's MoE input against the launch's own -8.5 dB (layer 3, worst row 0: -8.5 dB, 7 of its 8 "
+        in measured
+    )
+    assert measured.endswith(
+        "; the launch's own MoE input was not read, or is not within 30 dB of vLLM's op's rows, at 2 of 3 layers: "
+        "vLLM's MoE ran on the rows vLLM's op makes of the kernels' stream there"
+    )
+
+
+def test_the_checks_line_names_the_other_layers_by_the_models_attention():
+    """Kimi-K3's layers that are not KDA are MLA, Kimi-K3.1's DSA: the check's line names a layer by the
+    attention the model has there."""
+    stream, bank = torch.ones(WINDOW, 8), torch.ones(WINDOW, 2, 8)
+    checks = [layer_check(2, [stream, bank, stream], [2 * stream, bank, stream])]
+    for other in ("MLA", "DSA"):
+        plan = Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn", other)
+        is_passed, measured = check_verdict(checks, plan)
+        assert not is_passed
+        assert (
+            f"1 of 1 layers (0 KDA, 1 {other}) apart" in measured
+            and f"the first layer 2 ({other}):" in measured
+        )
+
+
+def moe_output_at(total_db, worst_db, rows=5):
+    """(the kernels', vLLM's) MoE output of ``rows`` rows of 8 ones, ``total_db`` apart on all rows together and
+    ``worst_db`` on row 0, the worst."""
+    theirs = torch.ones(rows, 8, dtype=torch.float64)
+    errors = 8.0 * rows / 10 ** (total_db / 10)
+    worst = 8.0 / 10 ** (worst_db / 10)
+    other = (errors - worst) / (rows - 1)
+    assert 0.0 < other < worst
+    ours = theirs.clone()
+    ours[0, 0] += worst**0.5
+    ours[1:, 0] += other**0.5
+    return ours, theirs
+
+
+def check_of_moe_at(plan, total_db, worst_db):
+    """``check_verdict`` of one layer whose MoE output is as ``moe_output_at``, held to the bounds of ``plan``."""
+    ours, theirs = moe_output_at(total_db, worst_db)
+    stream, bank = torch.ones(5, 8), torch.ones(5, 2, 8)
+    same_db, row_db = moe_bounds(plan)
+    checks = [
+        layer_check(
+            2, [stream, bank, ours], [stream, bank, theirs], same_input=theirs, same_db=same_db, row_db=row_db
+        )
+    ]
+    return check_verdict(checks, plan)
+
+
+MLA, DSA = (Plan(frozenset({1}), 1e-5, -5.0, "layers.1.self_attn", other) for other in ("MLA", "DSA"))
+
+
+@pytest.mark.parametrize(
+    ("total_db", "worst_db", "is_mla_ok", "is_dsa_ok"),
+    [
+        (19.0, 16.0, True, False),
+        (17.5, 16.0, False, False),
+        (19.0, 14.5, False, False),
+        (21.5, 17.5, True, True),
+    ],
+    ids=["between_the_two", "under_mlas_on_all_rows", "under_mlas_on_a_row", "within_both"],
+)
+def test_kimi_k3s_moe_output_is_held_to_bounds_of_its_own(total_db, worst_db, is_mla_ok, is_dsa_ok):
+    """Kimi-K3's reference MoE sits further from the layer kernel at 10 rows than at 5, so Kimi-K3's plan (MLA)
+    holds the MoE's output on the kernels' own input to 18 dB on all rows
+    together and 15 dB on each, Kimi-K3.1's (DSA) to 21 and 17; the line says the bounds the plan's are."""
+    for plan, is_ok, bounds in ((MLA, is_mla_ok, (18, 15)), (DSA, is_dsa_ok, (21, 17))):
+        is_passed, measured = check_of_moe_at(plan, total_db, worst_db)
+        assert is_passed is is_ok
+        if not is_ok:
+            assert (
+                f"the MoE's output on the kernels' own input {total_db:.1f} dB of {bounds[0]} (worst row 0: "
+                f"{worst_db:.1f} dB of {bounds[1]};" in measured
+            )
+
+
+@pytest.mark.parametrize(
+    ("total_db", "worst_db", "is_ok"),
+    [(21.5, 17.5, True), (20.5, 17.5, False), (21.5, 16.5, False)],
+    ids=["within", "under_on_all_rows", "under_on_a_row"],
+)
+def test_kimi_k3_1s_moe_bounds_are_unchanged(total_db, worst_db, is_ok):
+    """Kimi-K3.1 keeps 21 dB on all rows together and 17 dB on each, which are also ``layer_check``'s without
+    bounds given."""
+    assert moe_bounds(DSA) == (21.0, 17.0) and moe_bounds(MLA) == (18.0, 15.0)
+    assert check_of_moe_at(DSA, total_db, worst_db)[0] is is_ok
+    ours, theirs = moe_output_at(total_db, worst_db)
+    stream, bank = torch.ones(5, 8), torch.ones(5, 2, 8)
+    checks = [layer_check(2, [stream, bank, ours], [stream, bank, theirs], same_input=theirs)]
+    assert check_verdict(checks, DSA)[0] is is_ok
+
+
+K3_MOE = SimpleNamespace(
+    experts=SimpleNamespace(
+        moe_config=SimpleNamespace(
+            hidden_dim=3584, intermediate_size_per_partition=384, num_local_experts=896, experts_per_token=16
+        )
+    )
+)
+
+
+def tuned_key(token, q_dtype_a="torch.float4_e2m1fn_x2", cu_num=256, model_dim=3584):
+    return ("gfx950", cu_num, token, model_dim, 384, 896, 16, "ActivationType.Situv2", "torch.bfloat16",
+            q_dtype_a, "torch.float4_e2m1fn_x2", "QuantType.per_1x32", True, False)  # fmt: skip
+
+
+def tuned_row(block_m, first, second):
+    return {"block_m": block_m, "kernelName1": first, "kernelName2": second}
+
+
+def test_the_checks_line_says_aiters_tuned_row_for_vllms_moe(monkeypatch):
+    """The check's line says what aiter's fused MoE has for vLLM's MoE at the step's rows, the reference's:
+    the block_m and the two stage kernels of its tuned row, read from the tables aiter has loaded under the
+    tokens rounded as aiter rounds them, of the MoE's shape on this device."""
+    fused = ModuleType("aiter.fused_moe")
+    fused.get_padded_M = lambda m: 1 << (m - 1).bit_length()
+    fused.get_cu_num = lambda: 256
+    fused.cfg_2stages = (
+        {
+            tuned_key(16): tuned_row(16, "g1_16", "g2_16"),
+            tuned_key(8): tuned_row(16, "g1_8", "g2_8"),
+            tuned_key(16, cu_num=304): tuned_row(32, "other_device", "other_device"),
+            tuned_key(16, model_dim=7168): tuned_row(32, "other_shape", "other_shape"),
+        },
+        {},
+    )
+    fused.cfg_2stages_by_file = {}
+    monkeypatch.setitem(sys.modules, "aiter.fused_moe", fused)
+    assert aiter_moe_choice(K3_MOE, 10) == (
+        "; aiter's tuned row for vLLM's MoE at 10 rows (16 tokens): block_m 16, stage 1 g1_16, stage 2 g2_16"
+    )
+    fused.cfg_2stages[0][tuned_key(16, "torch.float8_e4m3fn")] = tuned_row(32, "moe1", "moe2")
+    assert aiter_moe_choice(K3_MOE, 10).endswith(
+        "block_m 16, stage 1 g1_16, stage 2 g2_16 (torch.float4_e2m1fn_x2 in) or block_m 32, stage 1 moe1, "
+        "stage 2 moe2 (torch.float8_e4m3fn in)"
+    )
+    assert aiter_moe_choice(K3_MOE, 64) == ""
+
+
+@pytest.mark.parametrize(
+    "aiter",
+    [None, ModuleType("aiter.fused_moe"), SimpleNamespace(get_padded_M=lambda m: m, cfg_2stages=None)],
+    ids=["not_loaded", "without_tables", "no_table_loaded"],
+)
+def test_the_checks_line_says_nothing_of_aiters_choice_without_aiter(monkeypatch, aiter):
+    """Where aiter's fused MoE is not loaded, or has no table or names of the kind read, the line says nothing of
+    aiter's choice, and nothing raises."""
+    if aiter is None:
+        monkeypatch.delitem(sys.modules, "aiter.fused_moe", raising=False)
+    else:
+        monkeypatch.setitem(sys.modules, "aiter.fused_moe", aiter)
+    assert aiter_moe_choice(K3_MOE, 10) == ""
+    assert aiter_moe_choice(SimpleNamespace(), 10) == ""
+    assert aiter_moe_choice(None, 10) == ""
+
+
+@pytest.fixture
+def decoder(monkeypatch, fake):
+    """The layer kernels' route as vLLM's decoder reaches it, vLLM stood in: (the route's entry; vLLM's forward
+    context; what a run of vLLM's own forward saw of AKLR, once a run: what AKLR's aiter provider answered a call
+    made inside it, and what a callee another route of AKLR's is hooked on returned there, ``aklr(inside)`` from
+    the route and ``aiter(inside)`` from vLLM's own; vLLM's own forward, which the hook runs for a step the route
+    hands back, and which stands in for vLLM's own run of a PIECEWISE graph as well)."""
+    context = SimpleNamespace(is_padding=None, attn_metadata=None, cudagraph_runtime_mode="NONE")
+    answers = []
+    layer_kernels.forget()
+    monkeypatch.setitem(aiter_provider.SELECTORS, "rmsnorm", (2, lambda args, kwargs: "aklr's"))
+    monkeypatch.setattr(aiter_provider, "ready", lambda: True)
+    fake.declare(lambda x: f"aklr({x})")
+    hook.install()
+
+    def vllms_forward(self, *args, **kwargs):
+        asked = aiter_provider.provider.select(SimpleNamespace(name="rmsnorm"), (), {})
+        answers.append((asked, caller("inside")))
+        if self == "a model whose forward fails":
+            raise RuntimeError("vLLM's forward failed")
+        return "vLLM's"
+
+    vllm = ModuleType("vllm")
+    vllm.envs = ModuleType("vllm.envs")
+    vllm.envs.VLLM_K3_SP_PREFILL_MIN_TOKENS = 4096
+    vllm.config = ModuleType("vllm.config")
+    vllm.config.CUDAGraphMode = SimpleNamespace(PIECEWISE="PIECEWISE")
+    vllm.forward_context = ModuleType("vllm.forward_context")
+    vllm.forward_context.get_forward_context = lambda: context
+    vllm.forward_context.is_forward_context_available = lambda: True
+    for module in (vllm, vllm.envs, vllm.config, vllm.forward_context):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(layer_kernels, "original", lambda route: vllms_forward)
+    yield route_of("vllm.models.kimi_k3.amd.linear.KimiLinearModel.forward"), context, answers, vllms_forward
+    layer_kernels.forget()
+
+
+def route_of(callee):
+    """The route AKLR declares on vLLM's ``callee``; a test of one this vLLM's declares none on is skipped (a
+    route on vLLM's graph machinery is declared only where the installer would take it, ``graph_route``)."""
+    routes = [declared.route for declared in DECLARED if declared.callee == callee]
+    if not routes:
+        pytest.skip(f"no route on {callee} on this vLLM")
+    (route,) = routes
+    return route
+
+
+GRAPHS = "vllm.v1.worker.gpu.cudagraph_utils"
+# vLLM's decoder as the worker holds it, and another model of the worker's (the draft)
+DECODER = type("KimiLinearForCausalLM", (), {"__module__": "vllm.models.kimi_k3.amd.linear"})()
+DRAFT = type("DSparkDraftModel", (), {"__module__": "vllm.models.kimi_k3.amd.akr_draft"})()
+# the model the engine loads on the Kimi-K3.1 image and its graph manager runs: the decoder is its language model
+LOADED = type("KimiK3ForConditionalGeneration", (), {"__module__": "vllm.models.kimi_k3.amd.model"})()
+LOADED.language_model = DECODER
+# a wrapper of the same kind around the draft
+LOADED_DRAFT = type("DraftForConditionalGeneration", (), {"__module__": "vllm.models.kimi_k3.amd.model"})()
+LOADED_DRAFT.language_model = DRAFT
+
+
+def asks_aklr():
+    """What AKLR's aiter provider answers a call made now."""
+    return aiter_provider.provider.select(SimpleNamespace(name="rmsnorm"), (), {})
+
+
+def capture_window(tokens, is_full):
+    """vLLM prepares a capture window's dummy batch for a graph of ``tokens`` tokens, FULL or PIECEWISE: the
+    route on it hands the call back, vLLM's own prepares the batch."""
+    prepare = route_of(f"{GRAPHS}.prepare_inputs_to_capture")
+    assert isinstance(prepare(48, tokens, None, None, None, None, None, is_full), FallbackReason)
+
+
+def route_lines(caplog, kind):
+    """The layer kernels' route's lines of one kind, as logged."""
+    start = f"aklr layer kernels route {kind}"
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith(start)]
+
+
+@pytest.mark.parametrize(
+    ("rows", "marked", "is_capturing", "window", "is_own"),
+    [
+        (128, [False] * 128, False, None, True),
+        (4095, [False] * 4095, False, None, True),
+        (5, [False] * 5, False, None, True),
+        (4096, [False] * 4096, False, None, False),
+        (128, [True] * 128, False, None, False),
+        (135, [True] * 135, False, (135, True), False),
+        (135, [True] * 135, False, (135, False), True),
+        (135, [True] * 135, False, (140, False), False),
+        (4096, [True] * 4096, False, (4096, False), False),
+        (128, None, False, None, False),
+        (128, [False] * 128, True, None, False),
+    ],
+    ids=[
+        "a_small_eager_step",
+        "the_largest_small_step",
+        "five_rows_that_are_no_verify_step",
+        "a_step_vllm_may_run_sequence_parallel",
+        "a_dummy_pass_outside_a_capture_window",
+        "the_warm_up_pass_of_a_full_graph",
+        "the_warm_up_pass_of_a_small_piecewise_graph",
+        "a_dummy_pass_of_another_size_than_the_windows",
+        "the_warm_up_pass_of_a_piecewise_graph_vllm_may_run_sequence_parallel",
+        "rows_vllm_does_not_mark",
+        "inside_a_graph_capture",
+    ],
+)
+def test_a_small_eager_step_the_kernels_leave_is_vllms_own_forward_with_aklr_standing_aside(
+    decoder, monkeypatch, rows, marked, is_capturing, window, is_own
+):
+    """A small eager step is bound by the host, and being asked costs AKLR more there than its kernels win: its
+    aiter provider at every aiter call, and every route of the vLLM plugin at every hooked call (some thousand a
+    step, each running the route and AKLR's dispatch to hand the call back). Where the layer kernels do not take
+    such a step (real rows, fewer than vLLM's sequence-parallel prefill takes, outside a graph capture), the
+    route runs vLLM's own forward with the provider declining and the routes standing aside inside it: a hooked
+    callee is vLLM's own there, its route not entered. A larger step, a FULL graph's capture and the eager pass
+    of its window (a dummy batch, every row marked as padding: the kernels the graph records are warmed there) go
+    back to vLLM, whose forward the hook then runs with the provider and the routes asked, as before. The eager
+    pass of a small PIECEWISE graph's window is vLLM's own too: that graph is captured with AKLR standing aside,
+    and what it records is warmed on the pass before."""
+    route, context, answers, vllms_forward = decoder
+    if window is not None:
+        capture_window(*window)
+    context.is_padding = None if marked is None else torch.tensor(marked)
+    context.cudagraph_runtime_mode, context.attn_metadata = "FULL", None
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: is_capturing)
+    positions = SimpleNamespace(size=lambda dim: rows, is_cuda=is_capturing)
+    step = ("a model", torch.zeros(rows, dtype=torch.long), positions, None)
+    result = route(*step)
+    if is_own:
+        assert (result, answers) == ("vLLM's", [(None, "aiter(inside)")])
+    else:
+        assert (result, answers) == (FallbackReason.NO_WORKLOAD, [])
+        assert vllms_forward(*step) == "vLLM's" and answers == [("aklr's", "aklr(inside)")]
+    assert (asks_aklr(), caller("after")) == ("aklr's", "aklr(after)")
+
+
+def test_on_a_vllm_without_sequence_parallel_prefill_a_step_the_kernels_leave_goes_back_as_it_is(
+    decoder, monkeypatch
+):
+    """vLLM 0.34.0, which Kimi-K3 runs on, has no sequence-parallel prefill and no token count it starts at: the
+    route knows no small eager step there, and a step the layer kernels do not take goes back to vLLM with the
+    provider asked."""
+    route, context, answers, vllms_forward = decoder
+    monkeypatch.delattr(sys.modules["vllm.envs"], "VLLM_K3_SP_PREFILL_MIN_TOKENS")
+    context.is_padding = torch.zeros(128, dtype=torch.bool)
+    context.cudagraph_runtime_mode, context.attn_metadata = "FULL", None
+    positions = SimpleNamespace(size=lambda dim: 128, is_cuda=False)
+    step = ("a model", torch.zeros(128, dtype=torch.long), positions, None)
+    assert (route(*step), answers) == (FallbackReason.NO_WORKLOAD, [])
+    assert vllms_forward(*step) == "vLLM's" and answers == [("aklr's", "aklr(inside)")]
+
+
+@pytest.mark.parametrize(
+    ("model", "rows", "is_own"),
+    [
+        (DECODER, 135, True),
+        (LOADED, 135, True),
+        (DECODER, 4095, True),
+        (DECODER, 4096, False),
+        (LOADED, 4096, False),
+        (DRAFT, 135, False),
+        (LOADED_DRAFT, 135, False),
+    ],
+    ids=[
+        "a_mixed_steps_graph",
+        "the_graph_of_the_model_that_holds_the_decoder",
+        "the_largest_small_graph",
+        "a_graph_vllm_may_run_sequence_parallel",
+        "such_a_graph_of_the_model_that_holds_the_decoder",
+        "another_models_graph",
+        "the_graph_of_a_model_that_holds_another",
+    ],
+)
+def test_a_small_piecewise_graph_of_the_decoder_is_captured_and_replayed_with_aklr_standing_aside(
+    decoder, caplog, model, rows, is_own
+):
+    """With vLLM's breakable CUDA graphs and capture sizes up to its largest step, a step with a prefill in it is
+    no eager step: it replays the PIECEWISE graph of the next size, and vLLM's model forward does not run. What
+    runs is what the capture recorded, and between the recorded segments vLLM's attention functions, in Python
+    at every replay. So the decoder's PIECEWISE graphs of fewer tokens than vLLM's sequence-parallel prefill
+    takes are run with AKLR's aiter provider declining and its vLLM routes standing aside, capture and replay
+    alike (one decision by the graph's size): the capture records vLLM's own kernels, and a replay's Python is
+    vLLM's own. The graph manager runs the model the engine loaded, which on the image holds the decoder as its
+    language model: its graphs are the decoder's. Larger graphs and another model's go back to vLLM as they are;
+    of another model's small graphs
+    the route says once that AKLR stays in them, naming the model."""
+    _, _, answers, _ = decoder
+    run = route_of(f"{GRAPHS}.CudaGraphManager.run_pw_graph")
+    caplog.set_level("WARNING")
+    for _ in range(2):
+        result = run("a graph manager", model, {"positions": torch.zeros(rows, dtype=torch.long)})
+    if is_own:
+        assert (result, answers) == ("vLLM's", [(None, "aiter(inside)")] * 2)
+    else:
+        assert (result, answers) == (FallbackReason.NO_WORKLOAD, [])
+    assert (asks_aklr(), caller("after")) == ("aklr's", "aklr(after)")
+    kept = route_lines(caplog, "keeps AKLR in")
+    named = {DRAFT: "DSparkDraftModel", LOADED_DRAFT: "DraftForConditionalGeneration"}.get(model)
+    assert len(kept) == (named is not None) and all(named in line and "135" in line for line in kept)
+
+
+def test_the_route_says_once_which_served_step_replayed_a_small_piecewise_graph(decoder, caplog):
+    """A server's log has to tell that its mixed steps were run aside: the route says once that it captures the
+    small PIECEWISE graphs so (at the first of them, a dummy batch), and once what the first served step that
+    replayed one was: its real rows, its requests as vLLM's KDA metadata counts them, the graph's size."""
+    _, context, _, _ = decoder
+    run = route_of(f"{GRAPHS}.CudaGraphManager.run_pw_graph")
+    kind = "runs vLLM's own PIECEWISE graph for"
+    caplog.set_level("WARNING")
+    for size in (140, 135):
+        context.is_padding = torch.ones(size, dtype=torch.bool)
+        run("a graph manager", DECODER, {"positions": torch.zeros(size, dtype=torch.long)})
+    assert len(route_lines(caplog, kind)) == 1 and "140 tokens" in route_lines(caplog, kind)[0]
+    for real, verifying in ((133, 1), (138, 2)):
+        context.is_padding = torch.arange(140) >= real
+        context.attn_metadata = {
+            "layers.0.attn": SimpleNamespace(num_prefills=1, num_decodes=0, num_spec_decodes=verifying)
+        }
+        run("a graph manager", DECODER, {"positions": torch.zeros(140, dtype=torch.long)})
+    captured, replayed = route_lines(caplog, kind)
+    assert "captured and replayed" in captured
+    assert "133 real rows" in replayed and "the graph of 140 tokens" in replayed
+    assert "1 prefilling, 0 decoding, 1 verifying drafts" in replayed
+
+
+def test_the_route_says_once_a_reason_why_a_step_under_the_sequence_parallel_size_keeps_aklr(
+    decoder, monkeypatch, caplog
+):
+    """A step under vLLM's sequence-parallel size that the kernels leave and that is not run aside keeps AKLR's
+    provider and routes: the route says why, once per reason, with the first such step's rows and requests. A
+    larger step is none of them and gets no line."""
+    route, context, _, _ = decoder
+    context.attn_metadata = {
+        "layers.0.attn": SimpleNamespace(num_prefills=1, num_decodes=0, num_spec_decodes=15)
+    }
+
+    def step(rows, marked, is_capturing=False):
+        context.is_padding = marked
+        monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: is_capturing)
+        positions = SimpleNamespace(size=lambda dim: rows, is_cuda=is_capturing)
+        taken = route("a model", torch.zeros(rows, dtype=torch.long), positions, None)
+        assert taken == FallbackReason.NO_WORKLOAD
+
+    caplog.set_level("WARNING")
+    for rows in (203, 133):
+        step(rows, None)
+        step(rows, torch.ones(rows, dtype=torch.bool))
+        step(rows, torch.zeros(rows, dtype=torch.bool), is_capturing=True)
+    step(4096, None)
+    lines = route_lines(caplog, "keeps AKLR in")
+    assert len(lines) == 3 and all("203 rows" in line for line in lines)
+    assert all("1 prefilling, 0 decoding, 15 verifying drafts" in line for line in lines)
+    reasons = ("no padding marks", "every row is padding", "inside a graph capture")
+    assert [next(why for why in reasons if why in line) for line in lines] == list(reasons)
+
+
+def test_what_vllm_runs_on_its_own_is_asked_of_neither_the_provider_nor_a_route(decoder):
+    """ "vLLM's own" has to mean vLLM's own: the reference side of the layer kernels' first-step check (vLLM's
+    layer, its attention-residual op on the kernels' stream, its MoE on the launch's rows) and a step the route
+    hands back whole run in one block, in which AKLR's aiter provider declines every aiter call and every route
+    of the vLLM plugin stands aside. Otherwise the kernels are held to whatever kernel of AKLR's the provider or
+    a route happens to serve there. The block ends with what it found, after an exception too, and inside a
+    block that already declines."""
+    assert (asks_aklr(), caller("before")) == ("aklr's", "aklr(before)")
+    with vllms_own():
+        assert (asks_aklr(), caller("inside")) == (None, "aiter(inside)")
+        with vllms_own():
+            assert (asks_aklr(), caller("nested")) == (None, "aiter(nested)")
+        assert (asks_aklr(), caller("inside")) == (None, "aiter(inside)")
+    assert (asks_aklr(), caller("after")) == ("aklr's", "aklr(after)")
+    with pytest.raises(RuntimeError, match="vLLM's layer failed"), vllms_own():
+        raise RuntimeError("vLLM's layer failed")
+    assert (asks_aklr(), caller("after")) == ("aklr's", "aklr(after)")
+    with aiter_provider.declining():
+        with vllms_own():
+            assert asks_aklr() is None
+        assert asks_aklr() is None and caller("in the outer block") == "aklr(in the outer block)"
+    assert asks_aklr() == "aklr's"
+
+
+def test_the_provider_answers_again_after_a_small_eager_step_that_raises_or_was_inside_a_declining_block(
+    decoder,
+):
+    """The provider declines and the routes stand aside for the length of vLLM's forward and no longer: after a
+    forward that raises they answer again, and a step inside a block that already declines leaves the block
+    declining."""
+    route, context, answers, _ = decoder
+    context.is_padding = torch.zeros(128, dtype=torch.bool)
+    positions = SimpleNamespace(size=lambda dim: 128, is_cuda=False)
+    with pytest.raises(RuntimeError, match="vLLM's forward failed"):
+        route("a model whose forward fails", torch.zeros(128, dtype=torch.long), positions, None)
+    assert answers == [(None, "aiter(inside)")]
+    assert (asks_aklr(), caller("after")) == ("aklr's", "aklr(after)")
+    with aiter_provider.declining():
+        assert route("a model", torch.zeros(128, dtype=torch.long), positions, None) == "vLLM's"
+        assert asks_aklr() is None and caller("in the outer block") == "aklr(in the outer block)"
+    assert asks_aklr() == "aklr's"
+
+
+@pytest.fixture
+def step_watches(monkeypatch):
+    """The plugin's step watches, none of them the layer kernels' fail-stop before the test or after it."""
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    layer_fail_stop.unwatch()
+    yield plugin.AFTER_STEP
+    layer_fail_stop.unwatch()
+
+
+def after_steps(watches, steps):
+    """What the plugin's hook does after each of ``steps`` steps of a worker."""
+    for _ in range(steps):
+        for watch in list(watches):
+            watch()
+
+
+def test_a_route_that_will_serve_no_step_leaves_no_watch_after_a_step(step_watches):
+    """The layer kernels' fail-stop is watched from the kernels' first launch on. Once the route has said that
+    every step stays with vLLM there is nothing to check after a step: the watch is gone from the plugin's hook,
+    whatever a kernel's FAILED word holds."""
+    health = torch.ones(4, dtype=torch.int32)
+    layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+    assert step_watches == [layer_fail_stop.after_step]
+    layer_fail_stop.unwatch()
+    assert step_watches == []
+    after_steps([layer_fail_stop.after_step], 2 * layer_fail_stop.CHECK_EVERY)
+
+
+def test_a_fail_stop_set_up_inside_inference_mode_goes_on_outside_it(step_watches):
+    """vLLM's kernel warm-up runs the worker's steps, and the plugin's hook after each, inside
+    torch.inference_mode; the engine's steps run the hook outside it. A watch set up and first run in a warm-up
+    step goes on after the engine's steps, and stops the engine once a kernel's FAILED word is set."""
+    with torch.inference_mode():
+        health = torch.zeros(4, dtype=torch.int32)
+        layer_fail_stop.watch(SimpleNamespace(health=health), None, 0, 1)
+        after_steps(step_watches, 1)
+    after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
+    with torch.inference_mode():
+        health[0] = 1
+    with pytest.raises(RuntimeError, match=r"TP ranks \[0\] gave up an in-kernel wait"):
+        after_steps(step_watches, 2 * layer_fail_stop.CHECK_EVERY)
