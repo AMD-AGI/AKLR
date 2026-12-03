@@ -32,8 +32,9 @@ from aklr.plugins.sglang.monokernels.kimik3 import HF_CONFIG
 
 _LOGGER = logging.getLogger(__name__)
 
-# the rows of a routed step: DSpark's verify of one request, its 8 draft tokens; SGLang's forward runs the others
-ROWS = (8,)
+# the rows of a routed step: DSpark's verify of one or two requests, 8 draft tokens each; SGLang's forward runs
+# the others
+ROWS = (8, 16)
 TP_SIZES = (8,)
 # one workgroup a CU on MI355X
 RESIDENT_BLOCKS = 256
@@ -218,8 +219,8 @@ def front_state(layer, requests: int) -> dict:
 
 
 def front_stand_in(rows: int, steps: int, n_blocks: int, write_bank: bool, heads: int, device) -> dict:
-    """A kimik3_kda_front call's per-step tensors at one request of ``steps`` tokens: pools of two slots and
-    lines, all zeros, the request on slot and line 0."""
+    """A kimik3_kda_front call's per-step tensors at ``rows // steps`` requests of ``steps`` tokens: pools of two
+    slots and lines, all zeros, every request on slot and line 0."""
     hidden, conv = HF_CONFIG["hidden_size"], 3 * heads * HF_CONFIG["v_head_dim"]
     width = HF_CONFIG["v_head_dim"]
 
@@ -534,7 +535,7 @@ def _build(model, hf_config, ctx) -> _Built:
     for rows in sorted(served):
         for n_blocks, new_block in sorted({variant(layer) for layer in covered.values()}):
             op(**stand_in_call(rows, n_blocks, new_block, device, tp_size), **args)
-    # kimik3_kda_front likewise, on stand-in pools: one request of the step's rows
+    # kimik3_kda_front likewise, on stand-in pools: the step's requests
     fronts = {i: front_call_args(layer) for i, layer in covered.items()}
     first_front = next((i for i in sorted(fronts) if fronts[i] is not None), None)
     if first_front is not None:
