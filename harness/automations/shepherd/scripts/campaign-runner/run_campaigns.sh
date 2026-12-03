@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # A shepherd batch: one Primus-SaFE workload, one campaign per card.
-# $INPUT holds this folder's files and specs.json (the campaigns' specs, see ../../workflows/optimize-and-deliver-kernels.md). $OUTPUT gets
+# entrypoint.sh runs it: $INPUT holds this folder's files and specs.json (the campaigns' specs, see
+# ../../workflows/optimize-and-deliver-kernels.md). $OUTPUT gets
 # batch.json and, per campaign, <id>/result.json, <id>/change.bundle (when it delivers) and <id>/log_tail.txt.
 # Env: MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, EFFORT, SAFE_DEADLINE (epoch seconds SaFE ends
-# the workload at, its wait for a node included), TIMEOUT_MINUTES (the step's own limit, from the pod),
+# the workload at, its wait for a node included), TIMEOUT_MINUTES (the step's own limit),
 # and the ANTHROPIC_* variables. The script always exits 0: what happened is in $OUTPUT.
 set -uo pipefail
 # Whichever ends the step first, less the time the pod needs to return $OUTPUT.
@@ -15,7 +16,7 @@ mkdir -p "$B/runs" "$B/specs" "$OUTPUT"
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 left_min() { echo $(( (DEADLINE - $(date +%s)) / 60 )); }
 
-python3 "$INPUT/package.py" specs "$INPUT/specs.json" "$B/specs" > "$B/campaigns.txt" || exit 0
+python3 "$INPUT/campaign_io.py" specs "$INPUT/specs.json" "$B/specs" > "$B/campaigns.txt" || exit 0
 export CARDS MODEL
 CARDS=$(wc -l < "$B/campaigns.txt")
 MODEL=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[0]["model"])' "$INPUT/specs.json")
@@ -35,7 +36,7 @@ export IS_SANDBOX=1
 # shellcheck disable=SC1091
 source "$B/venv/bin/activate"
 
-stage() {  # <name> <command>...: runs it, and records how it ended for package.py
+stage() {  # <name> <command>...: runs it, and records how it ended for campaign_io.py
   local name=$1 start code; shift
   start=$(date +%s)
   "$@"; code=$?
@@ -46,7 +47,7 @@ stage() {  # <name> <command>...: runs it, and records how it ended for package.
 campaign() {  # <id>: prepare (script), optimize and finalize (agent), verify (script)
   local c=$1 spec=$B/specs/$1.json
   export R=$B/runs/$c A=$B/clones/$c
-  eval "$(python3 "$INPUT/package.py" env "$spec")"  # CARD BACKEND MODE LOOP_HOURS MODEL SCHEMA_PATH NAME
+  eval "$(python3 "$INPUT/campaign_io.py" env "$spec")"  # CARD BACKEND MODE LOOP_HOURS MODEL SCHEMA_PATH NAME
   export HIP_VISIBLE_DEVICES=$CARD HOME=$B/homes/$c RUN=$R/task REPORT=$R/report.md
   mkdir -p "$HOME" "$R" "$B/clones"
   cp -r "$B/home/.local" "$B/home/.claude" "$B/home/.claude.json" "$HOME/" 2> /dev/null || true
@@ -56,7 +57,7 @@ campaign() {  # <id>: prepare (script), optimize and finalize (agent), verify (s
   git config user.name "AKLR shepherd"; git config user.email "shepherd@users.noreply.github.com"
   # The schema file the campaign optimizes: the target's Points only, outside the clone, and for a
   # schema that has a kernel, emptied of it with that kernel beside it as the starting one.
-  local prepared; prepared=$(python3 "$INPUT/package.py" schema "$spec" "$A" "$B/targets/$c") || return
+  local prepared; prepared=$(python3 "$INPUT/campaign_io.py" schema "$spec" "$A" "$B/targets/$c") || return
   local -a start=()
   [[ $MODE == reoptimize ]] && start=(--starting-kernel "$B/targets/$c/starting_kernel" --anchor start)
   stage prepare timeout 30m python harness/scripts/forge_task prepare --aklr-root "$A" --schema-file "$prepared" \
@@ -91,7 +92,7 @@ while read -r c; do
   (
     mkdir -p "$OUTPUT/$c" "$B/runs/$c"
     ( campaign "$c" ) > "$B/runs/$c.log" 2>&1
-    python3 "$INPUT/package.py" result "$B/specs/$c.json" "$B/runs/$c" "$B/clones/$c" "$MAIN_SHA" \
+    python3 "$INPUT/campaign_io.py" result "$B/specs/$c.json" "$B/runs/$c" "$B/clones/$c" "$MAIN_SHA" \
       > "$OUTPUT/$c/result.json" 2>> "$B/runs/$c.log"
     tail -c 20000 "$B/runs/$c.log" > "$OUTPUT/$c/log_tail.txt"
     log "$c: $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["stage"])' "$OUTPUT/$c/result.json" 2>&1)"

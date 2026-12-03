@@ -1,4 +1,4 @@
-"""Exercise shepherd.py in process, with a fake `gh` and a fake SaFE."""
+"""Exercise shepherd.py in process, with a fake `gh`. SaFE is the agent's: the script sees it only in answers."""
 
 import importlib.util
 import json
@@ -13,48 +13,6 @@ OTHER = "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_b/4567.json"
 MAIN = "a" * 40
 
 
-class FakeSafe:
-    """Workloads by name: `phase`, and once ended, the files the batch returned."""
-
-    queue_minutes = 60
-
-    def __init__(self, config):
-        self.jobs, self.submitted, self.deleted = {}, {}, []
-        self.refuses = None
-
-    def submit(self, name, script, minutes, env, inputs):
-        if self.refuses:
-            raise RuntimeError(self.refuses)
-        self.submitted[name] = {
-            "minutes": minutes,
-            "env": env,
-            "files": sorted(path.name for path in Path(inputs).iterdir()),
-            "specs": json.loads((Path(inputs) / "specs.json").read_text()),
-        }
-        self.jobs[name] = {"phase": "Pending"}
-
-    def status(self, name, lines=4000):
-        job = self.jobs.get(name)
-        if job is None:
-            return {"name": name, "phase": "absent"}, []
-        status = {"name": name, "phase": job["phase"]}
-        if job.get("message"):
-            status["message"] = job["message"]
-        if "files" in job:
-            status["exit_code"] = 0
-        return status, []
-
-    def collect(self, name, output):
-        for path, value in self.jobs[name]["files"].items():
-            (Path(output) / path).parent.mkdir(parents=True, exist_ok=True)
-            (Path(output) / path).write_text(json.dumps(value))
-        return {"sha256": "c" * 64}
-
-    def delete(self, name):
-        self.jobs.pop(name, None)
-        self.deleted.append(name)
-
-
 @pytest.fixture
 def shepherd(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("shepherd", ROOT / "scripts/shepherd.py")
@@ -62,9 +20,10 @@ def shepherd(tmp_path, monkeypatch):
     spec.loader.exec_module(module)
     import yaml
 
-    config = yaml.safe_load((ROOT / "policy.yaml").read_text())
+    # The front matter of the committed manual, with the records under the test's folder.
+    config = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
     config["execution"].update(state_dir=str(tmp_path / "state"), work_dir=str(tmp_path / "work"))
-    (tmp_path / "config.yaml").write_text(json.dumps(config))
+    (tmp_path / "RESOURCES.md").write_text("---\n" + yaml.safe_dump(config) + "---\n\n# Body\n\n|---|---|\n")
     (tmp_path / "members.json").write_text(json.dumps(["alice", "bob"]))
     calls, pulls, missing = [], [], set()
 
@@ -76,13 +35,10 @@ def shepherd(tmp_path, monkeypatch):
             raise module.subprocess.CalledProcessError(1, "gh")
         return "77"
 
-    safe = FakeSafe(None)
     monkeypatch.setattr(module, "gh", gh)
-    monkeypatch.setattr(module, "Safe", lambda config: safe)
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setenv("GITHUB_RUN_ID", "900")
-    monkeypatch.setenv("SHEPHERD_LLM_API_KEY", "model-key")
-    monkeypatch.setenv("SHEPHERD_LLM_BASE_URL", "https://gateway/Anthropic")
+    monkeypatch.setenv("GITHUB_SHA", "c" * 40)
     clock = [module.now()]
     monkeypatch.setattr(module, "now", lambda: clock[0])
 
@@ -93,7 +49,7 @@ def shepherd(tmp_path, monkeypatch):
             extra = ["--main-sha", MAIN] if command[0] == "observe" else []
             if command[0] == "dispatch":
                 extra = ["--answers", str(tmp_path / "agent_output.json")]
-            assert module.main([*command, "--config", str(tmp_path / "config.yaml"), *extra]) == code
+            assert module.main([*command, "--config", str(tmp_path / "RESOURCES.md"), *extra]) == code
 
         def label(self, body, sender="alice", author="alice", command="freeze", code=0, state="open"):
             event = {
@@ -125,26 +81,40 @@ def shepherd(tmp_path, monkeypatch):
                 item[name] = value if name in ("status", "message") else json.dumps(value)
             self.answers(item)
 
-        def batch(self, *schemas, **spec):
+        def batch(self, *schemas, workload=None, minutes=300, **spec):
+            """The agent created a workload for the request's next batch and says so."""
             campaigns = [
                 {"target": {"schema": schema, "points": None}, "mode": "new", **spec} for schema in schemas
             ]
-            self.answer(plan={"items": []}, batch={"campaigns": campaigns})
+            workload = workload or f"shp-{self.inbox()['requests'][0]['next_batch']}-x7k2p"
+            asked = {"workload": workload, "timeout_minutes": minutes, "campaigns": campaigns}
+            self.answer(plan={"items": []}, batch=asked)
+            return workload
 
-        def ends(self, name, stages, batch_stage="campaigns", changed=(SCHEMA,)):
-            files = {"batch.json": {"stage": batch_stage}}
-            for index, stage in enumerate(stages):
-                files[f"5-b{name[-1]}-c{index}/result.json"] = {
-                    "stage": stage,
-                    "changed_files": list(changed),
-                }
-            safe.jobs[name] = {"phase": "Running", "files": files}
+        def looks(self, **fields):
+            """A pass that finds the request's batch due a look: the agent's report on it."""
+            self.later(minutes=31)
+            self.run("observe")
+            (request,) = self.inbox()["requests"]
+            (live,) = [batch for batch in request["batches"] if batch["state"] == "live"]
+            return live, request
+
+        def ends(self, stages, batch_stage="campaigns", changed=(SCHEMA,), why="the worker ended", **more):
+            """The agent found the batch ended, harvested it, deleted its workload, and reports what it read."""
+            live, request = self.looks()
+            campaigns = [
+                {"id": campaign["id"], "stage": stage, "changed_files": list(changed)}
+                for campaign, stage in zip(live["campaigns"], stages)
+            ]
+            report = {"name": live["name"], "ended": why, "stage": batch_stage, "campaigns": campaigns}
+            self.answer(batches=[report], **more)
+            return live["name"]
 
         def later(self, **delta):
             clock[0] += timedelta(**delta)
 
     harness = Harness()
-    harness.safe, harness.calls, harness.pulls, harness.missing = safe, calls, pulls, missing
+    harness.calls, harness.pulls, harness.missing = calls, pulls, missing
     return harness
 
 
@@ -171,30 +141,41 @@ def test_a_new_request_is_due_and_its_inbox_carries_the_text_and_the_limits(shep
     inbox = shepherd.inbox()
     (request,) = inbox["requests"]
     assert (inbox["main_sha"], request["why"], request["text"]) == (MAIN, ["new"], "optimize kimi-k3's GEMMs")
+    # The commit the workflow runs at: where a batch's pod fetches its worker, which need not be main's.
+    assert inbox["commit"] == "c" * 40 and inbox["running_batches"] == 0
     assert request["batches_left"] == 1
     assert inbox["limits"]["campaigns_per_batch"] == 8
 
 
-def test_dispatch_submits_the_worker_with_the_specs_as_data(shepherd):
+def test_the_batch_the_agent_created_is_recorded_with_its_campaigns_named_by_their_place(shepherd):
     shepherd.label(f"optimize {SCHEMA} and {OTHER}")
     shepherd.run("observe")
-    shepherd.batch(SCHEMA, OTHER, loop_hours=1, goal={"kind": "speedup", "value": 1.1}, brief="try split-K")
-    (name,) = shepherd.safe.submitted
-    job = shepherd.safe.submitted[name]
-    assert name == "shp-5-b1" and job["minutes"] == 300
-    assert job["files"] == ["batch.sh", "bootstrap.sh", "campaign.md", "package.py", "specs.json"]
-    assert [(s["id"], s["card"], s["backend"], s["model"]) for s in job["specs"]] == [
+    assert shepherd.inbox()["requests"][0]["next_batch"] == "5-b1"
+    name = shepherd.batch(SCHEMA, OTHER, loop_hours=1, goal={"kind": "speedup", "value": 1.1}, brief="try split-K")
+    record = shepherd.record()
+    (batch,) = record["batches"]
+    assert (batch["name"], batch["batch"], batch["timeout_minutes"]) == (name, "5-b1", 300)
+    # As the pod names them: the campaign's place in the batch is its ID and its card.
+    assert [(c["id"], c["spec"]["card"], c["spec"]["backend"], c["spec"]["model"]) for c in batch["campaigns"]] == [
         ("5-b1-c0", 0, "flydsl", "claude-opus-5-5"),
         ("5-b1-c1", 1, "flydsl", "claude-opus-5-5"),
     ]
-    assert job["env"]["MAIN_SHA"] == MAIN and job["env"]["ANTHROPIC_API_KEY"] == "model-key"
-    record = shepherd.record()
-    assert (record["status"], record["todo"]) == ("running", [])
-    # Nothing to do while it runs: the agent is not started. The comment says what SaFE says of it.
+    assert (record["status"], record["todo"], record.get("strays")) == ("running", [], None)
+    # Nothing to do until the batch is due a look: the agent is not started.
+    shepherd.run("observe")
+    assert shepherd.inbox()["requests"] == []
+    live, request = shepherd.looks()
+    assert request["why"] == ["watch"] and live["name"] == name and request["batches_left"] == 0
+    # The agent says what SaFE says of it and when to look again; the comment shows the first.
+    shepherd.answer(batches=[{"name": name, "phase": "Pending: no free node", "look_in_minutes": 90}])
+    shepherd.later(minutes=60)
     shepherd.run("observe")
     assert shepherd.inbox()["requests"] == []
     shepherd.run("progress")
-    assert any("waits for a node. SaFE says: Pending" in part for call in shepherd.calls for part in call)
+    assert any("waits for a node. SaFE says: Pending: no free node" in part for call in shepherd.calls for part in call)
+    shepherd.later(minutes=31)
+    shepherd.run("observe")
+    assert shepherd.inbox()["requests"][0]["why"] == ["watch"]
 
 
 @pytest.mark.parametrize(
@@ -208,11 +189,36 @@ def test_dispatch_submits_the_worker_with_the_specs_as_data(shepherd):
         ({"goal": {"kind": "speedup"}}, "value"),
     ],
 )
-def test_dispatch_refuses_a_spec_outside_the_policy(shepherd, spec, why):
+def test_a_batch_outside_the_limits_is_not_recorded_and_the_agent_is_told_to_delete_its_workload(shepherd, spec, why):
     shepherd.label("optimize")
     shepherd.run("observe")
-    shepherd.batch(SCHEMA, **spec)
-    assert not shepherd.safe.submitted and why in shepherd.record()["refused"][0]
+    name = shepherd.batch(SCHEMA, **spec)
+    record = shepherd.record()
+    assert not record["batches"] and why in record["refused"][0] and record["strays"] == [name]
+    # The workload runs unrecorded: the next pass is the agent's to delete it, and say so.
+    shepherd.run("observe")
+    (request,) = shepherd.inbox()["requests"]
+    assert request["why"] == ["stray"] and request["strays"] == [name]
+    shepherd.answer(batches=[{"name": name, "ended": "deleted: it was refused"}])
+    assert shepherd.record()["strays"] == []
+
+
+@pytest.mark.parametrize(
+    "asked, why",
+    [
+        ({"workload": "Not An ID"}, "names the workload"),
+        ({"timeout_minutes": 0}, "timeout_minutes"),
+        ({"timeout_minutes": 8 * 60}, "timeout_minutes"),
+        ({"campaigns": []}, "1 to 8 campaigns"),
+    ],
+    ids=["name", "no-limit", "over-limit", "no-campaign"],
+)
+def test_a_batch_names_its_workload_its_time_limit_and_its_campaigns(shepherd, asked, why):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    spec = {"target": {"schema": SCHEMA, "points": None}, "mode": "new"}
+    shepherd.answer(batch={"workload": "shp-5-b1-x7k2p", "timeout_minutes": 300, "campaigns": [spec], **asked})
+    assert not shepherd.record()["batches"] and why in shepherd.record()["refused"][0]
 
 
 def test_dispatch_refuses_a_stale_answer_a_missing_schema_and_a_second_batch(shepherd):
@@ -222,85 +228,61 @@ def test_dispatch_refuses_a_stale_answer_a_missing_schema_and_a_second_batch(she
     assert shepherd.record()["todo"] == ["new"] and shepherd.record()["message"] == ""
     shepherd.missing.add(OTHER)
     shepherd.batch(OTHER)
-    assert not shepherd.safe.submitted and "not on main" in shepherd.record()["refused"][0]
+    assert not shepherd.record()["batches"] and "not on main" in shepherd.record()["refused"][0]
     shepherd.label("optimize more")
     shepherd.run("observe")
-    shepherd.batch(SCHEMA)
-    assert list(shepherd.safe.submitted) == ["shp-5-b1"]
-    # One batch at a time, and the request's one batch is used.
+    first = shepherd.batch(SCHEMA, workload="shp-5-b1-aaaaa")
+    assert [batch["name"] for batch in shepherd.record()["batches"]] == [first]
+    # One batch at a time, and the request's one batch is used: a second workload is a stray.
     shepherd.label("optimize even more")
     shepherd.run("observe")
-    shepherd.batch(OTHER)
-    assert list(shepherd.safe.submitted) == ["shp-5-b1"] and "running" in shepherd.record()["refused"][0]
+    shepherd.batch(OTHER, workload="shp-5-b2-bbbbb")
+    record = shepherd.record()
+    assert [batch["name"] for batch in record["batches"]] == [first] and "running" in record["refused"][0]
+    assert "shp-5-b2-bbbbb" in record["strays"]
+    # A workload that is a batch already is neither recorded twice nor a stray.
+    shepherd.run("observe")
+    shepherd.batch(OTHER, workload=first)
+    assert first not in shepherd.record()["strays"] and "is a batch already" in shepherd.record()["refused"][0]
 
 
 def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
     shepherd.batch(SCHEMA, OTHER)
-    shepherd.ends("shp-5-b1", [], batch_stage="bootstrap")
-    shepherd.run("observe")
+    name = shepherd.ends([], batch_stage="bootstrap", why="pip could not reach the index")
     record = shepherd.record()
     assert record["status"] == "needs-owner" and "started no optimization loop" in record["alert"]
+    assert name in record["alert"] and "pip could not reach the index" in record["alert"]
     assert [c["outcome"] for c in record["batches"][0]["campaigns"]] == ["infra-failed"] * 2
-    assert shepherd.safe.deleted == ["shp-5-b1"] and shepherd.inbox()["requests"] == []
+    assert record["batches"][0]["deleted_at"]
+    shepherd.run("observe")
+    assert shepherd.inbox()["requests"] == []
     # The member labels it again: it goes on, with a batch to spend and both attempts left.
     shepherd.label("optimize")
     shepherd.run("observe")
-    assert shepherd.inbox()["requests"][0]["why"] == ["resumed"]
+    (request,) = shepherd.inbox()["requests"]
+    assert request["why"] == ["resumed"] and request["next_batch"] == "5-b2"
     shepherd.batch(SCHEMA)
-    assert list(shepherd.safe.submitted) == ["shp-5-b1", "shp-5-b2"]
+    assert [batch["batch"] for batch in shepherd.record()["batches"]] == ["5-b1", "5-b2"]
 
 
-def test_a_workload_safe_ended_without_a_marker_ends_the_batch_at_once_with_safes_reason(shepherd):
+def test_a_workload_safe_ended_without_a_result_ends_the_batch_with_the_agents_reason(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
     shepherd.batch(SCHEMA)
-    shepherd.safe.jobs["shp-5-b1"] = {"phase": "Failed", "message": "image pull back-off"}
-    shepherd.run("observe")
+    shepherd.ends([], batch_stage=None, why="SaFE ended the workload: Failed image pull back-off")
     record = shepherd.record()
-    assert (
-        record["status"] == "needs-owner"
-        and "SaFE ended the workload: Failed image pull back-off" in record["alert"]
-    )
-    assert shepherd.safe.deleted == ["shp-5-b1"]
+    assert record["status"] == "needs-owner" and "Failed image pull back-off" in record["alert"]
+    assert record["batches"][0]["campaigns"][0]["outcome"] == "infra-failed"
 
 
-def test_a_batch_safe_refuses_asks_the_owner_with_safes_reason(shepherd):
-    shepherd.label("optimize")
-    shepherd.run("observe")
-    shepherd.safe.refuses = "SaFE answered 403 to POST : timeout 7h is above the limit of 3h"
-    shepherd.batch(SCHEMA)
-    record = shepherd.record()
-    assert record["status"] == "needs-owner" and "above the limit of 3h" in record["alert"]
-    assert "shp-5-b1" in record["alert"] and "did not take" in record["refused"][0]
-    # The member labels it again once the cause is fixed: the refused batch cost neither a batch nor an attempt.
-    shepherd.safe.refuses = None
-    shepherd.label("optimize")
-    shepherd.run("observe")
-    shepherd.batch(SCHEMA)
-    assert list(shepherd.safe.submitted) == ["shp-5-b2"]
-
-
-def test_results_go_to_the_agent_and_a_pull_request_is_recorded_by_its_marker(shepherd):
+def test_results_are_the_agents_to_report_and_a_pull_request_is_recorded_by_its_marker(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
     shepherd.batch(SCHEMA, OTHER, "aklr/plugins/aiter/provider/gemm/impls/flydsl/gemm_c/89ab.json")
-    shepherd.ends("shp-5-b1", ["validated", "loop", "started"])
-    shepherd.run("observe")
-    (request,) = shepherd.inbox()["requests"]
-    campaigns = request["batches"][0]["campaigns"]
-    assert request["why"] == ["results"] and request["batches"][0]["state"] == "ended"
-    assert [(c["stage"], c["outcome"]) for c in campaigns] == [
-        ("validated", None),
-        ("loop", None),
-        ("started", "prepare-failed"),
-    ]
-    # What the batch returned rides with the inbox, at the path the inbox gives.
-    assert (
-        json.loads((shepherd.work / "inbox/900" / campaigns[0]["result"]).read_text())["stage"] == "validated"
-    )
-    shepherd.answer(
+    shepherd.ends(
+        ["validated", "loop", "started"],
         status="done",
         outcomes=[
             {"campaign": "5-b1-c0", "outcome": "delivered-below-goal", "summary": "1.04x, goal 1.10x"},
@@ -310,11 +292,13 @@ def test_results_go_to_the_agent_and_a_pull_request_is_recorded_by_its_marker(sh
     )
     record = shepherd.record()
     first, second, third = record["batches"][0]["campaigns"]
+    assert [c["stage"] for c in (first, second, third)] == ["validated", "loop", "started"]
     assert (first.get("outcome"), first["proposed"], second["outcome"]) == (
         None,
         "delivered-below-goal",
         "no-gain",
     )
+    # What a stage settles is the script's, whatever the agent says of it.
     assert third["outcome"] == "prepare-failed" and "5-b1-c2" in record["refused"][0]
     assert record["status"] == "done" and record["closed_at"]
     # The next gate finds the pull request the safe outputs opened, labels it, and shows it.
@@ -341,37 +325,59 @@ def test_results_go_to_the_agent_and_a_pull_request_is_recorded_by_its_marker(sh
     assert shepherd.calls == []
 
 
+def test_a_harvested_campaign_left_unjudged_or_whose_pull_request_never_came_costs_no_attempt(shepherd):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    shepherd.batch(SCHEMA, OTHER)
+    # The batch's files are gone with its workload: what the agent did not judge cannot be judged later.
+    shepherd.ends(["validated", "loop"], outcomes=[{"campaign": "5-b1-c0", "outcome": "delivered"}])
+    first, second = shepherd.record()["batches"][0]["campaigns"]
+    assert first["proposed"] == "delivered" and second["outcome"] == "infra-failed"
+    shepherd.later(hours=2)
+    shepherd.run("observe")
+    first = shepherd.record()["batches"][0]["campaigns"][0]
+    assert first["outcome"] == "infra-failed" and "never appeared" in first["summary"]
+
+
 def test_a_change_outside_the_policys_paths_and_failed_checks_are_rejected(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
     shepherd.batch(SCHEMA, OTHER)
-    shepherd.ends("shp-5-b1", ["validated", "finalize"], changed=[SCHEMA, ".github/workflows/ci.yaml"])
-    shepherd.run("observe")
+    shepherd.ends(["validated", "finalize"], changed=[SCHEMA, ".github/workflows/ci.yaml"])
     assert [c["outcome"] for c in shepherd.record()["batches"][0]["campaigns"]] == ["rejected", "rejected"]
 
 
-def test_closing_the_issue_deletes_the_batch_and_the_agent_writes_the_summary(shepherd):
+def test_closing_the_issue_has_the_agent_end_the_batch_and_write_the_summary(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
-    shepherd.batch(SCHEMA)
+    name = shepherd.batch(SCHEMA)
     shepherd.label("optimize", command="stop")
     shepherd.run("observe")
-    assert shepherd.safe.deleted == ["shp-5-b1"]
     (request,) = shepherd.inbox()["requests"]
     assert request["why"] == ["stopping"] and request["stopped"]
-    shepherd.answer(batch={"campaigns": [{"target": {"schema": OTHER}, "mode": "new"}]})
+    # Done is refused while the batch lives: the agent deletes its workload first, and says so.
+    shepherd.answer(status="done")
+    assert "still running" in shepherd.record()["refused"][0] and not shepherd.record()["closed_at"]
+    shepherd.run("observe")
+    spec = {"target": {"schema": OTHER, "points": None}, "mode": "new"}
+    shepherd.answer(
+        batches=[{"name": name, "ended": "the request was stopped"}],
+        batch={"workload": "shp-5-b2-zzzzz", "timeout_minutes": 300, "campaigns": [spec]},
+    )
     record = shepherd.record()
-    assert record["status"] == "done" and list(shepherd.safe.submitted) == ["shp-5-b1"]
+    assert record["status"] == "done" and len(record["batches"]) == 1 and record["strays"] == ["shp-5-b2-zzzzz"]
 
 
-def test_a_batch_that_outlives_its_limit_or_vanishes_is_ended(shepherd):
+def test_a_batch_past_its_time_limit_is_due_a_look_and_says_so(shepherd):
     shepherd.label("optimize")
     shepherd.run("observe")
-    shepherd.batch(SCHEMA)
+    name = shepherd.batch(SCHEMA)
+    shepherd.answers()
     shepherd.later(hours=8)
     shepherd.run("observe")
-    assert shepherd.safe.deleted == ["shp-5-b1"]
-    assert shepherd.record()["batches"][0]["campaigns"][0]["outcome"] == "infra-failed"
+    (request,) = shepherd.inbox()["requests"]
+    (live,) = request["batches"]
+    assert request["why"] == ["watch"] and live["overdue"] is True and live["name"] == name
 
 
 def test_an_unanswered_request_stops_starting_the_agent(shepherd):
@@ -442,6 +448,7 @@ def test_an_answer_of_the_wrong_shape_changes_nothing_of_the_request(shepherd):
         ("limits", "3"),
         ("plan", "[]"),
         ("batch", "[]"),
+        ("batches", "{}"),
     ):
         shepherd.answers(
             {
@@ -487,7 +494,19 @@ def test_the_paths_a_change_may_touch_are_the_workflows_allowed_files(shepherd):
 
     workflow = (ROOT / "workflows/optimize-and-deliver-kernels.md").read_text().split("---")[1]
     allowed = yaml.safe_load(workflow)["safe-outputs"]["create-pull-request"]["allowed-files"]
-    assert SCHEMA.startswith(allowed[0].rstrip("*")) and "publication" in yaml.safe_load(
-        (ROOT / "policy.yaml").read_text()
-    )
-    assert "pr_paths" not in (ROOT / "policy.yaml").read_text()
+    manual = (ROOT / "RESOURCES.md").read_text()
+    assert SCHEMA.startswith(allowed[0].rstrip("*")) and "publication" in yaml.safe_load(manual.split("\n---\n")[0])
+    assert "pr_paths" not in manual
+
+
+def test_the_manuals_front_matter_holds_a_batchs_defaults_and_no_script_reaches_safe():
+    import yaml
+
+    front = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
+    workload = front["workload"]
+    assert {"kind", "priority", "workspace_id", "image_key", "resources", "overhead_minutes", "queue_minutes",
+            "model_secret"} <= set(workload)  # fmt: skip
+    assert all(isinstance(value, str | int) for value in workload["resources"].values())
+    # The batch's machine is the agent's, through SaFE's MCP server: the scripts hold no SaFE client and no key.
+    assert not (ROOT / "policy.yaml").exists() and not (ROOT / "scripts/safe_job.py").exists()
+    assert "SAFE_API_KEY" not in (ROOT / "scripts/shepherd.py").read_text()

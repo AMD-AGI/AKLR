@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/gpu-batch/package.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/campaign-runner/campaign_io.py"
 SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/name/abc.json"
 
 
@@ -126,3 +126,94 @@ def test_the_result_is_the_stage_the_files_show(tmp_path):
     assert result()["stage"] == "validated"
     steps(("prepare", 0), ("agent", 0), ("export-check", 0), ("validate", 1), ("stress", 0))
     assert (result()["stage"], result()["checks"]["validate"]) == ("finalize", 1)
+
+
+# The pod's entry and what comes back from it.
+
+POD = SCRIPT.parent / "entrypoint.sh"
+SPECS = [{"target": {"schema": SCHEMA, "points": None}, "model": "claude-opus-5-5"}]
+
+
+def pod_log(tmp_path, worker, minutes="1", secret=True):
+    """What a batch's pod prints for `worker` in place of run_campaigns.sh: the workload's entry point, run here."""
+    import base64
+    import os
+    import shutil
+
+    folder = tmp_path / "campaign-runner"
+    folder.mkdir(exist_ok=True)
+    for path in (POD, SCRIPT):
+        shutil.copy(path, folder)
+    (folder / "run_campaigns.sh").write_text(worker)
+    (folder / "beside.txt").write_text("rides along\n")
+    secrets = tmp_path / "secrets"
+    if secret:
+        (secrets / "model-access").mkdir(parents=True, exist_ok=True)
+        (secrets / "model-access/ANTHROPIC_API_KEY").write_text("model-key\n")
+        (secrets / "model-access/ANTHROPIC_BASE_URL").write_text("https://gateway/Anthropic\n")
+    result = subprocess.run(
+        ["bash", str(folder / "entrypoint.sh")],
+        env={
+            **os.environ,
+            "SHEPHERD_ONCE": "1",
+            "SHEPHERD_SECRETS": str(secrets),
+            "SHEPHERD_MODEL_SECRET": "model-access",
+            "SHEPHERD_BATCH": "5-b1",
+            "SHEPHERD_SPECS": base64.b64encode(json.dumps(SPECS).encode()).decode(),
+            "TIMEOUT_MINUTES": minutes,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "model-key" not in result.stdout
+    return result.stdout
+
+
+def test_the_pod_gives_the_worker_its_folder_the_named_specs_and_the_model_from_the_mounted_secret(tmp_path):
+    log = pod_log(
+        tmp_path,
+        'cat "$INPUT/specs.json"; echo; cat "$INPUT/beside.txt"; echo "$ANTHROPIC_BASE_URL $ANTHROPIC_SMALL_FAST_MODEL";'
+        ' echo "${ANTHROPIC_CUSTOM_HEADERS%%:*} ${#ANTHROPIC_API_KEY}"; exit 3',
+    )
+    output = [line[7:] for line in log.splitlines() if line.startswith("step | ")]
+    # A campaign's name and card are its place in the batch: the same names the request's record gives them.
+    assert [(s["id"], s["card"]) for s in json.loads(output[0])] == [("5-b1-c0", 0)]
+    assert output[1:] == ["rides along", "https://gateway/Anthropic claude-opus-5-5", "Ocp-Apim-Subscription-Key 9"]
+    assert [line.split()[1] for line in log.splitlines() if line.startswith("SHEPHERD_DONE ")] == ["3"]
+
+
+def test_a_pod_without_the_models_secret_says_so_and_runs_nothing(tmp_path):
+    log = pod_log(tmp_path, "echo ran", secret=False)
+    assert "step | " not in log and "SHEPHERD_DONE" not in log
+    assert [line for line in log.splitlines() if line.startswith("SHEPHERD_ERROR ") and "model-access" in line]
+
+
+def test_the_pod_stops_a_worker_at_its_limit(tmp_path):
+    log = pod_log(tmp_path, "sleep 30", minutes="0.02")
+    assert [line.split()[1] for line in log.splitlines() if line.startswith("SHEPHERD_DONE ")] == ["124"]
+
+
+def test_unpack_returns_what_the_worker_left_in_its_output_from_the_pods_log(tmp_path):
+    log = pod_log(tmp_path, 'mkdir "$OUTPUT/d"; echo r > "$OUTPUT/d/report.md"; echo \'{"stage": 1}\' > "$OUTPUT/batch.json"')
+    # As a tool hands the log over: the lines inside JSON, or as they are.
+    (tmp_path / "log.json").write_text(json.dumps({"logs": log.splitlines()}))
+    out = json.loads(run("unpack", tmp_path / "log.json", tmp_path / "got"))
+    assert (out["exit_code"], out["files"]) == (0, ["batch.json", "d/report.md"])
+    assert (tmp_path / "got/d/report.md").read_text() == "r\n"
+    (tmp_path / "log.txt").write_text(log)
+    assert json.loads(run("unpack", tmp_path / "log.txt", tmp_path / "again"))["sha256"] == out["sha256"]
+
+
+def test_unpack_refuses_links_a_broken_archive_and_an_unfinished_worker(tmp_path):
+    log = pod_log(tmp_path, 'ln -s /etc/passwd "$OUTPUT/link"; echo ok > "$OUTPUT/file"')
+    (tmp_path / "log.txt").write_text(log)
+    run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
+    lines = pod_log(tmp_path, 'echo ok > "$OUTPUT/file"').splitlines()
+    data = next(n for n, line in enumerate(lines) if line.startswith("SHEPHERD_DATA "))
+    (tmp_path / "log.txt").write_text("\n".join([*lines[:data], "SHEPHERD_DATA dGFtcGVyZWQ=", *lines[data + 1 :]]))
+    run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
+    (tmp_path / "log.txt").write_text("\n".join(lines[:1]))
+    run("unpack", tmp_path / "log.txt", tmp_path / "got", code=2)
+    assert not (tmp_path / "got").exists()
