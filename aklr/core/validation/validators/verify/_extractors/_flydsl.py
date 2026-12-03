@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import operator
 import re
 import shutil
 import struct
@@ -25,6 +27,59 @@ _LAUNCH = re.compile(
     r"(?:\s+dynamic_shared_memory_size (?P<shared>\S+))?\s+args\((?P<args>.*?)\)\s*(?:\{|loc|$)",
     re.MULTILINE,
 )
+_ARITH = re.compile(r"^\s*(%[\w.]+) = arith\.(\w+) (.*?) : ", re.MULTILINE)
+_IDENTITY = ("index_cast", "index_castui", "extsi", "extui", "trunci")
+_BINARY = {
+    "addi": operator.add,
+    "subi": operator.sub,
+    "muli": operator.mul,
+    "divsi": lambda a, b: int(a / b),
+    "divui": operator.floordiv,
+    "floordivsi": operator.floordiv,
+    "ceildivsi": lambda a, b: -(-a // b),
+    "ceildivui": lambda a, b: -(-a // b),
+    "remsi": lambda a, b: int(math.fmod(a, b)),
+    "remui": operator.mod,
+    "maxsi": max,
+    "maxui": max,
+    "minsi": min,
+    "minui": min,
+    "andi": operator.and_,
+    "ori": operator.or_,
+    "xori": operator.xor,
+    "shli": operator.lshift,
+    "shrsi": operator.rshift,
+    "shrui": operator.rshift,
+}
+
+
+def _launcher_values(launcher: str, runtime: list[Any]) -> dict[str, int]:
+    values: dict[str, int] = {}
+
+    def value(token: str) -> int | None:
+        if re.fullmatch(r"%arg\d+", token):
+            argument = runtime[int(token[4:])]
+            return argument if isinstance(argument, int) and not isinstance(argument, bool) else None
+        return values.get(token)
+
+    for name, op, operands_text in _ARITH.findall(launcher):
+        operands = [o.strip() for o in operands_text.split(",")]
+        if op == "constant":
+            if re.fullmatch(r"-?\d+", operands[0]):
+                values[name] = int(operands[0])
+            continue
+        inputs = [value(o) for o in operands]
+        if None in inputs:
+            continue
+        if op in _IDENTITY and len(inputs) == 1:
+            values[name] = inputs[0]
+        elif (
+            op in _BINARY
+            and len(inputs) == 2
+            and not (op.startswith(("div", "floordiv", "ceildiv", "rem")) and inputs[1] == 0)
+        ):
+            values[name] = _BINARY[op](*inputs)
+    return values
 
 
 class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
@@ -111,16 +166,12 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         tensors: dict[str, Any],
         mutable: set[str],
     ) -> dict[str, Any]:
-        grid, block = (
-            [
-                int(m[1]) if (m := re.fullmatch(r"%c(\d+)(?:_\d+)?", c.strip())) else None
-                for c in found[g].split(",")
-            ]
-            for g in ("grid", "block")
-        )
+        launcher = found.string[found.string.rfind("func.func @", 0, found.start()) : found.start()]
+        values = _launcher_values(launcher, runtime)
+        grid, block = ([values.get(c.strip()) for c in found[g].split(",")] for g in ("grid", "block"))
         if None in grid or None in block:
             raise ValueError(f"the grid ({found['grid']}) or block ({found['block']}) is not constant")
-        shared = re.fullmatch(r"%c(\d+)(?:_\w+)?", found["shared"] or "%c0")
+        shared = values.get(found["shared"].strip()) if found["shared"] else 0
         if shared is None:
             raise ValueError(f"the dynamic shared memory size ({found['shared']}) is not constant")
         launch = KernelLaunch(
@@ -128,7 +179,7 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
             found["kernel"],
             grid,
             block,
-            int(shared[1]),
+            shared,
             tensors,
             mutable,
             self._workspaces,
@@ -136,9 +187,12 @@ class FlyDSLIsaExtractor(IsaExtractor, name="flydsl"):
         explicit = list(launch.explicit)
         for operand in re.split(r",\s*(?=%)", found["args"]):
             name, _, kind_text = (part.strip() for part in operand.partition(" : "))
-            if not re.fullmatch(r"%arg\d+", name):
+            if re.fullmatch(r"%arg\d+", name):
+                value = runtime[int(name[4:])]
+            elif name in values:
+                value = values[name]
+            else:
                 raise ValueError(f"the kernel argument {name} is not an argument of its launcher")
-            value = runtime[int(name[4:])]
             offset, width, kind = explicit.pop(0)
             if kind_text.startswith(("!fly.ptr", "!fly.memref")):
                 tensor = getattr(value, "torch_tensor", value)

@@ -803,3 +803,37 @@ def test_a_flydsl_kernel_handed_raw_pointers_is_extracted_with_the_tensors_they_
         "out": "out",
         "a": "in",
     }
+
+
+# The launcher computes the grid and a kernel argument from its own runtime argument, as the committed
+# attention and MLA kernels do: grid (2n+1, 1, 1) and count n+1.
+_COMPUTED_LAUNCH_FLYDSL = (
+    _RAW_POINTER_FLYDSL.replace(
+        "def copy8(out: fx.Pointer, a: fx.Pointer):",
+        "def copy8(out: fx.Pointer, a: fx.Pointer, count: fx.Int32):",
+    )
+    .replace(
+        """def launch(out: fx.Pointer, a: fx.Pointer, stream: fx.Stream = fx.Stream(None)):
+    copy8(out, a).launch(grid=(1, 1, 1), block=(64, 1, 1), stream=stream)""",
+        """def launch(out: fx.Pointer, a: fx.Pointer, n: fx.Int32, stream: fx.Stream = fx.Stream(None)):
+    copy8(out, a, n + 1).launch(grid=(n * 2 + 1, 1, 1), block=(64, 1, 1), stream=stream)""",
+    )
+    .replace(
+        "launch(_pointer(out), _pointer(a), fx.Stream(", "launch(_pointer(out), _pointer(a), 3, fx.Stream("
+    )
+)
+
+
+def test_a_flydsl_launch_its_launcher_computes_is_extracted_with_the_computed_values(tmp_path):
+    pytest.importorskip("flydsl")
+    assert _COMPUTED_LAUNCH_FLYDSL.count("n + 1") == 1 and ", 3, fx.Stream(" in _COMPUTED_LAUNCH_FLYDSL
+    schema = OpCase.of("gemm@1.0").schema(_COMPUTED_LAUNCH_FLYDSL)
+    schema_path = f"aklr/plugins/aiter/provider/gemm/impls/flydsl/{schema.name}/{0:0>16}.json"
+    (tmp_path / schema_path).parent.mkdir(parents=True)
+    (tmp_path / schema_path).write_text(schema.schema_text())
+
+    (extraction,) = Extraction.of_schema(tmp_path, schema_path, schema, tmp_path / "extracted", 0, 1, None)
+
+    assert extraction.failure == ""
+    assert (extraction.launch["grid"], extraction.launch["block"]) == ([7, 1, 1], [64, 1, 1])
+    assert extraction.launch["params"][:3] == [{"ptr": "out"}, {"ptr": "a"}, {"int": 4}]
