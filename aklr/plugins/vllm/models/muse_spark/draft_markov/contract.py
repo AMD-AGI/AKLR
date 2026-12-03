@@ -84,6 +84,11 @@ _TRANSFORM = (
     "x = bf16(soft_cap * tanh(float32(biased) * multiplier * (1 / soft_cap))), every step in float32 "
     "and the result rounded to the logits' dtype"
 )
+_SAMPLED_FROM = (
+    "The finish caches the x a round samples from, and vLLM's rejection sampler verifies each draft token "
+    "against it: a round kernel and a finish kernel served together compute x by the same operations in the "
+    "same order, bit for bit, which their bounds against the reference do not compare."
+)
 
 MUSE_SPARK_DRAFT_MARKOV_ROUND = OpContract(
     contract_id="muse_spark_draft_markov_round@1.0",
@@ -99,7 +104,7 @@ MUSE_SPARK_DRAFT_MARKOV_ROUND = OpContract(
         "pack for the ranks to exchange. With candidates, "
         "picked[r, round_idx - 1] = t. The noise is vLLM's draft Gumbel noise: murmur3 over the "
         "seed with round_idx in its high word, the position plus 2**30 and the token id, as a "
-        "uniform u in (0, 1), then -log(-log1p(-u))."
+        "uniform u in (0, 1), then -log(-log1p(-u)). " + _SAMPLED_FROM
     ),
     op_type="draft_markov",
     axes={
@@ -232,7 +237,7 @@ MUSE_SPARK_DRAFT_MARKOV_FINISH = OpContract(
         "After the last Markov round: out[r] is picked[r], the tokens of the rounds before, "
         "with the token of candidates[r] in its last column; and a request with a slot s = "
         "slots[r] >= 0 stores, for every round i, cache[s, i] = x of biased[r, i], the rounds' "
-        "biased logits on the whole vocabulary: " + _TRANSFORM + "."
+        "biased logits on the whole vocabulary: " + _TRANSFORM + ". " + _SAMPLED_FROM
     ),
     op_type="draft_markov",
     axes={

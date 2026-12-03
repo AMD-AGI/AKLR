@@ -150,7 +150,8 @@ class MuseSparkDraftMarkovFinishBaseline(OpBaseline):
     ):
         """vLLM's output transform of each round's biased logits (as its loop applies it, a round
         at a time), rounded into the cache's rows as its sampling kernel's store rounds it, and
-        the last token off the first candidate."""
+        the last token off the first candidate. A request without a slot writes the cache's last
+        row here, where vLLM's kernel writes none: the same bytes move."""
         draft = _Draft(None, None, multiplier, soft_cap)
         for round_idx in range(biased.shape[1]):
             cache[slots, round_idx] = draft.apply_output_logit_transform(biased[:, round_idx]).to(cache.dtype)
