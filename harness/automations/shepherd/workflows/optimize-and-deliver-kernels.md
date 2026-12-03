@@ -29,6 +29,9 @@ on:
   # is the check that the lock is this file's.
   stale-check: false
 
+# `names` filters only the labeled events: closing an issue that is not a request starts no job.
+if: github.event.action != 'closed' || contains(github.event.issue.labels.*.name, 'shepherd')
+
 # The lock carries the prompt below. A run would otherwise read it from .github/workflows/<name>.md.
 inlined-imports: true
 
@@ -64,7 +67,7 @@ permissions:
 
 network:
   # Not SaFE: the agent reaches it only through the MCP gateway, which holds the key and the tool list.
-  allowed: [defaults, github, python, llm-api.amd.com]
+  allowed: [defaults, github, llm-api.amd.com]
 
 # The agent's sandbox writes the runner's checkout, `.git` included, and the next job to check out there would
 # run what it left (a hook, a config): the agent's job and the detection's start from an empty workspace, as
@@ -74,14 +77,24 @@ pre-steps:
     run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
 # The agent's sandbox mounts nothing of the shepherd's and answers through the `answer_request` safe output.
-# Before the agent: the inbox this run's gate wrote, to where gh-aw lets the agent read. A copy on the runner,
-# not an artifact: the repository is public, and so are its runs' artifacts.
+# Before the agent: the inbox this run's gate wrote, to where gh-aw lets the agent read, from the runner's disk
+# (the job that wrote it ran on this runner). This job may have waited long for the agent's slot, and gates
+# went on meanwhile: the agent gets only the requests that are still as its gate saw them and that no other
+# run's agent has. When that is none, a `noop` is written for it and gh-aw does not start the model.
 steps:
-  - name: Fetch the inbox
+  - name: Hand the inbox over
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
     run: |
-      mkdir -p /tmp/gh-aw/agent
-      cp -r "/var/tmp/shepherd/work/inbox/$GITHUB_RUN_ID" /tmp/gh-aw/agent/shepherd
+      handed=$(python3 -I harness/automations/shepherd/scripts/shepherd.py handover \
+        --config harness/automations/shepherd/RESOURCES.md --to /tmp/gh-aw/agent/shepherd)
+      echo "$handed"
       chmod -R a+rX /tmp/gh-aw/agent/shepherd
+      if jq -e '.requests == []' <<< "$handed" > /dev/null; then
+        outputs=${GH_AW_SAFE_OUTPUTS:-$RUNNER_TEMP/gh-aw/safeoutputs/outputs.jsonl}
+        mkdir -p "$(dirname "$outputs")"
+        echo '{"type":"noop","message":"Every request of this pass was answered or changed while the run waited."}' >> "$outputs"
+      fi
   - name: Fetch the CA that signed SaFE's certificate
     # AMD's own: the MCP gateway trusts it for the SaFE server alone.
     run: |
@@ -241,10 +254,12 @@ jobs:
     pre-steps:
       - name: Start from an empty workspace
         run: find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-  # The agent starts only when the gate found a request that needs it.
+  # The agent starts only when the gate found a request that needs it. `timeout-minutes` above is its step's:
+  # the job's is gh-aw's 60 unless told, which leaves a step that uses all of 55 no time to upload what it answered.
   agent:
     needs: [gate]
     if: needs.gate.outputs.due == 'true'
+    timeout-minutes: 75
   gate:
     runs-on: aklr-shepherd
     timeout-minutes: 20
@@ -384,7 +399,8 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 -I "$SHEPHERD" progress --config "$POLICY"
       - name: Keep the request records with the run
-        # The records live on one runner's disk: this copy restores them by hand.
+        # The records live on one runner's disk: this copy restores them by hand. Public, as every artifact of
+        # this repository's runs is, and as the issue and its progress comment already are.
         if: always()
         uses: actions/upload-artifact@v4
         with:

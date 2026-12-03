@@ -5,8 +5,11 @@ runs next, the machine a batch runs on, what to do with what came back. A batch 
 the agent creates, watches, reads and deletes itself with SaFE's own MCP tools (the `safe` command), by
 [`RESOURCES.md`](RESOURCES.md). `scripts/shepherd.py` owns the rest: who may ask, freezing the text, the
 record of every batch, limits, when a batch is next looked at, the progress comment, status labels, pull
-request records, stopping. It never talks to SaFE. They meet twice. The gate job writes its run's inbox on the runner, and a step of the agent's job copies it to
-`/tmp/gh-aw/agent/shepherd/`. The agent answers through the `answer_request` safe output, a job that runs
+request records, stopping. It never talks to SaFE. They meet twice. The gate job writes its run's inbox on the runner, and a step of the agent's job
+(`shepherd.py handover`) writes to `/tmp/gh-aw/agent/shepherd/` what of it is still as the gate saw it: a
+request answered, replaced or stopped since, or one another run's agent has, is left out, and with none left
+the model is not started. From then until the run ends the request is that run's pass: a gate still records
+what it finds and marks it to do, without changing the `rev` the agent answers. The agent answers through the `answer_request` safe output, a job that runs
 `shepherd.py dispatch` only when the agent finished and gh-aw's threat detection found nothing. An answer
 counts for a request of that run's inbox, at most 20 a run.
 
@@ -90,7 +93,8 @@ progress comment say why (`refused`).
 }
 ```
 
-- `rev`: as read. A stale one is refused whole and the request comes back next pass.
+- `rev`: as read. A stale one (the text was replaced, or the request stopped, during the pass) is refused
+  whole and the request comes back next pass; a workload its `batch` names is kept in `strays`.
 - `status`: omit it normally. `idle`: nothing to do until main's schemas change. `needs-owner`: a
   question is in `message`; no batch is taken until a member labels the issue again. `done`: the
   request is finished. `running` and `queued` are the script's.
@@ -117,5 +121,5 @@ progress comment say why (`refused`).
 | `rejected` | the batch's own checks failed, or the reported `changed_files` leave the workflow's `allowed-files` |
 | `delivered`, `delivered-below-goal` | the campaign's pull request exists |
 
-A batch in which no loop started, two batches in a row that delivered nothing, and three unanswered
-passes each set `needs-owner` without asking the agent.
+A batch in which no loop started, two batches in a row that delivered nothing, and three passes whose agent
+was handed the request and left it unanswered each set `needs-owner` without asking the agent.
