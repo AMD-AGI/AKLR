@@ -3,44 +3,60 @@
 shepherd works unattended on what its users ask for in GitHub issues. A member (a login in the
 repository variable `SHEPHERD_ALLOWED_USERS`) writes an issue in their own words ("make Kimi-K3's GEMMs
 20% faster", "bring `bmm_n128_k512` to its roofline", "write kernels for the GEMM schemas that have
-none, and keep going") and labels it `shepherd`. The foreman routes the request to a playbook, the
-playbook's batches run on GPU nodes, and what passes comes back as draft pull requests. One comment on
+none, and keep going") and labels it `shepherd`. The foreman turns the request into targets, their
+batches run on GPU nodes, and what passes comes back as draft pull requests. One comment on
 the issue shows where every campaign stands, with its pull request; a `shepherd:<status>` label says
 whether it is `queued`, `running`, `idle`, `done`, or waits for its owner (`needs-owner`).
-
-[DESIGN.md](DESIGN.md) is the record of why it is built this way.
 
 ## The parts
 
 | | |
 |---|---|
-| [`foreman/SKILL.md`](foreman/SKILL.md) | The agent's entry: reads the inbox, routes each request, runs its playbook, writes the outbox. |
-| [`foreman/PLAYBOOKS.md`](foreman/PLAYBOOKS.md), [`playbooks.yaml`](foreman/playbooks.yaml) | What a playbook is, the inbox and outbox formats, and the registry. |
-| [`foreman/scripts/shepherd.py`](foreman/scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, batches, limits, the progress comment, labels, pull request records. |
-| [`foreman/scripts/safe_job.py`](foreman/scripts/safe_job.py) | A shell script as one Primus-SaFE workload. |
-| [`playbooks/optimize-and-deliver-kernels`](playbooks/optimize-and-deliver-kernels/SKILL.md) | The first playbook: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. |
-| [`doctor/SKILL.md`](doctor/SKILL.md) | A second agent, in its own workflow: why a request stopped or a run failed, and a draft pull request when the shepherd's own files are the cause. |
-| [`policy.yaml`](policy.yaml) | Where batches run, the guards, and the ranges a request chooses within. |
+| [`workflows/optimize-and-deliver-kernels.md`](workflows/optimize-and-deliver-kernels.md) | The workflow that takes requests: its gh-aw jobs, and the agent's prompt. The prompt is the foreman's pass (reads the inbox, answers each request) and its four sections, Plan, Launch, Harvest and Close: schema targets with a goal, each optimized by a KernelForge forge-loop campaign. |
+| [`workflows/diagnose-shepherd-stops.md`](workflows/diagnose-shepherd-stops.md) | The doctor, a second agent in its own workflow: why a request stopped or a run failed, and a draft pull request when the shepherd's own files are the cause. |
+| [`INTERFACE.md`](INTERFACE.md) | Where the agent and the scripts meet: the inbox, the `answer_request` safe output, what a batch returns, what the scripts decide. |
+| [`policy.yaml`](policy.yaml) | What gh-aw has no word for: where batches run, the guards, and the ranges a request chooses within. The paths a pull request may change are the workflow's `allowed-files`. |
+| [`scripts/shepherd.py`](scripts/shepherd.py) | Everything deterministic: who may ask, the frozen text, batches, limits, the progress comment, labels, pull request records. |
+| [`scripts/safe_job.py`](scripts/safe_job.py) | A shell script as one Primus-SaFE workload. |
+| [`scripts/targets.py`](scripts/targets.py), [`roofline.py`](scripts/roofline.py), [`model_calls.py`](scripts/model_calls.py) | What the agent lists targets with: the schemas a request can mean, their roofline, the models' calls. |
+| [`scripts/compile_workflows.sh`](scripts/compile_workflows.sh) | Compiles `workflows/` into `.github/workflows/`. |
+| [`scripts/gpu-batch/`](scripts/gpu-batch) | What a batch runs on its GPU node: the worker script, and the files that ride along with it. |
 | [`models/`](models) | Which schemas each model's serving calls, and how often. |
+
+A workflow is its agent's entry, so the foreman and the doctor have no file besides their workflow. There is
+no `agents/` (for agents of a general ability, such as a reviewer) and no `skills/` (for a general skill or
+fixed steps): the shepherd has neither yet.
 
 ## How a run goes
 
-The runtime is [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw):
-[`.github/workflows/shepherd-foreman.md`](../../../.github/workflows/shepherd-foreman.md) is the source,
-`gh aw compile --approve shepherd-foreman` writes the `.lock.yml` beside it, and both are committed.
+The runtime is [GitHub Agentic Workflows](https://github.github.com/gh-aw/) (gh-aw). The sources are in
+[`workflows/`](workflows); `.github/workflows/` holds only the `.lock.yml` gh-aw compiles from each, and both
+are committed. After changing a source, frontmatter or prompt:
+
+```sh
+harness/automations/shepherd/scripts/compile_workflows.sh          # compiles, and moves the locks to .github/workflows/
+harness/automations/shepherd/scripts/compile_workflows.sh --check  # fails when a committed lock is not its source's
+```
+
+A lock compiled outside `.github/workflows/` would look for its source there at run time, twice. `stale-check:
+false` drops the lock's own check that it is its source's, which `--check` replaces
+(`harness/tests/shepherd/test_workflows.py` runs it where gh-aw is installed). `inlined-imports: true` puts the
+prompt in the lock, so a change to the prompt needs a compile too.
 
 | Job | Calls a model | Holds | Does |
 |---|---|---|---|
 | gate | no | the App token, the SaFE key | Checks the member, freezes or stops the request, collects and deletes ended batches, records pull requests, writes the inbox, rewrites the comment and label. Decides whether the agent has anything to do. |
-| agent | yes | nothing that spends | The foreman and the request's playbook: what the text asks for, the next batch's specs, what to do with results. Writes the outbox; asks for draft pull requests through safe outputs. |
-| dispatch | no | the SaFE key, the model key | Checks the outbox against the request and `policy.yaml`, records it, submits the batch: the playbook's registered worker, with the specs as data. |
+| agent | yes | nothing that spends | The foreman's pass: what the text asks for, the next batch's specs, what to do with results. Answers through the `answer_request` safe output; asks for draft pull requests through safe outputs. |
+| answer_request | no | the SaFE key, the model key | gh-aw's safe-output job for the agent's answers, when the agent finished and its threat detection found nothing: checks each against the request and `policy.yaml`, records it, submits the batch: the worker, with the specs as data. |
 | progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact. |
 
-The agent's sandbox mounts only `/var/tmp/shepherd/work` and cannot reach SaFE. The request records
+The agent's sandbox mounts nothing of the shepherd's and cannot reach SaFE: a step copies it its run's inbox to
+`/tmp/gh-aw/agent/shepherd/`. Every job on the runner starts from an empty workspace, since an agent's sandbox
+writes the runner's checkout, `.git` included. The request records
 (`/var/tmp/shepherd/state/requests/<issue>.json`) are written by `shepherd.py` alone.
 
 A batch is one whole node, one campaign per card. Inside it
-([`worker/`](playbooks/optimize-and-deliver-kernels/worker)) a script installs and checks the
+([`scripts/gpu-batch/`](scripts/gpu-batch)) a script installs and checks the
 environment once, then per campaign: a script runs `forge_task prepare`, an agent follows
 `harness/skills/forge-loop-campaign/SKILL.md` from the loop to the commit, and a script checks the result
 in a fresh clone with no model access (`aklr export check`, `aklr validate`, the stress gate). The pull
@@ -48,7 +64,7 @@ request's GPU CI is the independent check.
 
 ## When it stops
 
-[`.github/workflows/shepherd-doctor.md`](../../../.github/workflows/shepherd-doctor.md) starts when a request
+[`workflows/diagnose-shepherd-stops.md`](workflows/diagnose-shepherd-stops.md) starts when a request
 gets the `shepherd:needs-owner` label and when a shepherd run fails. The doctor reads the progress comment,
 the batches' returns and the failed jobs' logs, and tells a stop that belongs to the request or the moment
 from one the next request would hit too. For the second kind it opens one draft pull request, titled
@@ -79,7 +95,7 @@ again once the fix is merged.
 
 ## Enable it
 
-Give the repository: the `aklr-claude` self-hosted runner (below); the secrets `SHEPHERD_LLM_API_KEY`
+Give the repository: the `aklr-shepherd` self-hosted runner (below); the secrets `SHEPHERD_LLM_API_KEY`
 (the model gateway's subscription key; batches get it in their environment), `SHEPHERD_SAFE_API_KEY`
 (a Primus-SaFE key for `execution.safe.workspace`) and `SHEPHERD_APP_PRIVATE_KEY`; the variables
 `SHEPHERD_APP_ID` (the shepherd's GitHub App, installed on the repository with issues, pull requests and
@@ -91,22 +107,27 @@ schedule, which is what collects a batch when it ends).
 
 ## The runner
 
-gh-aw takes the runner's machine as its own: before the agent starts it rewrites and checks every Git
-checkout under `/tmp`, and it starts its sandbox with Docker. On a machine other people use, run the runner
-in a container that has its own `/tmp` and its own Docker, built from `runner/`:
+One self-hosted runner carries the label `aklr-shepherd`, and nothing else: every job of both workflows runs on
+it. gh-aw takes the runner's machine as its own: it writes under `/tmp/gh-aw`, before the agent starts it
+rewrites and checks every Git checkout under `/tmp`, and it starts its sandbox with Docker. So the runner is a
+container with its own `/tmp` and its own Docker. Its image is not in this repository: whoever runs the runner
+keeps it. It is `ghcr.io/actions/actions-runner` with `gh`, `jq`, `python3-yaml` and `iptables` added, and an
+entrypoint that starts the inner Docker, registers the runner once and runs it.
 
 ```sh
-docker build -t aklr-claude-runner harness/automations/shepherd/runner
-docker run -d --name aklr-claude-runner --privileged --restart unless-stopped \
-  -e RUNNER_URL=https://github.com/AMD-AGI/AKLR -e RUNNER_NAME=aklr-claude \
+docker run -d --name aklr-shepherd-runner --privileged --restart unless-stopped \
+  -e RUNNER_URL=https://github.com/AMD-AGI/AKLR -e RUNNER_NAME=aklr-shepherd \
   -e RUNNER_TOKEN="$(gh api -X POST repos/AMD-AGI/AKLR/actions/runners/registration-token --jq .token)" \
-  -v aklr-claude-dind:/var/lib/docker -v aklr-claude-shepherd:/var/tmp/shepherd aklr-claude-runner
+  -v aklr-shepherd-dind:/var/lib/docker -v /var/tmp/shepherd:/var/tmp/shepherd aklr-shepherd-runner
 ```
 
-The container registers itself once, as a runner with the one label `aklr-claude`. The `aklr-claude-shepherd`
-volume is `/var/tmp/shepherd`, the request records and the batches' returns: keep it when the container is replaced. The host needs
-local disk for Docker and a route to GitHub, SaFE and the model gateway. Stop the container with `docker stop`,
-not `docker rm -f`, or GitHub holds the runner's session for a while and the next one waits for it.
+The image carries what the jobs' own steps use (`gh`, `jq`, PyYAML for `python3 -I`): a job installs nothing, so
+a new dependency goes into the image and the container is replaced before the workflow that needs it merges.
+The container registers itself once, as a runner with the one label `aklr-shepherd`. The host's `/var/tmp/shepherd`
+is the request records and the batches' returns: it outlives the container, which takes it over for its own
+user at its first start. The `aklr-shepherd-dind` volume is only the inner Docker's images. The host needs local
+disk for Docker and a route to GitHub, SaFE and the model gateway. Stop the container with `docker stop`, not
+`docker rm -f`, or GitHub holds the runner's session for a while and the next one waits for it.
 
 ## Model call tables
 
@@ -123,7 +144,7 @@ repository root:
 
 ```bash
 python -m aklr export --from <calls dir> --to <scratch dir> --language flydsl |
-  python harness/automations/shepherd/playbooks/optimize-and-deliver-kernels/scripts/model_calls.py \
+  python harness/automations/shepherd/scripts/model_calls.py \
     record --model <model> --source "<engine, layout, load, hardware, date>" \
     --per "forward pass" --units <forward passes the run made>
 ```
@@ -137,6 +158,6 @@ It writes the calls of every Point the run reached, on any GPU: a call is counte
 served it. A Point the run did not reach keeps its value.
 
 The roofline a workload is measured against is the shepherd's own
-(`playbooks/optimize-and-deliver-kernels/scripts/roofline.py`): the least time one call's matrix math and bytes
+(`scripts/roofline.py`): the least time one call's matrix math and bytes
 take on MI355X, from the schema file alone. It has formulas for the GEMM contracts and `fused_moe`, and
 counts bytes alone for the memory-bound ones; a schema of any other contract is skipped by `roofline`.

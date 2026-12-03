@@ -5,10 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / "automations/shepherd/playbooks/optimize-and-deliver-kernels/worker/package.py"
-)
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/gpu-batch/package.py"
 SCHEMA = "aklr/plugins/aiter/provider/gemm/impls/flydsl/name/abc.json"
 
 

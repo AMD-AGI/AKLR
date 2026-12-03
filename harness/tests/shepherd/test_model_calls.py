@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "harness/automations/shepherd/playbooks/optimize-and-deliver-kernels/scripts/model_calls.py"
+SCRIPT = ROOT / "harness/automations/shepherd/scripts/model_calls.py"
 
 
 def test_every_schema_is_in_a_models_table():

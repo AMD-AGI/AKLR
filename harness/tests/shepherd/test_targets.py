@@ -5,10 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / "automations/shepherd/playbooks/optimize-and-deliver-kernels/scripts/targets.py"
-)
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/targets.py"
 OPS = "aklr/plugins/aiter/provider"
 
 
