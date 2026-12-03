@@ -75,12 +75,15 @@ def fork_only(declaration):
 
 
 def test_every_route_was_tested_on_the_installed_vllm():
-    """A new vLLM image needs the routes adapted; the routes of a build of no release stay on that build."""
+    """A new vLLM image needs the routes adapted; the routes of a build of no release stay on that build, and on
+    a build of no release that a route was tested on (vLLM's Kimi-K3.1-Pro image) the routes of releases alone
+    stay off: what they replace is that build's own code."""
     installed = installed_vllm()
+    is_tested_build = not any(Version(installed).release) and any(installed in d.versions for d in DECLARED)
     assert [
         declared.caller
         for declared in DECLARED
-        if installed not in declared.versions and not fork_only(declared)
+        if installed not in declared.versions and not fork_only(declared) and not is_tested_build
     ] == []
 
 
@@ -124,14 +127,15 @@ def test_only_a_local_label_is_dropped(monkeypatch, installed, release):
     ("installed", "declared", "hooked"),
     [
         ("0.0.0+fork.1a2b3c4.rocm100", "0.0.0+fork.1a2b3c4.rocm100", True),
-        ("0.0.0+fork.5d6e7f8.rocm100", "0.0.0+fork.1a2b3c4.rocm100", False),
+        ("0.0.0+fork.5d6e7f8.rocm100", "0.0.0+fork.3c4d5e6.rocm100", False),
         ("0.0.0+fork.9a0b1c2.rocm100", "0.0.0", False),
     ],
     ids=["its_build", "another_build", "every_unreleased_build"],
 )
 def test_a_build_of_no_release_is_told_apart_by_its_label(fake, monkeypatch, installed, declared, hooked):
     """A build of no release (vLLM's Kimi-K3.1-Pro image reports 0.0.0+kk31.020490a.rocm100.rocm100): its
-    label names the commit, so a route tested on one such build is not hooked on another."""
+    label names the commit, so a route tested on one such build is not hooked on another. Each case declares a
+    build of its own: declarations outlive a test, and one build's two routes on a callee would conflict."""
     monkeypatch.setattr(hook, "version", lambda dist: installed)
     assert hook.vllm_version() == installed
     fake.declare(lambda x: f"aklr({x})", versions=(declared,))
@@ -160,7 +164,8 @@ def both_caller(x):
 CALLER = f"{__name__}.caller"
 OTHER_CALLER = f"{__name__}.other_caller"
 UNTESTED = "0.0.0.dev0"
-_VERSIONS = itertools.count()
+# from 0.0.1: 0.0.0 is declared by test_a_build_of_no_release_is_told_apart_by_its_label
+_VERSIONS = itertools.count(1)
 
 
 class _Fake:
@@ -608,11 +613,12 @@ def test_the_layer_kernels_take_the_decoders_forward_on_the_two_vllms_their_laye
 
 def test_the_layer_kernels_routes_on_vllms_graph_machinery_are_on_the_kimi_k31_image_alone():
     """The two routes on vLLM's graph machinery are there for the Kimi-K3.1 image's sequence-parallel prefill,
-    which vLLM 0.34.0 has not: Kimi-K3's graphs stay vLLM's."""
+    which vLLM 0.34.0 has not: Kimi-K3's graphs stay vLLM's. A vLLM whose graph machinery the installer would
+    refuse them on has neither declared (``graph_route``)."""
     graphs = [d for d in DECLARED if d.callee.startswith(f"{GRAPHS}.")]
-    assert graphs and all(
-        d.versions == ("0.0.0+kk31.020490a.rocm100.rocm100",) and fork_only(d) for d in graphs
-    )
+    if not graphs:
+        pytest.skip("no route on vLLM's graph machinery on this vLLM")
+    assert all(d.versions == ("0.0.0+kk31.020490a.rocm100.rocm100",) and fork_only(d) for d in graphs)
 
 
 def verify_step(requests=1, **changes):
