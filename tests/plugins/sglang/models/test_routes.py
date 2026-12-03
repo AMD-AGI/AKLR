@@ -24,6 +24,7 @@ QWEN3_MOE = ROUTES["sglang.srt.models.qwen3_moe.Qwen3MoeSparseMoeBlock.forward_n
 DRAFT_ROPE_IN_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention._applies_rope_in_prepare"]
 DRAFT_KV_WRITE = ROUTES["sglang.srt.mem_cache.memory_pool.MLATokenToKVPool._write_mla_kv_buffer"]
 DRAFT_CORE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_core"]
+DRAFT_PREPARE = ROUTES["sglang.srt.models.dflash.DFlashMLAAttention.forward_absorb_rocm_prepare"]
 GDN = {
     qwen3_5: ROUTES["sglang.srt.models.qwen3_5.Qwen3_5GatedDeltaNet.forward"],
     qwen3_next: ROUTES["sglang.srt.models.qwen3_next.Qwen3GatedDeltaNet.forward"],
@@ -109,6 +110,9 @@ def draft_layer(monkeypatch, tokens=5, heads=3, pool=None, **changes):
     reduced = torch.ones(tokens, 2, 8, dtype=torch.bfloat16)
     module = SimpleNamespace(
         _use_aiter=True,
+        _use_aiter_gfx95=True,
+        _is_block_scale_fp8=lambda linear: False,
+        is_in_tc_piecewise_cuda_graph=lambda: False,
         FORWARD_ABSORB_CORE_ATTENTION_BACKENDS=["dsa"],
         KVWriteLoc=SimpleNamespace(for_batch=lambda batch: ("loc", batch)),
         get_in_autotune_dummy_run=lambda: False,
@@ -302,6 +306,159 @@ def test_a_dflash_mla_draft_forward_of_another_kind_keeps_sglangs_rotation(monke
     layer, batch, tensors, calls = draft_layer(monkeypatch)
     change(layer, batch)
     assert DRAFT_ROPE_IN_PREPARE(layer, batch) is FallbackReason.OUT_OF_CONTRACT
+
+
+def absorbing_draft(monkeypatch, tokens=5, heads=8, capturing=False, **changes):
+    """draft_layer's layer about to prepare that block too: its queries every DCP rank computes, bf16
+    weights, aiter's fused norms on the main stream, ``changes`` over the layer. The layer, the batch,
+    sglang's own prepare (it asks the layer whether prepare rotates, as sglang's does, and returns absorbed
+    queries of ones), and what sglang's functions and the two packing ops were called with."""
+    generator = torch.Generator().manual_seed(0)
+    latent = torch.arange(tokens * 584, dtype=torch.float32).reshape(tokens, 584).to(torch.bfloat16) / 64
+    prepares = dict(
+        is_dcp_q_replicate_phase=lambda batch: True,
+        is_dcp_mla_decode_phase=lambda batch: True,
+        use_deep_gemm_bmm=False,
+        w_kc_qrep=torch.randn(heads, 128, 512, generator=generator).to(torch.bfloat16),
+        q_b_proj_qrep_weight=torch.randn(heads * 192, 8, generator=generator).to(torch.bfloat16),
+        q_b_proj=SimpleNamespace(weight=torch.zeros(1, dtype=torch.bfloat16)),
+        q_lora_rank=8,
+        qk_head_dim=192,
+        use_dsa=False,
+        alt_stream=None,
+        q_a_layernorm=SimpleNamespace(weight="q norm weight", variance_epsilon=1e-6),
+        kv_a_layernorm=SimpleNamespace(weight="kv norm weight", variance_epsilon=1e-5),
+        _split_q_nope_pe=lambda q, cache: (q[..., :128], q[..., 128:], cache[..., 512:].unsqueeze(1)),
+        # sglang's own, through its route
+        _applies_rope_in_prepare=lambda batch: DRAFT_ROPE_IN_PREPARE(made[0], batch) is True,
+    )
+    made = []
+    layer, batch, tensors, calls = draft_layer(
+        monkeypatch, tokens=tokens, heads=heads, **(prepares | changes)
+    )
+    # a forward mode a set holds, as sglang's enum is: this call's alone
+    batch.forward_mode = type("TargetVerify", (), {"is_target_verify": lambda self: True})()
+    made.append(layer)
+    module = sys.modules["sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"]
+    module.get_attn_tp_context = lambda: SimpleNamespace(fetch_qkv_latent=lambda: latent)
+    module.fused_qk_rmsnorm_bf16 = lambda q, q_weight, q_eps, k, k_weight, k_eps: (q + 1, k + 2)
+    module.a16w16_linear = lambda x, weight: (x.float() @ weight.float().T).to(torch.bfloat16)
+    monkeypatch.setitem(
+        sys.modules,
+        "sglang.srt.model_executor.runner",
+        SimpleNamespace(get_is_capture_mode=lambda: capturing),
+    )
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: capturing)
+
+    def op(name):
+        def packs(**operands):
+            calls[name] = operands
+            return operands["q"].fill_(2.0), operands["k"].fill_(3.0), "k_nope in FP8", "k_rope in FP8"
+
+        return packs
+
+    for name in ("mla_qk_absorb_rope_cat", "mla_qk_rope_cat"):
+        monkeypatch.setattr(dflash, name, op(name))
+    q = torch.zeros(tokens, heads, 192, dtype=torch.bfloat16)
+    own = (
+        q[..., 128:],
+        latent[:, 520:].unsqueeze(1),
+        torch.ones(tokens, heads, 512, dtype=torch.bfloat16),
+        torch.zeros(tokens, 1, 512, dtype=torch.bfloat16),
+        batch,
+        "allocator",
+        torch.arange(tokens),
+        None,
+        None,
+        None,
+    )
+
+    def prepare(self, *args):
+        calls["prepare"] = args
+        DRAFT_ROPE_IN_PREPARE(self, batch)
+        return own
+
+    return layer, batch, prepare, calls
+
+
+def draft_step(layer, batch, prepare, core=None):
+    """A draft layer's prepare and core through their routes, as sglang's forward runs them: the prepared
+    state and the core's result."""
+    state = DRAFT_PREPARE(prepare, layer, torch.arange(5), "hidden", batch, "allocator", None, None)
+    return state, DRAFT_CORE(core or (lambda *_: pytest.fail("sglang's core ran")), layer, *state)
+
+
+def test_a_dflash_draft_layers_absorption_waits_for_its_core_once_seen_to_reach_it(monkeypatch):
+    """The first prepare of a forward mode is sglang's whole and its core packs the absorbed queries: what
+    prepare returned is seen at the core. From then the prepare stops before its torch.bmm and the core's
+    one op call absorbs the queries, the first 128 columns of q_b's heads, with the replica's rows 512 first."""
+    layer, batch, prepare, calls = absorbing_draft(monkeypatch)
+    state, _ = draft_step(layer, batch, prepare)
+    assert "prepare" in calls and "mla_qk_absorb_rope_cat" not in calls
+    assert calls["mla_qk_rope_cat"]["q_nope"].shape == (5 * 8, 1, 512)
+
+    calls.clear()
+    state, out = draft_step(layer, batch, prepare)
+    assert "prepare" not in calls and "mla_qk_rope_cat" not in calls and "rotary_emb" not in calls
+    q_pe, k_pe, absorbed, k_nope, *rest = state
+    assert (absorbed.shape, q_pe.shape, k_pe.shape, k_nope.shape) == (
+        (5, 8, 512),
+        (5, 8, 64),
+        (5, 1, 64),
+        (5, 1, 512),
+    )
+    assert rest[0] is batch and rest[1] == "allocator" and rest[3:] == [None, None, None]
+    asked = calls["mla_qk_absorb_rope_cat"]
+    assert asked["q_nope"].shape == (5 * 8, 1, 128) and asked["q_nope"].stride() == (192, 128, 1)
+    assert asked["q_nope"].data_ptr() == q_pe.data_ptr() - 128 * 2 and asked["storage"] == "strided_rows"
+    assert torch.equal(asked["w_kc"], layer.w_kc_qrep.transpose(1, 2))
+    assert calls["attention"][0][0] is asked["q"] and out[0] == "o_proj"
+
+
+@pytest.mark.parametrize("capturing", [False, True], ids=["the_op_declines", "a_first_call_inside_a_capture"])
+def test_a_draft_absorption_left_and_not_taken_is_sglangs_bmm_before_the_packing_op(monkeypatch, capturing):
+    layer, batch, prepare, calls = absorbing_draft(monkeypatch)
+    draft_step(layer, batch, prepare)
+    if capturing:
+        # a replica this process has no rows-first copy of yet
+        layer.w_kc_qrep = layer.w_kc_qrep.clone()
+        monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    else:
+        monkeypatch.setattr(dflash, "mla_qk_absorb_rope_cat", lambda **_: FallbackReason.NOT_WARMED)
+    calls.clear()
+    (q_pe, _, absorbed, *_), _ = draft_step(layer, batch, prepare)
+    queries = torch.as_strided(q_pe, (5, 8, 128), q_pe.stride(), q_pe.storage_offset() - 128)
+    assert torch.equal(absorbed, torch.bmm(queries.transpose(0, 1), layer.w_kc_qrep).transpose(0, 1))
+    assert calls["mla_qk_rope_cat"]["q_nope"].data_ptr() == absorbed.data_ptr()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"is_dcp_q_replicate_phase": lambda batch: False},
+        {"use_dsa": True},
+        {"_mono_pre": {}},
+        {"alt_stream": "side", "capturing": True},
+        {"current_attention_backend": "dsa"},
+        {"w_kc_qrep": torch.zeros(8, 128, 512, dtype=torch.float8_e4m3fn)},
+    ],
+    ids=[
+        "queries_not_replicated",
+        "sparse",
+        "monokernel_front",
+        "norms_on_a_side_stream",
+        "another_core",
+        "fp8",
+    ],
+)
+def test_a_draft_prepare_the_absorption_route_does_not_restate_is_sglangs(monkeypatch, changes):
+    layer, batch, prepare, calls = absorbing_draft(monkeypatch, **changes)
+    for _ in range(2):
+        calls.clear()
+        state = DRAFT_PREPARE(prepare, layer, torch.arange(5), "hidden", batch, "allocator", None, None)
+        assert "prepare" in calls and torch.equal(state[2], torch.ones(5, 8, 512, dtype=torch.bfloat16))
+        DRAFT_CORE(lambda *_: "sglang's core", layer, *state)
+        assert "mla_qk_absorb_rope_cat" not in calls
 
 
 def fp8_pool(monkeypatch, **changes):

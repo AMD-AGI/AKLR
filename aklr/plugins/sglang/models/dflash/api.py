@@ -6,13 +6,19 @@ from __future__ import annotations
 import sys
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route
-from aklr.plugins.sglang.models.dflash.contract import MLA_KV_STORE_FP8_CAST, MLA_QK_ROPE_CAT
+from aklr.plugins.sglang.models.dflash.contract import (
+    MLA_KV_STORE_FP8_CAST,
+    MLA_QK_ABSORB_ROPE_CAT,
+    MLA_QK_ROPE_CAT,
+    QUERY_DIM,
+)
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["mla_kv_store_fp8_cast", "mla_qk_rope_cat"]
+__all__ = ["mla_kv_store_fp8_cast", "mla_qk_absorb_rope_cat", "mla_qk_rope_cat"]
 
 _ATTN = "sglang.srt.models.dflash.DFlashMLAAttention"
 _MODULE = "sglang.srt.models.deepseek_common.attention_forward_methods.forward_mla_rocm"
@@ -22,6 +28,24 @@ _VERSIONS = ("0.5.24.dev809",)
 @api(MLA_QK_ROPE_CAT)
 def mla_qk_rope_cat(
     q_nope,
+    q_rope,
+    k_nope,
+    k_rope,
+    positions,
+    cos_cache,
+    sin_cache,
+    storage="row_major",
+    q=None,
+    k=None,
+    k_nope_fp8=None,
+    k_rope_fp8=None,
+): ...
+
+
+@api(MLA_QK_ABSORB_ROPE_CAT)
+def mla_qk_absorb_rope_cat(
+    q_nope,
+    w_kc,
     q_rope,
     k_nope,
     k_rope,
@@ -119,12 +143,19 @@ def _forward_absorb_rocm_core(
     write, the rank-local attention, the projected partials' LSE reduce and o_proj are sglang's calls, as
     that branch makes them."""
     owed, self._aklr_rope_owed = getattr(self, "_aklr_rope_owed", None), None
+    unabsorbed = _absorb_owed(self, q_nope_out, owed is forward_batch)
     rest = (forward_batch, zero_allocator, positions, topk_indices, llama_4_scaling, q_nope_unabsorbed)
+    packs = owed is forward_batch and topk_indices is None and llama_4_scaling is None
+    packed = None
+    if packs and unabsorbed is not None:
+        packed = _packed(self, q_pe, k_pe, None, k_nope, positions, unabsorbed)
+    if packed is None and unabsorbed is not None:
+        # sglang's torch.bmm, before anything reads the buffer prepare left
+        _absorb_late(q_nope_out, *unabsorbed)
+    if packed is None and packs:
+        packed = _packed(self, q_pe, k_pe, q_nope_out, k_nope, positions)
     if owed is not forward_batch:
         return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
-    packed = None
-    if topk_indices is None and llama_4_scaling is None:
-        packed = _packed(self, q_pe, k_pe, q_nope_out, k_nope, positions)
     if packed is None:
         q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
         return core(self, q_pe, k_pe, q_nope_out, k_nope, *rest)
@@ -146,6 +177,135 @@ def _forward_absorb_rocm_core(
         comm_backend=parallel.dcp_comm_backend,
     )
     return self.o_proj(reduced.flatten(1, 2))[0]
+
+
+# The forward modes in which this process has seen the absorbed queries a draft layer's
+# forward_absorb_rocm_prepare returned arrive at the core route above as they left, the rotation owed: where
+# the absorption can wait for that route's op.
+_ABSORB_SEEN: set = set()
+# a DCP replica's key rows, 512 first, per replica: the kernel reads 128 values a row
+_KEY_ROWS = WeakTensorKeyDictionary()
+
+
+@sglang_route(f"{_ATTN}.forward_absorb_rocm_prepare", versions=_VERSIONS, around=True)
+def _forward_absorb_rocm_prepare(
+    prepare,
+    self,
+    positions,
+    hidden_states,
+    forward_batch,
+    zero_allocator,
+    llama_4_scaling=None,
+    prev_topk_indices=None,
+):
+    """forward_absorb_rocm_prepare of a draft layer whose queries every DCP rank computes, for the forward
+    whose core the route above restates: its steps as sglang runs them but the queries' absorption
+    (torch.bmm on the replica w_kc_qrep), which waits for that route: its op absorbs, rotates and packs in
+    one launch (mla_qk_absorb_rope_cat), or the route runs that torch.bmm itself. The first such call of a
+    forward mode is sglang's whole, for the core route to learn that what prepare returns reaches it."""
+    module = sys.modules[_MODULE]
+    if not _absorb_waits(module, self, forward_batch):
+        return prepare(
+            self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
+        )
+    mode = forward_batch.forward_mode
+    if mode not in _ABSORB_SEEN:
+        state = prepare(
+            self, positions, hidden_states, forward_batch, zero_allocator, llama_4_scaling, prev_topk_indices
+        )
+        if state[2] is not None:
+            self._aklr_absorb = (mode, state[2], None, None)
+        return state
+    q, latent_cache = (
+        module.get_attn_tp_context()
+        .fetch_qkv_latent()
+        .split([self.q_lora_rank, self.kv_lora_rank + self.qk_rope_head_dim], dim=-1)
+    )
+    q, k_nope = module.fused_qk_rmsnorm_bf16(
+        q,
+        self.q_a_layernorm.weight,
+        self.q_a_layernorm.variance_epsilon,
+        latent_cache[..., : self.kv_lora_rank],
+        self.kv_a_layernorm.weight,
+        self.kv_a_layernorm.variance_epsilon,
+    )
+    k_nope = k_nope.unsqueeze(1)
+    q = module.a16w16_linear(q, self.q_b_proj_qrep_weight).view(
+        -1, self.num_local_heads * self.dcp_size, self.qk_head_dim
+    )
+    q_nope, q_pe, k_pe = self._split_q_nope_pe(q, latent_cache)
+    q_nope_out = q_nope.new_empty((q_nope.shape[0], q_nope.shape[1], self.w_kc_qrep.shape[-1]))
+    self._aklr_absorb = (mode, q_nope_out, q_nope, self.w_kc_qrep)
+    if self._applies_rope_in_prepare(forward_batch):
+        q_pe, k_pe = self.rotary_emb(positions, q_pe, k_pe)
+    return (
+        q_pe,
+        k_pe,
+        q_nope_out,
+        k_nope,
+        forward_batch,
+        zero_allocator,
+        positions,
+        None,
+        llama_4_scaling,
+        None,
+    )
+
+
+def _absorb_waits(module, attn, forward_batch) -> bool:
+    """Whether forward_absorb_rocm_prepare takes, for this call, the branches _forward_absorb_rocm_prepare
+    restates (the replicated bf16 queries of a layer without an indexer, aiter's fused q and kv norms on
+    sglang's main stream, the absorption its buffered torch.bmm) and the core is the one the core route
+    restates."""
+    from sglang.srt.model_executor.runner import get_is_capture_mode
+
+    replica = attn.w_kc_qrep
+    return bool(
+        attn.is_dcp_q_replicate_phase(forward_batch)
+        and not attn.use_deep_gemm_bmm
+        and replica is not None
+        and attn.q_b_proj_qrep_weight is not None
+        and attn.__dict__.get("_mono_pre") is None
+        and attn.q_lora_rank is not None
+        and not attn.use_dsa
+        # the q and kv norms: not forked to a side stream, not a quantized q_b's
+        and not (attn.alt_stream is not None and get_is_capture_mode())
+        and module._use_aiter
+        and not (
+            module._use_aiter_gfx95
+            and (attn.q_b_proj.weight.dtype == torch.uint8 or module._is_block_scale_fp8(attn.q_b_proj))
+        )
+        and not module.is_in_tc_piecewise_cuda_graph()
+        and replica.dtype == torch.bfloat16
+        and replica.dim() == 3
+        and replica.is_contiguous()
+        and attn.is_dcp_mla_decode_phase(forward_batch)
+        and _core_is_restated(attn, forward_batch)
+    )
+
+
+def _absorb_owed(attn, q_nope_out, packs: bool):
+    """(queries, replica) where ``q_nope_out`` is a buffer the layer's prepare left unfilled; else None. What
+    sglang's own prepare returned arriving here with the rotation owed (``packs``) marks its forward mode;
+    a buffer left and not this call's is filled late and its mode forgotten."""
+    kept, attn._aklr_absorb = getattr(attn, "_aklr_absorb", None), None
+    if kept is None:
+        return None
+    mode, absorbed, queries, replica = kept
+    if queries is None:
+        if absorbed is q_nope_out and packs:
+            _ABSORB_SEEN.add(mode)
+        return None
+    if absorbed is q_nope_out:
+        return queries, replica
+    _ABSORB_SEEN.discard(mode)
+    _absorb_late(absorbed, queries, replica)
+    return None
+
+
+def _absorb_late(absorbed, queries, replica) -> None:
+    """forward_absorb_rocm_prepare's torch.bmm, into the buffer the layer's prepare returned."""
+    torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
 
 
 def _core_is_restated(attn, forward_batch) -> bool:
@@ -180,27 +340,40 @@ def _casts_to_fp8(pool) -> bool:
     )
 
 
-def _packed(attn, q_pe, k_pe, q_nope_out, k_nope, positions):
+def _packed(attn, q_pe, k_pe, q_nope_out, k_nope, positions, unabsorbed=None):
     """(q, k, the key's two parts in FP8) from the op, or None where it takes none of this call: other shapes,
-    or no kernel serving."""
-    if not (isinstance(q_nope_out, torch.Tensor) and q_nope_out.dim() == 3 and q_pe.dim() == 3):
+    or no kernel serving. With ``unabsorbed`` (the queries before absorption and the replica w_kc_qrep, for
+    a q_nope_out its prepare left unfilled), from the op that absorbs them too, on the replica's rows
+    turned 512 first: a copy made at its first call with a replica, outside a CUDA graph capture."""
+    queries = q_nope_out if unabsorbed is None else unabsorbed[0]
+    if not (isinstance(queries, torch.Tensor) and queries.dim() == 3 and q_pe.dim() == 3):
         return None
     tokens = q_pe.shape[0]
     rotary = attn.rotary_emb
     operands = {
-        "q_nope": _rows(q_nope_out, NOPE_DIM),
+        "q_nope": _rows(queries, NOPE_DIM if unabsorbed is None else QUERY_DIM),
         "q_rope": _rows(q_pe, ROPE_DIM),
         "k_nope": _rows(k_nope, NOPE_DIM, tokens),
         "k_rope": _rows(k_pe, ROPE_DIM, tokens),
     }
     if (
         any(t is None for t in operands.values())
-        or q_nope_out.shape[:2] != q_pe.shape[:2]
+        or queries.shape[:2] != q_pe.shape[:2]
         or positions.numel() != tokens
         or positions.dtype != torch.int64
     ):
         return None
-    packed = mla_qk_rope_cat(
+    op = mla_qk_rope_cat
+    if unabsorbed is not None:
+        replica = unabsorbed[1]
+        rows = _KEY_ROWS.get(replica)
+        if rows is None:
+            if torch.cuda.is_current_stream_capturing():
+                return None
+            rows = _KEY_ROWS[replica] = replica.transpose(1, 2).contiguous()
+        operands["w_kc"] = rows
+        op = mla_qk_absorb_rope_cat
+    packed = op(
         **operands,
         # the heads where sglang's projections left them
         storage="strided_rows",

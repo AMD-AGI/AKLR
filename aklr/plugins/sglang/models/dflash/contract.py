@@ -13,6 +13,7 @@ from aklr.core.contract.semantics import (
     DType,
     FiniteDistribution,
     IntRangeDistribution,
+    LecunNormalDistribution,
     SqnrBound,
     StridedRows,
     ToleranceBound,
@@ -29,15 +30,20 @@ from aklr.core.contract.spec import (
     attr,
     axis,
 )
-from aklr.plugins.sglang.models.dflash.baseline import MlaKvStoreFp8CastBaseline, MlaQkRopeCatBaseline
+from aklr.plugins.sglang.models.dflash.baseline import (
+    MlaKvStoreFp8CastBaseline,
+    MlaQkAbsorbRopeCatBaseline,
+    MlaQkRopeCatBaseline,
+)
 from aklr.plugins.sglang.models.dflash.reference import (
     NOPE_DIM,
     ROPE_DIM,
     MlaKvStoreFp8CastReference,
+    MlaQkAbsorbRopeCatReference,
     MlaQkRopeCatReference,
 )
 
-__all__ = ["CONTRACTS", "MLA_KV_STORE_FP8_CAST", "MLA_QK_ROPE_CAT"]
+__all__ = ["CONTRACTS", "MLA_KV_STORE_FP8_CAST", "MLA_QK_ABSORB_ROPE_CAT", "MLA_QK_ROPE_CAT"]
 
 _BF16 = DTypeSpec(any_of=(DType.BFLOAT16,))
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
@@ -48,6 +54,8 @@ _PACKED = SqnrBound(min_sqnr_db=60.0)
 # FP8 keeps three mantissa bits: a rotated value a bf16 step off is rarely another FP8 value, then a step off.
 _CAST = SqnrBound(min_sqnr_db=40.0)
 _MAX_POSITIONS = 2**24
+# a query head's values before absorption
+QUERY_DIM = 128
 
 
 def _storage_facts(value: str) -> tuple[LayoutFact, ...]:
@@ -166,6 +174,47 @@ MLA_QK_ROPE_CAT = OpContract(
     baseline=MlaQkRopeCatBaseline(),
 )
 
+# Not mla_qk_rope_cat@1.0 with another q_nope: its baseline is sglang's launches with the bmm among them
+MLA_QK_ABSORB_ROPE_CAT = OpContract(
+    contract_id="mla_qk_absorb_rope_cat@1.0",
+    description=(
+        "mla_qk_rope_cat with the queries' absorption in the same call (sglang's torch.bmm of the replicated "
+        f"queries on bf16 weights at unit scale): q_nope is the queries before absorption, {QUERY_DIM} values a "
+        f"head, and a packed query head is [bf16(q_nope . w_kc^T) | R(q_rope)], {NOPE_DIM} absorbed values then "
+        f"{ROPE_DIM} rotated ones; the key and every other operand as mla_qk_rope_cat's."
+    ),
+    op_type="dflash",
+    axes=MLA_QK_ROPE_CAT.axes,
+    constraints=MLA_QK_ROPE_CAT.constraints,
+    inputs={
+        "q_nope": TensorSpec(
+            description=(
+                f"The queries before absorption, {QUERY_DIM} values a head, a head after a head: head h of token "
+                "t at t * n_heads + h (sglang's are the first columns of q_b_proj's heads)."
+            ),
+            shape=("n_queries", 1, QUERY_DIM),
+            dtype=_BF16,
+            distribution=_FINITE,
+        ),
+        "w_kc": TensorSpec(
+            description=(
+                f"Per head, kv_b_proj's key rows as the absorption's weights: {NOPE_DIM} rows of {QUERY_DIM} "
+                f"values (sglang holds a DCP replica of them as their (heads, {QUERY_DIM}, {NOPE_DIM}) transpose, "
+                "contiguous)."
+            ),
+            shape=("n_heads", NOPE_DIM, QUERY_DIM),
+            dtype=_BF16,
+            distribution=LecunNormalDistribution(fan_in=QUERY_DIM),
+            lifetime="weight",
+        ),
+        **{name: spec for name, spec in MLA_QK_ROPE_CAT.inputs.items() if name != "q_nope"},
+    },
+    outputs=MLA_QK_ROPE_CAT.outputs,
+    layout_variants=MLA_QK_ROPE_CAT.layout_variants,
+    reference=MlaQkAbsorbRopeCatReference(),
+    baseline=MlaQkAbsorbRopeCatBaseline(),
+)
+
 MLA_KV_STORE_FP8_CAST = OpContract(
     contract_id="mla_kv_store_fp8_cast@1.0",
     description=(
@@ -253,4 +302,4 @@ MLA_KV_STORE_FP8_CAST = OpContract(
     baseline=MlaKvStoreFp8CastBaseline(),
 )
 
-CONTRACTS = (MLA_QK_ROPE_CAT, MLA_KV_STORE_FP8_CAST)
+CONTRACTS = (MLA_QK_ROPE_CAT, MLA_QK_ABSORB_ROPE_CAT, MLA_KV_STORE_FP8_CAST)

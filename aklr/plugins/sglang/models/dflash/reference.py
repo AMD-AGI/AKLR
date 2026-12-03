@@ -8,7 +8,13 @@ import torch
 
 from aklr.core.contract.reference import OpReference
 
-__all__ = ["NOPE_DIM", "ROPE_DIM", "MlaKvStoreFp8CastReference", "MlaQkRopeCatReference"]
+__all__ = [
+    "NOPE_DIM",
+    "ROPE_DIM",
+    "MlaKvStoreFp8CastReference",
+    "MlaQkAbsorbRopeCatReference",
+    "MlaQkRopeCatReference",
+]
 
 NOPE_DIM = 512
 ROPE_DIM = 64
@@ -37,6 +43,24 @@ class MlaQkRopeCatReference(OpReference):
             "k_nope_fp8": k_nope.to(torch.float8_e4m3fn),
             "k_rope_fp8": k_turned.to(torch.float8_e4m3fn),
         }
+
+
+class MlaQkAbsorbRopeCatReference(MlaQkRopeCatReference):
+    def reference(self, *, q_nope, w_kc, q_rope, k_nope, k_rope, positions, cos_cache, sin_cache, **_):
+        """MlaQkRopeCatReference's outputs for the absorbed queries. Rounding points: each head's
+        q_nope . w_kc^T, a float32 product, to bf16; then the rotation's."""
+        heads = w_kc.shape[0]
+        queries = q_nope.reshape(-1, heads, q_nope.shape[-1]).float()
+        absorbed = torch.einsum("thk,hnk->thn", queries, w_kc.float()).to(q_nope.dtype)
+        return super().reference(
+            q_nope=absorbed.reshape(-1, 1, NOPE_DIM),
+            q_rope=q_rope,
+            k_nope=k_nope,
+            k_rope=k_rope,
+            positions=positions,
+            cos_cache=cos_cache,
+            sin_cache=sin_cache,
+        )
 
 
 class MlaKvStoreFp8CastReference(OpReference):

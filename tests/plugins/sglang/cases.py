@@ -967,6 +967,28 @@ SMALL_POINTS: tuple[PointSpec, ...] = (
         attrs={},
         layout_variant_name="strided_rows",
     ),
+    # the same with the queries' absorption in the call: q_nope the first 128 columns of q_b's heads, more
+    # tokens than the kernel's step of 16
+    PointSpec(
+        contract_id="mla_qk_absorb_rope_cat@1.0",
+        axes={"n_tokens": 19, "n_heads": 3, "n_queries": 57, "n_positions": 64},
+        dtypes={
+            "q_nope": "bfloat16",
+            "w_kc": "bfloat16",
+            "q_rope": "bfloat16",
+            "k_nope": "bfloat16",
+            "k_rope": "bfloat16",
+            "positions": "int64",
+            "cos_cache": "bfloat16",
+            "sin_cache": "bfloat16",
+            "q": "bfloat16",
+            "k": "bfloat16",
+            "k_nope_fp8": "float8_e4m3fn",
+            "k_rope_fp8": "float8_e4m3fn",
+        },
+        attrs={},
+        layout_variant_name="strided_rows",
+    ),
     # DeepSeek-V4's sqrtsoftplus router shrunk to aiter topk_gating's smallest expert count:
     # three routed experts and the fused shared one, then with padded rows (DP attention)
     *(

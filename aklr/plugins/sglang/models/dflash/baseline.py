@@ -7,11 +7,12 @@ casts of the key it is handed): aiter's cached RoPE of both channels in one laun
 and for the key window, and a cast each for the key's two parts."""
 
 import torch
+from torch.utils.weak import WeakTensorKeyDictionary
 
 from aklr.core.contract.baseline import OpBaseline
 from aklr.plugins.sglang.models.dflash.reference import NOPE_DIM, ROPE_DIM
 
-__all__ = ["MlaKvStoreFp8CastBaseline", "MlaQkRopeCatBaseline"]
+__all__ = ["MlaKvStoreFp8CastBaseline", "MlaQkAbsorbRopeCatBaseline", "MlaQkRopeCatBaseline"]
 
 
 class MlaQkRopeCatBaseline(OpBaseline):
@@ -60,6 +61,59 @@ class MlaQkRopeCatBaseline(OpBaseline):
             "k_nope_fp8": k_nope.to(torch.float8_e4m3fn),
             "k_rope_fp8": k_turned[0].to(torch.float8_e4m3fn),
         }
+
+
+# w_kc's rows as sglang holds a DCP replica of them: (heads, 128, 512) contiguous, made once per weight
+_KEY_REPLICAS = WeakTensorKeyDictionary()
+
+
+class MlaQkAbsorbRopeCatBaseline(MlaQkRopeCatBaseline):
+    def baseline(
+        self,
+        *,
+        q_nope,
+        w_kc,
+        q_rope,
+        k_nope,
+        k_rope,
+        positions,
+        cos_cache,
+        sin_cache,
+        storage="row_major",
+        q=None,
+        k=None,
+        k_nope_fp8=None,
+        k_rope_fp8=None,
+    ):
+        """forward_absorb_rocm_prepare's torch.bmm of the replicated queries' (heads, tokens, 128) view and
+        the replica w_kc_qrep, a contiguous (heads, 128, 512) tensor, into the transposed view of a (tokens,
+        heads, 512) buffer, then MlaQkRopeCatBaseline's launches on that buffer. The contract's w_kc is the
+        replica's rows, 512 first: the replica is made from them once per weight, outside the timed calls
+        after the first."""
+        replica = _KEY_REPLICAS.get(w_kc)
+        if replica is None:
+            replica = _KEY_REPLICAS[w_kc] = w_kc.transpose(1, 2).contiguous()
+        heads = w_kc.shape[0]
+        rows = q_nope.shape[0] // heads
+        queries = q_nope.as_strided(
+            (rows, heads, q_nope.shape[-1]), (heads * q_nope.stride(0), q_nope.stride(0), 1)
+        )
+        absorbed = q_nope.new_empty((rows, heads, NOPE_DIM))
+        torch.bmm(queries.transpose(0, 1), replica, out=absorbed.transpose(0, 1))
+        return super().baseline(
+            q_nope=absorbed.view(rows * heads, 1, NOPE_DIM),
+            q_rope=q_rope,
+            k_nope=k_nope,
+            k_rope=k_rope,
+            positions=positions,
+            cos_cache=cos_cache,
+            sin_cache=sin_cache,
+            storage=storage,
+            q=q,
+            k=k,
+            k_nope_fp8=k_nope_fp8,
+            k_rope_fp8=k_rope_fp8,
+        )
 
 
 class MlaKvStoreFp8CastBaseline(OpBaseline):
