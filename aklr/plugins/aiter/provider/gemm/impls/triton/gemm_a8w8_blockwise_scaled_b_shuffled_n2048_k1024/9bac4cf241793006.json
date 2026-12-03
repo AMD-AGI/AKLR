@@ -1,0 +1,155 @@
+{
+  "schema_version": 5,
+  "name": "gemm_a8w8_blockwise_scaled_b_shuffled_n2048_k1024",
+  "contract_id": "gemm_a8w8_blockwise_scaled@1.0",
+  "description": "fp8 gemm dequantized per block: a fp32 scale per 128 x 128 of b, per 1 x 128 of a, K-major or MN-major. operand_format is '<a>:<b>'; 'none:preshuffled' is aiter's 16 x 16 shuffle_weight b with a raw column-major a_scale. Set a_scale.is_row_major to pass a row-major a_scale with a shuffled b.",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 2048,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 1024,
+      "description": "Reduction length."
+    },
+    "scale_rows": {
+      "type": "const",
+      "value": 16,
+      "description": "Weight-scale rows."
+    },
+    "scale_columns": {
+      "type": "const",
+      "value": 8,
+      "description": "Scale columns."
+    }
+  },
+  "attrs": {
+    "scale_major_mode": "K",
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "float8_e4m3fn",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    },
+    "a_scale": {
+      "shape": [
+        "m",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 1 x 128 block of a."
+    },
+    "b_scale": {
+      "shape": [
+        "scale_rows",
+        "scale_columns"
+      ],
+      "dtype": "float32",
+      "distribution": {
+        "kind": "log_uniform",
+        "log2_lo": -3,
+        "log2_hi": 0
+      },
+      "description": "Per 128 x 128 block of b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T, scaled."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 4
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "b_shuffled": {
+        "layouts": {
+          "b": {
+            "kind": "preshuffle",
+            "tile": [16, 16]
+          },
+          "a_scale": {
+            "kind": "column_major"
+          }
+        },
+        "detect_facts": [
+          {
+            "location": "arg",
+            "name": "operand_format",
+            "expected_value": "none:preshuffled"
+          },
+          {
+            "location": "tensor_attr",
+            "name": "a_scale.is_row_major",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bounded"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"o_proj of the gated-attention layers and out_proj of the Gated DeltaNet layers of a block-fp8\nQwen3-Next-80B-A3B (FP8, TP4: 1024 -> 2048) in decode (M = 4) on gfx950: fp8 activations at\n1 x 128 scales times aiter's 16 x 16 shuffled fp8 weight at 128 x 128 scales, bf16 out.\n\nA single-wave program owns 16 output columns and computes them transposed: one 16 x 16 x 128 fp8\nMFMA multiplies 16 / M K groups of the weight tile, stacked as rows, by the M activation rows of\nthe same groups; the diagonal blocks of the product are the groups' partial sums, each scaled by\nits activation and weight scales and added in fp32.\"\"\"\n\nfrom dataclasses import dataclass\nimport torch\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\n\n@dataclass(frozen=True)\nclass _FP8PrecisionConfig:\n    dtype: torch.dtype\n    max_finite: float\n    group_quant_max: float\n_DEFAULT_PRECISION = _FP8PrecisionConfig(torch.float8_e4m3fn, 448.0, 448.0)\n\n@gluon.jit\ndef _scheduled_full_rows(X, XS, W, WS, Y, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, PF: gl.constexpr, KW: gl.constexpr, MODE: gl.constexpr, SCALES: gl.constexpr, LOAD: gl.constexpr):\n    G: gl.constexpr = K // 128\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    pn = gl.program_id(0).to(gl.uint32)\n    am = gl.arange(0, 16, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bl))\n    bn = pn * 16 + gl.arange(0, 16, gl.SliceLayout(0, bl))\n    om = gl.arange(0, 16, gl.SliceLayout(1, mma))\n    on = pn * 16 + gl.arange(0, 16, gl.SliceLayout(0, mma))\n    zero = gl.zeros((16, 16), gl.float32, mma)\n    acc = zero\n    if SCALES:\n        sl: gl.constexpr = gl.DistributedLinearLayout(([[1, 0, 0], [2, 0, 0], [4, 0, 0], [8, 0, 0]] if G == 16 else [[1, 0, 0], [2, 0, 0], [4, 0, 0]]) + [[0, 0, 1], [0, 0, 2]], [[0, 1, 0], [0, 2, 0], [0, 4, 0], [0, 8, 0], [0, 0, 4], [0, 0, 8]], [], [], [G, 16, 16])\n        sg = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, sl)))\n        sm = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, sl)))\n        pxs = gl.load(XS + sm[None, :, None] * XSM + sg[:, None, None] * XSK)\n        pws = gl.load(WS + pn // 8 * WSN + sg[:, None, None] * WSK)\n        pxs = gl.broadcast(pxs, gl.zeros((G, 16, 16), gl.float32, sl))[0]\n        pws = gl.broadcast(pws, gl.zeros((G, 16, 16), gl.float32, sl))[0]\n    for batch in gl.static_range(G // PF):\n        av = ()\n        bv = ()\n        sxv = ()\n        swv = ()\n        for i in gl.static_range(PF):\n            group = batch * PF + i\n            xo = am[:, None] * XM + (group * 128 + ak[None, :]) * XK\n            kk = group * 128 + bk[:, None]\n            nn = bn[None, :]\n            wo = nn // 16 * K * 16 + kk // 16 * 256 + nn % 16 * 16 + kk % 16\n            if LOAD == 1:\n                av += (gl.amd.cdna4.buffer_load(X, xo),)\n                bv += (gl.amd.cdna4.buffer_load(W, wo),)\n            else:\n                av += (gl.load(X + xo),)\n                bv += (gl.load(W + wo),)\n            if SCALES:\n                sx = gl.amd.slice(pxs, [1, 16, 16], [batch * PF + i, 0, 0]).reshape((16, 16))\n                sw = gl.amd.slice(pws, [1, 16, 16], [batch * PF + i, 0, 0]).reshape((16, 16))\n                sxv += (gl.convert_layout(sx, mma),)\n                swv += (gl.convert_layout(sw, mma),)\n            else:\n                sxv += (gl.load(XS + om * XSM + group * XSK)[:, None],)\n                swv += (gl.load(WS + pn // 8 * WSN + group * WSK),)\n        if MODE == 0:\n            for j in gl.static_range(PF):\n                partial = gl.amd.cdna4.mfma_scaled(av[j], None, 'e4m3', bv[j], None, 'e4m3', zero)\n                acc += partial * sxv[j] * swv[j]\n        else:\n            cv = ()\n            for j in gl.static_range(PF):\n                partial = gl.amd.cdna4.mfma_scaled(av[j], None, 'e4m3', bv[j], None, 'e4m3', zero)\n                if MODE == 2:\n                    cv += (partial * sxv[j],)\n                else:\n                    cv += (partial,)\n            for j in gl.static_range(PF):\n                if MODE == 2:\n                    acc += cv[j] * swv[j]\n                else:\n                    acc += cv[j] * sxv[j] * swv[j]\n    gl.store(Y + om[:, None] * N + on[None, :], acc.to(gl.bfloat16))\n\n@gluon.jit\ndef _scheduled_diagonal_groups(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, R: gl.constexpr, PF: gl.constexpr, KW: gl.constexpr, LOAD: gl.constexpr, MODE: gl.constexpr, SCALES: gl.constexpr, STORE: gl.constexpr='', GROUPED: gl.constexpr=False):\n    PG: gl.constexpr = 16 // R\n    G: gl.constexpr = K // 128\n    C: gl.constexpr = G // PG\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    ol: gl.constexpr = gl.DistributedLinearLayout([[0, 1]] if R == 8 else [], [[1, 0], [2, 0], [4, 0], [8, 0], [0, 2] if R == 8 else [0, 1], [0, 4] if R == 8 else [0, 2]], [], [], [16, R])\n    if GROUPED and M > R:\n        pid = gl.program_id(0) + gl.program_id(1) * (N // 16)\n        pn = (pid // (M // R)).to(gl.uint32)\n        pm = pid % (M // R) * R\n    else:\n        pn = gl.program_id(0).to(gl.uint32)\n    if M <= R:\n        pm = 0\n    elif not GROUPED:\n        pm = gl.program_id(1) * R\n    an = gl.arange(0, 16 * PG, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    bm = gl.arange(0, 16, gl.SliceLayout(0, bl))\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bl))\n    rm = gl.arange(0, R, gl.SliceLayout(0, ol))\n    if SCALES:\n        sl: gl.constexpr = gl.DistributedLinearLayout(([[1, 0, 0], [2, 0, 0], [4, 0, 0], [8, 0, 0]] if G == 16 else [[1, 0, 0], [2, 0, 0], [4, 0, 0]]) + ([[0, 0, 1]] if R == 8 else []), [[0, 1, 0], [0, 2, 0], [0, 4, 0], [0, 8, 0], [0, 0, 2] if R == 8 else [0, 0, 1], [0, 0, 4] if R == 8 else [0, 0, 2]], [], [], [G, 16, R])\n        sg = gl.arange(0, G, gl.SliceLayout(1, gl.SliceLayout(2, sl)))\n        sm = gl.arange(0, R, gl.SliceLayout(0, gl.SliceLayout(1, sl)))\n        pxs = gl.load(XS + (pm + sm[None, None, :]) * XSM + sg[:, None, None] * XSK)\n        pws = gl.load(WS + pn // 8 * WSN + sg[:, None, None] * WSK)\n        pxs = gl.broadcast(pxs, gl.zeros((G, 16, R), gl.float32, sl))[0]\n        pws = gl.broadcast(pws, gl.zeros((G, 16, R), gl.float32, sl))[0]\n    acc = gl.zeros((16, R), gl.float32, ol)\n    zero = gl.zeros((16 * PG, 16), gl.float32, mma)\n    for batch in gl.static_range(C // PF):\n        av = ()\n        bv = ()\n        sxv = ()\n        swv = ()\n        for i in gl.static_range(PF):\n            g = batch * PF + i\n            wk = (g * PG + an[:, None] // 16) * 128 + ak[None, :]\n            wo = pn * K * 16 + wk // 16 * 256 + an[:, None] % 16 * 16 + wk % 16\n            xk = (g * PG + bm[None, :] % PG) * 128 + bk[:, None]\n            xo = (pm + bm[None, :] // PG) * XM + xk * XK\n            if LOAD == 1:\n                av += (gl.amd.cdna4.buffer_load(W, wo),)\n                bv += (gl.amd.cdna4.buffer_load(X, xo),)\n            elif LOAD == 2:\n                av += (gl.load(W + wo, cache_modifier='.cg'),)\n                bv += (gl.load(X + xo),)\n            else:\n                av += (gl.load(W + wo),)\n                bv += (gl.load(X + xo),)\n            for gg in gl.static_range(PG):\n                if SCALES:\n                    sx = gl.amd.slice(pxs, [1, 16, R], [(batch * PF + i) * PG + gg, 0, 0]).reshape((16, R))\n                    sw = gl.amd.slice(pws, [1, 16, R], [(batch * PF + i) * PG + gg, 0, 0]).reshape((16, R))\n                    sxv += (gl.convert_layout(sx, ol),)\n                    swv += (gl.convert_layout(sw, ol),)\n                else:\n                    sxv += (gl.load(XS + (pm + rm) * XSM + (g * PG + gg) * XSK)[None, :],)\n                    swv += (gl.load(WS + pn // 8 * WSN + (g * PG + gg) * WSK),)\n        if MODE == 2:\n            cv = ()\n            for j in gl.static_range(PF):\n                partial = gl.amd.cdna4.mfma_scaled(av[j], None, 'e4m3', bv[j], None, 'e4m3', zero)\n                view = partial.reshape((PG, 16, R, PG))\n                for gg in gl.static_range(PG):\n                    v = gl.amd.slice(view, [1, 16, R, 1], [gg, 0, 0, gg]).reshape((16, R))\n                    v = gl.convert_layout(v, ol)\n                    cv += (v * sxv[j * PG + gg],)\n            for j in gl.static_range(PF * PG):\n                acc += cv[j] * swv[j]\n        else:\n            cv = ()\n            if MODE != 0:\n                for j in gl.static_range(PF):\n                    cv += (gl.amd.cdna4.mfma_scaled(av[j], None, 'e4m3', bv[j], None, 'e4m3', zero),)\n            for j in gl.static_range(PF):\n                if MODE == 0:\n                    partial = gl.amd.cdna4.mfma_scaled(av[j], None, 'e4m3', bv[j], None, 'e4m3', zero)\n                else:\n                    partial = cv[j]\n                view = partial.reshape((PG, 16, R, PG))\n                for gg in gl.static_range(PG):\n                    v = gl.amd.slice(view, [1, 16, R, 1], [gg, 0, 0, gg]).reshape((16, R))\n                    v = gl.convert_layout(v, ol)\n                    acc += v * sxv[j * PG + gg] * swv[j * PG + gg]\n    rn = pn * 16 + gl.arange(0, 16, gl.SliceLayout(1, ol))\n    gl.store(Y + (pm + rm[None, :]) * N + rn[:, None], acc.to(gl.bfloat16), cache_modifier=STORE)\n\n@gluon.jit\ndef _pick_group_bit(even, odd, ROWS: gl.constexpr, BIT: gl.constexpr, A: gl.constexpr):\n    layout: gl.constexpr = even.type.layout\n    r = gl.arange(0, A, gl.SliceLayout(1, gl.SliceLayout(2, layout)))\n    return gl.where((r // ROWS & 1 << BIT)[:, None, None] != 0, odd, even)\n\n@gluon.jit\ndef _extract_group(tile, A: gl.constexpr, B: gl.constexpr, GROUPS: gl.constexpr, INDEX: gl.constexpr, ROWS: gl.constexpr, LAYOUT: gl.constexpr):\n    tile = gl.permute(gl.reshape(tile, (A, GROUPS, B)), (0, 2, 1))\n    LOG: gl.constexpr = 0 if GROUPS == 1 else 1 if GROUPS == 2 else 2 if GROUPS == 4 else 3 if GROUPS == 8 else 4\n    for bit in gl.static_range(LOG):\n        tile = gl.reshape(tile, (A, B, GROUPS >> bit + 1, 2))\n        even, odd = gl.split(tile)\n        if INDEX >= 0:\n            if INDEX & 1 << bit:\n                tile = odd\n            else:\n                tile = even\n        else:\n            tile = _pick_group_bit(even, odd, ROWS, bit, A)\n    return gl.convert_layout(gl.reshape(tile, (A, B)), LAYOUT)\n\n@gluon.jit\ndef _alternate_packed_groups(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, ROWS: gl.constexpr, PG: gl.constexpr, KW: gl.constexpr, TRANS: gl.constexpr, PREFETCH_S: gl.constexpr):\n    BN: gl.constexpr = 16\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=TRANS, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    pn = gl.program_id(0)\n    if M <= ROWS:\n        pm = 0\n    else:\n        pm = gl.program_id(1)\n    am = gl.arange(0, 16, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    ar = gl.minimum(pm * ROWS + am % ROWS, M - 1)\n    ag = am // ROWS % PG\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bl))\n    vn = gl.arange(0, BN * PG, gl.SliceLayout(0, bl))\n    wn = pn * BN + vn % BN\n    wg = vn // BN\n    aoff = ar[:, None] * XM + (ag[:, None] * 128 + ak[None, :]) * XK\n    woff = wn[None, :] // 16 * K * 16 + wg[None, :] * 2048\n    woff += bk[:, None] // 32 * 512 + bk[:, None] % 32 // 16 * 256\n    woff += wn[None, :] % 16 * 16 + bk[:, None] % 16\n    woff = gl.max_contiguous(gl.multiple_of(woff, [16, 1]), [16, 1])\n    om = gl.arange(0, 16, gl.SliceLayout(1, mma))\n    on = gl.arange(0, BN, gl.SliceLayout(0, mma))\n    group = om // ROWS % PG\n    zero = gl.zeros((16, BN * PG), gl.float32, mma)\n    acc = gl.zeros((16, BN), gl.float32, mma)\n    if PREFETCH_S:\n        smma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=TRANS, warps_per_cta=[1, 1, 1])\n        sg = gl.arange(0, K // 128 // PG, gl.SliceLayout(1, gl.SliceLayout(2, smma)))\n        sm = gl.arange(0, 16, gl.SliceLayout(0, gl.SliceLayout(2, smma)))\n        sn = gl.arange(0, BN, gl.SliceLayout(0, gl.SliceLayout(1, smma)))\n        skg = sg[:, None, None] * PG + sm[None, :, None] // ROWS % PG\n        sxall = gl.load(XS + gl.minimum(pm * ROWS + sm[None, :, None] % ROWS, M - 1) * XSM + skg * XSK)\n        swall = gl.load(WS + (pn * BN + sn[None, None, :]) // 128 * WSN + skg * WSK)\n        szero = gl.zeros((K // 128 // PG, 16, BN), gl.float32, smma)\n        sxs = gl.reshape(gl.permute(sxall + szero, (1, 0, 2)), (16, K // 128 // PG * BN))\n        sws = gl.reshape(gl.permute(swall + szero, (1, 0, 2)), (16, K // 128 // PG * BN))\n    for base in gl.static_range(0, K // 128, PG):\n        a = gl.amd.cdna4.buffer_load(X, aoff + base * 128 * XK)\n        b = gl.amd.cdna4.buffer_load(W, woff + base * 2048)\n        partial = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', zero)\n        diagonal = _extract_group(partial, 16, BN, PG, -1, ROWS, mma)\n        if PREFETCH_S:\n            sx = _extract_group(sxs, 16, BN, K // 128 // PG, base // PG, ROWS, mma)\n            sw = _extract_group(sws, 16, BN, K // 128 // PG, base // PG, ROWS, mma)\n        else:\n            sx = gl.load(XS + gl.minimum(pm * ROWS + om[:, None] % ROWS, M - 1) * XSM + (base + group[:, None]) * XSK)\n            sw = gl.load(WS + (pn * BN + on[None, :]) // 128 * WSN + (base + group[:, None]) * WSK)\n        acc += diagonal * sx * sw\n    if ROWS * PG < 16:\n        acc = gl.where(om[:, None] < ROWS * PG, acc, 0.0)\n    value = gl.sum(gl.reshape(acc, (16 // ROWS, ROWS, BN)), 0)\n    sl: gl.constexpr = value.type.layout\n    rm = pm * ROWS + gl.arange(0, ROWS, gl.SliceLayout(1, sl))\n    rn = pn * BN + gl.arange(0, BN, gl.SliceLayout(0, sl))\n    gl.store(Y + rm[:, None] * N + rn[None, :], value.to(gl.bfloat16), rm[:, None] < M)\n\n@gluon.jit\ndef _tiny_padded_groups(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, PF: gl.constexpr, KW: gl.constexpr, LOAD: gl.constexpr, PAD: gl.constexpr, UNSIGNED: gl.constexpr, STORE: gl.constexpr=''):\n    PG: gl.constexpr = 4\n    G: gl.constexpr = K // 128\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, KW)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, KW)\n    ol: gl.constexpr = gl.DistributedLinearLayout([], [[1, 0], [2, 0], [4, 0], [8, 0], [0, 1] if M == 2 else [0, 0], [0, 0]], [], [], [16, M])\n    pn = gl.program_id(0)\n    if UNSIGNED:\n        pn = pn.to(gl.uint32)\n    an = gl.arange(0, 64, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    bn = gl.arange(0, 16, gl.SliceLayout(0, bl))\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bl))\n    rm = gl.arange(0, M, gl.SliceLayout(0, ol))\n    acc = gl.zeros((16, M), gl.float32, ol)\n    zero = gl.zeros((64, 16), gl.float32, mma)\n    for batch in gl.static_range(G // PG // PF):\n        av, bv, sxv, swv = ((), (), (), ())\n        for i in gl.static_range(PF):\n            gb = batch * PF + i\n            wk = (gb * PG + an[:, None] // 16) * 128 + ak[None, :]\n            wo = pn * K * 16 + wk // 16 * 256 + an[:, None] % 16 * 16 + wk % 16\n            xk = (gb * PG + bn[None, :] % PG) * 128 + bk[:, None]\n            if PAD:\n                row = bn[None, :] // PG\n            else:\n                row = gl.minimum(bn[None, :] // PG, M - 1)\n            xo = row * XM + xk * XK\n            if LOAD:\n                av += (gl.amd.cdna4.buffer_load(W, wo),)\n                bv += (gl.amd.cdna4.buffer_load(X, xo, row < M, 0.0),)\n            else:\n                av += (gl.load(W + wo),)\n                bv += (gl.load(X + xo, row < M, 0.0),)\n            for gg in gl.static_range(PG):\n                sxv += (gl.load(XS + rm * XSM + (gb * PG + gg) * XSK),)\n                swv += (gl.load(WS + pn // 8 * WSN + (gb * PG + gg) * WSK),)\n        for i in gl.static_range(PF):\n            partial = gl.amd.cdna4.mfma_scaled(av[i], None, 'e4m3', bv[i], None, 'e4m3', zero)\n            view = partial.reshape((PG, 16, 4, PG))\n            for gg in gl.static_range(PG):\n                value = gl.amd.slice(view, [1, 16, 4, 1], [gg, 0, 0, gg]).reshape((16, 4))\n                indices = rm[None, :] + gl.zeros((16, M), gl.int32, ol)\n                value = gl.gather(value, indices, 1)\n                acc += value * sxv[i * PG + gg][None, :] * swv[i * PG + gg]\n    rn = pn * 16 + gl.arange(0, 16, gl.SliceLayout(1, ol))\n    gl.store(Y + rm[None, :] * N + rn[:, None], acc.to(gl.bfloat16), cache_modifier=STORE)\n\n@gluon.jit\ndef _staged_row_groups(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr, R: gl.constexpr, PREFETCH: gl.constexpr, SCALE_PREFETCH: gl.constexpr, BUFFER: gl.constexpr, STORE: gl.constexpr='', GROUPED: gl.constexpr=False):\n    G: gl.constexpr = K // 128\n    PG: gl.constexpr = 16 // R\n    load: gl.constexpr = gl.BlockedLayout([1, 16], [16, 4], [1, 1], [0, 1])\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 16)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 16)\n    ol: gl.constexpr = gl.DistributedLinearLayout([[0, 1]] if R == 8 else [], [[1, 0], [2, 0], [4, 0], [8, 0], [0, 2] if R == 8 else [0, 1], [0, 4] if R == 8 else [0, 2]], [], [], [16, R])\n    sl: gl.constexpr = gl.DistributedLinearLayout([[1, 0, 0]] + ([[2, 0, 0]] if PG == 4 else []) + ([[0, 0, 1]] if R == 8 else []), [[0, 1, 0], [0, 2, 0], [0, 4, 0], [0, 8, 0], [0, 0, 2] if R == 8 else [0, 0, 1], [0, 0, 4] if R == 8 else [0, 0, 2]], [], [], [PG, 16, R])\n    if GROUPED and M > R:\n        pid = gl.program_id(0) + gl.program_id(1) * (N // 16)\n        pn = (pid // (M // R)).to(gl.uint32)\n        pm = pid % (M // R) * R\n    else:\n        pn = gl.program_id(0).to(gl.uint32)\n        pm = gl.program_id(1) * R if M > R else 0\n    wr = gl.arange(0, 16 * PG, gl.SliceLayout(1, load))\n    kc = gl.arange(0, 128, gl.SliceLayout(0, load))\n    xc = gl.arange(0, 16, gl.SliceLayout(1, load))\n    rm = gl.arange(0, R, gl.SliceLayout(0, ol))\n    sg = gl.arange(0, PG, gl.SliceLayout(1, gl.SliceLayout(2, sl)))\n    sm = gl.arange(0, R, gl.SliceLayout(0, gl.SliceLayout(1, sl)))\n    acc = gl.zeros((16, R), gl.float32, ol)\n    zero = gl.zeros((16 * PG, 16), gl.float32, mma)\n    for batch in gl.static_range(G // PG // PREFETCH):\n        av, bv, sv, wv = ((), (), (), ())\n        for i in gl.static_range(PREFETCH):\n            group_base = (batch * PREFETCH + i) * PG\n            wk = (group_base + wr[:, None] // 16) * 128 + kc[None, :]\n            wo = wk // 16 * 256 + wr[:, None] % 16 * 16 + wk % 16\n            xk = (group_base + xc[:, None] % PG) * 128 + kc[None, :]\n            if BUFFER:\n                a = gl.amd.cdna4.buffer_load(W + pn * K * 16, wo)\n            else:\n                a = gl.load(W + pn * K * 16 + wk // 16 * 256 + wr[:, None] % 16 * 16 + wk % 16)\n            b = gl.load(X + (pm + xc[:, None] // PG) * XM + xk * XK)\n            av += (gl.convert_layout(a, al),)\n            bv += (gl.convert_layout(b.permute((1, 0)), bl),)\n            if SCALE_PREFETCH:\n                sx = gl.load(XS + (pm + sm[None, None, :]) * XSM + (group_base + sg[:, None, None]) * XSK)\n                sw = gl.load(WS + pn // 8 * WSN + (group_base + sg[:, None, None]) * WSK)\n                sv += (gl.broadcast(sx, gl.zeros((PG, 16, R), gl.float32, sl))[0],)\n                wv += (gl.broadcast(sw, gl.zeros((PG, 16, R), gl.float32, sl))[0],)\n        for i in gl.static_range(PREFETCH):\n            partial = gl.amd.cdna4.mfma_scaled(av[i], None, 'e4m3', bv[i], None, 'e4m3', zero)\n            view = partial.reshape((PG, 16, R, PG))\n            for g in gl.static_range(PG):\n                v = gl.amd.slice(view, [1, 16, R, 1], [g, 0, 0, g]).reshape((16, R))\n                v = gl.convert_layout(v, ol)\n                if SCALE_PREFETCH:\n                    sx = gl.amd.slice(sv[i], [1, 16, R], [g, 0, 0]).reshape((16, R))\n                    sw = gl.amd.slice(wv[i], [1, 16, R], [g, 0, 0]).reshape((16, R))\n                    acc += v * gl.convert_layout(sx, ol) * gl.convert_layout(sw, ol)\n                else:\n                    group = (batch * PREFETCH + i) * PG + g\n                    sx = gl.load(XS + (pm + rm) * XSM + group * XSK)\n                    sw = gl.load(WS + pn // 8 * WSN + group * WSK)\n                    acc += v * sx[None, :] * sw\n    rn = pn * 16 + gl.arange(0, 16, gl.SliceLayout(1, ol))\n    gl.store(Y + (pm + rm[None, :]) * N + rn[:, None], acc.to(gl.bfloat16), cache_modifier=STORE)\n\n@gluon.jit\ndef _fallback_projection(X, XS, W, WS, Y, M: gl.constexpr, N: gl.constexpr, K: gl.constexpr, XM: gl.constexpr, XK: gl.constexpr, XSM: gl.constexpr, XSK: gl.constexpr, WSN: gl.constexpr, WSK: gl.constexpr):\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(version=4, instr_shape=[16, 16, 128], transposed=True, warps_per_cta=[1, 1])\n    al: gl.constexpr = gl.DotOperandLayout(0, mma, 32)\n    bl: gl.constexpr = gl.DotOperandLayout(1, mma, 32)\n    pn = gl.program_id(0)\n    pm = gl.program_id(1) * 16\n    am = pm + gl.arange(0, 16, gl.SliceLayout(1, al))\n    ak = gl.arange(0, 128, gl.SliceLayout(0, al))\n    bk = gl.arange(0, 128, gl.SliceLayout(1, bl))\n    bn = pn * 16 + gl.arange(0, 16, gl.SliceLayout(0, bl))\n    om = pm + gl.arange(0, 16, gl.SliceLayout(1, mma))\n    on = pn * 16 + gl.arange(0, 16, gl.SliceLayout(0, mma))\n    zero = gl.zeros((16, 16), gl.float32, mma)\n    acc = zero\n    for group in range(K // 128):\n        a = gl.load(X + am[:, None] * XM + (group * 128 + ak[None, :]) * XK, am[:, None] < M, 0.0)\n        kk = group * 128 + bk[:, None]\n        nn = bn[None, :]\n        b = gl.load(W + nn // 16 * K * 16 + kk // 16 * 256 + nn % 16 * 16 + kk % 16)\n        partial = gl.amd.cdna4.mfma_scaled(a, None, 'e4m3', b, None, 'e4m3', zero)\n        sx = gl.load(XS + om * XSM + group * XSK, om < M, 0.0)\n        sw = gl.load(WS + pn // 8 * WSN + group * WSK)\n        acc += partial * sx[:, None] * sw\n    gl.store(Y + om[:, None] * N + on[None, :], acc.to(gl.bfloat16), om[:, None] < M)\n\ndef fp8_a8w8_block_scaled_gemm(x: torch.Tensor, x_scales: torch.Tensor, weight: torch.Tensor, weight_scales: torch.Tensor, *, out: torch.Tensor, group_n: int=128, group_k: int=128, block_m: int=32, precision_config: object=_DEFAULT_PRECISION) -> torch.Tensor:\n    m, k = x.shape\n    n = weight.shape[0]\n    assert group_n == group_k == 128\n    assert m > 0 and n > 0 and (k > 0) and (n % 16 == 0) and (k % 128 == 0)\n    args = (x, x_scales, weight, weight_scales, out, m, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride())\n    if k == 2048 and m == 16:\n        _scheduled_full_rows[n // 16,](x, x_scales, weight, weight_scales, out, n, k, *x.stride(), *x_scales.stride(), *weight_scales.stride(), PF=16, KW=32, MODE=2, SCALES=False, LOAD=0, num_warps=1, enable_fp_fusion=True)\n    elif k == 2048 and m == 8:\n        _scheduled_diagonal_groups[n // 16, 1](*args, R=8, PF=4, KW=32, LOAD=1, MODE=2, SCALES=False, num_warps=1, enable_fp_fusion=False)\n    elif k == 2048 and m == 4:\n        _scheduled_diagonal_groups[n // 16, 1](*args, R=4, PF=1, KW=16, LOAD=0, MODE=0, SCALES=False, STORE='.wt', num_warps=1, enable_fp_fusion=False)\n    elif k == 2048 and m in (1, 2):\n        _alternate_packed_groups[n // 16, 1](*args, ROWS=m, PG=8, KW=16 if m == 1 else 32, TRANS=True, PREFETCH_S=m == 1, num_warps=1, enable_fp_fusion=True)\n    elif k == 1024 and m in (1, 2):\n        _tiny_padded_groups[n // 16,](*args, PF=2, KW=32, LOAD=0, PAD=True, UNSIGNED=False, STORE='.wt', num_warps=1, enable_fp_fusion=False)\n    elif k == 1024 and m == 8:\n        _staged_row_groups[n // 16, 2](*args, R=4, PREFETCH=2, SCALE_PREFETCH=False, BUFFER=True, STORE='.wt', num_warps=1, enable_fp_fusion=False)\n    elif k == 1024 and m == 4:\n        _scheduled_diagonal_groups[n // 16, 1](*args, R=4, PF=1, KW=16, LOAD=0, MODE=1, SCALES=False, STORE='.wt', num_warps=1, enable_fp_fusion=True)\n    elif k == 1024 and m == 16:\n        _staged_row_groups[n // 16, 4](*args, R=4, PREFETCH=1, SCALE_PREFETCH=True, BUFFER=False, STORE='.wt', num_warps=1, enable_fp_fusion=False)\n    else:\n        _fallback_projection[n // 16, (m + 15) // 16](*args, num_warps=1, enable_fp_fusion=False)\n    return out\n\n\ndef run(*, a, b, a_scale, b_scale, scale_major_mode, trans_b, operand_format, bias, out_dtype, out):\n    \"\"\"out = (a * a_scale) @ (b * b_scale).T in bf16; a_scale holds its (m, k / 128) values column\n    by column, as aiter's preshuffled GEMM reads them, and is passed on as a strided view.\"\"\"\n    m, k = a.shape\n    n = b.shape[0]\n    assert (n, k) == (2048, 1024) and a.stride() == (k, 1) and b_scale.stride() == (k // 128, 1)\n    x_scales = a_scale if m == 1 else a_scale.view(k // 128, m).t()\n    fp8_a8w8_block_scaled_gemm(a, x_scales, b, b_scale, out=out)\n"
+      }
+    ]
+  }
+}
