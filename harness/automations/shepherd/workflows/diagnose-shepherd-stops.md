@@ -98,12 +98,12 @@ safe-outputs:
     # No title prefix: the title is a Conventional Commit (harness/skills/open-pr). gh-aw marks the body.
     # DEBUG: this branch, since main has no shepherd files yet. `main` otherwise.
     base-branch: zhenhuang12/shepherd-gh-aw
-    # All of the shepherd, its resource manual, its workflows and the doctor included (owner, 2026-12-03): the pull
-    # request is a draft a person merges, and gh-aw asks for a review of one that touches .github/.
+    # All of the shepherd, its resource manual, its workflows' sources and the doctor's included (owner,
+    # 2026-12-03): the pull request is a draft a person merges. Not .github/workflows: it holds the locks, which
+    # only a compile writes, and gh-aw lets no pull request change a workflow file without `allow-workflows`.
     allowed-files:
       - "harness/automations/shepherd/**"
       - "harness/tests/shepherd/**"
-      - ".github/workflows/**"
   create-issue:
     max: 1
     title-prefix: "[shepherd-doctor] "
@@ -160,10 +160,11 @@ settle it, never a fix.
 
 ## 3. Fix a durable cause
 
-You may change anything under `harness/automations/shepherd/`, `harness/tests/shepherd/` and
-`.github/workflows/`. A change that loosens a check or a limit (`RESOURCES.md`, `scripts/`, a
-workflow's permissions) says so in the pull request's first line. You cannot compile a workflow: change
-its `.md` under `workflows/` and say that `scripts/compile_workflows.sh` has to follow.
+You may change anything under `harness/automations/shepherd/` and `harness/tests/shepherd/`, and nothing
+else: a pull request that holds another path is refused whole. A change that loosens a check or a limit
+(`RESOURCES.md`, `scripts/`, a workflow's permissions) says so in the pull request's first line. You
+cannot compile a workflow: change its `.md` under `workflows/`, leave its lock in `.github/workflows/`
+alone, and say that `scripts/compile_workflows.sh` has to follow.
 
 1. Search pull requests whose body has `gh-aw-workflow-id: diagnose-shepherd-stops`, and issues titled
    `[shepherd-doctor]`, for the same cause. An open one exists: add one comment there with the new stop

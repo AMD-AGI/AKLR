@@ -49,8 +49,8 @@ prompt in the lock, so a change to the prompt needs a compile too.
 | answer_request | no | nothing | gh-aw's safe-output job for the agent's answers, when the agent finished and its threat detection found nothing: checks each against the request and `RESOURCES.md`, and records it. |
 | progress | no | the App token | Rewrites the comment and label again; uploads the request records as the run's artifact. |
 
-The agent's sandbox mounts nothing of the shepherd's: a step copies it its run's inbox to
-`/tmp/gh-aw/agent/shepherd/`. It reaches SaFE only as the `safe` command, each call one of the tools the
+The agent's sandbox mounts nothing of the shepherd's: a step hands it its run's inbox, less the requests that
+changed while the run waited for the agent's slot, at `/tmp/gh-aw/agent/shepherd/`. It reaches SaFE only as the `safe` command, each call one of the tools the
 workflow's `mcp-servers.safe.allowed` lists, made by gh-aw's gateway outside the sandbox: the SaFE key is the
 gateway's, and the sandbox never holds it. No script talks to SaFE. Every job on the runner starts from an empty workspace, since an agent's sandbox
 writes the runner's checkout, `.git` included. The request records

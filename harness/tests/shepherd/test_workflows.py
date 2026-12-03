@@ -80,7 +80,11 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
     assert "shepherd-inbox" not in json.dumps(lock)
     manual = (SHEPHERD / "RESOURCES.md").read_text().split("\n---\n")[0]
     work = yaml.safe_load(manual)["execution"]["work_dir"]
-    assert f'cp -r "{work}/inbox/$GITHUB_RUN_ID" /tmp/gh-aw/agent/shepherd' in front["steps"][0]["run"]
+    assert work.startswith("/var/tmp/") and "upload-artifact" not in json.dumps(lock["gate"])
+    # The agent is handed what is still as its gate saw it, and is not started when that is nothing.
+    hand = front["steps"][0]["run"]
+    assert "shepherd.py handover" in hand and "--to /tmp/gh-aw/agent/shepherd" in hand
+    assert '"type":"noop"' in hand
     # No job on the runner runs what an agent left in its checkout: each empties it before it checks out.
     doctor = yaml.safe_load((LOCKS / "diagnose-shepherd-stops.lock.yml").read_text())["jobs"]
     jobs = [lock[name] for name in ("gate", "agent", "detection", "answer_request", "progress")]
@@ -91,6 +95,12 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
         )
     # The owner is told where the request stands whatever the detection found, after an agent that ran.
     assert lock["progress"]["if"] == "always() && needs.agent.result != 'skipped'"
+    # The agent's step may use its whole time and still leave the job the minutes to set up and upload its output.
+    assert lock["agent"]["timeout-minutes"] >= front["timeout-minutes"] + 15
+    # Closing an issue that is not a request starts no job: `names` filters only the labeled events.
+    assert "contains(github.event.issue.labels.*.name, 'shepherd')" in lock["pre_activation"]["if"]
+    # The scripts the agent runs are standard library only: its sandbox reaches no package index.
+    assert "python" not in front["network"]["allowed"]
 
 
 @pytest.mark.skipif(

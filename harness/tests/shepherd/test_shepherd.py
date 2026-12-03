@@ -49,6 +49,8 @@ def shepherd(tmp_path, monkeypatch):
             extra = ["--main-sha", MAIN] if command[0] == "observe" else []
             if command[0] == "dispatch":
                 extra = ["--answers", str(tmp_path / "agent_output.json")]
+            if command[0] == "handover":
+                extra = ["--to", str(tmp_path / "handed")]
             assert module.main([*command, "--config", str(tmp_path / "RESOURCES.md"), *extra]) == code
 
         def label(self, body, sender="alice", author="alice", command="freeze", code=0, state="open"):
@@ -66,6 +68,11 @@ def shepherd(tmp_path, monkeypatch):
 
         def inbox(self):
             return json.loads((self.work / "inbox/900/inbox.json").read_text())
+
+        def handed(self):
+            """The agent's job starts: what of this run's inbox it is given."""
+            self.run("handover")
+            return json.loads((tmp_path / "handed/inbox.json").read_text())["requests"]
 
         def answers(self, *items, code=0):
             """What gh-aw hands the `answer_request` job: every safe output of the agent, as it typed them."""
@@ -380,11 +387,100 @@ def test_a_batch_past_its_time_limit_is_due_a_look_and_says_so(shepherd):
     assert request["why"] == ["watch"] and live["overdue"] is True and live["name"] == name
 
 
-def test_an_unanswered_request_stops_starting_the_agent(shepherd):
+def test_a_request_three_agents_left_unanswered_stops_starting_the_agent(shepherd, monkeypatch):
     shepherd.label("optimize")
-    for _ in range(4):
+    # Gates alone count nothing: a pass outlasts several of them.
+    for _ in range(6):
         shepherd.run("observe")
-    assert shepherd.record()["status"] == "needs-owner" and shepherd.inbox()["requests"] == []
+    assert shepherd.record()["status"] == "queued" and shepherd.record()["unanswered"] == 0
+    for run in ("901", "902", "903"):
+        monkeypatch.setenv("GITHUB_RUN_ID", run)
+        shepherd.run("observe")
+        assert [request["issue"] for request in shepherd.handed()] == [5]
+        # The run ends, its agent having answered nothing.
+        shepherd.run("progress")
+    monkeypatch.setenv("GITHUB_RUN_ID", "904")
+    shepherd.run("observe")
+    assert shepherd.handed() == []
+    record = shepherd.record()
+    assert record["status"] == "needs-owner" and "unanswered 3 times" in record["alert"] and record["todo"] == []
+
+
+def test_the_agent_is_handed_only_what_is_still_as_its_gate_saw_it(shepherd, monkeypatch):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    # A run that waited for the agent's slot behind this one: its gate saw the same request.
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    shepherd.run("observe")
+    monkeypatch.setenv("GITHUB_RUN_ID", "900")
+    assert [request["why"] for request in shepherd.handed()] == [["new"]]
+    # While the first run's agent has the request, no other run's agent is given it.
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    assert shepherd.handed() == []
+    monkeypatch.setenv("GITHUB_RUN_ID", "900")
+    shepherd.answer(plan={"items": []})
+    # Answered since the second run's gate: its agent has nothing to do.
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    assert shepherd.handed() == []
+    # A member replaced the text since: the old inbox's request is not the request anymore.
+    shepherd.label("optimize something else")
+    assert shepherd.handed() == []
+    shepherd.run("observe")
+    assert [request["why"] for request in shepherd.handed()] == [["replaced"]]
+
+
+def test_a_gate_during_a_pass_leaves_its_answer_valid_and_what_it_found_due(shepherd, monkeypatch):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    shepherd.batch(SCHEMA)
+    shepherd.ends(["validated"], outcomes=[{"campaign": "5-b1-c0", "outcome": "delivered"}])
+    shepherd.pulls.append(
+        {"number": 451, "state": "OPEN", "isDraft": True, "url": "https://x/451", "statusCheckRollup": [],
+         "body": "shepherd-campaign: 5-b1-c0"}
+    )  # fmt: skip
+    shepherd.run("observe")
+    shepherd.label("optimize, and more")
+    shepherd.run("observe")
+    (request,) = shepherd.handed()
+    # The agent works; another run's gate finds the pull request merged.
+    shepherd.pulls[0]["state"] = "MERGED"
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    shepherd.run("observe")
+    record = shepherd.record()
+    assert record["rev"] == request["rev"] and record["todo"] == ["pr-changed", "replaced"]
+    assert record["batches"][0]["campaigns"][0]["pr_state"] == "MERGED"
+    # Its answer counts, and what the gate found after the agent started stays to do.
+    monkeypatch.setenv("GITHUB_RUN_ID", "900")
+    shepherd.answers(
+        {"type": "answer_request", "issue": "5", "rev": str(request["rev"]), "message": "planned", "plan": '{"items": []}'}
+    )  # fmt: skip
+    record = shepherd.record()
+    assert (record["message"], record["todo"], record.get("pass")) == ("planned", ["pr-changed"], None)
+    # A pass whose run ended, or that is older than any run lasts, holds nothing back.
+    shepherd.run("observe")
+    assert shepherd.handed() and shepherd.record()["pass"]["run"] == "900"
+    shepherd.later(hours=3)
+    shepherd.pulls[0]["state"] = "CLOSED"
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    shepherd.run("observe")
+    assert shepherd.record()["rev"] > record["rev"]
+
+
+def test_a_stale_answers_workload_is_kept_as_a_stray_to_delete(shepherd):
+    shepherd.label("optimize")
+    shepherd.run("observe")
+    rev = shepherd.inbox()["requests"][0]["rev"]
+    # The member replaces the text while the agent creates a batch for the old one.
+    shepherd.label("optimize something else")
+    spec = {"target": {"schema": SCHEMA, "points": None}, "mode": "new"}
+    batch = json.dumps({"workload": "shp-5-b1-x7k2p", "timeout_minutes": 300, "campaigns": [spec]})
+    shepherd.answers({"type": "answer_request", "issue": "5", "rev": str(rev), "message": "m", "batch": batch})
+    record = shepherd.record()
+    assert not record["batches"] and record["strays"] == ["shp-5-b1-x7k2p"] and record["message"] == ""
+    assert "rev" in record["refused"][-1]
+    shepherd.run("observe")
+    (request,) = shepherd.inbox()["requests"]
+    assert request["why"] == ["replaced", "stray"] and request["strays"] == ["shp-5-b1-x7k2p"]
 
 
 def test_the_request_may_choose_its_limits_within_the_policys(shepherd):

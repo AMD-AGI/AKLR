@@ -15,10 +15,14 @@ Both exit 3, changing nothing, unless who caused the event and who wrote the iss
 `shepherd.py observe` looks at every open request: which batches are due a look, the pull requests by the
 marker `shepherd-campaign: <id>` in their body. It writes the inbox and prints `{"due": <whether the agent
 has anything to do>}`.
+`shepherd.py handover --to <dir>` runs as the agent's job starts: it writes there what of this run's inbox is
+still as the gate saw it and no other run's agent has, and marks each request as that run's pass. It prints
+`{"requests": [<issue>, ...]}`; an empty list means the agent has nothing to do.
 `shepherd.py dispatch --answers <gh-aw's agent output>` checks each `answer_request` item against its request
 and the limits and records it: the batch the agent created, what it found of the batches that ran, its
 verdicts. An answer counts only for a request of that run's pass.
-`shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label.
+`shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label, and ends
+this run's passes.
 
 Environment: `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` (a pass is its run's), `GITHUB_SHA` (observe); `gh` needs a token that may write
 issues and pull requests. Exit 2: error.
@@ -67,6 +71,8 @@ SPEC_FIELDS = {"target", "mode", "backend", "loop_hours", "model", "goal", "brie
 GOALS = {"entry_bar": False, "speedup": True, "roofline": True}
 # Passes the agent may leave a request unanswered before its owner is asked.
 UNANSWERED = 3
+# Longer than a run's agent, detection and answer take: a pass whose run never ended it holds nothing back after.
+PASS = timedelta(minutes=120)
 
 
 def now():
@@ -118,6 +124,13 @@ class Shepherd:
         temporary = directory / f".{record['issue']}.tmp"
         temporary.write_text(json.dumps(record, indent=1))
         os.replace(temporary, directory / f"{record['issue']}.json")
+
+    def flying(self, record):
+        """The run whose agent has the request now: handed over, and neither answered nor ended."""
+        held = record.get("pass")
+        if held and now() < datetime.fromisoformat(held["at"]) + PASS:
+            return held["run"]
+        return None
 
     # A request's text.
 
@@ -344,17 +357,10 @@ class Shepherd:
                 if record.get("idle_tree") not in (None, tree):
                     record["todo"], changed = ["ready"], True
                 record["idle_tree"] = tree
-            if record["todo"]:
-                record["unanswered"] = record.get("unanswered", 0) + 1
-                if record["unanswered"] > UNANSWERED:
-                    record.update(status="needs-owner", todo=[], unanswered=0)
-                    record["alert"] = (
-                        f"The agent left this request unanswered {UNANSWERED} times; see the workflow's "
-                        "runs. Label the issue `shepherd` again to retry."
-                    )
-                    changed = True
             self.refresh(record)
-            self.save(record, bump=changed)
+            # An agent that has the request answers the `rev` it was handed: what a gate finds meanwhile is
+            # recorded and stays to do, and does not void its answer.
+            self.save(record, bump=changed and not self.flying(record))
         due = [record for record in records if record["todo"]]
         self.write_inbox(main_sha, due)
         # What `dispatch` checks this run's answers against: the commit and the requests the agent was given,
@@ -458,6 +464,37 @@ class Shepherd:
         shutil.rmtree(box, ignore_errors=True)
         box.mkdir(parents=True)
         (box / "inbox.json").write_text(json.dumps(inbox, indent=1))
+
+    def handover(self, to):
+        """What of this run's inbox the agent gets: a pass waits for the agent's slot, and gates go on meanwhile."""
+        inbox = json.loads((self.work / "inbox" / self.run / "inbox.json").read_text())
+        handed = []
+        for request in inbox["requests"]:
+            record = self.load(request["issue"])
+            # Answered, replaced, stopped or otherwise changed since the gate: a later gate hands it over anew.
+            if record is None or record.get("closed_at") or not record["todo"] or record["rev"] != request["rev"]:
+                continue
+            # Another run's agent has it: two would each create its batch.
+            if self.flying(record) not in (None, self.run):
+                continue
+            if record.get("unanswered", 0) >= UNANSWERED:
+                record.update(status="needs-owner", todo=[], unanswered=0)
+                record["alert"] = (
+                    f"The agent left this request unanswered {UNANSWERED} times; see the workflow's "
+                    "runs. Label the issue `shepherd` again to retry."
+                )
+                record.pop("pass", None)
+                self.save(record)
+                continue
+            record["unanswered"] = record.get("unanswered", 0) + 1
+            record["pass"] = {"run": self.run, "at": stamp(), "todo": list(record["todo"])}
+            self.save(record, bump=False)
+            handed.append(request)
+        inbox["requests"] = handed
+        to = Path(to)
+        to.mkdir(parents=True, exist_ok=True)
+        (to / "inbox.json").write_text(json.dumps(inbox, indent=1))
+        return {"requests": [request["issue"] for request in handed]}
 
     # The agent's answer.
 
@@ -601,6 +638,13 @@ class Shepherd:
     def answer(self, record, given, main_sha):
         """Records what the agent answered for the request; returns what was refused."""
         if given.get("rev") != record["rev"]:
+            # Nothing of it counts, but a workload it created runs: the agent is told to delete it.
+            asked = given.get("batch")
+            name = asked.get("workload") if isinstance(asked, dict) else None
+            known = [batch["name"] for other in self.records() for batch in other["batches"]]
+            if isinstance(name, str) and WORKLOAD.fullmatch(name) and name not in known:
+                record["strays"] = sorted({*(record.get("strays") or []), name})
+                self.save(record, bump=False)
             raise ValueError(
                 f"the answer is to rev {given.get('rev')}; the request is at rev {record['rev']}"
             )
@@ -676,7 +720,10 @@ class Shepherd:
                     "The last two batches delivered nothing. Label the issue `shepherd` again to go on."
                 )
         record["refused"] = refused
-        record["todo"], record["unanswered"] = [], 0
+        # What a gate found after the agent was handed the request is still to do.
+        seen = (record.pop("pass", None) or {}).get("todo")
+        record["todo"] = [] if seen is None else [why for why in record["todo"] if why not in seen]
+        record["unanswered"] = 0
         self.refresh(record)
         self.save(record)
         return refused
@@ -804,6 +851,10 @@ class Shepherd:
     def progress(self):
         published = {}
         for record in self.records():
+            if (record.get("pass") or {}).get("run") == self.run:
+                # This run's agent is done with the request, answered or not.
+                del record["pass"]
+                self.save(record, bump=False)
             body = self.report(record)
             digest = hashlib.sha256((body + record["status"]).encode()).hexdigest()
             if record.get("published") == digest:
@@ -871,7 +922,7 @@ def main(argv=None):
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("freeze", "stop", "observe", "dispatch", "progress"):
+    for name in ("freeze", "stop", "observe", "handover", "dispatch", "progress"):
         command = sub.add_parser(name)
         command.add_argument("--config", required=True)
         if name in ("freeze", "stop"):
@@ -881,6 +932,8 @@ def main(argv=None):
             )
         if name == "observe":
             command.add_argument("--main-sha", required=True, help="the base branch's commit of this pass")
+        if name == "handover":
+            command.add_argument("--to", required=True, help="the folder the agent reads its inbox from")
         if name == "dispatch":
             command.add_argument("--answers", required=True, help="gh-aw's agent output ($GH_AW_AGENT_OUTPUT)")
     args = parser.parse_args(argv)
@@ -921,6 +974,8 @@ def main(argv=None):
                 result = shepherd.progress()
             elif args.command == "dispatch":
                 result = shepherd.dispatch(args.answers)
+            elif args.command == "handover":
+                result = shepherd.handover(args.to)
             else:
                 if not re.fullmatch(r"[0-9a-f]{40}", args.main_sha):
                     raise ValueError("the base branch's commit is not a SHA")
