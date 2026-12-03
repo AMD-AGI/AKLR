@@ -74,8 +74,8 @@ The MoE's output is not held to vLLM's own step's. The routed experts quantize t
 intermediate to 4-bit codes, so a rounding of the gate's input, which the kernels read off their own stream and
 vLLM off its own, comes out as a difference of the output as large as a fault's. The check therefore runs vLLM's
 MoE once more, on the kernels' own gate input, and holds the kernels' output to that, on all rows together and
-on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3); against vLLM's own step it keeps a
-floor that only a gross error trips (``_FLOOR_DB``). The kernels' own gate input is the rows the layer kernel's
+on each row (``moe_bounds``: ``_SAME_DB``, ``_ROW_DB``, lower on Kimi-K3 at 10 rows); against vLLM's own step it
+keeps a floor that only a gross error trips (``_FLOOR_DB``). The kernels' own gate input is the rows the layer kernel's
 launch computed, read from where the launch leaves them in its rank's scratch (``_launch_rows``): the same
 stream through vLLM's attention-residual op gives rows a bf16 step from them in some elements (another kernel's
 sums and roundings), which is a rounding of the gate's input again. How far the op's rows are from the launch's
@@ -242,9 +242,11 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # Kimi-K3's (MLA) reference, vLLM 0.34.0's MoE through aiter's tuned table (block_m 16, a bf16 atomic second
 # stage at both 8 and 16 tokens, as the check's line reports), sits further from the layer kernel at 10 rows than
 # at 5: 19.4 to 20.2 dB on all rows and 18.1 dB on the worst row, with the same experts and weights within 6e-8
-# of vLLM's, against about 40 dB at 5 rows. Why the 10-row reference moves is not settled; its bounds are 18 and
-# 15 dB. Kimi-K3.1 (DSA) keeps _SAME_DB and _ROW_DB (``moe_bounds``).
-_MLA_SAME_DB, _MLA_ROW_DB = 18.0, 15.0
+# of vLLM's, against 40.9 dB at 5 rows. Why the 10-row reference moves is not settled: Kimi-K3's checks of 10 rows
+# and more (a two-request step's, and the check of such steps made of a one-request step's rows, ``_repeated_step``)
+# have bounds of 18 and 15 dB, its checks of fewer rows and Kimi-K3.1's (DSA) _SAME_DB and _ROW_DB
+# (``moe_bounds``).
+_MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
 _ROW_BOUNDED = frozenset({_OUT_SAME})
 # A row at a routing near-tie. A row's experts are the 16 highest of sigmoid(x . w) + bias over the 896, x the
@@ -992,10 +994,11 @@ def _row_bound(check: _LayerCheck, what: str) -> float | None:
     return check.row_db if what in _ROW_BOUNDED else None
 
 
-def moe_bounds(plan: Plan) -> tuple[float, float]:
-    """The bounds the MoE's output is held to against vLLM's MoE on the kernels' own input, on all rows together
-    and on each row, for the model of ``plan``: Kimi-K3's (MLA) lower than Kimi-K3.1's (``_MLA_SAME_DB``)."""
-    return (_MLA_SAME_DB, _MLA_ROW_DB) if plan.other == "MLA" else (_SAME_DB, _ROW_DB)
+def moe_bounds(plan: Plan, rows: int) -> tuple[float, float]:
+    """The bounds the MoE's output of ``rows`` rows is held to against vLLM's MoE on the kernels' own input, on all
+    rows together and on each row, for the model of ``plan``: Kimi-K3's (MLA) at 10 rows and more lower than
+    Kimi-K3.1's (``_MLA_SAME_DB``), at fewer rows the same."""
+    return (_MLA_SAME_DB, _MLA_ROW_DB) if plan.other == "MLA" and rows >= _MLA_ROWS else (_SAME_DB, _ROW_DB)
 
 
 def _sqnr_db(signal: float, error: float) -> float:
@@ -1127,8 +1130,8 @@ def layer_check(
     is kimi_k3_kda_pre's (``is_kda``) the stream is held to the attention's bound.
 
     ``same_input``: vLLM's MoE output on the kernels' own gate input. The kernels' MoE output is then held to it
-    (``same_db`` on all rows together, ``row_db`` on each: ``moe_bounds`` of the model's plan, Kimi-K3.1's
-    ``_SAME_DB`` and ``_ROW_DB`` where None), and to vLLM's own step's by a floor alone
+    (``same_db`` on all rows together, ``row_db`` on each: ``moe_bounds`` of the model's plan at the rows,
+    Kimi-K3.1's ``_SAME_DB`` and ``_ROW_DB`` where None), and to vLLM's own step's by a floor alone
     (``_FLOOR_DB``). ``gate_inputs``: (the rows vLLM's attention-residual op makes of the kernels' stream and
     bank, the rows read as the launch's own); how far the op's are from them is measured, without a bound.
     None: the launch's rows were not read. ``is_on_ops_rows``: vLLM's MoE ran on the op's rows (None: it did
@@ -1646,7 +1649,7 @@ def _against_vllm(
     input the layer kernel's launch computed (``own_rows``, ``_launch_rows``; the rows vLLM's op makes of the
     kernels' own stream and bank where the launch's are not read, or what is read is not within ``_ROWS_DB``
     of them), all of it as vLLM's own (``aside.vllms_own``); the MoE's output to the bounds of the model of
-    ``plan`` (``moe_bounds``)."""
+    ``plan`` at the rows (``moe_bounds``)."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
     layer = model.layers[i]
@@ -1671,7 +1674,7 @@ def _against_vllm(
     with vllms_own(), _no_row_padding():
         same = _reduced(layer, layer.mlp(gate_input))
     gate = layer.mlp.gate
-    same_db, row_db = moe_bounds(plan)
+    same_db, row_db = moe_bounds(plan, ours[2].shape[0])
     return layer_check(
         i,
         (ours[0], ours[1][:, :written], ours[2]),
