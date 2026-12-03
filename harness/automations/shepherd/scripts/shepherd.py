@@ -1,9 +1,9 @@
 """The shepherd's deterministic side: requests, batches, limits, the progress comment and the status label.
 
 A request is an issue a member labeled `shepherd`, frozen as the event carried it. Its record is
-`<execution.state_dir>/requests/<issue>.json`; only this script writes it. The agent reads
-`<execution.work_dir>/inbox.json` and answers in `<execution.work_dir>/outbox/<issue>.json`
-(foreman/PLAYBOOKS.md has both formats). Every command takes `--config <policy.yaml>`.
+`<execution.state_dir>/requests/<issue>.json`; only this script writes it. The agent reads the inbox,
+`<execution.work_dir>/inbox/<run>/` as the workflow hands it over, and answers through the workflow's
+`answer_request` safe output (INTERFACE.md has both formats). Every command takes `--config <policy.yaml>`.
 
 `shepherd.py freeze --event <issues event JSON> --members <JSON list of logins>` freezes the labeled issue's
 text. The same text again resumes a request that waits for its owner; a changed text replaces the request.
@@ -12,11 +12,13 @@ Both exit 3, changing nothing, unless who caused the event and who wrote the iss
 `shepherd.py observe` looks at every open request's batches and pull requests: collects ended batches under
 `<work_dir>/<issue>/<batch>/`, deletes them, records pull requests by the marker `shepherd-campaign: <id>`
 in their body, writes the inbox and prints `{"due": <whether the agent has anything to do>}`.
-`shepherd.py dispatch` checks each outbox against its request and the policy, records it, and submits at
-most one batch per request: the playbook's registered worker with the campaigns' specs as data.
+`shepherd.py dispatch --answers <gh-aw's agent output>` checks each `answer_request` item against its request
+and the policy, records it, and submits at most one batch per request: the worker (scripts/gpu-batch) with
+the campaigns' specs as data, on the commit `observe` planned this run's pass against. An answer counts
+only for a request of that pass.
 `shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label.
 
-Environment: `SHEPHERD_SAFE_API_KEY` (observe, dispatch); `SHEPHERD_LLM_API_KEY` and `SHEPHERD_LLM_BASE_URL`
+Environment: `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` (a pass is its run's); `SHEPHERD_SAFE_API_KEY` (observe, dispatch); `SHEPHERD_LLM_API_KEY` and `SHEPHERD_LLM_BASE_URL`
 (dispatch: a batch's model access); `gh` needs a token that may write issues and pull requests.
 Exit 2: error.
 """
@@ -36,15 +38,24 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]  # harness/automations/shepherd
+ROOT = HERE.parent  # harness/automations/shepherd
+# The script a batch runs; the files beside it ride along.
+WORKER = HERE / "gpu-batch/batch.sh"
+# The workflow whose agent this script serves: its `allowed-files` are the paths a campaign may change.
+WORKFLOW = ROOT / "workflows/optimize-and-deliver-kernels.md"
+# The safe output the agent answers with, and its inputs that carry JSON.
+ANSWER, STRUCTURED = "answer_request", ("plan", "limits", "outcomes", "batch")
+# How long a pass and its inbox are kept: far longer than a run lasts, and a run reads only its own.
+KEPT = timedelta(days=3)
+# What each structured input of an answer is, once read back from its string.
+SHAPES = {"plan": dict, "limits": dict, "outcomes": list, "batch": dict}
 sys.path.insert(0, str(HERE))  # -I imports no sibling module otherwise
 from safe_job import Safe  # noqa: E402
 
 SCHEMA_PATH = re.compile(r"aklr(?:/[A-Za-z0-9_-]+)+/impls(?:/[A-Za-z0-9_-]+){2}/[A-Za-z0-9_-]+\.json")
 MARKER = re.compile(r"shepherd-campaign:\s*(\d+-b\d+-c\d+)")
-NAMED_PLAYBOOK = re.compile(r"(?mi)^\s*playbook:\s*([a-z0-9-]+)\s*$")
 STATUSES = ("queued", "running", "needs-owner", "idle", "done")
-# A campaign's stages that mean its loop ran (worker/package.py).
+# A campaign's stages that mean its loop ran (scripts/gpu-batch/package.py).
 RAN = ("loop", "finalize", "validated")
 # Outcomes that use up one of a target's attempts.
 COUNTED = ("delivered", "delivered-below-goal", "no-gain", "rejected")
@@ -74,14 +85,15 @@ def clipped(value, limit):
 class Shepherd:
     def __init__(self, config):
         self.config = config
-        self.repository = config["repository"]
+        self.repository = os.environ["GITHUB_REPOSITORY"]
+        # A pass belongs to the workflow run whose gate made it: runs overlap on the one runner.
+        self.run = os.environ["GITHUB_RUN_ID"]
+        if not re.fullmatch(r"[0-9]+", self.run):
+            raise ValueError("GITHUB_RUN_ID is not a run's number")
         self.state = Path(config["execution"]["state_dir"])
         self.work = Path(config["execution"]["work_dir"])
         self.limits = config["limits"]
         self.ranges = config["request"]
-        import yaml
-
-        self.playbooks = yaml.safe_load((ROOT / "foreman/playbooks.yaml").read_text())
         self._safe = None
 
     # Records.
@@ -95,7 +107,7 @@ class Shepherd:
         return [json.loads(path.read_text()) for path in paths]
 
     def save(self, record, bump=True):
-        """`bump`: the change is one the agent's answer must have seen (the outbox's `rev`)."""
+        """`bump`: the change is one the agent's answer must have seen (the answer's `rev`)."""
         if bump:
             record["rev"] += 1
         directory = self.state / "requests"
@@ -126,10 +138,8 @@ class Shepherd:
             )
             return {"issue": number, "frozen": False, "why": "the issue is empty"}
         sha = hashlib.sha256(body.encode()).hexdigest()
-        named = NAMED_PLAYBOOK.search(body)
         fresh = {
             "frozen": {"text": body, "by": event["sender"]["login"], "at": stamp(), "sha256": sha},
-            "playbook": named.group(1) if named and named.group(1) in self.playbooks else None,
             "status": "queued",
             "message": "",
             "alert": None,
@@ -205,7 +215,10 @@ class Shepherd:
         batch["stage"] = stage
         if stage != "campaigns":
             return "the batch's bootstrap failed" if stage == "bootstrap" else "the batch started no campaign"
-        allowed = self.playbooks[batch["playbook"]].get("pr_paths") or []
+        import yaml
+
+        front = yaml.safe_load(WORKFLOW.read_text().split("---")[1])
+        allowed = front["safe-outputs"]["create-pull-request"]["allowed-files"]
         for campaign in batch["campaigns"]:
             path = directory / campaign["id"] / "result.json"
             try:
@@ -221,7 +234,7 @@ class Shepherd:
                 campaign.update(outcome="infra-failed", summary="the loop did not start")
             elif outside:
                 campaign.update(
-                    outcome="rejected", summary=f"changes {outside[0]}, outside the playbook's paths"
+                    outcome="rejected", summary=f"changes {outside[0]}, outside the workflow's allowed-files"
                 )
             elif campaign["stage"] == "finalize":
                 campaign.update(outcome="rejected", summary="the batch's own checks failed")
@@ -372,6 +385,18 @@ class Shepherd:
             self.save(record, bump=changed)
         due = [record for record in records if record["todo"]]
         self.write_inbox(main_sha, due)
+        # What `dispatch` checks this run's answers against: the commit and the requests the agent was given,
+        # not ones it names.
+        passes = self.state / "passes"
+        passes.mkdir(exist_ok=True)
+        (passes / f"{self.run}.json").write_text(
+            json.dumps({"main_sha": main_sha, "issues": [record["issue"] for record in due]})
+        )
+        oldest = (datetime.now(timezone.utc) - KEPT).timestamp()
+        for kept in (passes, self.work / "inbox"):
+            for old in kept.iterdir():
+                if old.stat().st_mtime < oldest:
+                    shutil.rmtree(old) if old.is_dir() else old.unlink()
         phases = {batch["name"]: batch.get("phase") for record in records for batch in self.live(record)}
         return {
             "due": bool(due),
@@ -389,7 +414,7 @@ class Shepherd:
             record["status"] = "queued"
 
     def attempts(self):
-        """What every request's campaigns came to, for a playbook to leave settled targets alone."""
+        """What every request's campaigns came to, for the agent to leave settled targets alone."""
         return [
             {
                 "issue": record["issue"],
@@ -426,13 +451,14 @@ class Shepherd:
                 {
                     "issue": record["issue"],
                     "rev": record["rev"],
-                    "playbook": record["playbook"],
                     "why": record["todo"],
                     "status": record["status"],
                     "stopped": bool(record.get("stopped_at")),
                     "text": record["frozen"]["text"],
                     "limits": record["limits"],
                     "plan": record["plan"],
+                    # What the last answer asked for and did not get, or why it could not be read.
+                    "refused": record.get("refused") or [],
                     "batches": batches,
                     "batches_left": 0 if self.live(record) else self.batches_left(record),
                 }
@@ -441,16 +467,20 @@ class Shepherd:
             "main_sha": main_sha,
             "mode": self.config["mode"],
             "limits": {**self.limits, "request": self.ranges},
-            "playbooks": {name: entry["use_when"] for name, entry in self.playbooks.items()},
             "attempts": self.attempts(),
             "requests": requests,
         }
-        self.work.mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(self.work / "outbox", ignore_errors=True)
-        (self.work / "outbox").mkdir()
-        # The agent's container writes there as another user.
-        (self.work / "outbox").chmod(0o777)
-        (self.work / "inbox.json").write_text(json.dumps(inbox, indent=1))
+        # One folder the workflow hands to the agent whole: the inbox, and what the batches of the requests
+        # in it returned, at the paths the inbox gives.
+        box = self.work / "inbox" / self.run
+        shutil.rmtree(box, ignore_errors=True)
+        box.mkdir(parents=True)
+        for record in due:
+            returned = self.work / str(record["issue"])
+            if returned.is_dir():
+                # As they are: a link is never followed here, in a job that holds a key.
+                shutil.copytree(returned, box / returned.name, symlinks=True)
+        (box / "inbox.json").write_text(json.dumps(inbox, indent=1))
 
     # The agent's answer.
 
@@ -521,14 +551,11 @@ class Shepherd:
         }
 
     def submit(self, record, asked, main_sha):
-        """Submits the batch the outbox asks for; raises ValueError with why not."""
+        """Submits the batch the answer asks for; raises ValueError with why not."""
         if self.config["mode"] != "run":
             raise ValueError(f"the policy's mode is {self.config['mode']}: no batch is submitted")
         if record.get("stopped_at") or record["status"] in ("needs-owner", "done"):
             raise ValueError(f"the request is {record['status']}")
-        entry = self.playbooks[record["playbook"]]
-        if not entry.get("worker") or asked.get("worker", record["playbook"]) != record["playbook"]:
-            raise ValueError("a batch runs the worker registered for the request's playbook")
         if self.live(record):
             raise ValueError("the request has a batch running")
         if self.batches_left(record) < 1:
@@ -558,8 +585,7 @@ class Shepherd:
             {"id": f"{record['issue']}-b{number}-c{card}", "card": card, **spec}
             for card, spec in enumerate(specs)
         ]
-        worker = ROOT / entry["worker"]
-        files = sorted(path for path in worker.parent.iterdir() if path.is_file())
+        files = sorted(path for path in WORKER.parent.iterdir() if path.is_file())
         digest = hashlib.sha256()
         for path in files:
             digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
@@ -589,7 +615,6 @@ class Shepherd:
         }
         batch = {
             "name": name,
-            "playbook": record["playbook"],
             "worker_sha256": digest.hexdigest(),
             "main_sha": main_sha,
             "submitted_at": stamp(),
@@ -604,7 +629,7 @@ class Shepherd:
                 shutil.copy(path, inputs)
             (Path(inputs) / "specs.json").write_text(json.dumps(specs))
             try:
-                self.safe.submit(name, worker.read_bytes(), minutes, env, inputs)
+                self.safe.submit(name, WORKER.read_bytes(), minutes, env, inputs)
             except Exception as error:
                 batch.update(ended_at=stamp(), deleted_at=stamp())
                 for campaign in batch["campaigns"]:
@@ -619,19 +644,15 @@ class Shepherd:
                 raise ValueError(why) from None
         return name
 
-    def answer(self, record, outbox, main_sha):
+    def answer(self, record, given, main_sha):
         """Records what the agent answered for the request; returns what was refused."""
-        if outbox.get("rev") != record["rev"]:
+        if given.get("rev") != record["rev"]:
             raise ValueError(
-                f"the answer is to rev {outbox.get('rev')}; the request is at rev {record['rev']}"
+                f"the answer is to rev {given.get('rev')}; the request is at rev {record['rev']}"
             )
-        playbook = outbox.get("playbook")
-        if playbook not in self.playbooks or record["playbook"] not in (None, playbook):
-            raise ValueError(f"playbook {playbook!r} is not registered or not the request's")
         refused = []
-        record["playbook"] = playbook
-        record["message"] = clipped(outbox.get("message"), 4000)
-        plan = outbox.get("plan")
+        record["message"] = clipped(given.get("message"), 4000)
+        plan = given.get("plan")
         if plan is not None:
             items = plan.get("items") if isinstance(plan, dict) else None
             if (
@@ -641,13 +662,13 @@ class Shepherd:
             ):
                 raise ValueError("a plan is an object whose items is a list of at most 200 objects")
             record["plan"] = plan
-        limits = outbox.get("limits") or {}
+        limits = given.get("limits") or {}
         for name in ("max_batches", "loop_hours"):
             value = limits.get(name)
             if isinstance(value, int | float) and not isinstance(value, bool) and value > 0:
                 record["limits"][name] = min(value, self.ranges[name]["max"])
         campaigns = {c["id"]: c for batch in record["batches"] for c in batch["campaigns"]}
-        for outcome in outbox.get("outcomes") or []:
+        for outcome in given.get("outcomes") or []:
             campaign = campaigns.get(outcome.get("campaign"))
             verdict = outcome.get("outcome")
             if campaign is None or campaign.get("outcome") or campaign.get("stage") not in RAN:
@@ -663,7 +684,7 @@ class Shepherd:
                 refused.append(
                     f"outcome for {campaign['id']}: {verdict!r} does not fit stage {campaign['stage']}"
                 )
-        status = outbox.get("status")
+        status = given.get("status")
         if status in ("idle", "needs-owner", "queued"):
             record["status"] = status
             record["idle_tree"] = None
@@ -674,16 +695,14 @@ class Shepherd:
                 record.update(status="done", closed_at=stamp())
         elif status is not None:
             refused.append(f"status {status!r} is not the agent's to set")
-        asked = outbox.get("batches") or []
-        if asked:
+        asked = given.get("batch")
+        if asked is not None:
             try:
-                if not isinstance(asked[0], dict):
+                if not isinstance(asked, dict):
                     raise ValueError("a batch is an object")
-                self.submit(record, asked[0], main_sha)
+                self.submit(record, asked, main_sha)
             except ValueError as error:
                 refused.append(f"batch: {error}")
-            if len(asked) > 1:
-                refused.append("batch: one batch per request per pass; the rest wait")
         # Two batches in a row that delivered nothing: more of the same is not worth a node unasked.
         recent = [batch for batch in record["batches"][record["batches_base"] :] if batch.get("deleted_at")][
             -2:
@@ -703,18 +722,48 @@ class Shepherd:
         self.save(record)
         return refused
 
-    def dispatch(self, main_sha):
-        answered = {}
-        for path in sorted((self.work / "outbox").glob("*.json")):
+    def dispatch(self, answers):
+        """Records every `answer_request` of gh-aw's agent output; one that fails leaves the others to count."""
+        made = json.loads((self.state / "passes" / f"{self.run}.json").read_text())
+        answered = []
+        for item in json.loads(Path(answers).read_text()).get("items") or []:
+            if not isinstance(item, dict) or item.get("type") != ANSWER:
+                continue
+            record = None
             try:
-                outbox = json.loads(path.read_text())
-                record = self.load(int(outbox["issue"]))
+                issue = int(item["issue"])
+                if issue not in made["issues"]:
+                    raise ValueError("not a request of this pass")
+                record = self.load(issue)
                 if record is None or record.get("closed_at"):
                     raise ValueError("no open request")
-                answered[path.name] = {"refused": self.answer(record, outbox, main_sha)}
+                # The tool's inputs are strings: the numbers and what is structured are read back here.
+                given = {"issue": issue, "rev": int(item["rev"])}
+                given.update({name: item[name] for name in ("message", "status") if item.get(name)})
+                for name in STRUCTURED:
+                    if item.get(name):
+                        try:
+                            given[name] = json.loads(item[name])
+                        except ValueError as error:
+                            raise ValueError(f"`{name}` is not JSON as it arrived ({error})") from None
+                        kind = SHAPES[name]
+                        if not isinstance(given[name], kind) or (
+                            kind is list and not all(isinstance(entry, dict) for entry in given[name])
+                        ):
+                            what = "a JSON list of objects" if kind is list else "a JSON object"
+                            raise ValueError(f"`{name}` is {what}")
+                answered.append({"issue": issue, "refused": self.answer(record, given, made["main_sha"])})
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-                answered[path.name] = {"error": f"{type(error).__name__}: {error}"}
-            path.unlink(missing_ok=True)
+                why = f"{type(error).__name__}: {error}"
+                answered.append({"issue": item.get("issue"), "error": why})
+                # Nothing of the answer counts: the record is read again, as it was before the answer.
+                record = record and self.load(record["issue"])
+                if record and not record.get("closed_at") and record["todo"]:
+                    # The request stays due: its owner and the next pass read why. One already answered
+                    # this pass is left alone.
+                    said = clipped(f"an answer was not read: {why}", 600)
+                    record["refused"] = [*(record.get("refused") or []), said][-5:]
+                    self.save(record, bump=False)
         return answered
 
     # What the owner sees.
@@ -760,7 +809,7 @@ class Shepherd:
                 rows.append(f"| `{name}` | {campaign['id']} | {state} | {pull} | {summary} |")
         for item in (record["plan"] or {}).get("items", []):
             target = clipped(str(item.get("target", "")), 200)
-            # A target that has a campaign is its row already, however the playbook words it.
+            # A target that has a campaign is its row already, however the plan words it.
             if target and not any(name in target for name in seen):
                 note = clipped(str(item.get("note", "")), 300).replace("|", "\\|").replace("\n", " ")
                 rows.append(
@@ -871,8 +920,10 @@ def main(argv=None):
             command.add_argument(
                 "--members", required=True, help="file holding the members' logins as a JSON list"
             )
-        if name in ("observe", "dispatch"):
-            command.add_argument("--main-sha", help="the base branch's commit; read from GitHub when omitted")
+        if name == "observe":
+            command.add_argument("--main-sha", required=True, help="the base branch's commit of this pass")
+        if name == "dispatch":
+            command.add_argument("--answers", required=True, help="gh-aw's agent output ($GH_AW_AGENT_OUTPUT)")
     args = parser.parse_args(argv)
     try:
         import yaml
@@ -906,19 +957,12 @@ def main(argv=None):
                 result = getattr(shepherd, args.command)(event)
             elif args.command == "progress":
                 result = shepherd.progress()
+            elif args.command == "dispatch":
+                result = shepherd.dispatch(args.answers)
             else:
-                main_sha = (
-                    args.main_sha
-                    or gh(
-                        "api",
-                        f"repos/{shepherd.repository}/commits/{shepherd.config['base_branch']}",
-                        "--jq",
-                        ".sha",
-                    ).strip()
-                )
-                if not re.fullmatch(r"[0-9a-f]{40}", main_sha):
+                if not re.fullmatch(r"[0-9a-f]{40}", args.main_sha):
                     raise ValueError("the base branch's commit is not a SHA")
-                result = getattr(shepherd, args.command)(main_sha)
+                result = shepherd.observe(args.main_sha)
         print(json.dumps(result))
     except Exception as exc:  # Whatever fails, the caller reads one line.
         detail = getattr(exc, "stderr", "") or ""

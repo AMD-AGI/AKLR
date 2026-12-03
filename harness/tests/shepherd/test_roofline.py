@@ -7,10 +7,7 @@ import pytest
 
 sys.path.insert(
     0,
-    str(
-        Path(__file__).resolve().parents[2]
-        / "automations/shepherd/playbooks/optimize-and-deliver-kernels/scripts"
-    ),
+    str(Path(__file__).resolve().parents[2] / "automations/shepherd/scripts"),
 )
 from roofline import Cost, Roofline  # noqa: E402
 

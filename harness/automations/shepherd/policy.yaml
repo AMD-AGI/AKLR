@@ -1,14 +1,14 @@
-# What shepherd may do in this repository: where batches run, and the ranges a request chooses within.
+# What shepherd may do in this repository, where gh-aw has no word for it: where batches run, the guards on
+# them, and the ranges a request chooses within. The repository is the workflow's own, the base branch and the
+# paths a pull request may change are the workflow's (`create-pull-request` in workflows/optimize-and-deliver-kernels.md).
 # Who may ask is the repository variable SHEPHERD_ALLOWED_USERS. A request never changes this file; a change
-# to it is reviewed by its code owners. foreman/scripts/shepherd.py enforces all of it.
+# to it is reviewed by its code owners. scripts/shepherd.py enforces all of it.
 # Never write host names, usernames or credentials; credentials stay in the repository's secrets.
 
 mode: run  # run: submit batches and open draft PRs; observe: plan only, no batch; drain: as observe, existing batches are still harvested.
-repository: AMD-AGI/AKLR
-base_branch: main
 execution:
-  state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them; the agent's sandbox does not mount it.
-  work_dir: /var/tmp/shepherd/work  # The inbox, the outbox and what batches returned: all the agent's sandbox mounts.
+  state_dir: /var/tmp/shepherd/state  # The request records, on the runner's local disk. Only shepherd.py writes them.
+  work_dir: /var/tmp/shepherd/work  # What batches returned, and `inbox/<run>/`, which a step of the agent's job copies to where the agent reads. The agent's sandbox mounts neither.
   image: lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5  # ROCm image pinned by digest, e.g. AKLR CI's tag (.github/workflows/ci.yaml) resolved to it.
   safe:  # A batch is one Primus-SaFE workload, as AKLR's GPU CI runs its tests (.github/scripts/safe_gpu_job.py). Its key is the secret SHEPHERD_SAFE_API_KEY.
     url: https://global.primus-safe.amd.com

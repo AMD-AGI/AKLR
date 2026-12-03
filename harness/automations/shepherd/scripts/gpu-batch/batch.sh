@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A shepherd batch: one Primus-SaFE workload, one campaign per card.
-# $INPUT holds this folder's files and specs.json (the campaigns' specs, see ../SKILL.md). $OUTPUT gets
+# $INPUT holds this folder's files and specs.json (the campaigns' specs, see ../../workflows/optimize-and-deliver-kernels.md). $OUTPUT gets
 # batch.json and, per campaign, <id>/result.json, <id>/change.bundle (when it delivers) and <id>/log_tail.txt.
 # Env: MAIN_SHA, HYPERLOOM_SHA, CLAUDE_VERSION, EFFORT, SAFE_DEADLINE (epoch seconds SaFE ends
 # the workload at, its wait for a node included), TIMEOUT_MINUTES (the step's own limit, from the pod),

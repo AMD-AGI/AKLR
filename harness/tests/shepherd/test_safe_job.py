@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/foreman/scripts/safe_job.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "automations/shepherd/scripts/safe_job.py"
 KEY = "safe-key-0123456789"
 
 
@@ -249,7 +249,7 @@ def test_the_pod_stops_a_step_at_its_limit(tmp_path):
 def test_the_committed_policy_names_what_a_submit_reads():
     import yaml
 
-    policy = yaml.safe_load((SCRIPT.parents[2] / "policy.yaml").read_text())
+    policy = yaml.safe_load((SCRIPT.parents[1] / "policy.yaml").read_text())
     safe = policy["execution"]["safe"]
     assert safe["url"].startswith("https://") and safe["workspace"] and "key_file" not in safe
     assert {"gpu", "cpu", "memory", "sharedMemory", "ephemeralStorage"} <= set(safe["resources"])
