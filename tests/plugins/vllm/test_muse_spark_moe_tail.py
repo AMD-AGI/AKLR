@@ -1,0 +1,406 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+
+"""Muse Spark's MoE tail on vLLM: the scope route on MuseSparkMoE.forward, inside which the finalize's route keeps
+its operands and launches nothing and the all-reduce's route hands the buffer on, so that the scope makes the three
+one op call; and vLLM's own tail wherever the op does not serve."""
+
+import inspect
+import itertools
+import sys
+import types
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+import aklr.plugins.vllm as plugin
+from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.runtime.dispatch import FallbackReason
+from aklr.plugins.vllm import hook, ranks
+from aklr.plugins.vllm.models.muse_spark.moe_tail import api
+from aklr.plugins.vllm.models.muse_spark.moe_tail.contract import MUSE_SPARK_MOE_TAIL
+
+DECLARED = {declared.callee: declared.route for declared in hook.routes()}
+FORWARD = DECLARED["vllm.models.muse_spark.amd.model.MuseSparkMoE.forward"]
+FINALIZE = DECLARED["vllm.models.muse_spark.amd.muse_moe_runner.MuseSparkTopKWeightAndReduce.apply"]
+ALL_REDUCE = DECLARED[
+    "vllm.model_executor.layers.fused_moe.runner.moe_runner.tensor_model_parallel_all_reduce"
+]
+
+TP, HIDDEN, POOLED, TOPK = 8, 8192, 4096, 8
+BF16 = torch.bfloat16
+SERIAL = itertools.count(1)
+
+
+class Op:
+    """The op as the routes see it: its calls, what its dispatcher answers, its out; served by a kernel in a package
+    of its own."""
+
+    def __init__(self, reason=None):
+        self.calls, self.asked, self.reason, self.out = [], [], reason, None
+        self.package = f"tests_muse_spark_moe_tail_kernel_{next(SERIAL)}"
+
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return torch.ones(args[0].shape[0], HIDDEN) if self.out is None else self.out
+
+    def serving(self, *args, **kwargs):
+        """The kernel that serves the call (aklr's Python builders' metadata), else the reason."""
+        self.asked.append((args, kwargs))
+        if self.reason is not None:
+            return self.reason
+        return SimpleNamespace(misc={"module_name": f"{self.package}.kernel"})
+
+
+@pytest.fixture
+def vllm_tp(monkeypatch):
+    """vLLM's TP group as the routes read it: TP 8, one pipeline stage; no graph is being captured; vLLM's own
+    finalize and all-reduce, which the first call of a row count is checked against, recorded in ``calls``; the
+    row counts a committed schema serves (8 and 16); no step watch registered; and what the routes agreed and set
+    up forgotten after the test."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
+    tp = SimpleNamespace(rank_in_group=0, world_size=TP, cpu_group=None, stages=1, calls=[])
+    distributed = types.ModuleType("vllm.distributed")
+    distributed.get_tp_group = lambda: tp
+    distributed.get_pp_group = lambda: SimpleNamespace(world_size=tp.stages)
+    monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
+    monkeypatch.setitem(sys.modules, "vllm.distributed", distributed)
+
+    def vllms(route):
+        def finalize(self, output, fused_expert_output, topk_weights, topk_ids, apply_router_weight_on_input):
+            tp.calls.append("finalize")
+            return output
+
+        def all_reduce(input_):
+            tp.calls.append("all_reduce")
+            return input_
+
+        return finalize if route is FINALIZE else all_reduce
+
+    monkeypatch.setattr(api, "original", vllms)
+    monkeypatch.setattr(api, "committed_rows", lambda: frozenset({8, 16}))
+    monkeypatch.setattr(plugin, "AFTER_STEP", [])
+    yield tp
+    api.forget()
+
+
+@pytest.fixture
+def op(monkeypatch, vllm_tp):
+    """The op, and the setups its kernel's runtime was asked for (``setups``)."""
+    fake = Op()
+    fake.setups = []
+
+    def setup(cpu_group, rank, world, device):
+        fake.setups.append((rank, world, device))
+        # a group state as the routes read it: its CPU group, and what the fail-stop's watch copies its word with
+        return SimpleNamespace(cpu_group=cpu_group, hip=None, failed_word=0, peer_table=torch.zeros(1))
+
+    runtime = types.ModuleType(f"{fake.package}.runtime")
+    runtime.setup = setup
+    monkeypatch.setitem(sys.modules, runtime.__name__, runtime)
+    monkeypatch.setattr(api, "muse_spark_moe_tail", fake)
+    return fake
+
+
+class Reducer(SimpleNamespace):
+    """vLLM's MuseSparkTopKWeightAndReduce as the finalize's route reads it."""
+
+
+class Moe(SimpleNamespace):
+    """vLLM's MuseSparkMoE as the scope reads it: its experts run vLLM's finalize and all-reduce through the routes,
+    as vLLM's hooked functions would (a route's FallbackReason: vLLM's own)."""
+
+    def _router_logits(self, hidden_states):
+        self.ran.append("router")
+        return torch.zeros(hidden_states.shape[0], 256)
+
+    def _pool(self, hidden_states):
+        self.ran.append("pool")
+        return torch.zeros(hidden_states.shape[0], POOLED, dtype=BF16)
+
+    def experts_forward(self, hidden_states, router_logits):
+        n = hidden_states.shape[0]
+        self.ran.append("experts")
+        self.routed = torch.randn(n, TOPK, POOLED).to(BF16)
+        self.topk_weights, topk_ids = torch.rand(n, TOPK), torch.zeros(n, TOPK, dtype=torch.int32)
+        output = torch.empty(n, POOLED, dtype=BF16)
+        finalized = FINALIZE(self.reducer, output, self.routed, self.topk_weights, topk_ids, False)
+        if isinstance(finalized, FallbackReason):
+            self.ran.append("vllm finalize")
+            finalized = output
+        reduced = ALL_REDUCE(finalized)
+        if isinstance(reduced, FallbackReason):
+            self.ran.append("vllm all-reduce")
+            reduced = finalized.clone()
+        return reduced
+
+    def unpool(self, x):
+        self.ran.append("vllm unpooler")
+        return torch.ones(x.shape[0], HIDDEN), None  # as the op's out
+
+
+def moe():
+    """A layer's MoE with MXFP4 experts under expert parallelism."""
+    norm = SimpleNamespace(
+        weight=torch.randn(POOLED).to(BF16),
+        has_weight=True,
+        applies_weight_before_norm=True,
+        variance_epsilon=1e-8,
+        fused_gain_center=1.0,
+    )
+    layer = Moe(
+        ran=[],
+        is_sequence_parallel=False,
+        _experts_take_expanded_input=True,
+        reducer=Reducer(pre_norm_all_reduce=False, fused_norm=norm, take_route_output=None),
+    )
+    layer.unpooler = _Unpooler(layer, torch.randn(HIDDEN, POOLED).to(BF16))
+    layer.experts = _Experts(layer)
+    return layer
+
+
+class _Experts:
+    """The MoE's experts module: callable as vLLM's, with the runner's routed scaling factor."""
+
+    routed_scaling_factor = 1.0
+
+    def __init__(self, layer):
+        self.layer = layer
+
+    def __call__(self, hidden_states, router_logits):
+        return self.layer.experts_forward(hidden_states, router_logits)
+
+
+class _Unpooler:
+    """The MoE's unpooler: its weight, and vLLM's call of it."""
+
+    def __init__(self, layer, weight):
+        self.layer, self.weight = layer, weight
+
+    def __call__(self, x):
+        return self.layer.unpool(x)
+
+
+def test_the_routes_take_vllms_parameters():
+    assert list(inspect.signature(FORWARD).parameters) == ["self", "hidden_states"]
+    assert list(inspect.signature(FINALIZE).parameters) == [
+        "self",
+        "output",
+        "fused_expert_output",
+        "topk_weights",
+        "topk_ids",
+        "apply_router_weight_on_input",
+    ]
+    assert list(inspect.signature(ALL_REDUCE).parameters) == ["input_"]
+
+
+def test_a_served_step_is_one_op_call_on_vllms_operands(op):
+    """vLLM's router, pooler and experts run as they are; neither its finalize, its all-reduce nor its unpooler does
+    once the first call's check has passed; the op gets vLLM's own tensors, the group is set up once over vLLM's TP
+    group and its fail-stop watched after every step."""
+    layer = moe()
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)  # the row count's first call: checked against vLLM's tail
+    layer.ran.clear()
+    out = FORWARD(layer, x)
+    assert out.shape == (8, HIDDEN) and layer.ran == ["router", "pool", "experts"]
+    args, kwargs = op.calls[-1]
+    assert args[0].data_ptr() == layer.routed.data_ptr() and args[1] is layer.topk_weights
+    assert args[2] is layer.reducer.fused_norm.weight and args[3] is layer.unpooler.weight
+    assert kwargs == {"tp_size": TP, "eps": layer.reducer.fused_norm.variance_epsilon, "gain_center": 1.0}
+    assert len(op.setups) == 1 and plugin.AFTER_STEP == [ranks.after_step]
+
+
+def test_the_first_call_of_a_row_count_is_checked_against_vllms_tail(op, vllm_tp):
+    layer = moe()
+    x = torch.zeros(16, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and layer.ran[-1] == "vllm unpooler"
+    FORWARD(layer, x)
+    assert vllm_tp.calls == ["finalize", "all_reduce"] and len(op.calls) == 2
+
+
+def test_a_row_count_whose_check_fails_stays_with_vllm(op, vllm_tp, monkeypatch):
+    """Where the kernel's out differs from vLLM's on some rank, the call returns vLLM's and later steps of the row
+    count run vLLM's tail whole."""
+    layer = moe()
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    monkeypatch.setattr(ranks, "agrees", lambda ours, theirs: False)
+    FORWARD(layer, x)
+    assert layer.ran[-1] == "vllm unpooler"
+    layer.ran.clear()
+    FORWARD(layer, x)
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert len(op.calls) == 1
+
+
+@pytest.mark.parametrize("n", [1, 24, 64, 8192])
+def test_other_row_counts_go_back_to_vllm_before_anything_runs(op, n):
+    layer = moe()
+    assert FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16)) is FallbackReason.NO_WORKLOAD
+    assert layer.ran == [] and op.asked == []
+
+
+@pytest.mark.parametrize("case", ["sequence_parallel", "bf16_experts", "scaled", "no_unpooler"])
+def test_what_no_contract_states_goes_back_to_vllm_before_anything_runs(op, case):
+    layer = moe()
+    if case == "sequence_parallel":
+        layer.is_sequence_parallel = True
+    elif case == "bf16_experts":
+        vars(layer).update(_experts_take_expanded_input=False)
+    elif case == "scaled":
+        layer.experts.routed_scaling_factor = 2.5
+    else:
+        layer.unpooler = None
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == [] and op.asked == []
+
+
+def test_pipeline_stages_go_back_to_vllm(vllm_tp, op):
+    vllm_tp.stages = 2
+    layer = moe()
+    assert FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16)) is FallbackReason.OUT_OF_CONTRACT
+    assert layer.ran == []
+
+
+@pytest.mark.parametrize("case", ["reduced_before_the_norm", "masked_routes", "weight_after_the_norm"])
+def test_a_finalize_the_op_does_not_state_runs_vllms_tail_whole(op, case):
+    """Decided where the finalize is called: vLLM's finalize, all-reduce and unpooler then run in the scope."""
+    layer = moe()
+    if case == "reduced_before_the_norm":
+        layer.reducer.pre_norm_all_reduce = True
+    elif case == "masked_routes":
+        layer.reducer.take_route_expert_map = lambda: None
+    else:
+        layer.reducer.fused_norm.applies_weight_before_norm = False
+    out = FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert out.shape == (8, HIDDEN)
+    assert layer.ran == ["router", "pool", "experts", "vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert op.calls == [] and op.setups == []
+
+
+def test_a_step_the_dispatcher_declines_runs_vllms_tail_whole(monkeypatch, vllm_tp):
+    declining = Op(FallbackReason.NOT_QUALIFIED)
+    monkeypatch.setattr(api, "muse_spark_moe_tail", declining)
+    layer = moe()
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert declining.calls == [] and len(declining.asked) == 1
+
+
+def test_a_step_first_reached_in_a_capture_runs_vllms_tail(op, monkeypatch):
+    """The peer memory is set up outside a capture: a row count never run eagerly stays with vLLM in that graph."""
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer = moe()
+    layer.unpooler.weight = layer.unpooler.weight.to("meta")  # a device no group was set up on
+    layer.reducer.fused_norm.weight = layer.reducer.fused_norm.weight.to("meta")
+
+    def experts_forward(hidden_states, router_logits):
+        output = torch.empty(8, POOLED, dtype=BF16, device="meta")
+        routed = torch.empty(8, TOPK, POOLED, dtype=BF16, device="meta")
+        weights, ids = (
+            torch.empty(8, TOPK, device="meta"),
+            torch.empty(8, TOPK, dtype=torch.int32, device="meta"),
+        )
+        layer.ran.append(FINALIZE(layer.reducer, output, routed, weights, ids, False))
+        return output
+
+    layer.experts = experts_forward
+    layer.experts.routed_scaling_factor = 1.0
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert FallbackReason.NOT_WARMED in layer.ran and op.calls == []
+
+
+def test_another_kernels_group_is_not_set_up_inside_a_capture(op, monkeypatch):
+    """A second kernel of the op, first reached inside a capture on a device another kernel's group serves: its
+    peer memory is not set up there, the step stays with vLLM in that graph."""
+    layer = moe()
+    x = torch.zeros(8, HIDDEN, dtype=BF16)
+    FORWARD(layer, x)
+    other = Op()
+    monkeypatch.setattr(api, "muse_spark_moe_tail", other)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    layer.ran.clear()
+    FORWARD(layer, x)
+    assert layer.ran[-3:] == ["vllm finalize", "vllm all-reduce", "vllm unpooler"]
+    assert len(other.asked) == 1 and other.calls == [] and len(op.setups) == 1
+
+
+def test_a_deferred_finalize_vllm_does_not_reduce_raises(op):
+    """The scope's op call replaces vLLM's all-reduce of the buffer the finalize handed back unwritten: a MoE that
+    does not pass that buffer through its all-reduce would return it unwritten."""
+    layer = moe()
+
+    def experts_forward(hidden_states, router_logits):
+        n = hidden_states.shape[0]
+        routed = torch.randn(n, TOPK, POOLED).to(BF16)
+        ids = torch.zeros(n, TOPK, dtype=torch.int32)
+        return FINALIZE(
+            layer.reducer, torch.empty(n, POOLED, dtype=BF16), routed, torch.rand(n, TOPK), ids, False
+        )
+
+    layer.experts_forward = experts_forward
+    with pytest.raises(
+        RuntimeError, match="did not hand the deferred finalize's buffer through its all-reduce"
+    ):
+        FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+
+
+def test_a_rank_whose_dispatcher_declines_an_agreed_step_raises(op, monkeypatch):
+    """Every rank's dispatcher agreed to serve and the other ranks have launched: this rank cannot run vLLM's
+    tail alone."""
+    monkeypatch.setattr(op, "out", FallbackReason.NOT_QUALIFIED)
+    with pytest.raises(RuntimeError, match="declines"):
+        FORWARD(moe(), torch.zeros(8, HIDDEN, dtype=BF16))
+
+
+def test_a_group_the_ranks_could_not_set_up_keeps_every_step_with_vllm(op, monkeypatch):
+    asked = []
+    failing = types.ModuleType(f"{op.package}.runtime")
+    failing.setup = lambda *args: asked.append(args)  # None: the ranks agreed it cannot be set up
+    monkeypatch.setitem(sys.modules, failing.__name__, failing)
+    layer = moe()
+    for n in (8, 16):
+        FORWARD(layer, torch.zeros(n, HIDDEN, dtype=BF16))
+        assert layer.ran[-1] == "vllm unpooler"
+    assert op.calls == [] and len(asked) == 1 and plugin.AFTER_STEP == []
+
+
+def test_outside_the_scope_the_inner_routes_are_vllms(op):
+    """Any other model's finalize and all-reduce, and an unserved step's: back to vLLM untouched."""
+    layer = moe()
+    output = torch.empty(8, POOLED, dtype=BF16)
+    ids = torch.zeros(8, TOPK, dtype=torch.int32)
+    finalized = FINALIZE(
+        layer.reducer, output, torch.zeros(8, TOPK, POOLED), torch.zeros(8, TOPK), ids, False
+    )
+    assert finalized is FallbackReason.OUT_OF_CONTRACT
+    assert ALL_REDUCE(output) is FallbackReason.OUT_OF_CONTRACT
+
+
+def test_an_output_parked_by_the_experts_route_is_the_ops(op):
+    """The experts' route hands its output to the finalize through vLLM's park: the op takes that one, and it is
+    taken, as vLLM's finalize would."""
+    layer = moe()
+    parked = torch.randn(8, TOPK, POOLED).to(BF16)
+    experts = SimpleNamespace(_route_output=parked)
+
+    def take():
+        return vars(experts).pop("_route_output", None)
+
+    take.__self__ = experts
+    layer.reducer.take_route_output = take
+    FORWARD(layer, torch.zeros(8, HIDDEN, dtype=BF16))
+    assert op.calls[0][0][0].data_ptr() == parked.data_ptr() and "_route_output" not in vars(experts)
+
+
+def test_the_handed_over_operands_are_a_point_of_the_contract(op):
+    """The contract's own key reads the routes' call as a Point of the committed schema's (no device check on the
+    CPU)."""
+    FORWARD(moe(), torch.zeros(8, HIDDEN, dtype=BF16))
+    ((args, kwargs), *_) = op.calls
+    codec = FastKeyCodec.from_contract(MUSE_SPARK_MOE_TAIL)
+    call = dict(zip(("routed", "topk_weights", "norm_weight", "up_weight"), args, strict=True)) | kwargs
+    call |= {"out_dtype": None, "out": None}
+    assert FastKeyFnGenerator(codec, None).generate()(call) is not None
