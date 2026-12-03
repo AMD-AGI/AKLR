@@ -246,6 +246,8 @@ class Shepherd:
             why = self.collect(record, batch)
         elif "error" in status:
             why = f"the pod failed: {clipped(status['error'], 200)}"
+        elif status["phase"] in ("Stopped", "Failed", "Succeeded"):  # Ended with no marker: waiting cannot help.
+            why = f"SaFE ended the workload: {batch['phase']}"
         elif now() > deadline:
             why = "the workload outlived its time limit"
         else:
