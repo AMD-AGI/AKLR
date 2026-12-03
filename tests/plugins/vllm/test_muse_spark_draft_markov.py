@@ -100,6 +100,22 @@ def ranks(monkeypatch):
     return tp
 
 
+@pytest.fixture
+def peers(monkeypatch, ranks):
+    """The TP group's CPU group as torch.distributed reaches it: an all-gather of objects puts this rank's object
+    in its own place and the next one of the list returned in every other rank's."""
+    ranks.cpu_group, said = object(), []
+
+    def all_gather_object(gathered, obj, group=None):
+        assert group is ranks.cpu_group
+        gathered[:] = [said.pop(0)] * len(gathered)
+        gathered[ranks.rank_in_group] = obj
+
+    monkeypatch.setattr(torch.distributed, "get_world_size", lambda group=None: TP)
+    monkeypatch.setattr(torch.distributed, "all_gather_object", all_gather_object)
+    return said
+
+
 def speculator(tp, **changed):
     """vLLM's DSparkSpeculator with Muse Spark's draft, as the route reads it: REQS requests of ROUNDS draft
     positions, the request r in slot 5 - r; the draft LM head gives this rank its COLS columns."""
@@ -234,9 +250,13 @@ def test_tokens_that_differ_where_their_logits_tie_are_the_bias_sums_rounding(op
 
 
 def test_a_first_call_inside_a_graph_capture_is_vllms(ops, ranks, monkeypatch):
+    """The draft-to-target map is known from an eager call at another request count."""
+    spec = speculator(ranks)
+    agreed(ranks, ops, spec)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    assert SAMPLE_SEQUENTIAL(speculator(ranks), REQS, hidden()) is FallbackReason.NOT_WARMED
-    assert ops.rounds == [] and ranks.own == []
+
+    assert SAMPLE_SEQUENTIAL(spec, 1, hidden()) is FallbackReason.NOT_WARMED
+    assert ops.rounds == [] and ranks.own == [REQS]
 
 
 def test_where_an_op_declines_at_the_first_call_no_rank_launches_and_vllms_loop_runs(ops, ranks):
@@ -255,6 +275,43 @@ def test_an_op_that_declines_after_the_ranks_agreed_raises(ops, ranks):
     ops.reason = FallbackReason.NO_WORKLOAD
     with pytest.raises(RuntimeError, match="cannot fall back alone"):
         SAMPLE_SEQUENTIAL(spec, REQS, hidden())
+
+
+@pytest.mark.parametrize(
+    "own", [None, FallbackReason.NO_WORKLOAD], ids=["this_rank_serves", "this_rank_declines"]
+)
+def test_where_a_lower_rank_declines_a_first_call_no_rank_launches_and_its_reason_stands(
+    ops, ranks, peers, own
+):
+    ranks.rank_in_group = 3
+    spec = speculator(ranks)
+    ops.reason, ranks.vllms = own, torch.ones(REQS, ROUNDS, dtype=torch.int64)
+    peers.append(FallbackReason.NOT_MEASURED.value)
+
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert ops.rounds == [] and ranks.gathered == [] and ranks.own == [REQS]
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is FallbackReason.NOT_MEASURED
+    assert ops.rounds == [] and ranks.own == [REQS] and peers == []
+
+
+@pytest.mark.parametrize(
+    ("peers_agree", "verdict", "rounds"),
+    [(True, None, ROUNDS), (False, FallbackReason.INACCURATE, 0)],
+    ids=["every_rank_agrees", "a_peers_tokens_differ"],
+)
+def test_a_request_count_serves_only_where_every_ranks_tokens_were_vllms(
+    ops, ranks, peers, peers_agree, verdict, rounds
+):
+    spec = speculator(ranks)
+    ops.tokens = ranks.vllms = torch.arange(REQS * ROUNDS).view(REQS, ROUNDS)
+    # every dispatcher serves; then whether each rank's tokens agreed
+    peers.extend([None, peers_agree])
+
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is None
+    assert len(ops.rounds) == ROUNDS and ranks.own == [REQS] and peers == []
+    ops.rounds.clear()
+    assert SAMPLE_SEQUENTIAL(spec, REQS, hidden()) is verdict
+    assert len(ops.rounds) == rounds and ranks.own == [REQS]
 
 
 @pytest.mark.parametrize(
