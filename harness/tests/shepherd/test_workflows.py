@@ -36,7 +36,7 @@ def test_the_request_workflows_agent_reaches_safe_only_through_the_gateway_and_a
         (SHEPHERD / "workflows/optimize-and-deliver-kernels.md").read_text().split("---")[1]
     )
     allowed = front["safe-outputs"]["create-pull-request"]["allowed-files"]
-    assert sorted(allowed) == ["aklr/plugins/aiter/provider/**", "harness/skills/kb/**"]
+    assert sorted(allowed) == ["aklr/plugins/aiter/provider/**", "harness/skills/kernel-optimization-book/**"]
     # A batch's machine is the agent's, through SaFE's MCP server: the gateway holds the key and the tool list.
     safe = front["mcp-servers"]["safe"]
     assert safe["url"].startswith("https://") and safe["url"].endswith("/safe-mcp/mcp")
