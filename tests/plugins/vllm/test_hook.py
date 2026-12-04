@@ -28,7 +28,7 @@ from aklr.core.runtime.dispatch import DispatcherRegistry, FallbackReason
 from aklr.plugins.aiter import provider as aiter_provider
 from aklr.plugins.vllm import hook
 from aklr.plugins.vllm.aside import standing_aside, vllms_own
-from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE
+from aklr.plugins.vllm.models.kimi_k3.kda_pre.contract import KIMI_K3_KDA_PRE, KIMI_K3_KDA_PRE_FP8
 from aklr.plugins.vllm.models.kimi_k3.layer_post import api as layer_kernels
 from aklr.plugins.vllm.models.kimi_k3.layer_post import failstop as layer_fail_stop
 from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
@@ -36,6 +36,7 @@ from aklr.plugins.vllm.models.kimi_k3.layer_post.api import (
     aiter_moe_choice,
     check_verdict,
     graph_route,
+    in_projection,
     layer_check,
     moe_bounds,
     served_rows,
@@ -775,7 +776,8 @@ def served_model(states, requests=1):
 
 class KeyedOp:
     """An op as its dispatcher answers one rank: the contract's own dispatch key reads the call and is matched
-    against the Points of the committed schemas, of which ``asked`` holds the ones served; nothing is launched."""
+    against the Points of the contract's committed schemas, of which ``asked`` holds the ones served; nothing is
+    launched."""
 
     def __init__(self, contract, name):
         self.__name__, self.asked, self.calls = name, set(), []
@@ -784,6 +786,8 @@ class KeyedOp:
         self.points = set()
         for path in committed_schema_paths(op_dir(contract.op_package)):
             data = json.loads(path.read_text())
+            if data["contract_id"] != contract.contract_id:
+                continue  # another contract of the op's
             for workload in data["workloads"]:
                 point = contract.point_from_json(data, workload["axes"])
                 self.points.add(codec.match_key(codec.to_fast_key(point)))
@@ -806,6 +810,85 @@ def keyed_ops(monkeypatch):
     monkeypatch.setattr(layer_kernels, "kimi_k3_kda_pre", ops[0])
     monkeypatch.setattr(layer_kernels, "kimi_k3_layer_post", ops[1])
     return ops
+
+
+@pytest.fixture
+def keyed_fp8(monkeypatch):
+    """kimi_k3_kda_pre_fp8 answering by its dispatch key."""
+    op = KeyedOp(KIMI_K3_KDA_PRE_FP8, "kimi_k3_kda_pre_fp8")
+    monkeypatch.setattr(layer_kernels, "kimi_k3_kda_pre_fp8", op)
+    return op
+
+
+# the linear method and GEMM vLLM 0.34.0 runs Kimi-K3's in_proj_qkvgfab on under the daily recipe's
+# fp8_per_channel, with aiter's tuned table for its rows
+PTPC, PRESHUFFLED = "Fp8PtpcOnlineLinearMethod", "AiterPreshuffledPerTokenFp8ScaledMMLinearKernel"
+IN_ROWS = -(-(4 * PROJ + HEAD_DIM + HEADS) // 16) * 16
+
+
+def fp8_in_projection(method=PTPC, kernel=PRESHUFFLED, scale_shape=(IN_ROWS, 1)):
+    """vLLM's in_proj_qkvgfab quantized online: ``method`` holds the weight float8_e4m3fn for its GEMM ``kernel``
+    (aiter's preshuffled one: in shuffle_weight's 16 x 16 tiles, which nothing on the tensor says) and a float32
+    scale a row."""
+    gemm = type(kernel, (), {})()
+    return SimpleNamespace(
+        weight=weight(IN_ROWS, HIDDEN, dtype=torch.float8_e4m3fn),
+        weight_scale=weight(*scale_shape, dtype=torch.float32),
+        input_scale=None,
+        quant_method=type(method, (), {"fp8_linear": gemm})(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "taken"),
+    [
+        ({}, True),
+        ({"kernel": "AiterPerTokenFp8ScaledMMLinearKernel"}, False),
+        ({"kernel": "ROCmFP8ScaledMMLinearKernel"}, False),
+        ({"method": "Fp8PerTensorOnlineLinearMethod"}, False),
+        ({"scale_shape": (1,)}, False),
+    ],
+    ids=["fp8_per_channel_preshuffled", "row_major_gemm", "torch_gemm", "per_tensor", "one_scale"],
+)
+def test_an_fp8_per_channel_in_projection_is_the_fp8_ops_as_vllm_holds_it(change, taken):
+    """kimi_k3_kda_pre_fp8 takes vLLM's fp8_per_channel in-projection on aiter's preshuffled per-token GEMM (the
+    daily recipe's): the weight vLLM holds, marked as shuffle_weight's tiles on a view of it (vLLM's own tensor
+    is left as it is), and its row scales. Another fp8 linear (another GEMM's weight layout, another
+    quantization) is neither op's: the reason names it."""
+    linear = fp8_in_projection(**change)
+    operands = in_projection(SimpleNamespace(in_proj_qkvgfab=linear))
+    if not taken:
+        assert isinstance(operands, str) and "float8_e4m3fn" in operands
+        return
+    assert set(operands) == {"in_weight", "in_scale"} and operands["in_scale"] is linear.weight_scale
+    assert operands["in_weight"].data_ptr() == linear.weight.data_ptr() and operands["in_weight"].is_shuffled
+    assert operands["in_weight"].dtype == torch.float8_e4m3fn and not hasattr(linear.weight, "is_shuffled")
+
+
+def test_a_bf16_in_projection_is_the_bf16_ops():
+    """vLLM's unquantized in-projection is kimi_k3_kda_pre's, its weight as vLLM holds it."""
+    linear = SimpleNamespace(weight=weight(IN_ROWS, HIDDEN))
+    assert in_projection(SimpleNamespace(in_proj_qkvgfab=linear)) == {"in_weight": linear.weight}
+
+
+@pytest.mark.parametrize("requests", [1, 2], ids=["one_request", "two_requests"])
+def test_an_fp8_per_channel_kda_layers_calls_are_the_fp8_ops_points(keyed_ops, keyed_fp8, requests):
+    """Kimi-K3's daily recipe has vLLM quantize every KDA layer's in-projection fp8 per channel: a step whose KDA
+    layers run the KDA launch asks kimi_k3_kda_pre_fp8 about each of them, the 15 layer variants at the step's
+    rows among its committed schemas' Points, handed vLLM's own weight and scales, nothing copied; kimi_k3_kda_pre
+    is asked nothing."""
+    kda_pre, layer_post = keyed_ops
+    model, plan, metadata = served_model(kda_states(), requests=requests)
+    linear = fp8_in_projection()
+    model.layers[1].self_attn.in_proj_qkvgfab = linear
+    verdict = step_verdict(model, plan, metadata, requests * WINDOW, 3, torch.device("cpu"), torch.bfloat16)
+    assert verdict == (None, "", ("kimi_k3_kda_pre_fp8", "kimi_k3_layer_post"))
+    assert kda_pre.calls == [] and len(keyed_fp8.calls) == len(plan.kda)
+    assert keyed_fp8.asked < keyed_fp8.points and (len(keyed_fp8.asked), len(keyed_fp8.points)) == (15, 30)
+    call = keyed_fp8.calls[0]
+    assert (
+        call["in_weight"].data_ptr() == linear.weight.data_ptr() and call["in_scale"] is linear.weight_scale
+    )
 
 
 def test_every_layers_calls_are_points_at_the_served_arms_states(keyed_ops):
@@ -872,8 +955,8 @@ def test_a_two_request_steps_calls_are_the_ten_row_points(keyed_ops, kda_pre, pa
 def test_a_kda_layer_whose_in_projection_the_kernel_does_not_take_is_asked_of_the_layer_kernel_alone(
     keyed_ops, requests, kda_pre
 ):
-    """Kimi-K3's recipe has vLLM quantize the KDA layers' in-projection (fp8 per channel), which kimi_k3_kda_pre,
-    a bf16 in-projection, does not compute: such a layer runs vLLM's own attention up to o_proj's input and then
+    """A KDA layer whose in-projection neither KDA op computes (an fp8 linear on another GEMM than aiter's
+    preshuffled per-token one, ``in_projection``) runs vLLM's own attention up to o_proj's input and then
     kimi_k3_layer_post, as an MLA layer does, at every step the route takes. Its step's calls are
     kimi_k3_layer_post's alone, the 15 layer variants at the step's rows among them, whatever the layer's states
     and in-projection are and whether the step runs the KDA launch where it can."""
