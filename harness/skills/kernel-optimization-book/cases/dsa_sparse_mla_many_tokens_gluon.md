@@ -9,8 +9,8 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over SGLang's triton_sparse_mla_fwd, as stored with each kernel, one run per kernel", value: "64 heads: 2.908, 2.877 at 1024, 2048 tokens; 16 heads: 1.71 at 3072, 1.551 at 4096, 1.64–1.333 at 5120–16384; 8 heads: 1.857, 1.757 at 3072, 4096, 1.625–1.344 at 5120–16384", gpu: MI355X, workload: "fp8 q (tokens, heads, 576) and cache (1835008 rows, 576), top-k 2048 of one new sequence (token i names min(i + 1, 2048) slots), bf16 output (tokens, heads, 512)", date: "2026-12"}
-  - {metric: "speedup over SGLang's tilelang_sparse_fwd, as stored with the kernel, one run", value: "16 heads: 8.83, 5.376, 4.161, 3.762 at 1024, 2048, 3072, 4096 tokens; 3.509–2.928 at 5120–16384; 2.962–2.753 at 17408–32768", gpu: MI355X, workload: "the same operands, 32 token counts from 1024 to 32768 in steps of 1024", date: "2026-12"}
+  - {metric: "speedup over SGLang's triton_sparse_mla_fwd, as stored with each kernel, one run per kernel", value: "64 heads: 2.908, 2.819 at 1024, 2048 tokens; 16 heads: 1.71 at 3072, 1.551 at 4096, 1.64–1.333 at 5120–16384; 8 heads: 1.857, 1.757 at 3072, 4096, 1.625–1.344 at 5120–16384", gpu: MI355X, workload: "fp8 q (tokens, heads, 576) and cache (1835008 rows, 576), top-k 2048 of one new sequence (token i names min(i + 1, 2048) slots), bf16 output (tokens, heads, 512)", date: "2026-12"}
+  - {metric: "speedup over SGLang's tilelang_sparse_fwd, as stored with the kernel, one run", value: "16 heads: 8.718, 5.385, 4.179, 3.786 at 1024, 2048, 3072, 4096 tokens; 3.514–2.811 at 5120–16384; 3.042–2.877 at 17408–32768", gpu: MI355X, workload: "the same operands, 32 token counts from 1024 to 32768 in steps of 1024", date: "2026-12"}
 ---
 
 # DSA sparse MLA in Gluon with a query per token of a sequence: 1024–32768 tokens, 8, 16 or 64 heads
@@ -46,10 +46,10 @@ outnumber the CUs and every kernel keeps a token's keys in one program.
 ## Counter-signals
 
 - **No size is under 1.05; the lowest are at the most tokens: 16384 tokens 1.333 (16 heads) and 1.344 (8), 12288
-  1.375 and 1.39; against tilelang 2.753 at 32768.** The ratio falls from 1.64 to 1.333 over 5120–16384 tokens at 16
+  1.375 and 1.39; against tilelang 2.811 at 16384.** The ratio falls from 1.64 to 1.333 over 5120–16384 tokens at 16
   heads, 1.625 to 1.344 at 8 *(field, E1, E2)*.
 - **16 heads at 3072 and 4096 tokens: the delivered kernels stored more time than `kernel_1.py`'s text.** `kernel_2/` stored 214 µs at 3072 and its
-  sibling 317 µs at 4096; the text of `kernel_1.py`, delivered there against tilelang, stored 196 and 288 µs *(field,
+  sibling 317 µs at 4096; the text of `kernel_1.py`, delivered there against tilelang, stored 195 and 287 µs *(field,
   E1, E2)*: one run each, not timed against each other.
 - **Serving inputs are untested.** The stored sequence gives the first 2048 tokens short lists in slot order (empty
   tiles skipped, full tiles unmasked) and later tokens full lists in random order. Not timed: tokens appended to a
@@ -77,11 +77,11 @@ The family, with the speedup and time stored with each kernel *(field, E1, E2)*:
 
 | Heads | Tokens | Against | Source | Launches | Stored speedup | Stored time, µs |
 |---|---|---|---|---|---|---|
-| 64 | 1024, 2048 | `triton_sparse_mla_fwd` | `kernel_3/` | 1 | 2.908, 2.877 | 189.0, 386.0 |
+| 64 | 1024, 2048 | `triton_sparse_mla_fwd` | `kernel_3/` | 1 | 2.908, 2.819 | 189.0, 395.0 |
 | 16 | 3072 | `triton_sparse_mla_fwd` | `kernel_2/` | 1 | 1.71 | 214.0 |
 | 16 | 4096 | `triton_sparse_mla_fwd` | a sibling of `kernel_2/`, not carried | 1 | 1.551 | 317.0 |
 | 16 | 5120–16384 (6 sizes) | `triton_sparse_mla_fwd` | `kernel_1.py` | 1 | 1.64 to 1.333 | 373.0 to 1410.0 |
-| 16 | 1024 to 32768 by 1024 | `tilelang_sparse_fwd` | the text of `kernel_1.py` | 1 | 8.83, 5.376, 4.161, 3.762 at 1024–4096; 3.509–2.928 at 5120–16384; 2.962–2.753 above | 36.2, 103.0, 196.0, 288.0; 380.0–1420.0; 1490.0–3010.0 |
+| 16 | 1024 to 32768 by 1024 | `tilelang_sparse_fwd` | the text of `kernel_1.py` | 1 | 8.718, 5.385, 4.179, 3.786 at 1024–4096; 3.514–2.811 at 5120–16384; 3.042–2.877 above | 36.6, 104.0, 195.0, 287.0; 380.0–1480.0; 1460.0–2870.0 |
 | 8 | 3072, 4096 | `triton_sparse_mla_fwd` | `kernel_4/` | 2 | 1.857, 1.757 | 191.0, 271.0 |
 | 8 | 5120–16384 (6 sizes) | `triton_sparse_mla_fwd` | `kernel_5.py` | 1 | 1.625 to 1.344 | 366.0 to 1340.0 |
 
@@ -225,10 +225,10 @@ crosses LDS and the denominator is corrected ([attention/softmax](../attention/s
 ## Result
 
 Stored with each kernel, one run per kernel *(field, E1, E2)*: the table of § Mechanism. Against
-`triton_sparse_mla_fwd` 1.333 to 2.908, lowest at the most tokens; against `tilelang_sparse_fwd` 2.753 to 8.83. At
-the six sizes the text has against both baselines, its time stored against tilelang is 0.7% to 1.9% higher at four
-sizes, equal at 12288 and 0.2% lower at 10240 (computed). Per token the text's stored time rises from 35 ns at 1024 tokens to 70 ns at
-4096, 80 ns at 8192 and 86 to 92 ns from 16384 on (estimated: stored time over tokens), as the share of tokens with a full list grows. No size attributes a ratio to
+`triton_sparse_mla_fwd` 1.333 to 2.908, lowest at the most tokens; against `tilelang_sparse_fwd` 2.811 to 8.718. At
+the six sizes the text has against both baselines, its time stored against tilelang is 0.8% to 5.0% higher at all
+six (computed). Per token the text's stored time rises from 36 ns at 1024 tokens to 70 ns at
+4096, 80 ns at 8192 and 84 to 90 ns from 16384 on (estimated: stored time over tokens), as the share of tokens with a full list grows. No size attributes a ratio to
 one mechanism.
 
 ## Evidence

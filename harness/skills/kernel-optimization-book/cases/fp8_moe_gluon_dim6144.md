@@ -9,9 +9,9 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1: the speedups stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "0.992–2.831; 0.992 at 64 tokens", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 256, 40 token counts from 1 to 256", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.06–2.446", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 512, 8 token counts from 1 to 16384", date: "2026-12"}
-  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.038–3.008 over both intermediate dims; the kernel with a FlyDSL gate-up stores none", gpu: MI355X, workload: "fp32 correction bias, intermediate dim 256 (12 counts, 1–16) and 512 (17 counts, 1–32768)", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "0.956–2.831; 0.956 at 64 tokens", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 256, 40 token counts from 1 to 256", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.101–2.446", gpu: MI355X, workload: "bf16 correction bias, intermediate dim 512, 8 token counts from 1 to 16384", date: "2026-12"}
+  - {metric: "speedup over what SGLang runs for the layer on aiter, as stored with each kernel, one run per kernel", value: "1.087–3.008 over both intermediate dims; the kernel with a FlyDSL gate-up stores none", gpu: MI355X, workload: "fp32 correction bias, intermediate dim 256 (12 counts, 1–16) and 512 (17 counts, 1–32768)", date: "2026-12"}
 ---
 
 # DeepSeek-V2 MoE layer in Gluon with fp8 experts (model dim 6144, 256 routed experts in one group, a shared expert)
@@ -53,25 +53,25 @@ Of the 13 texts not carried only the host entry was read.
 
 ## Counter-signals
 
-- **64 tokens, bf16 bias, I 256 (`kernel_3/`): 0.992; 1.057 and 1.069 at 128 and 256** *(field, E1)*. The source:
+- **64 tokens, bf16 bias, I 256 (`kernel_3/`): 0.956; 1.047 and 1.05 at 128 and 256** *(field, E1)*. The source:
   from 64 tokens the entry takes 32-row expert tiles (§ Code 3) while 512 routes on 256 experts average 2 an expert
   (estimated), so a tile is mostly padding; both GEMMs cast fp8 to bf16 `mfma` ([triton/gluon/mfma](../triton/gluon/mfma.md)
   §2.1, §2.3); six launches. **Try first `kernel_4/`'s design**: 16-row tiles, split-K router, sort inside the
-  selection launch, five launches; it stores 1.127 and 1.118 at 60 and 72 tokens (171 and 182 µs against 201 at 64)
+  selection launch, five launches; it stores 1.158 and 1.131 at 60 and 72 tokens (170 and 181 µs against 206 at 64)
   *(field, E1)*. Which difference costs the time was not timed; no kernel of that design is delivered for 64–256.
-- **9–16 tokens, fp32 bias, I 512 (`kernel_2/`): 1.193 at 9 falling to 1.056 at 14 and 1.038 at 16 (125 → 177 µs)**
+- **9–16 tokens, fp32 bias, I 512 (`kernel_2/`): 1.238 at 9 falling to 1.1 at 14 and 1.087 at 16 (122 → 172 µs)**
   *(field, E4)*. One schedule, written for 16 tokens. Growing with tokens: grids sized by the routes,
   64 × (8 · tokens + 1) × 6 one-wave gate-up programs and 192 × (8 · tokens + 1) down programs (49536 and 24768 at
   16 tokens, computed); each first reads every token's 8 ids and exits unless its route is its expert's first
   (§ Code 5); split-K gate-up, so SwiGLU + quantization and the combine are launches of their own (six; the
   docstring's "Four launches" is the 4-token kernel's, [triton/moe](../triton/moe.md) §12). Not timed which costs
   the margin. The same counts at I 256 are another text, 1.191–1.435 *(field, E3)*.
-- **Near the bar:** 1.06 at 8 tokens (bf16, I 512), 1.056 and 1.093 at 14 and 15 (fp32, I 512) *(field, E2, E4)*.
-- **16384 tokens, I 512: bf16-bias kernel 1.132 (4070 µs), fp32-bias Gluon kernel 1.521 (3030 µs)** *(field, E2,
+- **Near the bar:** 1.087 at 16 tokens and 1.1 at 14 (fp32, I 512), 1.101 at 8 tokens (bf16, I 512) *(field, E2, E4)*.
+- **16384 tokens, I 512: bf16-bias kernel 1.132 (4070 µs), fp32-bias Gluon kernel 1.504 (3050 µs)** *(field, E2,
   E4)*: the first runs `_up` and `_down_async` on 64-row blocks with four waves, the second `_up_grouped` on 128-row
   blocks with eight. Try `kernel_5/`'s launches on the bf16 bias: nothing in them is specific to fp32 (not run).
 - **The FlyDSL gate-up kernel stores no speedup, time or accuracy**; a comment says it was "timed faster from 16384
-  tokens". The all-Gluon kernel for those counts stores 1.504–1.6 *(field, E4)*; up to 8192 they differ only in the
+  tokens". The all-Gluon kernel for those counts stores 1.474–1.59 *(field, E4)*; up to 8192 they differ only in the
   router's tile.
 - **The dims come from the call, the picks do not.** `kernel_2/` and `kernel_5/` test for the delivered shape
   (`decode`, `optimized`: § Code 5, 7) and take their per-size schedules only there; elsewhere they run untimed
@@ -147,8 +147,8 @@ A module name shared by two kernels is not one function: the 29 carry 9 differen
 
 **Porting between variants** (read from the source; not made, not timed):
 
-- **Bias dtype:** no line changes (the bias is loaded and added to an fp32 score). The same text stores 4.7–8.8%
-  more with the fp32 bias at each of its 8 sizes, times within 5% (computed from E1–E4): re-time, and check a
+- **Bias dtype:** no line changes (the bias is loaded and added to an fp32 score). The same text stores 2.3–7.6%
+  more with the fp32 bias at each of its 8 sizes, times within 3% (computed from E1–E4): re-time, and check a
   selection that assumes a score range (`kernel_2/`).
 - **Intermediate dim:** no text is delivered at both; all take it from `w2.shape[2]` as a constexpr, but:
 
@@ -269,8 +269,8 @@ has run the launcher once ([flydsl/attention](../flydsl/attention.md)).
 ## Result
 
 Nothing was timed for this page: speedup over the baseline and kernel time stored with each kernel, one run per
-kernel, ruler's settings not stored, 77 sizes *(field, E1, E2, E3, E4)*. Under 1.0: 64 tokens (0.992); under 1.05:
-16 tokens fp32/512 (1.038). Up to 3.008 at 1 token (fp32, I 256) and 1.504–1.6 at 4096–32768 tokens (fp32, I 512).
+kernel, ruler's settings not stored, 77 sizes *(field, E1, E2, E3, E4)*. Under 1.0: 64 tokens (0.956); under 1.05:
+128 tokens bf16/256 (1.047). Up to 3.008 at 1 token (fp32, I 256) and 1.474–1.59 at 4096–32768 tokens (fp32, I 512).
 Not timed: the FlyDSL gate-up kernel; any kernel on another bias dtype, intermediate dim or model dim.
 
 ## Evidence

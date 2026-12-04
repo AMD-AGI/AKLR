@@ -11,7 +11,7 @@ triton: 3.8.0
 basis: "measured N=1 for the speedups stored with the kernel, one run; the rest is read from the kernel's source"
 measured:
   - {metric: "speedup over SGLang's bf16 `torch.bmm` followed by its fused output gate, as stored with the kernel, one run", value: "2.462, 2.522, 2.52, 2.559, 2.651, 2.671, 2.869, 3.223, 3.829 at 1, 2, 4, 8, 16, 32, 64, 128, 256 rows; the kernel's stored time is 4.17–4.4 µs at every size", gpu: MI355X, workload: "12 heads, K 512, N 128, gate and output (rows × 1536); 1–256 rows", date: "2026-12"}
-  - {metric: "speedup over SGLang's bf16 `torch.bmm` alone, as stored with the FlyDSL kernel that has no gate, one run", value: "1.587, 1.625, 1.612, 1.608 at 8, 16, 24, 32 rows; the kernel's stored time is 4.3–4.38 µs", gpu: MI355X, workload: "12 heads, K 512, N 128, output (rows × 12 × 128); 8–32 rows", date: "2026-12"}
+  - {metric: "speedup over SGLang's bf16 `torch.bmm` alone, as stored with the FlyDSL kernel that has no gate, one run", value: "1.543, 1.575, 1.587, 1.56 at 8, 16, 24, 32 rows; the kernel's stored time is 4.38–4.5 µs", gpu: MI355X, workload: "12 heads, K 512, N 128, output (rows × 12 × 128); 8–32 rows", date: "2026-12"}
 ---
 
 # bf16 batched GEMM with a sigmoid gate in the epilogue (12 heads, K 512 → N 128, 1–256 rows, one launch)
@@ -118,7 +118,7 @@ buffer descriptor (rows past the count read zero). A 16 × 16 tile is one chain 
 weight first, so a lane stores 4 consecutive columns ([cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md)); a wave
 with no tile reruns tile 0 and stores nothing (three of four at 8 and 16 rows). Row count and strides are launch
 arguments, a build per 16-row tile count, a `@flyc.jit` launcher ([pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)).
-Stored 1.587, 1.625, 1.612, 1.608 at 8, 16, 24, 32 rows on 4.3–4.38 µs *(field, E2)*: one time again, against one
+Stored 1.543, 1.575, 1.587, 1.56 at 8, 16, 24, 32 rows on 4.38–4.5 µs *(field, E2)*: one time again, against one
 torch launch where `kernel_1.py`'s baseline is two.
 
 ## Code

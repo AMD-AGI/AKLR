@@ -10,9 +10,9 @@ flydsl: 0.3.2
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's fp8 block-scaled GEMM for a preshuffled B, as stored with the kernels, one run (FlyDSL)", value: "N 6144 × K 3072: 1.181–1.89; N 6144 × K 4096: 1.056–1.401; N 128 × K 6144: 1.092–1.168", gpu: MI355X, workload: "m 1–256, 1–200 and 1–64 (37, 30, 13 sizes)", date: "2026-12"}
-  - {metric: "the same, as stored with the kernels, one run (Gluon)", value: "N 6144 × K 2048: 1.064–1.531; N 2048 × K 2048: 1.107–1.549", gpu: MI355X, workload: "m 1–80 (32 and 30 sizes)", date: "2026-12"}
-  - {metric: "the same, as stored with the definitions, one run (code objects)", value: "N 2048 × K 7168: 1.224–2.169; N 8192 × K 1536: 1.175–1.933; N 7168 × K 2048: 1.073–1.803", gpu: MI355X, workload: "m 7–224 (20 sizes each)", date: "2026-12"}
+  - {metric: "speedup over aiter's fp8 block-scaled GEMM for a preshuffled B, as stored with the kernels, one run (FlyDSL)", value: "N 6144 × K 3072: 1.181–1.89; N 6144 × K 4096: 1.07–1.433; N 128 × K 6144: 1.092–1.168", gpu: MI355X, workload: "m 1–256, 1–200 and 1–64 (37, 30, 13 sizes)", date: "2026-12"}
+  - {metric: "the same, as stored with the kernels, one run (Gluon)", value: "N 6144 × K 2048: 1.067–1.626; N 2048 × K 2048: 1.107–1.549", gpu: MI355X, workload: "m 1–80 (32 and 30 sizes)", date: "2026-12"}
+  - {metric: "the same, as stored with the definitions, one run (code objects)", value: "N 2048 × K 7168: 1.221–2.184; N 8192 × K 1536: 1.166–1.918; N 7168 × K 2048: 1.06–1.794", gpu: MI355X, workload: "m 7–224 (20 sizes each)", date: "2026-12"}
 ---
 
 # fp8 block-scaled GEMM with a shuffled B at few rows: N 6144, N 2048, N 128, N 8192 and N 7168
@@ -43,32 +43,32 @@ stored (§ Result).
 
 ## Counter-signals
 
-- **N 6144 × K 4096 at m 200 (1.056, the page's lowest) and m 168–192 (1.084–1.095)** *(field, E1)*; none under
+- **N 6144 × K 4096 at m 200 (1.07, the FlyDSL kernels' lowest) and m 168–192 (1.093–1.103)** *(field, E1)*; none under
   1.05. Read from the source: `_choose_tiles` (§ Code 1) keeps the 32-row tile to m 256 with the thresholds of the N 4096 kernel (64
   column tiles, at most 512 workgroups). N 6144 has 96: 480 workgroups at m 136–160, 576 at 168–192, 672 at 200;
-  the stored time steps 13.6 → 16.5 µs between m 160 and 168 (11.2 → 13.4 µs at K 3072). The 64-row tile of the
+  the stored time steps 13.5 → 16.2 µs between m 160 and 168 (11.2 → 13.4 µs at K 3072). The 64-row tile of the
   next table row would make 288–384 workgroups at these m; not timed.
 - **The dips at m 64, 128, 192, 256 of the FlyDSL kernels are the baseline's.** At N 6144 × K 3072 the kernel
   stored 10.3 µs at m 120 and 10.4 at 128 while the speedup went 1.593 → 1.431: speedup × time (the baseline's,
   estimated) falls from about 16.4 to 14.9 µs *(field, E1)*. At K 4096 the same estimate dips at m 64, 96, 128,
-  160 (11.3, 14.9, 15.3, 16.2 µs against 12.6–14.4, 16.4–16.6, 16.8–17.4, 17.4–18.1 on either side), not at 192
+  160 (11.4, 15.1, 15.4, 16.3 µs against 12.6–14.5, 16.5–16.7, 16.9–17.7, 17.7–17.9 on either side), not at 192
   *(field, E1)*.
 - **N 128 × K 6144 (1.092–1.168, 11.8–12.6 µs at every m): 2 to 8 workgroups**, each all of K in 12 stages
   *(field, E1)*. The book's design for a narrow N and long K splits K over a workgroup's waves
   ([cases/a8w8_small_n_large_k](a8w8_small_n_large_k.md)); not built or timed here.
-- **`kernel_2.py` at m 28 (1.081, blocks of 8) and m 52–60 (1.064–1.081, blocks of 16)**: the last row block is
+- **`kernel_2.py` at m 28 (1.099, blocks of 8) and m 52–60 (1.067–1.076, blocks of 16)**: the last row block is
   ragged on four blocks, 768 one-wave programs with masked loads and stores; m 24, 48, 80, full blocks, stored
-  1.28, 1.321, 1.298 *(field, E1)*. Another block size from `_block_rows` (§ Code 4) was not timed there.
+  1.295, 1.311, 1.305 *(field, E1)*. Another block size from `_block_rows` (§ Code 4) was not timed there.
 - **`kernel_3.py` at m 11, 13, 15 (1.335, 1.206, 1.107), 36, 44, 52 (1.355, 1.197, 1.113), 72, 80 (1.177,
   1.124)** *(field, E1)*: a profile's row panel must divide m (static assert, no masked panel), so an odd m runs
   the one-row profile on 256 × m programs (2816–3840 at m 11–15, against 1.452 and 1.461 at 12 and 14).
-- **The Gluon kernels' best sizes, 4.18–4.6 µs, sit near a profiled clock's ~4 µs for an empty kernel**
+- **The Gluon kernels' best sizes, 4.18–4.55 µs, sit near a profiled clock's ~4 µs for an empty kernel**
   ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)) *(field, E1)*; the ruler is not stored,
   so there the ratio says how far the baseline sits above that reading.
 - **The code objects cannot be read or ported**, and those that split K keep their counters between calls (§
-  Mechanism). Unexplained steps: 2.169 at m 154 between 1.592 and 1.608 at N 2048 × K 7168 (10.7, 10.9, 12.1 µs)
-  *(field, E1)*; at N 7168 × K 2048 the time steps 8.28 → 11.0 µs from m 182 to 196, where the table changes code
-  object, and m 196 stored 1.073 against 1.284 at 210 on the same 11.0 µs (baseline estimated 11.8 and 14.1 µs:
+  Mechanism). Unexplained steps: 2.184 at m 154 between 1.603 and 1.607 at N 2048 × K 7168 (10.7, 10.8, 12.0 µs)
+  *(field, E1)*; at N 7168 × K 2048 the time steps 8.42 → 10.9 µs from m 182 to 196, where the table changes code
+  object, and m 196 stored 1.06 against 1.286 at 210 on 10.9 and 11.0 µs (baseline estimated 11.6 and 14.1 µs:
   the kernel's step comes one size before the baseline's) *(field, E2)*.
 - **Shape literals past the asserts.** `kernel_3.py` applies its tile walk and rotation only where N = K = 2048.
   In `kernel_2.py` the literal 2048 in the weight offsets is the bytes of one K group in a 16-row block (16 × 128),
@@ -135,7 +135,7 @@ zero". At the two other shapes none takes memory of its own.
   192 to 288 workgroups and step from 480 to 576 *(field, E1)*. Time first the next rows of § Code 1: 32 × 64 at
   m 35–56 and 64 × 64 at m 70–126 (224 workgroups); at m 140–224, 64 × 64 (336 or 448) and 64 × 128 with K stages
   of 256 (168 or 224). 12 of the 20 sizes are not multiples of 4 and only m 224 a multiple of its tile's rows: check
-  accuracy at each. The time to beat is the code objects' stored 4.42–11.1 µs, not only the baseline's 6.73–14.2 µs
+  accuracy at each. The time to beat is the code objects' stored 4.38–11.1 µs, not only the baseline's 6.86–14.2 µs
   (estimated as stored speedup × stored time) *(field, E2)*.
 - **`kernel_2.py` at another K**: `K // 128` groups must divide by the folded groups times the batch; the masks and
   the early-weight count index this K's groups. At another N the grid is `N // 32` programs per row block.
@@ -230,21 +230,21 @@ workgroups counted from the sources; a range is over the row's sizes.
 | | | 72–128 | 32 × 64; 288–384 | 1.431–1.732 | 9.3–10.4 |
 | | | 136–160 | 32 × 64; 480 | 1.623–1.658 | 10.9–11.2 |
 | | | 168–256 | 32 × 64; 576–768 | 1.181–1.37 | 13.4–14.8 |
-| 6144 × 4096 | `kernel_1.py`, `_K` 4096 | 1–32 | 16 × 64; 96–192 | 1.093–1.13 | 9.63–9.9 |
-| | | 40–64 | 16 × 64; 288–384 | 1.074–1.26 | 10.0–10.5 |
-| | | 72–128 | 32 × 64; 288–384 | 1.216–1.401 | 11.3–12.6 |
-| | | 136–160 | 32 × 64; 480 | 1.193–1.295 | 13.4–13.6 |
-| | | 168–192 | 32 × 64; 576 | 1.084–1.095 | 16.5–16.8 |
+| 6144 × 4096 | `kernel_1.py`, `_K` 4096 | 1–32 | 16 × 64; 96–192 | 1.092–1.133 | 9.64–9.93 |
+| | | 40–64 | 16 × 64; 288–384 | 1.082–1.259 | 10.1–10.5 |
+| | | 72–128 | 32 × 64; 288–384 | 1.25–1.433 | 11.4–12.3 |
+| | | 136–160 | 32 × 64; 480 | 1.211–1.343 | 13.2–13.5 |
+| | | 168–192 | 32 × 64; 576 | 1.093–1.103 | 16.2–16.5 |
 | | | 200 | 32 × 64; 672 | 1.07 | 17.0 |
 | 128 × 6144 | `kernel_1.py`, `_N` 128, `_K` 6144 | 1–64 | 16 × 64; 2–8 | 1.092–1.168 | 11.8–12.6 |
-| 6144 × 2048 | `kernel_2.py` | 1–8, 16 | blocks of 1–16 rows; 192 | 1.495–1.531 | 4.5–4.6 |
-| | | 9–15 | blocks of 8; 384 | 1.396–1.43 | 4.82–4.96 |
-| | | 18, 20, 24 | blocks of 8; 576 | 1.2–1.28 | 5.34–5.69 |
+| 6144 × 2048 | `kernel_2.py` | 1–8, 16 | blocks of 1–16 rows; 192 | 1.577–1.626 | 4.27–4.48 |
+| | | 9–15 | blocks of 8; 384 | 1.418–1.466 | 4.8–4.98 |
+| | | 18, 20, 24 | blocks of 8; 576 | 1.217–1.295 | 5.32–5.65 |
 | | | 28 | blocks of 8; 768 | 1.099 | 6.29 |
 | | | 32 | blocks of 16; 384 | 1.234 | 5.58 |
-| | | 36–48 | blocks of 16; 576 | 1.179–1.321 | 6.6–7.35 |
-| | | 52–60 | blocks of 16; 768 | 1.064–1.081 | 8.09–8.16 |
-| | | 68–80 | blocks of 16; 960 | 1.152–1.298 | 8.47–9.51 |
+| | | 36–48 | blocks of 16; 576 | 1.181–1.311 | 6.61–7.32 |
+| | | 52–60 | blocks of 16; 768 | 1.067–1.076 | 8.1–8.19 |
+| | | 68–80 | blocks of 16; 960 | 1.148–1.305 | 8.44–9.56 |
 | 2048 × 2048 | `kernel_3.py` | 1, 3, 5, 7, 9 | 1 row × 8 columns, 4 waves; 256–2304 | 1.433–1.45 | 4.46–4.47 |
 | | | 11, 13, 15 | the same; 2816–3840 | 1.335, 1.206, 1.107 | 4.83, 5.34, 5.84 |
 | | | 2, 6, 10, 14, 18 | 2 rows × 8 columns, 4 waves; 256–2304 | 1.423–1.461 | 4.42–4.55 |
@@ -253,10 +253,10 @@ workgroups counted from the sources; a range is over the row's sizes.
 | | | 36, 44, 52 | the same; 1152–1664 | 1.355, 1.197, 1.113 | 4.79, 5.39, 5.76 |
 | | | 16–48 by 8 | 8 rows × 16 columns, 8 waves; 256–768 | 1.502–1.533 | 4.21–4.26 |
 | | | 56, 64, 72, 80 | the same; 896–1280 | 1.355, 1.314, 1.177, 1.124 | 4.74, 4.88, 5.5, 5.66 |
-| 2048 × 7168 | code objects | 7–224 (20 sizes) | 256 workgroups | 1.224–2.169 | 5.11–13.7 |
-| 8192 × 1536 | code objects | 7–224 (20 sizes) | 256 workgroups | 1.175–1.933 | 4.49–8.55 |
-| 7168 × 2048 | code objects | 7–182 (17 sizes) | 224 workgroups | 1.346–1.803 | 4.42–8.28 |
-| | | 196, 210, 224 | 256 workgroups of 448 threads | 1.073, 1.284, 1.282 | 11.0, 11.0, 11.1 |
+| 2048 × 7168 | code objects | 7–224 (20 sizes) | 256 workgroups | 1.221–2.184 | 5.29–13.7 |
+| 8192 × 1536 | code objects | 7–224 (20 sizes) | 256 workgroups | 1.166–1.918 | 4.38–8.56 |
+| 7168 × 2048 | code objects | 7–182 (17 sizes) | 224 workgroups | 1.305–1.794 | 4.38–8.42 |
+| | | 196, 210, 224 | 256 workgroups of 448 threads | 1.06, 1.286, 1.276 | 10.9, 11.0, 11.1 |
 
 FlyDSL definitions with no source and nothing stored, N × K: m. 2048 × 7168 and 8192 × 1536: the code objects' 20
 sizes and 256, 512, 1024, 2048; 7168 × 2048: the 20 sizes; 768 × 7168: 1, 2, 4, 8, 16, 32, 64, 128, 256; 1536 ×
@@ -265,5 +265,5 @@ sizes and 256, 512, 1024, 2048; 7168 × 2048: the 20 sizes; 768 × 7168: 1, 2, 4
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, Triton 3.8 or later and HIP 7.15 or later as the definitions require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of seven kernel definitions as of this month, one run per definition; the ruler's settings are not stored with the values] fp8 block-scaled GEMM, shuffled B, baseline aiter's block-scaled fp8 GEMM for a preshuffled B: 182 stored sizes at N 6144 × K 3072 (37), N 6144 × K 4096 (30), N 128 × K 6144 (13), N 6144 × K 2048 (32), N 2048 × K 2048 (30), N 2048 × K 7168 (20) and N 8192 × K 1536 (20), per size band as in § Result; none below 1.05, the lowest 1.056 at N 6144 × K 4096, m 200; the accuracy check stored with every size reads passed
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, Triton 3.8 or later and HIP 7.15 or later as the definitions require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of seven kernel definitions as of this month, one run per definition; the ruler's settings are not stored with the values] fp8 block-scaled GEMM, shuffled B, baseline aiter's block-scaled fp8 GEMM for a preshuffled B: 182 stored sizes at N 6144 × K 3072 (37), N 6144 × K 4096 (30), N 128 × K 6144 (13), N 6144 × K 2048 (32), N 2048 × K 2048 (30), N 2048 × K 7168 (20) and N 8192 × K 1536 (20), per size band as in § Result; none below 1.05, the lowest 1.067 at N 6144 × K 2048, m 60; the accuracy check stored with every size reads passed
 - E2 [2026-12, gfx950 (MI355X), HIP 7.15 or later as the definition requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the definition of code objects as of this month, one run; the ruler's settings are not stored with the values] N 7168 × K 2048, m: speedup (µs): 7: 1.566 (4.38); 14: 1.553 (4.42); 21: 1.545 (4.56); 28: 1.473 (4.78); 35: 1.449 (5.43); 42: 1.48 (5.38); 49: 1.461 (5.37); 56: 1.43 (5.52); 70: 1.794 (6.11); 84: 1.787 (6.21); 98: 1.501 (7.34); 112: 1.498 (7.43); 126: 1.516 (7.4); 140: 1.322 (8.13); 154: 1.32 (8.18); 168: 1.308 (8.29); 182: 1.305 (8.42); 196: 1.06 (10.9); 210: 1.286 (11.0); 224: 1.276 (11.1); the accuracy check stored with every size reads passed (fp8 block-scaled GEMM, shuffled B, code objects, baseline aiter's block-scaled fp8 GEMM for a preshuffled B)

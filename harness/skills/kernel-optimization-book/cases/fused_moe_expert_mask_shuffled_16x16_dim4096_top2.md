@@ -1,5 +1,5 @@
 ---
-title: "MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2, hidden 4096, inter 4096, 16×16-shuffled weights, 8–65536 tokens — only routed rows quantized, into expert-sorted tiles; three launches on 16- or 32-row tiles to 4096 tokens, five on 128-row tiles above; a store for a token with one local route, else atomics; 11 of 81 under 1.05"
+title: "MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2, hidden 4096, inter 4096, 16×16-shuffled weights, 8–65536 tokens — only routed rows quantized, into expert-sorted tiles; three launches on 16- or 32-row tiles to 4096 tokens, five on 128-row tiles above; a store for a token with one local route, else atomics; 16 of 81 under 1.05"
 kind: case
 ops: [moe, fused_moe]
 dtypes: [mxfp4, bf16]
@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernel, one run; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's fused MoE with an expert mask, as stored with the kernel, one run", value: "1.298, 1.248, 1.088, 1.049, 1.124 at 8, 16, 32, 64, 128 tokens; 1.05–1.068 at the 5 sizes from 192 to 448; 1.038–1.069 at the 13 from 512 to 1280; 1.051–1.291 at the 28 from 1344 to 4096; 1.073–1.165 at the 6 from 8192 to 13528; 1.032, 1.028, 1.013 at 16384, 16432, 20480; 1.139–1.318 at the 21 from 24576 to 65536; 11 of 81 sizes under 1.05, none under 1", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
+  - {metric: "speedup over aiter's fused MoE with an expert mask, as stored with the kernel, one run", value: "1.299, 1.21, 1.075, 1.054, 1.114 at 8, 16, 32, 64, 128 tokens; 1.047–1.072 at the 5 sizes from 192 to 448; 1.031–1.07 at the 13 from 512 to 1280; 1.022–1.232 at the 28 from 1344 to 4096; 1.048–1.14 at the 6 from 8192 to 13528; 1.029, 1.02, 1.014 at 16384, 16432, 20480; 1.124–1.317 at the 21 from 24576 to 65536; 16 of 81 sizes under 1.05, none under 1", gpu: MI355X, workload: "bf16 tokens × MXFP4 experts in aiter's 16×16 preshuffle, SiLU, MXFP4 activations, hidden 4096, inter 4096, top-2 over 257 global experts of which 32 are on the rank behind a mask; 81 token counts from 8 to 65536", date: "2026-12"}
 ---
 
 # MXFP4 fused MoE under an expert mask (32 of 257 experts on the rank, top-2, hidden 4096, inter 4096)
@@ -41,18 +41,19 @@ stores a token's output directly when it has exactly one local route; three plan
 
 ## Counter-signals
 
-- **11 of 81 sizes under 1.05, none under 1:** 64 tokens 1.049; 896–1280 (seven sizes) 1.038–1.048; 16384,
-  16432, 20480 1.032, 1.028, 1.013 *(field, E1)*. 384 and 832 stored 1.05, 1792 1.051. Gains of 1–5% may differ by
+- **16 of 81 sizes under 1.05, none under 1:** 448 tokens 1.047; 896 and 1024–1280 (six sizes) 1.031–1.049;
+  1792–1984 (four) 1.022–1.034; 2688 1.043; 8208 1.048; 16384, 16432, 20480 1.029, 1.02, 1.014 *(field, E1)*. 1728
+  stored 1.05, 320 and 1664 1.051. Gains of 1–5% may differ by
   GPU (one run, one GPU; `../moe/few_tokens.md` §2).
 - **16384–20480 tokens: an expert's rows pass one 128-row tile; try a tail body for the partial tile
   (`../moe/grouped_tile_pricing.md` §5) or a 64-row tile (`../moe/grouped_sorted_tokens.md` §5), neither timed.**
   Above 4096 tokens a tile with any live row runs all 128 MFMA rows in stage 1 and whole 64-row halves in stage 2.
   An expert holds 2 · tokens / 257 rows on average (estimated): 105 at 13528, 127.5 at 16384, 159 at 20480, 191 at
-  24576 tokens. Kernel 240.0, 304.0, 358.0, 360.0 µs, baseline about 280, 314, 363, 417 (computed): the kernel
-  steps when the second tile starts, stays within 358.0–367.0 µs to 28672 tokens (223 rows, 1.286) while the
-  baseline rises to about 472, and steps again at 32768 (255 rows, 434.0 µs) *(field, E1)*.
-- **896–1280 tokens: the last seven sizes of the 16-row plan.** At 1344
-  the plan moves to 32-row tiles whose waves no longer split K and stored 1.078 (152.0 µs after 157.0 at 1280)
+  24576 tokens. Kernel 247.0, 309.0, 360.0, 364.0 µs, baseline about 282, 318, 365, 418 (computed): the kernel
+  steps when the second tile starts, stays within 360.0–371.0 µs to 28672 tokens (223 rows, 1.275) while the
+  baseline rises to about 473, and steps again at 32768 (255 rows, 441.0 µs) *(field, E1)*.
+- **896–1280 tokens: six of the last seven sizes of the 16-row plan (not 960, 1.064).** At 1344
+  the plan moves to 32-row tiles whose waves no longer split K and stored 1.098 (149.0 µs after 156.0 at 1280)
   *(field, E1)*; where the switch pays best was not timed, and `_config` gives no reason for 1344.
 - **192–4096 tokens: route-and-gather reads every id in every workgroup** (8 routes a workgroup, routes / 256 ids
   a thread: 1024 workgroups × 32 loads at 4096 tokens); above 4096 a launch of its own sorts.
@@ -222,16 +223,16 @@ Per size in E1.
 
 | Tokens | Sizes | Plan | Stored speedup | Under 1.05 | Kernel, µs |
 |---|---|---|---|---|---|
-| 8–128 | 5 | 3 launches, routing in the gather, 16-row tiles | 1.049–1.298 | 64 | 24.6–96.7 |
-| 192–448 | 5 | 3 launches, route and gather, 16-row tiles | 1.05–1.068 | none | 121.0–145.0 |
-| 512–1280 | 13 | the same, 256-thread stage 2 | 1.038–1.069 | the 7 from 896 | 144.0–157.0 |
-| 1344–4096 | 28 | the same, 32-row tiles | 1.051–1.291 | none | 148.0–171.0 |
-| 8192–13528 | 6 | 5 launches, 128-row tiles | 1.073–1.165 | none | 217.0–240.0 |
-| 16384–20480 | 3 | the same, `out` zeroed in stage 1 | 1.013–1.032 | all 3 | 301.0–358.0 |
-| 24576–65536 | 21 | the same | 1.139–1.318 | none | 360.0–734.0 |
+| 8–128 | 5 | 3 launches, routing in the gather, 16-row tiles | 1.054–1.299 | none | 24.5–96.7 |
+| 192–448 | 5 | 3 launches, route and gather, 16-row tiles | 1.047–1.072 | 448 | 121.0–145.0 |
+| 512–1280 | 13 | the same, 256-thread stage 2 | 1.031–1.07 | 896 and the 5 from 1024 | 145.0–156.0 |
+| 1344–4096 | 28 | the same, 32-row tiles | 1.022–1.232 | 1792–1984, 2688 | 149.0–184.0 |
+| 8192–13528 | 6 | 5 launches, 128-row tiles | 1.048–1.14 | 8208 | 225.0–247.0 |
+| 16384–20480 | 3 | the same, `out` zeroed in stage 1 | 1.014–1.029 | all 3 | 306.0–360.0 |
+| 24576–65536 | 21 | the same | 1.124–1.317 | none | 360.0–721.0 |
 
-On 32-row tiles the value rises with the tile's fill: 1.051–1.108 at 1344–2944 tokens, 1.12–1.177 at 3072–3584,
-1.213–1.291 at 3712–4096, where an expert holds about 29 to 32 rows (estimated).
+On 32-row tiles the value rises with the tile's fill: 1.022–1.098 at 1344–2944 tokens, 1.071–1.122 at 3072–3584,
+1.161–1.232 at 3712–4096, where an expert holds about 29 to 32 rows (estimated).
 
 Not timed: any launch alone; the plans at each other's sizes; a tile height other than `_config`'s; the baseline's
 own launches; a token with two local routes against one; any port; a second GPU.

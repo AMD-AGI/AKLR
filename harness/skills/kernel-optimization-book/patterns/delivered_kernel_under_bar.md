@@ -81,7 +81,7 @@ size issues in the source: the weak sizes are on that path.
 | MXFP4 fused MoE, clamped SwiGLU on bf16 activations, hidden 6144, 128 experts, top-4, inter 768 | 24–248 tokens | 0.908–0.997 (stored): four launches, the last reading back every route's fp32 outputs; 16-row tiles for 0.75–7.75 routes an expert (read; routes estimated); which stage loses the time was not timed | [cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4](../cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md) § Counter-signals (S6) |
 | MXFP4 fused MoE, SiTUv2 on MXFP4 activations, hidden 3584, 896 experts, top-16 | 15, 18, 25–56 tokens; 10 counts from 165 to 250 | 1.026–1.049 (stored): from 25 tokens a head launch, then two GEMM launches; 15 and 18 are folded sizes, two launches, no cause named (read) | [cases/fused_moe_situv2_a4w4_dim3584](../cases/fused_moe_situv2_a4w4_dim3584.md) § Counter-signals (S7) |
 | Top-2048 of 310,080 scores, HIP | 1, 6, 7, 12, 16 sequences | 1.004–1.048 (stored): every call allocates scratch, memsets it and launches four kernels; the 1.004 at 16 sequences is the baseline's (§ Rule out first) | [cases/topk_page_slots_radix_select](../cases/topk_page_slots_radix_select.md) § Counter-signals (S8) |
-| DeepSeek-V2 MoE layer in Gluon, fp8 experts, dim 6144 | 64 tokens (inter 256); 14, 16 tokens (inter 512) | 0.992, 1.056, 1.038 (stored): six launches, tiles and grids sized past the routes (read); which cost the time was not timed | [cases/fp8_moe_gluon_dim6144](../cases/fp8_moe_gluon_dim6144.md) § Counter-signals (S9) |
+| DeepSeek-V2 MoE layer in Gluon, fp8 experts, dim 6144 | 64, 128 tokens (inter 256) | 0.956, 1.047 (stored): six launches, tiles sized past the routes (read); which cost the time was not timed | [cases/fp8_moe_gluon_dim6144](../cases/fp8_moe_gluon_dim6144.md) § Counter-signals (S9) |
 | Biased top-16 of 896 experts, FlyDSL | 2732, 16384 tokens, called eagerly | 0.18× and 0.68× of aiter: an `@flyc.jit` launcher's host work, which graph-replay speedups do not see (measured) | [cases/biased_topk_eager_host_time](../cases/biased_topk_eager_host_time.md) § Counter-signals (S10) |
 
 **2. A tile, schedule or table row sized for the largest size of its range.** Smaller sizes compute padding rows or
@@ -92,13 +92,13 @@ MoE compare top-k × tokens / experts with the tile's rows (also S6 and S9; for 
 |---|---|---|---|
 | bf16 GEMM, N 3648 × K 7168, tile classes by m | m 165–190, 260–285; m 17–30; m 48–120 | the first sizes of a split-K class read 0.924–0.984, the time stepping at m 165 and 260; the 32-row strip 0.834–0.978; m 48–120 0.893–1.01, no cause named (stored) | [cases/bf16_n3648_k7168_tile_classes](../cases/bf16_n3648_k7168_tile_classes.md) § Counter-signals (S11) |
 | bf16 GEMM, N 6144 × K 30720, K split 8 ways | m 1–64 | 1.005–1.059: one 64-row tile per column block whatever m, then the fold as a second launch (stored) | [cases/k3_bf16_splitk_wide_n](../cases/k3_bf16_splitk_wide_n.md) § N 6144 × K 30720 (S12) |
-| bf16 GEMM, N 6144 × K 4096, a column strip of `b` per workgroup, m 6–96 | m 36, 42; m 66–84 | 1.014–1.048 (stored): the time steps with the table row, few live rows per tile (read) | [cases/bf16_glm52_wide_n](../cases/bf16_glm52_wide_n.md) § Counter-signals (S1) |
+| bf16 GEMM, N 6144 × K 4096, a column strip of `b` per workgroup, m 6–96 | m 36–48; m 66–78 | 0.993–1.024 (stored): the time steps with the table row, few live rows per tile (read) | [cases/bf16_glm52_wide_n](../cases/bf16_glm52_wide_n.md) § Counter-signals (S1) |
 | Latent MoE layer in Gluon, dim 7168, schedules for 32, 64, 128 and 256 rows | 130–240 tokens | 1.018–1.045 (stored, not a paired comparison): a count between two schedules is padded to the next | [cases/mxfp4_latent_moe_gluon_dim7168](../cases/mxfp4_latent_moe_gluon_dim7168.md) § Counter-signals (S13) |
 | Expert-parallel MXFP4 MoE on 8 GPUs, the persistent kernel for 1024–8192 tokens | 1024, 4096 tokens a GPU | 0.975 and 0.998 (stored): one configuration, that of the 8192-token capacity, at every count (read) | [cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8](../cases/mxfp4_moe_expert_parallel_flydsl_dim7168_ep8.md) § Counter-signals (S14) |
 | GatedDeltaNet over chunked sequences in Gluon, Qwen3.5 | 8193 tokens in 5 sequences; 4097 in 3 | 0.997 and 1.029 (measured): the value strip gives the sequential launch 160 and 192 programs | [cases/gdn_chunked_gluon](../cases/gdn_chunked_gluon.md) § Counter-signals (S15) |
 | fp8 GEMM with per-row scales, N 6288 × K 7168, 8-wave tiles | m 1049, 1244 | 0.947 and 0.903 (stored): past `m <= 1024`, a tile sized for m 2048 (read) | [cases/a8w8_per_row_scales_n6288_k7168_m8_8192](../cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md) § Counter-signals (S16) |
 | MXFP4 fused MoE, hidden 4096, 513 experts, top-11, inter 512 | 4, 8 tokens | 0.998 and 0.973 (stored): a 16-row tile for 1–8 live rows, stage 2 over 768 workgroups for 44 blocks (read) | [cases/fused_moe_shuffled_16x16_dim4096_experts513_top11](../cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md) § Counter-signals (S17) |
-| MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2 | 16384, 16432, 20480 tokens | 1.013–1.032 where an expert's rows pass one 128-row tile; the time steps there (stored) | [cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2](../cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md) § Counter-signals (S18) |
+| MXFP4 fused MoE under an expert mask, 32 of 257 experts local, top-2 | 16384, 16432, 20480 tokens | 1.014–1.029 where an expert's rows pass one 128-row tile; the time steps there (stored) | [cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2](../cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md) § Counter-signals (S18) |
 
 **3. The largest m of the kernel's table:** one large unsplit tile per workgroup, or a persistent grid. Most pages
 name what runs there and no cause.
@@ -123,7 +123,7 @@ table's keys against the weak sizes and the stored time on both sides of a key.
 | Kernel | Sizes | What the page says | Case |
 |---|---|---|---|
 | GQA attention over a paged bf16 KV cache in Triton, 7 query tokens under a 2047-token window; one query token | batch 98–122; batch 26–98 | 0.851–0.898: at batch 98 the table halves the segments and the producer grid (not timed against 4 segments). One token: every stored size from batch 76 up under 1.05 (stored) | [cases/paged_gqa_attention_triton_16_heads](../cases/paged_gqa_attention_triton_16_heads.md) § Counter-signals (S31) |
-| MXFP4 fused MoE under an expert mask | 896–1280 tokens | 1.038–1.048, the last sizes of the 16-row plan; 1.078 after the switch to 32-row tiles at 1344 (stored) | [cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2](../cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md) § Counter-signals (S18) |
+| MXFP4 fused MoE under an expert mask | 896, 1024–1280 tokens | 1.031–1.049, the last sizes of the 16-row plan; 1.098 after the switch to 32-row tiles at 1344 (stored) | [cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2](../cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md) § Counter-signals (S18) |
 | fp8 block-scaled GEMM, N 65536 × K 1536 | m 32 | 1.026: the skinny path widens to 128 columns, but 64 columns recovers only about 2% (measured) | [cases/a8w8_n4096_k_sweep](../cases/a8w8_n4096_k_sweep.md) § Counter-signals (S24) |
 | bf16 GEMM, N 8448 × K 7168, the tile-class entry | m 385–480 | 0.639–0.654 (1.214 at m 384): the class table ends at 384 and larger m gets the default configuration (stored; read) | [cases/k3_bf16_splitk_wide_n](../cases/k3_bf16_splitk_wide_n.md) § Counter-signals (S12) |
 | bf16 GEMM, N 2304 × K 1536, N 3072 × K 512, N 7168 × K 768, the entry of m 4624–16384 | m 4624–7688 | 0.354–0.532: no row for these m, the default configuration runs (stored; read) | [cases/bf16_large_m_whole_k_tiles](../cases/bf16_large_m_whole_k_tiles.md) § Counter-signals (S21) |
@@ -153,7 +153,7 @@ between the last size inside the round and the next.
 | Attention residual, prefix updated in place, bf16 out: a 14-wave workgroup per token with a helper workgroup | 130–240 tokens; 516–600 | 130 tokens are 272 workgroups, past one round (estimated): 166 of 414 stored sizes at 130–240 below 1; again past 1024 workgroups at 516 (stored) | [cases/attn_residual_inplace_prefix_hidden7168](../cases/attn_residual_inplace_prefix_hidden7168.md) § Counter-signals (S28) |
 | Attention residual with a separate prefix output, 1–2 bank rows | 320–384 tokens | 0.955–1.032, where the grid passes one round (stored) | [cases/attn_residual_prefix_out_hidden7168](../cases/attn_residual_prefix_out_hidden7168.md) § Counter-signals (S25) |
 | fp8 GEMM with per-row scales, N 6288 × K 7168, 8-wave tiles | m 2243–3122 | 0.669 at m 2243: 275 workgroups, 25 past the 250 the tile is sized for (stored; read) | [cases/a8w8_per_row_scales_n6288_k7168_m8_8192](../cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md) § Counter-signals (S16) |
-| fp8 block-scaled GEMM, N 6144 × K 4096, FlyDSL | m 168–200 | 1.056–1.095 (stored), none under 1.05 since the re-measure: thresholds of an N 4096 kernel, so the grid steps 480 → 576 → 672 (read) | [cases/a8w8_shuffled_b_n6144_n2048](../cases/a8w8_shuffled_b_n6144_n2048.md) § Counter-signals (S29) |
+| fp8 block-scaled GEMM, N 6144 × K 4096, FlyDSL | m 168–200 | 1.07–1.103 (stored), none under 1.05 since the re-measure: thresholds of an N 4096 kernel, so the grid steps 480 → 576 → 672 (read) | [cases/a8w8_shuffled_b_n6144_n2048](../cases/a8w8_shuffled_b_n6144_n2048.md) § Counter-signals (S29) |
 | DSA indexer preparation in Gluon, the key-only op | 9216, 10240, 11264 tokens | 0.889–1.019 (stored): only these grids need a second round, one 96 KiB-LDS program per CU (estimated) | [cases/dsa_indexer_prepare_gluon_dim6144](../cases/dsa_indexer_prepare_gluon_dim6144.md) § Counter-signals (S30) |
 
 **7. A path picked by a threshold that the call's inputs do not fit.** The weak sizes follow the table width, page
@@ -197,7 +197,7 @@ layout or request lengths, not m or the batch; the stored sizes may hold only in
 | 1 | fold the routing sort into stage 1; launch through the object `flyc.compile` returns | the fold measured (S4); the launch object not (S10) | S4, S10; `../moe/few_tokens.md` §2; `../pitfalls/eager_call_host_time.md`; `launch_floor_small_m.md` |
 | 1 | the top-2048 select: one stream operation less (refine in the last-arriving slice's scatter launch), or a two-launch design | not built or timed on that kernel | S8, § Result; `../attention/split_kv.md` §2–3 |
 | 2 | stop a tile at the sizes it fills; a schedule of the call's own height | stored for the 32-row strip only | S11, S13 |
-| 2 | MoE: a tail body for the partial expert tile, a 64-row tile, 16-row tiles, a workgroup row per route with K split over its waves at 1–4 tokens | 16-row tiles stored 1.127 and 1.118 at 60 and 72 tokens beside the 0.992 at 64 (S9); the rest not timed here | S18, S9, S17; `../moe/grouped_tile_pricing.md` §5; `../moe/grouped_sorted_tokens.md` §5; `../gemm/small_m.md` §5 |
+| 2 | MoE: a tail body for the partial expert tile, a 64-row tile, 16-row tiles, a workgroup row per route with K split over its waves at 1–4 tokens | 16-row tiles stored 1.158 and 1.131 at 60 and 72 tokens beside the 0.956 at 64 (S9); the rest not timed here | S18, S9, S17; `../moe/grouped_tile_pricing.md` §5; `../moe/grouped_sorted_tokens.md` §5; `../gemm/small_m.md` §5 |
 | 3 | route the largest m to another kernel; above the last row choose the tile from the round count again, then race loop designs | not against the baseline (S22, S21); an fp8 block-scaled GEMM starts from aiter's 8-wave kernel from m 4096 (S24) | S22, S21, S24; `../gemm/mainloop.md` §1 |
 | 3 | attention residual: one workgroup a CU walking the tokens, as the in-place form does | not built or timed | S25 |
 | 4 | time a table row against its neighbour at one size | no page did; on a Triton decode of the same op the table's count was not always fastest (`../attention/split_kv.md` §5) | S31, S18; `shape_divergence.md` |
@@ -211,7 +211,7 @@ layout or request lengths, not m or the batch; the stored sizes may hold only in
 
 Each line names the case page and the statements taken from it; that page's evidence lines hold the conditions.
 
-- S1 cases/bf16_glm52_wide_n.md: every size that repacks the weight on every call loses; Triton at m 2–64 (its E1–E7); the N 6144 × K 4096 strip at m 36, 42 and 66–84 (its E9)
+- S1 cases/bf16_glm52_wide_n.md: every size that repacks the weight on every call loses; Triton at m 2–64 (its E1–E7); the N 6144 × K 4096 strip at m 36–48 and 66–78 (its E9)
 - S2 cases/bf16_glm52_narrow_n.md: the middle of the M range below 1.03; m 1 at aiter's speed (its E1–E3, E8)
 - S3 cases/bf16_k4096_splitk_hgemm.md: the repack at N 1024; K split only inside the workgroup (its E2–E4); the stored values of the N 1024 text (its E69)
 - S4 cases/fused_moe_shuffled_16x16.md: the per-call repack of the kernel for every token count; the fold kernel at m 8–64; 65 experts at m 2 across runs (its E1, E2, E17)
@@ -219,7 +219,7 @@ Each line names the case page and the statements taken from it; that page's evid
 - S6 cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md: inter 768 on the four-launch plan; inter 384 on the same plan (its E1, E2)
 - S7 cases/fused_moe_situv2_a4w4_dim3584.md: 19 token counts under 1.05; gains of 2–5%; one text in two runs (its E1)
 - S8 cases/topk_page_slots_radix_select.md: five of 15 HIP sizes under 1.05; the floor of five stream operations (its E2)
-- S9 cases/fp8_moe_gluon_dim6144.md: 0.992 at 64 tokens; 1.038 at 16 tokens; the kernel that stores nothing (its E1, E3, E4)
+- S9 cases/fp8_moe_gluon_dim6144.md: 0.956 at 64 tokens; 1.047 at 128 tokens; the kernel that stores nothing (its E1, E3, E4)
 - S10 cases/biased_topk_eager_host_time.md: called eagerly it is slower than aiter (its E2)
 - S11 cases/bf16_n3648_k7168_tile_classes.md: most sizes near the baseline, by design; two launches at the largest m (its E1); the two texts for m 4096–7688 (its E3)
 - S12 cases/k3_bf16_splitk_wide_n.md: below 1.03 in the one-run measurement (its E1, E2, E4, E5, E10); N 6144 × K 30720 (its E17); N 8448 × K 7168 on the default configuration (its E18)
@@ -228,7 +228,7 @@ Each line names the case page and the statements taken from it; that page's evid
 - S15 cases/gdn_chunked_gluon.md: two Qwen3.5 sizes below the bar (its E3)
 - S16 cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md: ten sizes under 1.05 on the 8-wave tiles (its E1)
 - S17 cases/fused_moe_shuffled_16x16_dim4096_experts513_top11.md: inter 512 at 4 and 8 tokens; 1.047 and 1.04 at 48 and 96 (its E2)
-- S18 cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md: 11 of 81 sizes under 1.05; the 128-row tile; the 16-row plan's last sizes (its E1)
+- S18 cases/fused_moe_expert_mask_shuffled_16x16_dim4096_top2.md: 16 of 81 sizes under 1.05; the 128-row tile; the 16-row plan's last sizes (its E1)
 - S19 cases/k3_bf16_band_stream.md: below 1.03 in the one-run measurement; won from 1.03 (its E1, E2, E4–E6)
 - S20 cases/k3_bf16_splitk_narrow_n.md: below 1.03 in the one-run measurement (its E3, E4)
 - S21 cases/bf16_large_m_whole_k_tiles.md: N 6144 × K 1536 at m 2048 and 4096; N 2048 × K 2048; a row's tile belongs to its m; which aiter (its E1, E5–E7); the default configuration at m 4624–7688 (its E15)
