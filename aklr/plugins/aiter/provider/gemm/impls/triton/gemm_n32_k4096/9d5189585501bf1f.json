@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "name": "gemm_n32_k4096",
+  "contract_id": "gemm@1.0",
+  "description": "16-bit gemm: out = a @ b.T + bias (b is (k, n) unless trans_b).",
+  "op_type": "gemm",
+  "axes": {
+    "m": {
+      "type": "var",
+      "description": "Tokens."
+    },
+    "n": {
+      "type": "const",
+      "value": 32,
+      "description": "Output columns."
+    },
+    "k": {
+      "type": "const",
+      "value": 4096,
+      "description": "Reduction length."
+    }
+  },
+  "attrs": {
+    "trans_b": true,
+    "has_bias": false
+  },
+  "inputs": {
+    "a": {
+      "shape": [
+        "m",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Activations."
+    },
+    "b": {
+      "shape": [
+        "n",
+        "k"
+      ],
+      "dtype": "bfloat16",
+      "distribution": {
+        "kind": "finite"
+      },
+      "description": "Weights; (n, k) when trans_b."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "m",
+        "n"
+      ],
+      "dtype": "bfloat16",
+      "description": "a @ b.T + bias."
+    }
+  },
+  "workloads": [
+    {
+      "axes": {
+        "m": 1024
+      }
+    }
+  ],
+  "layout_variants": {
+    "by_name": {
+      "row_major": {
+        "layouts": {},
+        "detect_facts": [
+          {
+            "location": "tensor_attr",
+            "name": "b.is_shuffled",
+            "expected_value": false
+          }
+        ]
+      }
+    }
+  },
+  "compare": {
+    "determinism": "bitwise"
+  },
+  "kernel": {
+    "language": "triton",
+    "targets": [
+      {
+        "arch": "gfx950",
+        "hardware": "MI355X"
+      }
+    ],
+    "requires": {
+      "triton": ">=3.8"
+    },
+    "author": "openai",
+    "entry_point": "kernel.py::run",
+    "sources": [
+      {
+        "path": "kernel.py",
+        "content": "# Created by OpenAI\n\"\"\"BF16 GEMM out = a @ b.T for N = 32, K = 4096 (b row-major as (n, k)) on gfx950, Gluon/Triton.\n\nBF16 4096-to-32 projection for AMD CDNA4.\n\nSmall projections use asynchronous LDS staging. Medium projections use\nwave-local VMEM waits and explicit LDS read completion. Large projections\nuse register prefetching and shape-tuned, CTA-local K partitions.\n\"\"\"\n\nimport torch\nimport triton\nfrom triton.language.core import range as loop_range\nfrom triton.experimental import gluon\nfrom triton.experimental.gluon import language as gl\nfrom triton.experimental.gluon.language.amd.cdna4 import async_copy\n\n\n@gluon.jit\ndef _lds_projection(\n    X, W, Y,\n    M: gl.constexpr,\n    BN: gl.constexpr,\n    BK: gl.constexpr,\n    LK: gl.constexpr,\n    REMAP: gl.constexpr,\n    K_GROUP: gl.constexpr,\n    PER_PHASE: gl.constexpr,\n    MAX_PHASE: gl.constexpr,\n):\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 512 // BK, BK // 8], [LK, 1, 1], [2, 1, 0]\n    )\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=True, warps_per_cta=[LK, 1, 1],\n    )\n    shared_layout: gl.constexpr = gl.SwizzledSharedLayout(8, PER_PHASE, MAX_PHASE, [2, 1, 0])\n    pid = gl.program_id(0)\n    count: gl.constexpr = gl.cdiv(M, 16) * (32 // BN)\n    group = pid % REMAP\n    pid = group * (count // REMAP) + gl.minimum(group, count % REMAP) + pid // REMAP\n    row_start = (pid // (32 // BN)) * 16\n    col_start = (pid % (32 // BN)) * BN\n    part = gl.arange(\n        0, LK, gl.SliceLayout(1, gl.SliceLayout(2, load_layout))\n    )[:, None, None]\n    rows = row_start + gl.arange(\n        0, 16, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    cols = col_start + gl.arange(\n        0, BN, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    kk = gl.arange(\n        0, BK, gl.SliceLayout(0, gl.SliceLayout(1, load_layout))\n    )[None, None, :]\n    k_base = part * BK + kk\n    k_stride: gl.constexpr = LK * BK\n    iterations: gl.constexpr = 4096 // k_stride\n    k_phase = (gl.program_id(0) // K_GROUP) % iterations if K_GROUP else 0\n    a_offsets = gl.minimum(rows, M - 1) * 4096 + k_base\n    b_offsets = cols * 4096 + k_base\n    a_smem = gl.allocate_shared_memory(gl.bfloat16, [3, LK, 16, BK], shared_layout)\n    b_smem = gl.allocate_shared_memory(gl.bfloat16, [3, LK, BN, BK], shared_layout)\n    acc = gl.zeros((LK, 16, BN), gl.float32, mma)\n\n    for stage in gl.static_range(2):\n        async_copy.buffer_load_to_shared(\n            a_smem.index(stage), X + (stage ^ k_phase) * k_stride, a_offsets\n        )\n        async_copy.buffer_load_to_shared(\n            b_smem.index(stage), W + (stage ^ k_phase) * k_stride, b_offsets\n        )\n        async_copy.commit_group()\n    for step in loop_range(0, iterations - 2, loop_unroll_factor=2):\n        load_step = step + 2\n        async_copy.buffer_load_to_shared(\n            a_smem.index(load_step % 3), X + (load_step ^ k_phase) * k_stride, a_offsets\n        )\n        async_copy.buffer_load_to_shared(\n            b_smem.index(load_step % 3), W + (load_step ^ k_phase) * k_stride, b_offsets\n        )\n        async_copy.commit_group()\n        async_copy.wait_group(2)\n        a = a_smem.index(step % 3).load(gl.DotOperandLayout(0, mma, 8))\n        b = b_smem.index(step % 3).permute((0, 2, 1)).load(\n            gl.DotOperandLayout(1, mma, 8)\n        )\n        acc = gl.amd.cdna3.mfma(a, b, acc)\n\n    for tail in gl.static_range(2):\n        async_copy.wait_group(1 - tail)\n        a = a_smem.index((iterations - 2 + tail) % 3).load(\n            gl.DotOperandLayout(0, mma, 8)\n        )\n        b = b_smem.index((iterations - 2 + tail) % 3).permute((0, 2, 1)).load(\n            gl.DotOperandLayout(1, mma, 8)\n        )\n        acc = gl.amd.cdna3.mfma(a, b, acc)\n    async_copy.wait_group(0)\n\n    reduce_layout: gl.constexpr = gl.BlockedLayout(\n        [LK, 1, 1], [1, 4, 16], [1, LK // 2, 2], [0, 2, 1]\n    )\n    partials = gl.convert_layout(acc, reduce_layout)\n    result = gl.sum(partials, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduce_layout)\n    out_rows = row_start + gl.arange(0, 16, gl.SliceLayout(1, out_layout))\n    out_cols = col_start + gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n    gl.store(Y + out_rows[:, None] * 32 + out_cols[None, :], result, out_rows[:, None] < M)\n\n\n@gluon.jit\ndef _register_projection(\n    X, W, Y,\n    M: gl.constexpr,\n    BM: gl.constexpr,\n    BK: gl.constexpr,\n    REMAP: gl.constexpr,\n    PHASE_GROUP: gl.constexpr,\n    BUFFER_STORE: gl.constexpr,\n    LOCAL_ROWS: gl.constexpr,\n    OWNER_GROUP: gl.constexpr,\n    CYCLIC: gl.constexpr,\n    INTERLEAVE: gl.constexpr,\n):\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 16, 4], [4, 1, 1], [2, 1, 0]\n    )\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=True, warps_per_cta=[4, 1, 1],\n    )\n    pid = gl.program_id(0).to(gl.uint32) if LOCAL_ROWS else gl.program_id(0)\n    if REMAP > 1:\n        count: gl.constexpr = gl.cdiv(M, BM)\n        group = pid % REMAP\n        pid = group * (count // REMAP) + gl.minimum(group, count % REMAP) + pid // REMAP\n    row_start = pid * BM\n    part = gl.arange(\n        0, 4, gl.SliceLayout(1, gl.SliceLayout(2, load_layout))\n    )[:, None, None]\n    rows = gl.arange(\n        0, BM, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    cols = gl.arange(\n        0, 32, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    kk = gl.arange(\n        0, BK, gl.SliceLayout(0, gl.SliceLayout(1, load_layout))\n    )[None, None, :]\n    if LOCAL_ROWS:\n        load_rows = gl.minimum(rows, M - row_start - 1) if M % BM else rows\n        x_base = X + row_start * 4096\n    else:\n        rows = rows + row_start\n        load_rows = gl.minimum(rows, M - 1) if M % BM else rows\n        x_base = X\n    iterations: gl.constexpr = 4096 // (BK * 4)\n    owner = (part + gl.program_id(0) // OWNER_GROUP) % 4 if OWNER_GROUP else part\n    if INTERLEAVE:\n        k_base = (\n            (owner // INTERLEAVE) * iterations * BK * INTERLEAVE\n            + (owner % INTERLEAVE) * BK + kk\n        )\n    else:\n        k_base = owner * iterations * BK + kk\n    k_step_size: gl.constexpr = BK * (INTERLEAVE if INTERLEAVE else 1)\n    phase = (gl.program_id(0) // PHASE_GROUP) % iterations if PHASE_GROUP else 0\n    acc = gl.zeros((4, BM, 32), gl.float32, mma)\n    a = gl.amd.cdna3.buffer_load(x_base, load_rows * 4096 + k_base + phase * k_step_size)\n    w = gl.amd.cdna3.buffer_load(W, cols * 4096 + k_base + phase * k_step_size)\n    for step in loop_range(1, iterations, loop_unroll_factor=1):\n        if CYCLIC:\n            k_step = (step + phase) % iterations\n        else:\n            k_step = step ^ phase if PHASE_GROUP else step\n        next_a = gl.amd.cdna3.buffer_load(x_base, load_rows * 4096 + k_base + k_step * k_step_size)\n        next_w = gl.amd.cdna3.buffer_load(W, cols * 4096 + k_base + k_step * k_step_size)\n        ad = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n        bd = gl.convert_layout(w.permute((0, 2, 1)), gl.DotOperandLayout(1, mma, 8))\n        acc = gl.amd.cdna3.mfma(ad, bd, acc)\n        a, w = next_a, next_w\n    ad = gl.convert_layout(a, gl.DotOperandLayout(0, mma, 8))\n    bd = gl.convert_layout(w.permute((0, 2, 1)), gl.DotOperandLayout(1, mma, 8))\n    acc = gl.amd.cdna3.mfma(ad, bd, acc)\n\n    reduce_layout: gl.constexpr = gl.BlockedLayout(\n        [4, 1, 1], [1, 4, 16], [1, 2, 2], [0, 2, 1]\n    )\n    if BM == 32:\n        shared = gl.allocate_shared_memory(\n            gl.float32, [4, BM, 32],\n            gl.SwizzledSharedLayout(4, 1, 8, [2, 1, 0]), acc,\n        )\n        partials = shared.load(reduce_layout)\n    else:\n        partials = gl.convert_layout(acc, reduce_layout)\n    result = gl.sum(partials, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduce_layout)\n    out_rows = row_start + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n    out_cols = gl.arange(0, 32, gl.SliceLayout(0, out_layout))\n    offsets = out_rows[:, None] * 32 + out_cols[None, :]\n    if BUFFER_STORE:\n        gl.amd.cdna3.buffer_store(result.to(Y.dtype.element_ty), Y, offsets, out_rows[:, None] < M)\n    else:\n        gl.store(Y + offsets, result, out_rows[:, None] < M)\n\n\n@gluon.jit\ndef _wave_copy_wait(COUNT: gl.constexpr):\n    # With these fixed tiles, every wave issues three dwordx4 LDS copies per\n    # panel: one for X and two for W. Only this wave reads those destinations.\n    # Retain COUNT outstanding VMEM operations; the required panel is older.\n    gl.inline_asm_elementwise(\n        \"s_waitcnt vmcnt($1)\\n s_mov_b32 $0, 0\",\n        constraints=\"=s,n,~{memory}\", args=(COUNT,),\n        dtype=gl.int32, is_pure=False, pack=1,\n    )\n\n\n@gluon.jit\ndef _lds_read_fence():\n    # Wave-owned slots: finish all LDS reads before reusing a copy destination.\n    gl.inline_asm_elementwise(\n        \"s_waitcnt lgkmcnt(0)\\n s_mov_b32 $0, 0\",\n        constraints=\"=s,~{memory}\", args=(),\n        dtype=gl.int32, is_pure=False, pack=1,\n    )\n\n\n@gluon.jit\ndef _wave_dot_stage(\n    X, W, a_dst, b_dst, a_src, b_src, a_offsets, b_offsets,\n    load_step, phase, STRIDE: gl.constexpr, MMA: gl.constexpr, acc, COPIES: gl.constexpr,\n):\n    _lds_read_fence()\n    async_copy.buffer_load_to_shared(a_dst, X + (load_step ^ phase) * STRIDE, a_offsets)\n    async_copy.buffer_load_to_shared(b_dst, W + (load_step ^ phase) * STRIDE, b_offsets)\n    async_copy.commit_group()\n    _wave_copy_wait(2 * COPIES)\n    a = async_copy.load_shared_relaxed(a_src, gl.DotOperandLayout(0, MMA, 8))\n    b = async_copy.load_shared_relaxed(\n        b_src.permute((0, 2, 1)), gl.DotOperandLayout(1, MMA, 8)\n    )\n    return gl.amd.cdna3.mfma(a, b, acc)\n\n\n@gluon.jit\ndef _wave_local_projection(\n    X, W, Y, M: gl.constexpr, BM: gl.constexpr, BN: gl.constexpr,\n    BK: gl.constexpr, LK: gl.constexpr, REMAP: gl.constexpr,\n    K_GROUP: gl.constexpr, PER_PHASE: gl.constexpr, MAX_PHASE: gl.constexpr,\n    UNROLL: gl.constexpr, LOCAL_ROWS: gl.constexpr,\n):\n    gl.static_assert(BM == 16 and BN == 32 and BK == 32 and LK == 8)\n    gl.static_assert(PER_PHASE == 1 and MAX_PHASE == 1)\n    load_layout: gl.constexpr = gl.BlockedLayout(\n        [1, 1, 8], [1, 512 // BK, BK // 8], [LK, 1, 1], [2, 1, 0]\n    )\n    mma: gl.constexpr = gl.amd.AMDMFMALayout(\n        version=4, instr_shape=[16, 16, 32],\n        transposed=True, warps_per_cta=[LK, 1, 1],\n    )\n    shared_layout: gl.constexpr = gl.SwizzledSharedLayout(8, PER_PHASE, MAX_PHASE, [2, 1, 0])\n    pid = gl.program_id(0)\n    count: gl.constexpr = gl.cdiv(M, BM) * (32 // BN)\n    group = pid % REMAP\n    pid = group * (count // REMAP) + gl.minimum(group, count % REMAP) + pid // REMAP\n    row_start = (pid // (32 // BN)) * BM\n    col_start = (pid % (32 // BN)) * BN\n    part = gl.arange(\n        0, LK, gl.SliceLayout(1, gl.SliceLayout(2, load_layout))\n    )[:, None, None]\n    rows = row_start + gl.arange(\n        0, BM, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    cols = col_start + gl.arange(\n        0, BN, gl.SliceLayout(0, gl.SliceLayout(2, load_layout))\n    )[None, :, None]\n    kk = gl.arange(\n        0, BK, gl.SliceLayout(0, gl.SliceLayout(1, load_layout))\n    )[None, None, :]\n    k_base = part * BK + kk\n    stride: gl.constexpr = LK * BK\n    iterations: gl.constexpr = 4096 // stride\n    phase = (gl.program_id(0) // K_GROUP) % iterations if K_GROUP else 0\n    if LOCAL_ROWS:\n        X = X + row_start * 4096\n        rows = rows - row_start\n        load_rows = gl.minimum(rows, M - row_start - 1) if M % BM else rows\n    else:\n        load_rows = gl.minimum(rows, M - 1) if M % BM else rows\n    a_offsets = load_rows * 4096 + k_base\n    b_offsets = cols * 4096 + k_base\n    # Both layouts map the K-partition batch dimension entirely to waves.\n    # Incoming copies are ordered by _wave_copy_wait; the lgkmcnt fence\n    # completes LDS readers before slot reuse. Only the reduction is cross-wave.\n    a0 = gl.allocate_shared_memory(gl.bfloat16, [LK, BM, BK], shared_layout)\n    a1 = gl.allocate_shared_memory(gl.bfloat16, [LK, BM, BK], shared_layout)\n    a2 = gl.allocate_shared_memory(gl.bfloat16, [LK, BM, BK], shared_layout)\n    b0 = gl.allocate_shared_memory(gl.bfloat16, [LK, BN, BK], shared_layout)\n    b1 = gl.allocate_shared_memory(gl.bfloat16, [LK, BN, BK], shared_layout)\n    b2 = gl.allocate_shared_memory(gl.bfloat16, [LK, BN, BK], shared_layout)\n    acc = gl.zeros((LK, BM, BN), gl.float32, mma)\n    async_copy.buffer_load_to_shared(a0, X + phase * stride, a_offsets)\n    async_copy.buffer_load_to_shared(b0, W + phase * stride, b_offsets)\n    async_copy.commit_group()\n    async_copy.buffer_load_to_shared(a1, X + (1 ^ phase) * stride, a_offsets)\n    async_copy.buffer_load_to_shared(b1, W + (1 ^ phase) * stride, b_offsets)\n    async_copy.commit_group()\n    for step in loop_range(0, (iterations - 2) // 3, loop_unroll_factor=UNROLL):\n        acc = _wave_dot_stage(\n            X, W, a2, b2, a0, b0, a_offsets, b_offsets,\n            3 * step + 2, phase, stride, mma, acc, (BM + BN) * BK // 512,\n        )\n        acc = _wave_dot_stage(\n            X, W, a0, b0, a1, b1, a_offsets, b_offsets,\n            3 * step + 3, phase, stride, mma, acc, (BM + BN) * BK // 512,\n        )\n        acc = _wave_dot_stage(\n            X, W, a1, b1, a2, b2, a_offsets, b_offsets,\n            3 * step + 4, phase, stride, mma, acc, (BM + BN) * BK // 512,\n        )\n    for tail in gl.static_range((iterations - 2) % 3):\n        if tail == 0:\n            acc = _wave_dot_stage(\n                X, W, a2, b2, a0, b0, a_offsets, b_offsets,\n                iterations - (iterations - 2) % 3, phase, stride, mma, acc, (BM + BN) * BK // 512,\n            )\n        else:\n            acc = _wave_dot_stage(\n                X, W, a0, b0, a1, b1, a_offsets, b_offsets,\n                iterations - 1, phase, stride, mma, acc, (BM + BN) * BK // 512,\n            )\n    for tail in gl.static_range(2):\n        _wave_copy_wait((1 - tail) * ((BM + BN) * BK // 512))\n        if (iterations - 2 + tail) % 3 == 0:\n            a_src, b_src = a0, b0\n        elif (iterations - 2 + tail) % 3 == 1:\n            a_src, b_src = a1, b1\n        else:\n            a_src, b_src = a2, b2\n        a = async_copy.load_shared_relaxed(a_src, gl.DotOperandLayout(0, mma, 8))\n        b = async_copy.load_shared_relaxed(\n            b_src.permute((0, 2, 1)), gl.DotOperandLayout(1, mma, 8)\n        )\n        acc = gl.amd.cdna3.mfma(a, b, acc)\n    async_copy.wait_group(0)\n    _lds_read_fence()\n    reduce_layout: gl.constexpr = gl.BlockedLayout(\n        [LK, 1, 1], [1, 4, 16], [1, LK // 2, 2], [0, 2, 1]\n    )\n    partials = gl.convert_layout(acc, reduce_layout)\n    result = gl.sum(partials, 0)\n    out_layout: gl.constexpr = gl.SliceLayout(0, reduce_layout)\n    out_rows = row_start + gl.arange(0, BM, gl.SliceLayout(1, out_layout))\n    out_cols = col_start + gl.arange(0, BN, gl.SliceLayout(0, out_layout))\n    gl.store(Y + out_rows[:, None] * 32 + out_cols[None, :], result, out_rows[:, None] < M)\n\n\n\n\ndef bf16_gemm(\n    x: torch.Tensor,\n    weight: torch.Tensor,\n    *,\n    block_m: int = 64,\n    block_n: int = 128,\n    block_k: int = 32,\n    out: torch.Tensor,\n) -> None:\n    \"\"\"Write BF16 x @ weight.T for the 4096-to-32 projection into out.\"\"\"\n    assert x.ndim == 2 and weight.ndim == 2\n    m, k = x.shape\n    assert m > 0 and k == 4096 and weight.shape == (32, 4096)\n    assert x.dtype is torch.bfloat16 and weight.dtype is torch.bfloat16\n    assert x.device == weight.device\n    assert x.is_contiguous() and weight.is_contiguous()\n    assert block_m > 0 and block_m & (block_m - 1) == 0\n    assert block_n > 0 and block_n & (block_n - 1) == 0\n    assert block_k > 0 and block_k & (block_k - 1) == 0\n\n    if 2048 < m < 3584:\n        remap = 32 if m < 2560 else 8\n        unroll = 1 if m < 2560 else 4\n        _wave_local_projection[(triton.cdiv(m, 16),)](\n            x, weight, out, m, 16, 32, 32, 8, remap, 16, 1, 1,\n            unroll, True, num_warps=8,\n        )\n    elif m < 3840:\n        if m <= 2048:\n            tile_n, tile_k, local_k, remap = 16, 64, 4, 32\n            k_group = 16 if m > 1536 else 0\n            per_phase, max_phase = 1, 4 if m > 1536 else 8\n        else:\n            tile_n, tile_k, local_k = 32, 32, 8\n            remap, k_group = 8, 32\n            per_phase, max_phase = 1, 1\n        _lds_projection[(triton.cdiv(m, 16) * (32 // tile_n),)](\n            x, weight, out, m, tile_n, tile_k, local_k, remap, k_group,\n            per_phase, max_phase, num_warps=local_k,\n        )\n    else:\n        phase_group, buffer_store = 0, False\n        local_rows, owner_group, cyclic, interleave = False, 0, False, 0\n        if m <= 4096:\n            tile_m, tile_k, remap = 16, 128, 32\n            local_rows, buffer_store = True, True\n        elif m <= 5120:\n            tile_m, tile_k, remap = 32, 128, 1\n            local_rows, buffer_store, owner_group = True, True, 16\n        elif m < 7168:\n            tile_m, tile_k, remap = 32, 128, 1\n            local_rows, phase_group, cyclic, interleave = True, 4, True, 4\n        elif m < 8192:\n            tile_m, tile_k, remap = 32, 64, 1\n            local_rows, phase_group, cyclic, interleave = True, 4, True, 2\n        else:\n            tile_m, tile_k, remap = 32, 64, 64\n            phase_group = 8\n        _register_projection[(triton.cdiv(m, tile_m),)](\n            x, weight, out, m, tile_m, tile_k, remap, phase_group,\n            buffer_store, local_rows, owner_group, cyclic, interleave, num_warps=4,\n        )\n\n\ndef run(*, a, b, trans_b, bias, out_dtype, out):\n    bf16_gemm(a, b, out=out)\n"
+      }
+    ]
+  }
+}
