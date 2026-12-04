@@ -385,7 +385,7 @@ at 2447–2468 TFLOP/s, e4m3 `mfma_scaled` at 4899–4934 and e2m1 at 9382–959
 *(field, E26)* ([gluon/mfma.md](gluon/mfma.md) §1).
 
 The m = 16 fp8 GEMM's MFMA (0.16 µs) and stream (1.05 µs) budgets (estimated) are far under its 4.21–4.33 µs on the
-ruler's timer: that timer's launch floor (about 4 µs) is 94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
+ruler's earlier timer: that timer's launch floor (about 4 µs) is 94–96% of it; the stream floor is 76–78% of the MM64-FP4 layer at 256 tokens; at the m = 4096 fp8 GEMM no floor
 dominates *(field, E36, E45)*. Tune a floor-bound size in its launch count (§1), a stream-bound one in its bytes and
 hints (§11), a latency-bound one per §3, §4, §10, a compute-bound one from its tile and MFMA shape ([gemm.md](gemm.md)
 §3, [gluon/mfma.md](gluon/mfma.md) §4; untested here).

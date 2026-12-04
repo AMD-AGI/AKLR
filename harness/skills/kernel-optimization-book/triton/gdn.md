@@ -77,7 +77,7 @@ time than whole-head tiles at 2 rows and 11.6–11.9% more at 16 *(field, E5)*; 
 rows *(field, E25)*. Both families switch to whole heads, with the epilogue fused, where rows × value heads reaches
 128: Qwen3.5 at 8 rows, Qwen3-Next at 16. Qwen3.5's tile is 8 × rows value rows at 1, 2 and 4 rows: 256 recurrence
 CTAs, one per CU, a derived target ([tuning.md](tuning.md) §6; at 2 rows 128–512 CTAs all took 8.60–8.71 µs, near the
-ruler's timer's floor of about 4 µs a launch *(field, E5)*):
+floor of the ruler's earlier timer, about 4 µs a launch *(field, E5)*):
 
 | rows | output | recurrence CTA | CTAs | VGPRs | speedup |
 |---|---|---|---|---|---|
