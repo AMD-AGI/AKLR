@@ -58,7 +58,7 @@ All speedups and times are stored, one run per kernel, the ruler's settings not 
   1.03, 2.2; 30: 1.047, 0.4; 35: 1.03, 2.8; 36: 1.029, 3.0; 40: 1.047, 0.5; 45: 1.033, 2.8; 46: 1.047, 0.5; 55: 1.044,
   1.1; 56: 1.041, 1.7; and 1.046–1.049 at 165, 170, 205, 210, 220, 225, 230, 235, 245, 250, 0.3–1.1 µs.
 - **160–255: time the ten again first.** The same text's other kernel stored 1.055–1.061 at 160, 180, 200, 240, 255
-  between them; at 20–46 the two kernels of `kernel_1/`'s text no longer differ that way (1.028–1.047 vs 1.029–1.047). Gains
+  between them; at 20–46 the two kernels of `kernel_1/`'s text do not differ that way (1.028–1.047 vs 1.029–1.047). Gains
   of 2–5% are small enough to differ by GPU (`../moe/few_tokens.md` §2).
 - **20–56 tokens: three launches; try the head folded into stage 1 past 16 tokens** in `kernel_3/`'s form (32-row tiles,
   one thread a token; § Mechanism), not timed: no stored size ran folded above 18 tokens, and that form stored 1.029 and
@@ -81,8 +81,8 @@ All speedups and times are stored, one run per kernel, the ruler's settings not 
   the table's rows as they are.
 - **Plan per token count stored lower than plan by range at 8, 10, 16, 40 tokens, within 0.001 at 20, 30, 60** (§ Result). At 16 tokens:
   86.3 µs (`kernel_4/`, three launches), 87.7 (`kernel_3/`, folded, 32-row tile), 83.3 (`kernel_1/`, folded, 16-row
-  tile); the first is 1.4 µs under the second, more than the 0.9 µs the baseline differs between the runs, so on one run
-  each the stored times favour the head launch over this fold there (the two files' comments disagree).
+  tile); the first is 1.4 µs under the second and the baseline 0.9 µs apart between the runs, so on one run each the
+  stored times do not say whether the fold costs more or less than the head launch there (the two files' comments disagree).
 - **The head stops at 255 tokens** (one thread a token, 8-bit packed counts; § Code 2); `run` raises past 63 in
   `kernel_1/`, 255 in `kernel_2/`. The folded builds need every route in one workgroup: ≤ 16 tokens.
 - **The stage-1 builder is rebuilt by editing its source text** (regex on two loads, an insert after an anchor, match
