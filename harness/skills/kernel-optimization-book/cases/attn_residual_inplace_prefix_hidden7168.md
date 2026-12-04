@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.4.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over vLLM's Triton kernel for the op, as stored with each kernel, one run per kernel", value: "bf16 out, a 14-wave workgroup per token with a helper: 1.168–1.945 at 5–125 tokens, 0.82–1.148 at 130–240, 1.033–1.44 at 400–600; bf16 out, a persistent grid: 1.074–1.787 at 4–125 tokens, 1.058–2.143 at 1024–16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, 24 variants (with and without the addend, the bank write, the norm), 120 token counts from 3 to 16384", date: "2026-12"}
-  - {metric: "speedup over vLLM's Triton kernel with its per-token fp8 output, as stored with each kernel, one run per kernel", value: "a persistent grid with the quantization in the launch: 1.039–2.254 at 4–500 tokens, 0.96–1.643 at 1024–16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 0–7 are scored, 21 variants, 113 token counts from 4 to 16384", date: "2026-12"}
+  - {metric: "speedup over vLLM's Triton kernel for the op, as stored with each kernel, one run per kernel", value: "bf16 out, a 14-wave workgroup per token with a helper: 1.177–1.945 at 5–125 tokens, 0.816–1.153 at 130–240, 1.037–1.44 at 400–600; bf16 out, a persistent grid: 1.074–1.862 at 4–125 tokens, 1.058–2.161 at 1024–16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 1–8 are scored, 24 variants (with and without the addend, the bank write, the norm), 120 token counts from 3 to 16384", date: "2026-12"}
+  - {metric: "speedup over vLLM's Triton kernel with its per-token fp8 output, as stored with each kernel, one run per kernel", value: "a persistent grid with the quantization in the launch: 1.039–2.251 at 4–500 tokens, 0.96–1.643 at 1024–16384", gpu: MI355X, workload: "hidden 7168, 8 bank rows of which 0–7 are scored, 21 variants, 113 token counts from 4 to 16384", date: "2026-12"}
 ---
 
 # Attention residual with the prefix updated in place (hidden 7168, bf16 or per-token fp8 out)
@@ -52,32 +52,32 @@ at 406–600 tokens `kernel_3.py` with its share path off (§ Counter-signals).
 ## Counter-signals
 
 - **bf16, 130–240 tokens: the helper design is under the baseline; try dropping the helper.** `kernel_1.py` stored
-  4.82–7.02 µs at 125 tokens and 7.16–11.1 at 130, where its grid of 16 workgroups per 8 tokens (272 at 130, 480 at 240)
-  passes the 256 CUs (estimated; registers a wave not read). Of its 414 sizes there, 250 below 1.05 and 166 below 1:
-  0.82–0.907 with 3 rows, 0.871–1.023 with 7, 0.915–1.052 with 6, 1.009–1.092 with 5, 1.038–1.102 with 4, 1.041–1.148
-  with 8, 1.114–1.137 with 1. Two fp8 kernels (another op and baseline: vLLM's kernel with its fp8 out) running `_body` there,
-  one token a workgroup, no helper, stored 8.16–9.78 µs
-  against `kernel_1.py`'s 10.5–12.2 with 7 rows, 6.1–7.01 against 8.21–9.38 with 3 *(field, E1)*.
-  1.05 needs 9.37 µs at 130 tokens and 11.7 at 240 (7 rows, addend, bank write), 5.75 and 6.78 (3 rows, no addend)
+  4.86–7.02 µs at 125 tokens and 7.18–11.1 at 130, where its grid of 16 workgroups per 8 tokens (272 at 130, 480 at 240)
+  passes the 256 CUs (estimated; registers a wave not read). Of its 414 sizes there, 253 below 1.05 and 161 below 1:
+  0.816–0.907 with 3 rows, 0.859–1.023 with 7, 0.915–1.045 with 6, 1.009–1.092 with 5, 1.031–1.116 with 4, 1.041–1.148
+  with 8, 1.121–1.153 with 1. Two fp8 kernels (another op and baseline: vLLM's kernel with its fp8 out) running `_body` there,
+  one token a workgroup, no helper, stored 8.23–9.75 µs
+  against `kernel_1.py`'s 10.4–11.8 with 7 rows, 6.1–6.93 against 8.33–9.32 with 3 *(field, E1)*.
+  1.05 needs 9.39 µs at 130 tokens and 11.6 at 240 (7 rows, addend, bank write), 5.86 and 6.74 (3 rows, no addend)
   (estimated). Order to time, none timed: `kernel_2.py` (`launch` takes a bf16 `out=`; `_plan` gives `_body`; its host
   entry must pass `out`); `kernel_4.py`'s `_body`; `kernel_5.py` (8.06–8.31 µs at 4–16 tokens where `kernel_1.py` stored
   5.26–5.32); `kernel_3.py`. With 3 rows and no addend `kernel_5.py` may come first: 4.24–4.4 µs at 4–64 tokens
   *(field, E1)*. `kernel_1.py` with `HELPERS = 0` launches that grid too: dropping the helper only past 128 tokens needs
   a flag in `_launch_for`'s key (a grid of 144 is also 65–72 tokens with a helper).
-- **bf16, 516–600 tokens: second step.** `kernel_1.py` 15.4–24.4 µs at 510, 18.7–27.9 at 516 where the grid passes 1024
-  workgroups; its 3-row kernels read 1.033–1.1, 19 of 49 below 1.05. At 406–500 tokens 7 waves with no helper stored
-  11.6–12.7 µs against 18.1–19.3 (5 rows) *(field, E1)*.
-- **`kernel_3.py`'s column shares at 513–560 stored slower:** 18.4 and 20.5 µs (1.483, 1.356) at 520 and 550, against
-  15.8 and 16.0 (1.713, 1.743) without the path, one run each *(field, E1)*: not shown to pay. Set `SPLIT_MAX_TOKENS = 512` to turn it off.
+- **bf16, 516–600 tokens: second step.** `kernel_1.py` 15.4–25.0 µs at 510, 18.9–28.3 at 516 where the grid passes 1024
+  workgroups; its 3-row kernels read 1.037–1.107, 12 of 49 below 1.05. At 406–500 tokens 7 waves with no helper stored
+  11.6–13.3 µs against 18.2–19.9 (5 rows) *(field, E1)*.
+- **`kernel_3.py`'s column shares at 513–560 stored slower:** 18.5 and 20.6 µs (1.456, 1.335) at 520 and 550, against
+  15.8 and 15.9 (1.721, 1.743) without the path, one run each *(field, E1)*: not shown to pay. Set `SPLIT_MAX_TOKENS = 512` to turn it off.
 - **fp8, two sizes on `kernel_6.py`** *(field, E2)*. 1 row, no addend, 2048 tokens: 0.96 (30.2 µs) after 1.576 (11.5)
   at 1024; the claimed walk claims slots only above 1024 tokens; time grows 2.63× from 1024, the baseline's 1.6×
   (estimated). No row, addend and bank write, 500 tokens: 1.039 (8.3 µs) on the strided `_body`, 244 of 256 workgroups
   on two tokens; 1.05 needs 8.21 µs (estimated). To try: `kernel_2.py`, whose `_plan` gives 1–2 rows the stride with two ahead (the
-  version before stored 1 row with addend at 1.432–1.473, 2048–16384 tokens) and takes the block maximum on the norm
+  version before stored 1 row with addend at 1.426–1.476, 2048–16384 tokens) and takes the block maximum on the norm
   sum's barrier.
 - **Packed rows** are stored for 7 and 8 rows only; `kernel_2.py` leaves 5 rows unpacked on the claimed walk as faster.
-  8 rows, addend, no norm weight is `kernel_4.py`'s lowest: 1.15–1.318 at 1024–16384 *(field, E1)*.
-- **3–125 tokens sit near the profiled-clock floor:** 4.07–9.89 µs stored *(field, E1)*, an empty kernel reads about
+  8 rows, addend, no norm weight is `kernel_4.py`'s lowest: 1.155–1.315 at 1024–16384 *(field, E1)*.
+- **3–125 tokens sit near the profiled-clock floor:** 4.08–9.89 µs stored *(field, E1)*, an empty kernel reads about
   4 µs ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
 - **Helpers rest on unmeasured placement and timing:** a helper helps only on the token's XCD and if its requests go out
   first (the sleep leaves about 0.3 µs, by the docstring); nor what they gain up to
@@ -123,7 +123,7 @@ dropped after its store ([attention/schedule_sync](../attention/schedule_sync.md
 - **8 rows with a norm:** the norm weight parked in LDS (§ Code 8), LDS 2,120 → 16,464 B (estimated).
 - **Prefix store `sc1 nt`** for 8 rows and 7 rows (± bank write) with addend and norm (§ Code 8).
 - **Port from this file, not the 732-line text of 22 kernels** (this host entry with `kernel_5.py`'s body): with 7 rows
-  that text stored 1.185–1.397 where this file stored 1.631–2.138; 8 rows at 1024 tokens 1.126 (56.0 µs) against 2.017
+  that text stored 1.195–1.43 where this file stored 1.616–2.138; 8 rows at 1024 tokens 1.126 (56.0 µs) against 2.017
   (31.2 µs) *(field, E1)*. This file adds packed rows, the parked weight, store bits, and late loads ahead of the norm's
   exchange; which carries the gap was not timed apart.
 
@@ -268,23 +268,23 @@ vLLM's Triton time over the kernel's, as stored with each kernel, one run per ke
 
 | Out | Design (source) | Tokens | Stored speedup | Kernel, µs |
 |---|---|---|---|---|
-| bf16 | 14 waves + helper (`kernel_1.py`, 48 kernels) | 5–125; 130–240; 400–510; 516–600 | 1.168–1.945; 0.82–1.148; 1.065–1.44; 1.033–1.321 | 4.32–7.02; 7.16–12.6; 14.3–24.4; 17.8–29.2 |
-| bf16 | the same, two texts not copied (24) | 3, 6, 9, 12 | 1.211–1.961 | 4.3–5.6 |
-| bf16 | 7 waves (`kernel_3.py`; not-copied text without shares) | 406–600 | 1.356–2.015; 1.713–2.019 | 11.6–20.5; 11.6–16.0 |
-| bf16 | stride, no helper (`kernel_5.py`, 13) | 4–125 | 1.074–1.787 | 4.19–9.89 |
-| bf16 | packed persistent (`kernel_4.py`, 6) | 1024; 2048–16384 | 1.318–2.143; 1.15–1.963 | 24.5–31.2; 48.1–426.0 |
-| bf16 | three persistent texts not copied (32) | 1024; 2048–16384 | 1.126–2.135; 1.058–2.074 | 10.5–56.0; 17.9–535.0 |
-| fp8 | `kernel_6.py` (34) | 4–500; 1024–16384 | 1.039–1.818; 0.96–1.626 | 4.15–17.6; 11.5–428.0 |
-| fp8 | three later versions (22) | 4–500; 1024–16384 | 1.246–1.921; 1.22–1.643 | 4.31–17.9; 14.5–377.0 |
-| fp8 | one token a workgroup + helpers (`kernel_2.py`, 11) | 4–16; 64 | 1.599–2.254; 1.473–1.772 | 4.07–5.58; 4.56–7.01 |
+| bf16 | 14 waves + helper (`kernel_1.py`, 48 kernels) | 5–125; 130–240; 400–510; 516–600 | 1.177–1.945; 0.816–1.153; 1.065–1.44; 1.037–1.321 | 4.31–7.03; 7.18–12.6; 14.5–25.1; 17.7–29.3 |
+| bf16 | the same, two texts not copied (24) | 3, 6, 9, 12 | 1.211–1.961 | 4.34–5.6 |
+| bf16 | 7 waves (`kernel_3.py`; not-copied text without shares) | 406–600 | 1.335–1.957; 1.721–2.018 | 12.0–20.6; 11.6–16.1 |
+| bf16 | stride, no helper (`kernel_5.py`, 13) | 4–125 | 1.074–1.862 | 4.08–9.89 |
+| bf16 | packed persistent (`kernel_4.py`, 6) | 1024; 2048–16384 | 1.315–2.161; 1.155–1.935 | 24.5–31.2; 48.1–430.0 |
+| bf16 | three persistent texts not copied (32) | 1024; 2048–16384 | 1.126–2.135; 1.058–2.074 | 10.5–56.0; 17.9–505.0 |
+| fp8 | `kernel_6.py` (34) | 4–500; 1024–16384 | 1.039–1.826; 0.96–1.607 | 4.15–17.6; 11.5–401.0 |
+| fp8 | three later versions (22) | 4–500; 1024–16384 | 1.247–1.921; 1.222–1.643 | 4.31–17.7; 14.5–374.0 |
+| fp8 | one token a workgroup + helpers (`kernel_2.py`, 11) | 4–16; 64 | 1.633–2.251; 1.473–1.738 | 4.18–5.58; 4.58–7.01 |
 
-`kernel_5.py` against `kernel_1.py` at 8, 10, 16 tokens, µs *(field, E1)*: 4.23–4.4 against 4.39–4.61 with 1–2 rows,
-4.26–4.31 against 4.38–4.39 with 3 rows and no addend; 4.72–4.8 against 4.4–4.43 with 4 rows and no
+`kernel_5.py` against `kernel_1.py` at 8, 10, 16 tokens, µs *(field, E1)*: 4.09–4.35 against 4.42–4.5 with 1–2 rows,
+4.26–4.31 against 4.45–4.48 with 3 rows and no addend; 4.72–4.8 against 4.41–4.43 with 4 rows and no
 addend; 6.86–9.89 against
-5.26–5.66 with 7–8 rows. Not timed: any port, the bf16 files at 126–399 tokens but `kernel_1.py` at 130–240, the
+5.26–5.67 with 7–8 rows. Not timed: any port, the bf16 files at 126–399 tokens but `kernel_1.py` at 130–240, the
 helper and walk thresholds as separate arms.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernels require (0.3.2 or later for the 24 kernels of 3–12 tokens; the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 192 kernels, one run per kernel; the ruler's settings are not stored] hidden 7168, 8 bank rows, `score_eps` and `norm_eps` 1e-5 (0 where no norm weight), baseline vLLM's Triton kernel with its launch configuration; 3963 stored sizes, 271 below 1.05 and 167 below 1: 269 and 166 on the 14-wave helper design (250 and 166 at 130–240 tokens, 19 and 0 at 516–600 with 3 rows), two and one on the fp8 walk's first version; per design, size band and variant as in § Result and § Counter-signals; accuracy passed at every size
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later as the kernels require (0.3.2 or later for the 24 kernels of 3–12 tokens; the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 192 kernels, one run per kernel; the ruler's settings are not stored] hidden 7168, 8 bank rows, `score_eps` and `norm_eps` 1e-5 (0 where no norm weight), baseline vLLM's Triton kernel with its launch configuration; 3963 stored sizes, 267 below 1.05 and 162 below 1: 265 and 161 on the 14-wave helper design (253 and 161 at 130–240 tokens, 12 and 0 at 516–600 with 3 rows), two and one on the fp8 walk's first version; per design, size band and variant as in § Result and § Counter-signals; accuracy passed at every size
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.4.2 or later (the version of the runs is not recorded), N=1, stored with two of the 34 kernels of `kernel_6.py`, one run per kernel] tokens: speedup (µs): 1 row, no addend 16: 1.657 (4.31); 120: 1.615 (4.61); 500: 1.431 (7.79); 1024: 1.576 (11.5); 2048: 0.96 (30.2); no row scored, addend and bank write 120: 1.133 (4.28); 500: 1.039 (8.3); accuracy passed at every size

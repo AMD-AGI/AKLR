@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's fp8 GEMM for a preshuffled B with per-row and per-column scales, as stored with each kernel, one run per kernel", value: "1.065–1.539 at the 56 sizes m 8–240; 1.083–1.884 at m 320–1024; 0.669–1.177 at m 1049–6716, ten sizes under 1.05; 1.111–1.144 at 7685–8192", gpu: MI355X, workload: "N 6288 × K 7168, 83 values of m from 8 to 8192", date: "2026-12"}
+  - {metric: "speedup over aiter's fp8 GEMM for a preshuffled B with per-row and per-column scales, as stored with each kernel, one run per kernel", value: "1.046–1.545 at the 56 sizes m 8–240, m 8 under 1.05; 1.088–1.881 at m 320–1024; 0.665–1.169 at m 1049–6716, ten sizes under 1.05; 1.108–1.134 at 7685–8192", gpu: MI355X, workload: "N 6288 × K 7168, 83 values of m from 8 to 8192", date: "2026-12"}
 ---
 
 # fp8 GEMM with per-row and per-column scales at N 6288 × K 7168 (shuffled B)
@@ -38,28 +38,28 @@ the three lines that declare m a launch argument.
 
 ## Counter-signals
 
-All ten sizes under 1.05 (five under 1) are on the 8-wave tiles of `kernel_2/` *(field, E1)*; what the plan
-(§ Code 5) runs there, read from the source, not timed against another plan:
+Ten of the eleven sizes under 1.05 (all five under 1) are on the 8-wave tiles of `kernel_2/`, the eleventh is m 8 on
+`kernel_1/` *(field, E1)*; what the plan (§ Code 5) runs there, read from the source, not timed against another plan:
 
-- **m 1049, 1244: 0.947, 0.903.** First sizes past `m <= 1024`: 208-row 8-wave tiles, 6 × 25 = 150 workgroups (56.9,
-  62.5 µs), against 50.2 µs for the four-wave grid at m 1024 on 400 workgroups. On a GEMM of this op and shape a
+- **m 1049, 1244: 0.937, 0.898.** First sizes past `m <= 1024`: 208-row 8-wave tiles, 6 × 25 = 150 workgroups (57.5,
+  62.2 µs), against 49.8 µs for the four-wave grid at m 1024 on 400 workgroups. On a GEMM of this op and shape a
   four-wave kernel was the faster one with 160 or fewer 8-wave workgroups (`../moe/grouped_tile_pricing.md` §2,
   `../gemm/mainloop.md` §1).
-- **m 2243: 0.669.** 11 × 25 = 275 workgroups, 25 past the one round the 208-row tile is sized for; 68.7 µs at m 2048
-  becomes 113.0, and stays 117.0–133.0 up to m 4096 (350–500 workgroups): 0.968, 0.982, 1.01 at m 2725, 3072, 3122.
+- **m 2243: 0.665.** 11 × 25 = 275 workgroups, 25 past the one round the 208-row tile is sized for; 65.9 µs at m 2048
+  becomes 110.0, and stays 112.0–130.0 up to m 4096 (350–500 workgroups): 0.988, 0.98, 1.029 at m 2725, 3072, 3122.
   Count workgroups per round (`../gemm/grid_pricing.md` §1).
-- **m 2048: 1.022 and 1.048** in the two definitions, on the 250 workgroups the tile was sized for.
-- **m 5180, 6661, 6716: 1.031, 1.036, 1.03.** One launch of 256-row tiles, 525 and 675 workgroups (206.0–220.0 µs
-  against 253.0 for 7685): the four-wave tail is split off only within 640 rows past a multiple of 7680.
+- **m 2048: 1.056 and 1.027** in the two definitions, on the 250 workgroups the tile was sized for.
+- **m 5180, 6661, 6716: 1.028, 1.03, 1.023.** One launch of 256-row tiles, 525 and 675 workgroups (200.0–213.0 µs
+  against 248.0 for 7685): the four-wave tail is split off only within 640 rows past a multiple of 7680.
 - **The plan's thresholds are literals for this N and K** (1024, 4096, 7680, 640, the five-tile rule, the 208-row
   tile, written for 50 and 25 column tiles). A static plan of this kind, tuned at this N and K, took 1.46× the time of
   the 256-row tile off its shape (N 4096 × K 11008, m 4096; `../gemm/autotune.md` §1).
-- **Above one round the four-wave grid loses most of its margin:** m 747 and 1024 (300, 400 workgroups) stored 1.129 and
-  1.083 against 1.778–1.784 at m 587 and 600 (250).
-- **The step at m 517 is the baseline's:** the kernel goes 26.1–26.2 → 27.6–27.9 µs from m 480 to 517, the estimated
+- **Above one round the four-wave grid loses most of its margin:** m 747 and 1024 (300, 400 workgroups) stored 1.136 and
+  1.088 against 1.78–1.801 at m 587 and 600 (250).
+- **The step at m 517 is the baseline's:** the kernel goes 26.1–26.2 → 27.6–27.7 µs from m 480 to 517, the estimated
   baseline (speedup × time) from about 34 to about 52 µs. A margin at one m says little about the next.
-- **m 8–32: 1.065–1.127**, lowest at m 10 (1.065), 8 and 15 (1.069) on 16-row tiles without split; m 25–32 (first
-  split row, 32-row tiles) 1.082–1.098; next row (48 rows, K stage 256) 1.185–1.253. Split against no split at one m
+- **m 8–32: 1.046–1.141**, lowest at m 8 (1.046) and 10 (1.061) on 16-row tiles without split; m 25–32 (first
+  split row, 32-row tiles) 1.065–1.108; next row (48 rows, K stage 256) 1.176–1.255. Split against no split at one m
   was not timed.
 - **The fold's workspace is allocated every call** (about 12.7 MiB with 128 × 128 tiles) and rests on what
   `../gemm/wait_free_fold.md` lists for a tagged exchange: partial acknowledged before the swap, stores and loads
@@ -229,37 +229,37 @@ timed: the K split against no split; the ring against the ping-pong at one tile;
 | m | Source | Tile rows × cols × K stage; waves | WGs | Speedup | µs |
 |---|---|---|---|---|---|
 | 8 | `kernel_1/` | 16 × 32 × 512; 2; 4-slot ring | 197 | 1.046 | 8.91 |
-| 10–16 | | 16 × 32 × 512; 2 | 197 | 1.065–1.091 | 8.95–9.42 |
-| 20, 24 | | 32 × 32 × 512; 2 | 197 | 1.127, 1.126 | 9.83, 10.5 |
-| 25–32 | | 32 × 64 × 512; 4 | 198 | 1.082–1.098 | 11.0–11.6 |
-| 35–48 | | 48 × 64 × 256; 4 | 198 | 1.185–1.253 | 11.2–12.3 |
-| 50–64 | | 64 × 64 × 256; 4 | 198 | 1.108–1.18 | 12.2–13.7 |
-| 65–80 | | 80 × 64 × 256; 4 | 198 | 1.461–1.539 | 13.4–14.5 |
-| 85–96 | | 96 × 64 × 256; 4 | 198 | 1.375–1.397 | 14.7–15.4 |
-| 100–112 | | 112 × 64 × 256; 4 | 198 | 1.317–1.328 | 15.5–16.2 |
-| 115–125 | | 128 × 64 × 256; 4 | 198 | 1.252–1.271 | 16.4–16.8 |
-| 130–160 | | 80 × 128 × 256; 4 | 200 | 1.268–1.287 | 17.9–19.0 |
-| 165–220 | | 112 × 128 × 256; 4; ping-pong | 200 | 1.106–1.191 | 20.8–21.8 |
-| 225–240 | | 128 × 128 × 256; 4; ping-pong | 200 | 1.084–1.101 | 22.6–22.7 |
-| 320 | `kernel_2/`, four-wave | 64 × 128 × 256; async ring | 250 | 1.419–1.433 | 23.0 |
-| 400 | | 80 × 128 × 256; async ring | 250 | 1.367–1.371 | 24.5–24.7 |
-| 480 | | 96 × 128 × 256; async ring | 250 | 1.306–1.308 | 26.1–26.2 |
-| 517, 520 | | 112 × 128 × 256; async ring | 250 | 1.872–1.884 | 27.6–27.9 |
-| 587, 600 | | 128 × 128 × 256; ping-pong | 250 | 1.778–1.784 | 30.0–30.2 |
+| 10–16 | | 16 × 32 × 512; 2 | 197 | 1.061–1.083 | 8.94–9.48 |
+| 20, 24 | | 32 × 32 × 512; 2 | 197 | 1.141, 1.113 | 9.81, 10.6 |
+| 25–32 | | 32 × 64 × 512; 4 | 198 | 1.065–1.108 | 10.9–11.7 |
+| 35–48 | | 48 × 64 × 256; 4 | 198 | 1.176–1.255 | 11.2–12.4 |
+| 50–64 | | 64 × 64 × 256; 4 | 198 | 1.098–1.182 | 12.2–13.8 |
+| 65–80 | | 80 × 64 × 256; 4 | 198 | 1.453–1.545 | 13.4–14.6 |
+| 85–96 | | 96 × 64 × 256; 4 | 198 | 1.324–1.422 | 14.6–15.5 |
+| 100–112 | | 112 × 64 × 256; 4 | 198 | 1.299–1.348 | 15.5–16.3 |
+| 115–125 | | 128 × 64 × 256; 4 | 198 | 1.255–1.285 | 16.4–16.9 |
+| 130–160 | | 80 × 128 × 256; 4 | 200 | 1.25–1.293 | 17.9–18.9 |
+| 165–220 | | 112 × 128 × 256; 4; ping-pong | 200 | 1.104–1.166 | 21.0–21.9 |
+| 225–240 | | 128 × 128 × 256; 4; ping-pong | 200 | 1.089–1.1 | 22.4–22.5 |
+| 320 | `kernel_2/`, four-wave | 64 × 128 × 256; async ring | 250 | 1.43–1.431 | 23.0 |
+| 400 | | 80 × 128 × 256; async ring | 250 | 1.374–1.375 | 24.6 |
+| 480 | | 96 × 128 × 256; async ring | 250 | 1.306–1.309 | 26.1–26.2 |
+| 517, 520 | | 112 × 128 × 256; async ring | 250 | 1.87–1.881 | 27.6–27.7 |
+| 587, 600 | | 128 × 128 × 256; ping-pong | 250 | 1.78–1.801 | 29.5–29.9 |
 | 747 | | 128 × 128 × 256; ping-pong | 300 | 1.136 | 47.2 |
 | 1024 | | 128 × 128 × 256; ping-pong | 400 | 1.088 | 49.8 |
-| 1049, 1244 | `kernel_2/`, 8-wave | 208 × 256 × 128 | 150 | 0.947, 0.903 | 56.9, 62.5 |
-| 1536, 1601 | | 208 × 256 × 128 | 200 | 1.177, 1.102 | 58.5, 59.5 |
-| 2048 | | 208 × 256 × 128 | 250 | 1.022–1.048 | 66.9–68.7 |
+| 1049, 1244 | `kernel_2/`, 8-wave | 208 × 256 × 128 | 150 | 0.937, 0.898 | 57.5, 62.2 |
+| 1536, 1601 | | 208 × 256 × 128 | 200 | 1.169, 1.101 | 58.6, 59.2 |
+| 2048 | | 208 × 256 × 128 | 250 | 1.027–1.056 | 65.9–66.7 |
 | 2243 | | 208 × 256 × 128 | 275 | 0.665 | 110.0 |
-| 2725, 3072, 3122 | | 208 × 256 × 128 | 350, 375, 400 | 0.968, 0.982, 1.01 | 117.0, 125.0, 122.0 |
-| 3589, 4096 | | 208 × 256 × 128 | 450, 500 | 1.134, 1.119–1.121 | 126.0, 132.0–133.0 |
+| 2725, 3072, 3122 | | 208 × 256 × 128 | 350, 375, 400 | 0.988, 0.98, 1.029 | 112.0, 123.0, 118.0 |
+| 3589, 4096 | | 208 × 256 × 128 | 450, 500 | 1.12, 1.104–1.116 | 121.0, 128.0–130.0 |
 | 5180 | | 256 × 256 × 128 | 525 | 1.028 | 200.0 |
-| 6661, 6716 | | 256 × 256 × 128 | 675 | 1.036, 1.03 | 219.0, 220.0 |
-| 7685, 7755 | 8-wave + four-wave (2 launches) | 256-row on 7680 rows; 112 × 128 × 256 on the rest | 750 + 50 | 1.144, 1.131 | 253.0, 256.0 |
+| 6661, 6716 | | 256 × 256 × 128 | 675 | 1.03, 1.023 | 212.0, 213.0 |
+| 7685, 7755 | 8-wave + four-wave (2 launches) | 256-row on 7680 rows; 112 × 128 × 256 on the rest | 750 + 50 | 1.134, 1.12 | 248.0, 251.0 |
 | 7920 | | the same | 750 + 150 | 1.108 | 254.0 |
-| 8192 | | the same | 750 + 250 | 1.111–1.113 | 261.0–262.0 |
+| 8192 | | the same | 750 + 250 | 1.111–1.113 | 252.0–256.0 |
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the four kernel definitions as of this month, one run per kernel; the ruler's settings are not stored with the values] N 6288 × K 7168, baseline aiter's fp8 GEMM for a preshuffled B: 91 stored values at 83 sizes, per size as in § Result; 11 values at 10 sizes below 1.05 (m 1049, 1244, 2048 twice, 2243, 2725, 3072, 3122, 5180, 6661, 6716), 5 of them below 1 (0.947, 0.903, 0.669, 0.968, 0.982 at m 1049, 1244, 2243, 2725, 3072), all on the 8-wave tiles; the lowest of the 56 sizes at m 8–240 is 1.065 at m 10; the accuracy check stored with every value reads passed (fp8 GEMM with per-row and per-column scales, shuffled B)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the four kernel definitions as of this month, one run per kernel; the ruler's settings are not stored with the values] N 6288 × K 7168, baseline aiter's fp8 GEMM for a preshuffled B: 91 stored values at 83 sizes, per size as in § Result; 11 values at 11 sizes below 1.05 (m 8, 1049, 1244, 2048 in one of the two definitions, 2243, 2725, 3072, 3122, 5180, 6661, 6716), 5 of them below 1 (0.937, 0.898, 0.665, 0.988, 0.98 at m 1049, 1244, 2243, 2725, 3072), all but m 8 on the 8-wave tiles; the lowest of the 56 sizes at m 8–240 is 1.046 at m 8; the accuracy check stored with every value reads passed (fp8 GEMM with per-row and per-column scales, shuffled B)

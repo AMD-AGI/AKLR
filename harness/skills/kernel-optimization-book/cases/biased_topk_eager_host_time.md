@@ -188,7 +188,7 @@ float64 reference (ids exact, weights within 1e-4): the kernel passed at both to
 (§ Counter-signals).
 
 **Stored with the carried kernels**, one later run each, the ruler's settings not stored *(field, E3)*: `kernel_1.py`
-1.255–2.574 at its 4 sizes, none under 1.05; `kernel_2.py` 1.093–1.123 at its 13 sizes, none under 1.05. These are
+1.323–2.588 at its 4 sizes, none under 1.05; `kernel_2.py` 1.062–1.093 at its 13 sizes, none under 1.05. These are
 over the baseline of that run; the values above are this page's own runs.
 
 ## Evidence

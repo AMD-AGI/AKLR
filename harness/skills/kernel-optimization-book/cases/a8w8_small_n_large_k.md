@@ -170,7 +170,7 @@ ratio over 32 rounds of CUDA-graph replays, L2 flushed; won from 1.03. FlyDSL 0.
 | N 1536 × K 4096 | 3.233–4.461 *(field, E3)* | 1.600–2.448 *(field, E3)* | 1.323–1.449 *(field, E3)* | 13 of 13 |
 
 All 39 pass the accuracy check. Stored with the kernels, one later run each, ruler not stored *(field, E6)*:
-`kernel_1.py` 1.281–4.353, `kernel_2.py` 0.955–2.373 (m 4096 the one under 1.05), `kernel_3.py` 1.339–4.382.
+`kernel_1.py` 1.277–4.193, `kernel_2.py` 0.959–2.397 (m 4096 the one under 1.05), `kernel_3.py` 1.334–4.14.
 
 ## Evidence
 
