@@ -67,12 +67,14 @@ cost: [patterns/launch_floor_small_m](launch_floor_small_m.md); this page is abo
   `../cases/bmm_bf16_output_gate_gluon.md`,
   `../cases/moe_router_sqrtsoftplus_shared_slot_triton.md`,
   `../cases/dsa_indexer_prepare_gluon_dim6144.md`, § Counter-signals.
-- **The ratio is a count of launches.** GatedDeltaNet step at 2 rows: launch floors 96–97% of both sides, ratio 2.49
-  = 5/2 launches *(field, E4)* (`../cases/gdn_step_gluon.md` § Counter-signals).
+- **The ratio is a count of launches.** GatedDeltaNet step at 2 rows: the earlier tracer's launch floors 96–97% of
+  both sides, ratio 2.49 = 5/2 launches *(field, E4)* (`../cases/gdn_step_gluon.md` § Counter-signals).
 - **One launch more reads as one launch.** A fourth launch for an fp8 output: 4.1–4.2 µs more *(field, E2)*
   (`../cases/gated_attention_gluon.md` § Counter-signals); a routing sort as its own graph
   node: 3.9–6.0 µs on the timer, 2.8–5.8 µs back to back *(field, E8)*
-  (`../cases/fused_moe_shuffled_16x16_few_tokens.md` § Result).
+  (`../cases/fused_moe_shuffled_16x16_few_tokens.md` § Result). Both timer readings are from the ruler's earlier
+  timers, whose floor was about 4 µs; its timer since it signals only the timed kernels reads an empty kernel at
+  about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9).
 - **The clock sets its size.** A chained trivial kernel added 4.04–4.08 µs on a queue-profiling timer, 1.77–1.84 µs on
   a bare graph replay *(field, E5)* (`../pitfalls/profiled_timer_floor.md`).
 
@@ -99,7 +101,7 @@ cost: [patterns/launch_floor_small_m](launch_floor_small_m.md); this page is abo
 | | aiter's mHC post + pre is fused below 1024 tokens | `../cases/mhc_fused_post_pre.md` § Applies when |
 | | the grouped GEMM baseline quantizes in its epilogue | `../cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md` § Applies when |
 | | MLA query absorption's baseline is one fused call | `../cases/mla_absorb_fp8_weight_gluon.md` § Applies when, § Counter-signals |
-| | add + RMSNorm against aiter's fused op: 1.024–1.093 *(field, E14)*, about the 4 µs timer floor *(field, E13)* | `../cases/rmsnorm_triton_hidden6144.md` § Result, § Counter-signals |
+| | add + RMSNorm against aiter's fused op: 1.024–1.093 *(field, E14)*, about the earlier timer's 4 µs floor *(field, E13)* | `../cases/rmsnorm_triton_hidden6144.md` § Result, § Counter-signals |
 | | one KDA recurrence: 1.56–1.941 against vLLM's fused kernels, 3.402–5.975 against a Triton kernel: "the difference is the baseline" *(field, E1)* | `../cases/kda_chunked_flydsl.md` § Counter-signals |
 | The ratio is the clock's | near a profiled clock's floor "the ratio follows the launch counts" | `../cases/mla_qkv_a_norm_gluon_hidden6144.md` § Counter-signals |
 | The next op needs a value that no one workgroup holds | a row's mean square after K splits are added: the norm goes in the fold launch | `../cases/mla_qkv_a_norm_gluon_hidden6144.md` § Mechanism |

@@ -52,10 +52,11 @@ The value kernels for 16 heads at 8 tokens and 8 heads at 2 and 4 tokens are not
 ## Counter-signals
 
 - **The seven value times are one number:** 4.26–4.44 µs from 2 to 256 tokens *(field, E1)* while the multiply grows
-  128-fold. An empty kernel reads about 4 µs on a queue-profiling ruler
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)), and the stored ruler is unknown: the
-  speedups (1.054–1.361) may be the baseline's time over a floor and say little about which design is faster. No
-  kernel was timed back to back or against another.
+  128-fold. An empty kernel reads about 4 µs on a queue-profiling ruler, and read about that on the earlier tracer
+  the stored values were taken on ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)): the
+  speedups (1.054–1.361) may be the baseline's time over a floor and say little about which design is faster. The
+  ruler's timer since it signals only the timed kernels reads an empty kernel at about 2.2 µs (E9 there) and no
+  longer holds such sizes at that floor. No kernel was timed back to back or against another.
 - **Lowest:** 1.054 at 2 tokens and 1.069 at 4 (8 heads); none under 1.05 *(field, E1)*.
 - **No stored size at 16–64 tokens, nor for the query step below 256.** Every file holds more branches than its stored
   size (`kernel_1.py` row tiles 1, 2, 8, 16; `kernel_2.py` a 256-token schedule; `kernel_4.py` a 128-token function);

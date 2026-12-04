@@ -7,6 +7,7 @@ flydsl: 0.3.2
 basis: measured N=3
 sources:
   - cases/a8w8_gluon_n3072_n7168.md
+  - cases/a8w8_n4096_k_sweep.md
   - cases/a8w8_shuffled_b_n6144_n2048.md
   - cases/attn_residual_inplace_prefix_hidden7168.md
   - cases/attn_residual_prefix_out_hidden7168.md
@@ -17,10 +18,13 @@ sources:
   - cases/bf16_n3648_k7168_tile_classes.md
   - cases/bf16_n6144_n6288_k7168_n7168_short_k_m_bands.md
   - cases/bf16_narrow_n_k7168_m_bands.md
+  - cases/bf16_triton_small_m.md
   - cases/bmm_bf16_one_launch.md
   - cases/bmm_bf16_output_gate_gluon.md
   - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
+  - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/dsa_sparse_mla_speculative_steps.md
+  - cases/fused_moe_swiglu_shuffled_16x16_dim6144_top4.md
   - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/gated_attention_gluon.md
   - cases/gdn_step_gluon.md
@@ -31,6 +35,7 @@ sources:
   - cases/mla_qkv_a_norm_gluon_hidden6144.md
   - cases/mla_query_heads_fp8_pack.md
   - cases/moe_router_sqrtsoftplus_shared_slot_triton.md
+  - cases/mxfp4_latent_moe_gluon_dim7168.md
   - cases/mxfp4_moe_gluon_dim6144.md
   - cases/paged_gqa_attention_triton_16_heads.md
   - cases/rmsnorm_triton_hidden6144.md

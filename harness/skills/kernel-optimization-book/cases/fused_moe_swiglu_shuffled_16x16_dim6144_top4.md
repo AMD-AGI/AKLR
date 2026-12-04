@@ -215,8 +215,9 @@ a stored speedup is over that layer's own baseline):
   64–256 tokens on hidden 4096, 256 experts, top-6, inter 256 (`fused_moe_interleave_swiglu.md` § Mechanism, its
   E11). Route rows or atomics, and two runs' bits: `../moe/grouped_sorted_tokens.md` §6.
 - **The routing inside stage 1**: a launch fewer; on an MXFP4 SiLU MoE (257 experts, top-9, inter 256) it saved
-  3.5–5.3 µs at 4–64 tokens, 5.7 and 8.7 µs at 128 and 256; a near-empty launch read about 4 µs
-  (`../moe/few_tokens.md` §1–§2, its E12 and E14).
+  3.5–5.3 µs at 4–64 tokens, 5.7 and 8.7 µs at 128 and 256; a near-empty launch read about 4 µs on the earlier
+  tracer (`../moe/few_tokens.md` §1–§2, its E12 and E14); an empty kernel reads about 2.2 µs on the ruler's timer
+  since it signals only the timed kernels (`../pitfalls/profiled_timer_floor.md` E9).
 - **MX-fp8 activations on the scaled MFMA** in place of § Code 1: +9.5%, +6.1%, +3.1% at 1, 2, 4 tokens on hidden
   7168, 384 experts, top-6, inter 768 (`fused_moe_interleave_swiglu_hidden7168.md` § Mechanism, its E7). Not known:
   whether `out` stays in this layer's bound below 256 tokens.

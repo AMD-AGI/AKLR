@@ -54,8 +54,9 @@ sources:
 **What bounds a large-M bf16 GEMM (N 3072, K 1024):** the fastest kernel measured took 6.85 / 13.8 / 79.6 µs at m 512 /
 2048 / 16384 against 3.57 / 9.20 / 61.0 µs for the call's MFMAs alone on register operands, and 5.05 / 10.5 / 62.9 µs
 with its A/B loads dropped *(field, E49)*: the time above the MFMAs is in hiding the operand loads. A register-only loop
-with no LDS stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call has to save
-more than about 3.6 µs (`../pitfalls/profiled_timer_floor.md`) *(field, E49)*.
+with no LDS stage was slower at m 512–2048 and faster at m 16384 *(field, E49)*. A second kernel in the call had to save
+more than about 3.6 µs on the earlier tracer *(field, E49)*; on the ruler's timer since it signals only the timed
+kernels, about 2.2 µs or more with the grid (estimated; `../pitfalls/profiled_timer_floor.md` E9).
 
 Time the kernel against K before choosing what to change: a large K-independent part (2.46–4.28 µs here) points at
 the launch, first fills and store, a slow K step at the loop *(field, E50)*. On that kernel, no K-start rotation

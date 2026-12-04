@@ -54,10 +54,11 @@ The kernels this page describes are written whole under `sources/mla_query_heads
 ## Counter-signals
 
 - **Few tokens sit near what a profiled clock reads for an empty kernel.** The kernels store 4.42 µs at 5 tokens
-  and 4.63 µs at 8 *(field, E1, E2)*; a clock that profiles the queue reads about 4 µs for an empty kernel
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)), and which ruler the stored values were
-  taken on is not stored with them. At those sizes the stored speedups, 2.161 and 4.556, may be the baseline's
-  launches over a floor.
+  and 4.63 µs at 8 *(field, E1, E2)*; a clock that profiles the queue reads about 4 µs for an empty kernel, and so
+  did the earlier tracer the stored values were taken on
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)). At those sizes the stored speedups, 2.161
+  and 4.556, may be the baseline's launches over a floor. The ruler's timer since it signals only the timed kernels
+  reads an empty kernel at about 2.2 µs (E9 there) and no longer holds such sizes at that floor.
 - **The baselines allocate inside the timed call.** They are torch calls that each write a new tensor: the
   repeat and the contiguous slice, and before them, for the cast, the concatenation and the cast. The kernels
   write into a buffer the caller passes. The stored speedups hold against that path, not against a torch copy

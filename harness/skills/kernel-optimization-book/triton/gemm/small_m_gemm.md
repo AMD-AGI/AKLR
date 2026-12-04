@@ -102,7 +102,7 @@ graph with its per-call scratch *(field, E8)*. The second kernel is one more gra
 
 | N 2624 × K 6144 | launch | time per call |
 |---|---|---|
-| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.62 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under the ruler's timer, the timer's cost per kernel *(field, E9)*; 1.87 µs more under the device-graph timer *(field, E11)* |
+| M = 64 | 64 × 64 tiles, split 6 (246 workgroups), fixed-order reduce | 12.49 – 12.62 µs *(field, E1)*; 4.2 µs over its GEMM kernel alone under the ruler's timer then (Kineto), that timer's cost per kernel *(field, E9)* (its timer since it signals only the timed kernels reads an empty kernel at about 2.2 µs, `../../pitfalls/profiled_timer_floor.md` E9); 1.87 µs more under the device-graph timer *(field, E11)* |
 | M = 32 | none: not tuned or measured | — |
 | M ≤ 16 | 16 × 16 tiles, no split (164 workgroups) | 8.01 – 8.39 µs at M = 2 – 8 *(field, E1)* |
 

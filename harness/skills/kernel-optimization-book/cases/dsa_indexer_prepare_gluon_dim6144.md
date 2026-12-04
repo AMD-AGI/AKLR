@@ -76,7 +76,10 @@ Of the other 36 kernels only the host entry was read (launched functions, grids,
 - **Two kernels at a size are one run each, not a ranking**: 2.873 vs 2.346 (keys, 256 tokens), 4.31 vs 3.687
   (second op, 64) *(field, E1, E2)*.
 - **Keys alone, 1–64 tokens: time does not move with size**, 8.6–9.2 µs, two launches each *(field, E1)*. With the
-  timer of [triton/tuning](../triton/tuning.md) §1 (about 4 µs a launch) the ratio there counts launches (estimated).
+  timer of [triton/tuning](../triton/tuning.md) §1 (about 4 µs a launch on the earlier tracer, which the stored
+  values were taken on) the ratio there counts launches (estimated). The ruler's timer since it signals only the timed
+  kernels reads an empty kernel at about 2.2 µs (`../pitfalls/profiled_timer_floor.md` E9) and no longer holds such
+  sizes at that floor.
 - **Cache past 2^31 − 2 bytes (> 254,200 pages) not exercised; two files would drop stores there.** Stored sizes have 1
   to 256 pages. `kernel_5.py` stores with `buffer_store` at 32-bit offsets and no host check; `kernel_1.py` takes the
   buffer path up to 2^32 bytes. Out-of-range buffer stores drop silently

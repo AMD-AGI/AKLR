@@ -66,8 +66,10 @@ All values here are stored, one run per kernel, the ruler's settings not stored 
   140: 6.2; 144: 1.6; 150: 5.9; 160: 5.6; 176: 1.7; 192: 0.3; 200: 4.5; 208: 3.0; 220: 0.7; 224: 1.4. Time 130 again
   before designing for 8.3 (one run, the lowest baseline estimate). What to try (none made or timed):
   - *Drop the host copies.* `run` (§ Code 1) pads with `torch.cat` and copies `shared` out with `copy_`: two more
-    launches on the ruler's timer, about 4 µs each estimated ([triton/authoring](../triton/authoring.md) §7,
-    [triton/tuning](../triton/tuning.md) §1). `_m256_linear` loads every front row unmasked and masks the shared
+    launches on the ruler's timer, about 2.2 µs each or more with the grid since it signals only the timed kernels
+    (about 4 µs each on the earlier tracer), estimated ([triton/authoring](../triton/authoring.md) §7,
+    [triton/tuning](../triton/tuning.md) §1, [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)
+    E9). `_m256_linear` loads every front row unmasked and masks the shared
     store by the schedule's rows (`m < M`); `latent_moe_m256` takes its rows from `x.shape`. Pass the schedule's
     rows apart from the input height and put `n_valid` in both masks.
   - Front, latent quantization and shared expert run on every padded row (cost not timed); only routing, jobs and
