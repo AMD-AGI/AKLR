@@ -242,9 +242,11 @@ _SAME_DB, _ROW_DB, _FLOOR_DB = 21.0, 17.0, 10.0
 # Kimi-K3's (MLA) reference, vLLM 0.34.0's MoE through aiter's tuned table (block_m 16, a bf16 atomic second
 # stage at both 8 and 16 tokens, as the check's line reports), sits further from the layer kernel at 10 rows than
 # at 5: 19.4 to 20.2 dB on all rows and 18.1 dB on the worst row, with the same experts and weights within 6e-8
-# of vLLM's, against 40.9 dB at 5 rows. Why the 10-row reference moves is not settled: Kimi-K3's checks of 10 rows
-# and more (a two-request step's, and the check of such steps made of a one-request step's rows, ``_repeated_step``)
-# have bounds of 18 and 15 dB, its checks of fewer rows and Kimi-K3.1's (DSA) _SAME_DB and _ROW_DB
+# of vLLM's, against 40.9 dB at 5 rows; a right kernel's worst row has been seen at 15.0 dB there (against 43 dB
+# for vLLM's own step's rows), so that bound decides by noise. Why the 10-row reference moves is not settled: a
+# two-request step's check of 10 rows and more has bounds of 18 and 15 dB; the check of such steps made of a
+# one-request step's rows (``_repeated_step``) holds them to vLLM's MoE on the rows they repeat, repeated, with
+# the bounds of that many rows (``_against_vllm``); fewer rows and Kimi-K3.1's (DSA) have _SAME_DB and _ROW_DB
 # (``moe_bounds``).
 _MLA_SAME_DB, _MLA_ROW_DB, _MLA_ROWS = 18.0, 15.0, 10
 # what has a bound on each row beside its bound on all rows together (the check's ``row_db``)
@@ -1642,14 +1644,17 @@ class _Repeat(NamedTuple):
 
 
 def _against_vllm(
-    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=()
+    model, plan: Plan, i: int, ours, theirs, own_rows, routes, is_kda: bool, states=(), unique: int = 0
 ) -> _LayerCheck:
     """Layer ``i``'s check of the kernels' (stream, bank, MoE output) after the layer against vLLM's own
     (``theirs``: the stream, the bank's written rows, the output), with vLLM's MoE run once more on the gate
     input the layer kernel's launch computed (``own_rows``, ``_launch_rows``; the rows vLLM's op makes of the
     kernels' own stream and bank where the launch's are not read, or what is read is not within ``_ROWS_DB``
     of them), all of it as vLLM's own (``aside.vllms_own``); the MoE's output to the bounds of the model of
-    ``plan`` at the rows (``moe_bounds``)."""
+    ``plan`` at the rows (``moe_bounds``). ``unique``: the rows are their first ``unique`` rows over and over (a
+    step of the checked step's rows, ``_repeated_layer``); vLLM's MoE then runs on those rows alone, repeated, and
+    the bounds are those of that many rows: a row's MoE output does not read the other rows, and vLLM's MoE at
+    the checked step's rows is the reference the kernels' are known to match closely there."""
     from vllm.models.kimi_k3.amd.linear import _apply_attn_res
 
     layer = model.layers[i]
@@ -1671,10 +1676,19 @@ def _against_vllm(
     gate_inputs = None if own_rows is None else (by_op, own_rows)
     is_own = gate_inputs is not None and _gap(*gate_inputs).db >= _ROWS_DB
     gate_input = own_rows if is_own else by_op
+    rows = ours[2].shape[0]
     with vllms_own(), _no_row_padding():
-        same = _reduced(layer, layer.mlp(gate_input))
+        if (
+            unique
+            and rows % unique == 0
+            and torch.equal(gate_input, gate_input[:unique].repeat(rows // unique, 1))
+        ):
+            same = _reduced(layer, layer.mlp(gate_input[:unique])).repeat(rows // unique, 1)
+        else:
+            unique = 0
+            same = _reduced(layer, layer.mlp(gate_input))
     gate = layer.mlp.gate
-    same_db, row_db = moe_bounds(plan, ours[2].shape[0])
+    same_db, row_db = moe_bounds(plan, unique or rows)
     return layer_check(
         i,
         (ours[0], ours[1][:, :written], ours[2]),
@@ -1718,6 +1732,7 @@ def _repeated_layer(model, plan: Plan, record: _Repeat, times: int, kda_pre: boo
         _launch_rows(call),
         _launch_route(call),
         is_kda=kda_pre and i in plan.kda,
+        unique=core.shape[0] // times,
     )
     # the states the route's call of vLLM's own KDA attention left, where it runs in front at these rows
     is_own = not kda_pre or i in plan.own_kda
