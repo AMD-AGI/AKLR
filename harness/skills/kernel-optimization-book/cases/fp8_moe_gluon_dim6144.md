@@ -58,7 +58,8 @@ Of the 13 texts not carried only the host entry was read.
   (estimated), so a tile is mostly padding; both GEMMs cast fp8 to bf16 `mfma` ([triton/gluon/mfma](../triton/gluon/mfma.md)
   §2.1, §2.3); six launches. **Try first `kernel_4/`'s design**: 16-row tiles, split-K router, sort inside the
   selection launch, five launches; it stores 1.158 and 1.131 at 60 and 72 tokens (170 and 181 µs against 206 at 64)
-  *(field, E1)*. Which difference costs the time was not timed; no kernel of that design is delivered for 64–256.
+  *(field, E1)*. Which difference costs the time was not timed; `kernel_4/`'s own text is now also delivered at 22–352 tokens
+  and stores 1.101 at 64.
 - **9–16 tokens, fp32 bias, I 512 (`kernel_2/`): 1.238 at 9 falling to 1.1 at 14 and 1.087 at 16 (122 → 172 µs)**
   *(field, E4)*. One schedule, written for 16 tokens. Growing with tokens: grids sized by the routes,
   64 × (8 · tokens + 1) × 6 one-wave gate-up programs and 192 × (8 · tokens + 1) down programs (49536 and 24768 at
