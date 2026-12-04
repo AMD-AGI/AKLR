@@ -167,7 +167,8 @@ def test_only_the_enabled_mode_puts_aklr_among_aiters_providers():
 
 
 def test_every_file_of_a_snapshot_is_read_through_its_links(tmp_path):
-    """A hub snapshot's files are links into its blobs; an empty file and one past the read buffer count too."""
+    """A hub snapshot's files are links into its blobs; an empty file and one past the read buffer count too. Every
+    file with bytes comes back mapped, for the caller to keep until a server has loaded it."""
     blobs, snapshot = tmp_path / "blobs", tmp_path / "snapshots" / "rev"
     (snapshot / "assets").mkdir(parents=True)
     blobs.mkdir()
@@ -175,8 +176,11 @@ def test_every_file_of_a_snapshot_is_read_through_its_links(tmp_path):
     for number, (name, size) in enumerate(sizes.items()):
         (blobs / str(number)).write_bytes(b"x" * size)
         (snapshot / name).symlink_to(blobs / str(number))
-    size, seconds = read_into_page_cache(snapshot, readers=2)
+    size, seconds, mappings = read_into_page_cache(snapshot, readers=2)
     assert size == sum(sizes.values()) and seconds >= 0
+    assert sorted(len(mapping) for mapping in mappings) == [7, (16 << 20) + 5]
+    for mapping in mappings:
+        mapping.close()
 
 
 def test_manual_runs_need_an_allowlisted_reviewer(tmp_path):

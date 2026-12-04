@@ -89,7 +89,7 @@ python3 -m e2e_perf pipeline --help
 | --- | --- |
 | `pipeline` | Run one model/target/framework through plan → sweep → report → cleanup |
 | `plan` | Select groups, compute run keys, skip unchanged ones, and write a `plan.json` per group plus `manifest.json` |
-| `sweep` | Measure one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, read the weight snapshot into the page cache (32 files at a time, so that the first mode's server does not load it cold), then AKLR off and on. Before each mode's server starts, it waits until `amd-smi` reads 0% VRAM use on every GPU; after 300 seconds it aborts |
+| `sweep` | Measure one group in its pinned Docker image: install the current checkout with `scripts/install_aklr.sh`, read the weight snapshot into the page cache (32 files at a time, kept mapped until the first mode's server is ready, so that it does not load them cold), then AKLR off and on. Before each mode's server starts, it waits until `amd-smi` reads 0% VRAM use on every GPU; after 300 seconds it aborts |
 | `report` | Pair AKLR off/on points and render the index, one page per measured group, and `manifest.json` |
 | `publish` | Merge a `report` site into `e2e/` of a `site-data` checkout (section 1.4) |
 | `rerender` | Re-render the pages in `e2e/` of a `site-data` checkout from the results it holds, with this checkout's code |

@@ -129,6 +129,8 @@ def run_mode(plan: dict, mode: str, host: dict, out: Path, record: dict, save: C
             wait_ready(base_url, server, runtime["ready_timeout_s"], runtime["poll_s"])
         except RuntimeError as error:
             down = f"server not ready: {error}"
+        while host["weights_mapped"]:  # a server has loaded them, or will not
+            host["weights_mapped"].pop().close()
         for workload, conc in points:
             name = f"{workload['id']}/c{conc}"
             point = {
@@ -224,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             / "inferencex-e2e",
             "image_env": image_env,
+            "weights_mapped": [],
         }
         run.update(
             execution=execution, hardware=hardware, server_packages=server_packages(plan["framework"]["id"])
@@ -231,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, FetchError, OSError, ValueError, KeyError, TypeError) as error:
         return fail(f"{type(error).__name__}: {error}")
     try:
-        size, seconds = read_into_page_cache(Path(host["model_path"]))
+        size, seconds, host["weights_mapped"] = read_into_page_cache(Path(host["model_path"]))
         print(f"read {size / 2**30:.1f} GiB of weights into the page cache in {seconds:.0f} s", flush=True)
     except OSError as error:  # the server reads them itself
         print(f"weights not read into the page cache: {error}", flush=True)

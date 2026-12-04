@@ -88,7 +88,7 @@ python3 -m e2e_perf pipeline --help
 | --- | --- |
 | `pipeline` | 单个模型/target/框架一键 plan → sweep → report → 清理 |
 | `plan` | 选择测试组、计算 run key、跳过未变化的组，为每组写出 `plan.json`，并生成 `manifest.json` |
-| `sweep` | 在固定版本的 Docker 镜像中测量一组：用 `scripts/install_aklr.sh` 安装当前 checkout，把权重快照读进页缓存（32 个文件并行，第一种模式的服务不必冷读），然后依次测 AKLR off 和 on。每种模式启动服务前，等到 `amd-smi` 显示所有 GPU 的显存利用率都为 0%；超过 300 秒则中止 |
+| `sweep` | 在固定版本的 Docker 镜像中测量一组：用 `scripts/install_aklr.sh` 安装当前 checkout，把权重快照读进页缓存（32 个文件并行，并保持映射到第一种模式的服务就绪，服务不必冷读），然后依次测 AKLR off 和 on。每种模式启动服务前，等到 `amd-smi` 显示所有 GPU 的显存利用率都为 0%；超过 300 秒则中止 |
 | `report` | 配对 AKLR off/on 测点，生成总览、每个已测组的页面和 `manifest.json` |
 | `publish` | 把 `report` 生成的站点合并进 `site-data` checkout 的 `e2e/`（见 1.4 节） |
 | `rerender` | 用本 checkout 的代码，根据 `site-data` checkout 中 `e2e/` 已有的结果重新生成页面 |

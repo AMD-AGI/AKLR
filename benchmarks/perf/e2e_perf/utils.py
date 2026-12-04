@@ -6,8 +6,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import mmap
 import time
 import uuid
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -57,25 +59,38 @@ def snapshot(weights: dict, hub: Path) -> Path:
     return path
 
 
-def read_into_page_cache(directory: Path, readers: int = 32) -> tuple[int, float]:
-    """Read every file under ``directory`` once, ``readers`` files at a time: (bytes read, seconds).
+def read_into_page_cache(directory: Path, readers: int = 32) -> tuple[int, float, list[mmap.mmap]]:
+    """Read every file under ``directory`` once, ``readers`` files at a time: (bytes read, seconds, the files'
+    mappings, to keep until a server has loaded them).
 
     A server loads a cold checkpoint a few shards at a time: Kimi-K3's 1.5 TB took SGLang's loader 6,642 s from the
     shared hub, which left its first mode not ready after 7,200 s, and 76 s once the pages were cached. Whole files
-    read side by side take the mount's full throughput, and the loader then finds them in the page cache."""
+    read side by side take the mount's full throughput.
 
-    def read(path: Path) -> int:
+    Each 16 MiB is then read again through a mapping of its file, which stays open. A node whose memory is full of
+    other page cache evicts first what was only read from a descriptor: on such a node 37% of that snapshot was gone
+    8 minutes after it was read, and the loader read those shards cold. With 650 GiB more read after them, 48% was
+    left of files read that way and 95% of files read this way, at the same rate (4.4 GiB/s over 12 files, 11.5
+    over 30)."""
+
+    def read(path: Path) -> tuple[int, mmap.mmap | None]:
         buffer, total = bytearray(16 << 20), 0
         with path.open("rb", buffering=0) as file:
-            while count := file.readinto(buffer):
-                total += count
-        return total
+            if not path.stat().st_size:
+                return 0, None
+            mapping = mmap.mmap(file.fileno(), 0, prot=mmap.PROT_READ)
+            with memoryview(mapping) as view:
+                while count := file.readinto(buffer):
+                    zlib.crc32(view[total : total + count])  # reads the pages, with the GIL released
+                    total += count
+        return total, mapping
 
     began = time.monotonic()
     files = [path for path in sorted(directory.rglob("*")) if path.is_file()]
     with ThreadPoolExecutor(max_workers=readers) as pool:
-        total = sum(pool.map(read, files))
-    return total, time.monotonic() - began
+        read_files = list(pool.map(read, files))
+    mappings = [mapping for _, mapping in read_files if mapping is not None]
+    return sum(size for size, _ in read_files), time.monotonic() - began, mappings
 
 
 def positive(value) -> bool:
