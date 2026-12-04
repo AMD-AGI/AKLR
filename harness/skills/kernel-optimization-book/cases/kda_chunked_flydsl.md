@@ -10,7 +10,7 @@ flydsl: 0.3.4.1
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
   - {metric: "speedup over vLLM 0.34.0's fused kernels for the op, as stored with each kernel, one run per kernel", value: "the two-file kernel 1.074–2.018 over 16 sizes without a snapshot and 1.167–2.061 over 21 with one (39.4–164.0 µs); the one-file kernel 1.152–1.454 over 8 sizes (45.3–98.7 µs)", gpu: MI355X, workload: "vLLM's form, 12 heads, head dim 128, 1000–16384 tokens in 1 sequence, 6656 in 2, 7168 in 3", date: "2026-12"}
-  - {metric: "speedup over fla's Triton `chunk_kda` as SGLang 0.5.22 calls it, as stored with each kernel, one run per kernel", value: "without a snapshot 2.741–3.994 at 1024–4096 tokens and 3.755–5.973 at 6144–16384; with one 2.801–4.088 and 3.854–6.045 (34.8–182.0 µs)", gpu: MI355X, workload: "SGLang's form, 12 heads (36 packed q, k and v heads a token), head dim 128, 1024–16384 tokens in 1, 2 and 4 sequences, 17 sizes", date: "2026-12"}
+  - {metric: "speedup over fla's Triton `chunk_kda` as SGLang 0.5.22 calls it, as stored with each kernel, one run per kernel", value: "without a snapshot 2.741–3.994 at 1024–4096 tokens and 3.691–5.975 at 6144–16384; with one 2.791–4.051 and 3.854–6.045 (34.8–185.0 µs)", gpu: MI355X, workload: "SGLang's form, 12 heads (36 packed q, k and v heads a token), head dim 128, 1024–16384 tokens in 1, 2 and 4 sequences, 17 sizes", date: "2026-12"}
 ---
 
 # Kimi Delta Attention's recurrence over many tokens in FlyDSL (12 heads, head dim 128)
@@ -57,8 +57,8 @@ the feeding convolution [cases/kda_conv_bf16_proj1536_width4](kda_conv_bf16_proj
   segmented plan (§ Code 1). `kernel_4/`'s entries at 32 and 64 chunks store 34.8 and 45.2 µs at 1024 and 2048 in
   SGLang's form *(field, E2)*: the entries to start from. No stored size is under 1.05.
 - **A speedup does not carry between the two forms.** At five one-sequence sizes on the same plan the times are close
-  (1536: 39.4 and 39.9 µs; 16384: 164.0 and 165.0) while the speedups are 1.56–1.941 against vLLM's kernels and
-  3.402–5.973 against Triton `chunk_kda`: the difference is the baseline *(field, E1, E2)*.
+  (1536: 39.4 and 39.9 µs; 16384: 164.0 and 166.0) while the speedups are 1.56–1.941 against vLLM's kernels and
+  3.402–5.975 against Triton `chunk_kda`: the difference is the baseline *(field, E1, E2)*.
 - **`kernel_2.py` is slower than `kernel_1/` at all six shared sizes** (53.1 against 39.4 µs at 1536 … 98.7 against
   82.9 at 6144) *(field, E1)*: start from `kernel_1/`.
 - **The plan is tied to 12 heads and the CU count:** `_plan` reads the CUs, cuts a long sequence into about 20
@@ -248,13 +248,13 @@ the runs' own CU count is not stored).
 |---|---|---|---|---|
 | `kernel_1/`, vLLM *(field, E1)* | 1024–16384 tokens, 1 sequence; 6656/2, 7168/3 | 1.074–2.018 (39.4–164.0) | 1.167–2.061 | direct at 1536, 3072, 4096, 6144, 7680, 16384; segmented elsewhere |
 | `kernel_2.py`, vLLM *(field, E1)* | 1000–6144, 1 sequence | 1.152–1.454 (45.3–98.7) | — | segmented, 4–10 chunks a segment |
-| `kernel_4/`, SGLang *(field, E2)* | 1024–4096 in 1, 2, 4 | 2.741–3.994 (34.8–75.8) | 2.801–4.088 | direct with 1 sequence, segmented with 2, 4 |
-| `kernel_3/`, SGLang *(field, E2)* | 6144–16384 in 1, 2, 4 | 3.755–5.973 | 3.854–6.045 | 85.2–182.0 µs; direct with 1 sequence but at 8192 |
+| `kernel_4/`, SGLang *(field, E2)* | 1024–4096 in 1, 2, 4 | 2.741–3.994 (34.8–75.8) | 2.791–4.051 | direct with 1 sequence, segmented with 2, 4 |
+| `kernel_3/`, SGLang *(field, E2)* | 6144–16384 in 1, 2, 4 | 3.691–5.975 | 3.854–6.045 | 85.2–185.0 µs; direct with 1 sequence but at 8192 |
 
 Lowest by size, vLLM's form, `kernel_1/`: 1024/1 1.074 (48.0, segmented 8 × 4), 2048/1 1.204 (61.2, segmented
 12 × 6), 3000/1 1.37 (68.8, segmented 12 × 8); highest 15360/1 2.018 (158.0) *(field, E1)*. SGLang's form lowest:
-2048/2 2.741 (51.6), 4096/4 2.795 (75.8), 16384/4 3.691 (185.0) *(field, E2)*. The snapshot entry stored within 1 µs
-of the plain one at every size but 16384 tokens in 2 sequences (5 µs more); its speedups are against the
+2048/2 2.741 (51.6), 4096/4 2.795 (75.8), 16384/4 3.691 (185.0) *(field, E2)*. The snapshot entry stored within 1.7 µs
+of the plain one at every size but 16384 tokens in 4 sequences (3 µs less); its speedups are against the
 baseline's snapshot call *(field, E1, E2)*.
 
 Not timed: any plan entry against the default on this ruler; the split walk, the v copy, non-temporal stores, ring

@@ -10,9 +10,9 @@ flydsl: 0.4.0
 hip: 7.15
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "0.995–1.362 over 87 sizes: 1.274–1.361 at m 6–32, 1.202–1.362 at m 33–64, 1.159–1.232 at m 65–96, 0.995–1.175 at m 133–192 (under 1.05 at m 140, 144, 147, 152, 154), 1.033–1.128 at m 196–256 (under 1.05 at m 216, 217); kernel time 61.4–114 µs", gpu: MI355X, workload: "N 25256 × K 8192, HIP, m 6–256 (87 sizes, none at m 97–132)", date: "2026-12"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.159–1.185 at m 1–12, 1.258 and 1.255 at m 14 and 16, 1.291 and 1.27 at m 56 and 64, 1.006 and 1.004 at m 88 and 96, 1.182–1.22 at m 104–128; kernel time 74.1–84.1 µs", gpu: MI355X, workload: "N 62080 × K 4096, HIP, m 1–128 (20 sizes)", date: "2026-12"}
-  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.185–1.206 at m 1–14, 1.495 at m 16, 1.292–1.295 at m 52–64, 1.08 and 1.069 at m 88 and 96, 1.351–1.367 at m 104–128; kernel time 146–172 µs", gpu: MI355X, workload: "N 124160 × K 4096, HIP, m 1–128 (22 sizes)", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.037–1.516 over 87 sizes: 1.282–1.452 at m 6–32, 1.431–1.516 at m 33–64, 1.075–1.307 at m 65–96, 1.037–1.271 at m 133–192 (under 1.05 at m 147), 1.157–1.233 at m 196–256; kernel time 61.4–109 µs", gpu: MI355X, workload: "N 25256 × K 8192, HIP, m 6–256 (87 sizes, none at m 97–132)", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.648–1.688 at m 1–12, 1.154 and 1.154 at m 14 and 16, 1.121 and 1.091 at m 56 and 64, 1.013 and 1.011 at m 88 and 96, 1.069–1.086 at m 104–128; kernel time 73.4–83.0 µs", gpu: MI355X, workload: "N 62080 × K 4096, HIP, m 1–128 (20 sizes)", date: "2026-12"}
+  - {metric: "speedup over aiter's tuned bf16 GEMM, as stored with the kernel, one run", value: "1.215–1.234 at m 1–14, 1.352 at m 16, 1.203–1.205 at m 52–64, 1.078 and 1.07 at m 88 and 96, 1.29–1.318 at m 104–128; kernel time 146–169 µs", gpu: MI355X, workload: "N 124160 × K 4096, HIP, m 1–128 (22 sizes)", date: "2026-12"}
 ---
 
 # bf16 GEMM at very wide N, m ≤ 256, in HIP: the weight streamed once through LDS rings
@@ -41,16 +41,16 @@ each with its own tile table by m; a FlyDSL kernel covers N 19360 × K 6144 as a
 
 ## Counter-signals
 
-- **N 62080 × K 4096, m 88 and 96: 1.006 and 1.004; N 124160 × K 4096 there: 1.08 and 1.069** (m 104–128 read
-  1.182–1.22 and 1.351–1.367) *(field, E1)*. m 65–128 is one 128-row tile whose kernel time hardly moves (81.4, 81.6 µs
-  against 82.2–84.1; 165, 167 against 168–172): the ratio follows the baseline's time, not the kernel's (not timed).
-- **N 25256 × K 8192, m 140–154 and 216–217 under 1.05:** 1.044, 1.045 at m 140, 144; 0.995, 1.013, 1.02 at m 147,
-  152, 154; 1.033, 1.042 at m 216, 217 *(field, E1)*. From m 129 each 16-row tile adds kernel time (79.9–83.8 µs at
-  m 133–144, 89.1–89.3 at 147–160, 93.8–95.9 at 161–192) while the estimated baseline (speedup × time) is 87.3–93.8 µs
-  to m 160 and 110.2–110.7 at 161–192; at m 216, 217 it is 110.5, 111.5 against 112.8–117.3 at m 196–210. How the
+- **N 62080 × K 4096, m 88 and 96: 1.013 and 1.011; N 124160 × K 4096 there: 1.078 and 1.07** (m 104–128 read
+  1.069–1.086 and 1.29–1.318) *(field, E1)*. m 65–128 is one 128-row tile whose kernel time hardly moves (80.2, 80.7 µs
+  against 81.2–83.0; 162, 163 against 165–169): the ratio follows the baseline's time, not the kernel's (not timed).
+- **N 25256 × K 8192, m 147 under 1.05:** 1.037; 1.064–1.102 at the other sizes of m 133–160; 1.162, 1.163 at m 216,
+  217 *(field, E1)*. From m 129 each 16-row tile adds kernel time (76.4–77.1 µs at m 133–144, 81.3–82.5 at 147–160,
+  85.7–87.2 at 161–192) while the estimated baseline (speedup × time) is 81.8–90.7 µs to m 160 and 108.5–109.3 at
+  161–192; at m 216, 217 it is 117.4, 117.5 against 113.7–115.7 at m 196–210. How the
   delivered tables were chosen is not recorded.
-- **Margins step inside one tile:** N 25256 stores 1.347–1.361 at m 6–16 and 1.274–1.29 at m 17–32 at 61.4–62.2 µs;
-  the FlyDSL kernel 1.11 at m 24 between 1.294–1.312 *(field, E1)*. Time the baseline at your m.
+- **Margins step inside one tile:** N 25256 stores 1.349–1.363 at m 6–16, 1.282–1.285 at m 17–20 and 1.442–1.452 at
+  m 21–32 at 61.4–62.6 µs; the FlyDSL kernel 1.106 at m 24 between 1.274–1.326 *(field, E1)*. Time the baseline at your m.
 - **`kernel_1/`'s fold waits without a bound** (§ Code 3): with part of the grid not resident the polling wave spins.
   `kernel_2/`'s header waits only for a started partner (§ Code 4); `kernel_3/`, `kernel_4/` carry the
   waiting version but do not split K. Not run for this page.
@@ -61,8 +61,8 @@ each with its own tile table by m; a FlyDSL kernel covers N 19360 × K 6144 as a
 - **The FlyDSL K-loop barrier waits `vmcnt` only;** every HIP barrier also waits `lgkmcnt(0)`. Not checked in the ISA
   ([bf16_ring_refill_barrier](bf16_ring_refill_barrier.md)).
 - **No stored value:** N 25256 at m 1–5 and 97–132; N 62080 at m 17–55 and 65–87; N 124160 at m 17–51 and 65–87.
-- **The two N 19360 kernels were not timed side by side:** HIP 43.8, 47.2, 47.4, 48.7, 58.2 µs, FlyDSL 43.9, 46.6,
-  49.1, 50.8, 61.9 at m 72, 96, 108, 120, 180 *(field, E1)*.
+- **The two N 19360 kernels were not timed side by side:** HIP 44.1, 46.2, 46.9, 48.3, 55.7 µs, FlyDSL 44.0, 47.0,
+  48.6, 50.7, 62.7 at m 72, 96, 108, 120, 180 *(field, E1)*.
 - **Not covered:** m above 256 (128 at K 4096; 192 in FlyDSL); a bias; fp32 `out`; N not a multiple of 8.
 
 ## Mechanism
@@ -194,15 +194,15 @@ aiter's time over the kernel's, as stored with each kernel, one run per kernel, 
 
 | Kernel | m: stored speedup (kernel µs) |
 |---|---|
-| HIP, N 25256 × K 8192 | 6–32: 1.274–1.361 (61.4–62.2); 33–48: 1.267–1.362; 49–64: 1.202–1.244 (63.4–65.0); 65–80: 1.224–1.232 (68.0–68.3); 81–96: 1.159–1.165; 133–160: 0.995–1.092 (79.9–89.3); 161–192: 1.15–1.175 (93.8–95.9); 196–224: 1.033–1.128 (104–107); 232–256: 1.059–1.076 (113–114) |
-| HIP, N 19360 × K 6144 | 72, 96, 108, 120, 180, 192: 1.422, 1.456, 1.206, 1.172, 1.218, 1.194 (43.8–58.2) |
-| FlyDSL, N 19360 × K 6144 | 1–32: 1.11–1.463 (36.1–37.7); 36–60: 1.218–1.32; 72–96: 1.257–1.427; 108–180: 1.119–1.213 (49.1–61.9) |
-| HIP, N 62080 × K 4096 | 1–16: 1.159–1.258 (74.1–75.0); 56, 64: 1.291, 1.27; 88, 96: 1.006, 1.004 (81.4, 81.6); 104–128: 1.182–1.22 |
-| HIP, N 124160 × K 4096 | 1–16: 1.185–1.495 (146–150); 52–64: 1.292–1.295; 88, 96: 1.08, 1.069 (165, 167); 104–128: 1.351–1.367 |
+| HIP, N 25256 × K 8192 | 6–32: 1.282–1.452 (61.4–62.6); 33–48: 1.483–1.516; 49–64: 1.431–1.487 (63.8–65.3); 65–80: 1.075–1.307 (67.3–69.2); 81–96: 1.141–1.154; 133–160: 1.037–1.102 (76.4–82.5); 161–192: 1.251–1.271 (85.7–87.2); 196–224: 1.157–1.175 (98.2–101); 232–256: 1.181–1.233 (108–109) |
+| HIP, N 19360 × K 6144 | 72, 96, 108, 120, 180, 192: 1.407, 1.402, 1.244, 1.215, 1.286, 1.255 (44.1–56.1) |
+| FlyDSL, N 19360 × K 6144 | 1–32: 1.106–1.429 (36.0–37.7); 36–60: 1.246–1.341; 72–96: 1.225–1.401; 108–180: 1.127–1.218 (48.6–62.7) |
+| HIP, N 62080 × K 4096 | 1–16: 1.154–1.688 (73.4–74.7); 56, 64: 1.121, 1.091; 88, 96: 1.013, 1.011 (80.2, 80.7); 104–128: 1.069–1.086 |
+| HIP, N 124160 × K 4096 | 1–16: 1.215–1.352 (146–150); 52–64: 1.203–1.205; 88, 96: 1.078, 1.07 (162, 163); 104–128: 1.29–1.318 |
 
-Nine of 169 sizes under 1.05, one under 1 (§ Counter-signals). Not timed: kernels side by side, part of the grid busy,
+Three of 169 sizes under 1.05, none under 1 (§ Counter-signals). Not timed: kernels side by side, part of the grid busy,
 ablations of the two rings, the K rotation or the K split, the first call at a size.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), HIP 7.15 or later and FlyDSL 0.4.0 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 5 kernels, one run per kernel; the ruler's settings are not stored] baseline aiter's tuned bf16 GEMM; 169 stored sizes, of which 9 are below 1.05 (N 62080 × K 4096 at m 88 and 96: 1.006, 1.004; N 25256 × K 8192 at m 140, 144, 147, 152, 154, 216 and 217: 1.044, 1.045, 0.995, 1.013, 1.02, 1.033, 1.042) and one below 1 (m 147 of N 25256 × K 8192); per kernel and m as in § Result; the accuracy check stored with every size reads passed
+- E1 [2026-12, gfx950 (MI355X), HIP 7.15 or later and FlyDSL 0.4.0 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the 5 kernels, one run per kernel; the ruler's settings are not stored] baseline aiter's tuned bf16 GEMM; 169 stored sizes, of which 3 are below 1.05 (N 62080 × K 4096 at m 88 and 96: 1.013, 1.011; N 25256 × K 8192 at m 147: 1.037) and none below 1; per kernel and m as in § Result; the accuracy check stored with every size reads passed
