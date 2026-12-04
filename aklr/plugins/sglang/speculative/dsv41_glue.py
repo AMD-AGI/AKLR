@@ -11,7 +11,9 @@ when SGLang builds DeepSeek-V4.1-Flash, so the verify logits step (``dspark_veri
 verify graphs. ``AKLR_SGLANG_DSV41_GLUE=0`` turns it off.
 
 It also turns on SGLang's own DSpark host-path folds for DeepSeek-V4.1 (``SGLANG_KNOBS``), which SGLang keeps off
-by default; a value the server sets stays, and ``AKLR_SGLANG_DSV41_DSPARK_FOLDS=0`` leaves them to the server.
+by default; a value the server sets stays, and ``AKLR_SGLANG_DSV41_DSPARK_FOLDS=0`` leaves them to the server. The
+same way it keeps the dense layers' fp8 weights in aiter's (16, 16) shuffle for aiter's preshuffled MXFP8 GEMM
+(``SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE``), which ``AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE=0`` leaves to the server.
 """
 
 from __future__ import annotations
@@ -35,6 +37,9 @@ SGLANG_KNOBS = (
     "SGLANG_OPT_DSV41_POST_FORWARD_CUDA_GRAPH",
     "SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS",
 )
+# read when the dense layers' weights are processed after loading, so after the model is built
+PRESHUFFLE_ENV = "AKLR_SGLANG_DSV41_MXFP8_PRESHUFFLE"
+SGLANG_PRESHUFFLE_KNOB = "SGLANG_ROCM_MXFP8_AITER_PRESHUFFLE"
 _VERSIONS = ("0.5.23",)
 _DONE: list = []
 # the keys that tell DeepSeek-V4.1-Flash from DeepSeek-V4's other configs, as its monokernel spec builds them
@@ -57,6 +62,8 @@ def _model_init(orig, self, config, quant_config=None, prefix=""):
     if switched_on(KNOBS_ENV):
         for knob in SGLANG_KNOBS:
             os.environ.setdefault(knob, "1")
+    if switched_on(PRESHUFFLE_ENV):
+        os.environ.setdefault(SGLANG_PRESHUFFLE_KNOB, "1")
     if not switched_on(ENV):
         return
     import torch
