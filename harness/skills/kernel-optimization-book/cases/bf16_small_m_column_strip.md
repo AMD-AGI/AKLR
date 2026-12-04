@@ -39,7 +39,7 @@ sizes: [k3_bf16_band_stream.md](k3_bf16_band_stream.md); split-K folds at K 7168
 
 ## Counter-signals
 
-- **`kernel_2.py` (K 6144) as delivered stores m 32 1.028, m 64 0.933, m 128 0.959** *(field, E6)*; in this page's
+- **`kernel_2.py` (K 6144) as delivered stores m 32 1.025, m 64 0.914, m 128 0.978** *(field, E6)*; in this page's
   own runs K 6144 m 32 is the thinnest margin, 1.085, and K 4096 m 128 1.130 *(field, E1, E2)*.
 - **m 64 and 128 at K 6144 take two launches; the one-launch fold is unsafe as written.** The
   last of the four splits to count in on a launch-tagged counter adding the planes read 18.30 µs against 19.38 for
@@ -170,7 +170,7 @@ the fold launch, 1.117).
 
 Accuracy passed at every size; K 6144 kernel times 12.91 µs (m 1) to 24.23 µs (m 128) *(field, E2)*; under stress every
 size gave the output of the call alone, K 6144 on the earlier build *(field, E3)*. Stored with the carried kernels,
-one later run each over that run's baseline *(field, E6)*: `kernel_1.py` 1.098–1.238, none under 1.05; `kernel_2.py` 0.933–1.21, three under 1.05.
+one later run each over that run's baseline *(field, E6)*: `kernel_1.py` 1.103–1.252, none under 1.05; `kernel_2.py` 0.914–1.215, three under 1.05.
 
 ## Evidence
 

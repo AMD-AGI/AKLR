@@ -272,7 +272,7 @@ The second kernel reads 4.33–4.36 µs at every m (the clock's floor, `../pitfa
 was timed in these runs), so these ratios say more about the baseline; back to back aiter's CK took 1.51, 4.05 and 3.67 times a FlyDSL bmm of this shape
 at m 8, 64 and 112 (the same page, E5). The first kernel's outputs are bitwise equal to `torch.bmm`'s; the second's
 differ from its baseline's by at most 0.25, SNR 82 dB or more *(field, E1, E2)*. Stored with the kernels, one later
-run each: `kernel_1.py` 1.303–1.524 and `kernel_2.py` 1.112–2.265 at 13 sizes each, none under 1.05 *(field, E3)*.
+run each: `kernel_1.py` 1.303–1.534 and `kernel_2.py` 1.104–2.24 at 13 sizes each, none under 1.05 *(field, E3)*.
 
 ## Evidence
 

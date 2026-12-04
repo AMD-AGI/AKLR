@@ -9,8 +9,8 @@ gens: [gfx950]
 triton: 3.8.0
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernel's source"
 measured:
-  - {metric: "speedup over aiter's `topk_gating` followed by SGLang's Triton kernel that appends the shared expert, as stored with the kernel, one run", value: "1.976 (200 tokens) to 2.047 (10) over 28 sizes; kernel time 4.25–4.55 µs at every size", gpu: MI355X, workload: "128 experts, 3 routed slots and 1 shared, renormalized, 5–320 tokens", date: "2026-12"}
-  - {metric: "speedup over the same two calls, as stored with the kernel, one run", value: "2.455–2.84 at 72–2048 tokens; 2.003–2.461 at 2061–4096; 1.677–2.022 at 4157–8171; 1.765, 1.872, 1.708, 1.567, 1.552 at 8197, 8646, 11063, 15976, 24455; kernel time 4.33–26.0 µs", gpu: MI355X, workload: "384 experts, 6 routed slots and 1 shared, renormalized, 210 token counts from 72 to 24455", date: "2026-12"}
+  - {metric: "speedup over aiter's `topk_gating` followed by SGLang's Triton kernel that appends the shared expert, as stored with the kernel, one run", value: "1.943 (40 tokens) to 2.048 (10) over 28 sizes; kernel time 4.4–4.68 µs at every size", gpu: MI355X, workload: "128 experts, 3 routed slots and 1 shared, renormalized, 5–320 tokens", date: "2026-12"}
+  - {metric: "speedup over the same two calls, as stored with the kernel, one run", value: "2.447–2.841 at 72–2048 tokens; 2.015–2.467 at 2061–4096; 1.7–2.043 at 4157–8171; 1.749, 1.873, 1.71, 1.59, 1.542 at 8197, 8646, 11063, 15976, 24455; kernel time 4.36–26.0 µs", gpu: MI355X, workload: "384 experts, 6 routed slots and 1 shared, renormalized, 210 token counts from 72 to 24455", date: "2026-12"}
 ---
 
 # MoE routing by sqrt(softplus) scores with the shared expert appended, in one plain-Triton launch
@@ -52,12 +52,12 @@ The kernels this page describes are written whole under `sources/moe_router_sqrt
 
 ## Counter-signals
 
-- **At 128 experts the stored time is the launch.** All 28 sizes store 4.25–4.55 µs *(field, E1)*, where a timer
+- **At 128 experts the stored time is the launch.** All 28 sizes store 4.4–4.68 µs *(field, E1)*, where a timer
   that reads about 4 µs for the shortest kernel puts one launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the 1.976–2.047 is what one launch
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the 1.943–2.048 is what one launch
   against the baseline's two calls reads on such a timer. Nothing above 320 tokens is stored at 128 experts.
-- **At 384 experts the speedup falls with the token count**, from 2.455–2.84 up to 2048 tokens to 1.677–2.022 at
-  4157–8171 and 1.552 at 24455, the lowest stored *(field, E2)*. The grid is one one-wave program per token, 24455
+- **At 384 experts the speedup falls with the token count**, from 2.447–2.841 up to 2048 tokens to 1.7–2.043 at
+  4157–8171 and 1.542 at 24455, the lowest stored *(field, E2)*. The grid is one one-wave program per token, 24455
   at that size, each running the whole unrolled merge.
 - **Expert counts other than 64, 128, 256 and 384 are not served and not rejected.** The lane holds
   `experts // 64` slots and the sorting network is written out for 2, 4 and 6 of them; `run` checks only for
@@ -209,18 +209,18 @@ run per kernel, the ruler's settings not stored. A range is over the sizes of it
 
 | Experts, routed + shared slots | Tokens | Sizes | Stored speedup | Kernel, µs |
 |---|---|---|---|---|
-| 128, 3 + 1 *(field, E1)* | 5–320 | 28 | 1.976–2.047 | 4.25–4.55 |
-| 384, 6 + 1 *(field, E2)* | 72–312 | 20 | 2.532–2.631 | 4.33–4.58 |
-| | 336–1024 | 18 | 2.628–2.84 | 4.39–4.68 |
-| | 1042–2048 | 16 | 2.455–2.815 | 4.55–5.47 |
-| | 2061–4096 | 76 | 2.003–2.461 | 5.46–7.49 |
-| | 4157–8171 | 75 | 1.677–2.022 | 7.46–10.9 |
-| | 8197, 8646, 11063, 15976 | 4 | 1.765, 1.872, 1.708, 1.567 | 11.3, 11.6, 13.7, 18.6 |
-| | 24455 | 1 | 1.552 | 26.0 |
+| 128, 3 + 1 *(field, E1)* | 5–320 | 28 | 1.943–2.048 | 4.4–4.68 |
+| 384, 6 + 1 *(field, E2)* | 72–312 | 20 | 2.561–2.667 | 4.36–4.49 |
+| | 336–1024 | 18 | 2.673–2.806 | 4.45–4.65 |
+| | 1042–2048 | 16 | 2.447–2.841 | 4.63–5.51 |
+| | 2061–4096 | 76 | 2.015–2.467 | 5.51–7.54 |
+| | 4157–8171 | 75 | 1.7–2.043 | 7.51–10.8 |
+| | 8197, 8646, 11063, 15976 | 4 | 1.749, 1.873, 1.71, 1.59 | 11.2, 11.6, 13.8, 18.4 |
+| | 24455 | 1 | 1.542 | 26.0 |
 
 No stored size is under 1.05. Not timed: eager calls, 64 or 256 experts, the paths § Counter-signals lists.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] 128 experts, 3 routed slots and 1 shared, bf16 logits and bias, renormalized, `routed_scaling_factor` 1.5, `shared_scale` 1.0, no padding argument, baseline aiter's `topk_gating` (sqrtsoftplus) then SGLang's Triton append of the shared columns; 28 token counts from 5 to 320 (every 5 to 40, every 10 to 160, every 20 to 320): speedup 1.976 (200 tokens) to 2.047 (10), kernel 4.25–4.55 µs; the accuracy check stored as passed at all 28
-- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, as E1] 384 experts, 6 routed slots and 1 shared, the scalars and baseline of E1; 210 token counts from 72 to 24455; speedup (kernel µs) by tokens: 72–312 (20 sizes) 2.532–2.631 (4.33–4.58); 336–1024 (18) 2.628–2.84 (4.39–4.68); 1042–2048 (16) 2.455–2.815 (4.55–5.47), the 2.455 at 2048; 2061–4096 (76) 2.003–2.461 (5.46–7.49); 4157–8171 (75) 1.677–2.022 (7.46–10.9); 8197: 1.765 (11.3); 8646: 1.872 (11.6); 11063: 1.708 (13.7); 15976: 1.567 (18.6); 24455: 1.552 (26.0); the accuracy check stored as passed at all 210
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] 128 experts, 3 routed slots and 1 shared, bf16 logits and bias, renormalized, `routed_scaling_factor` 1.5, `shared_scale` 1.0, no padding argument, baseline aiter's `topk_gating` (sqrtsoftplus) then SGLang's Triton append of the shared columns; 28 token counts from 5 to 320 (every 5 to 40, every 10 to 160, every 20 to 320): speedup 1.943 (40 tokens) to 2.048 (10), kernel 4.4–4.68 µs; the accuracy check stored as passed at all 28
+- E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, as E1] 384 experts, 6 routed slots and 1 shared, the scalars and baseline of E1; 210 token counts from 72 to 24455; speedup (kernel µs) by tokens: 72–312 (20 sizes) 2.561–2.667 (4.36–4.49); 336–1024 (18) 2.673–2.806 (4.45–4.65); 1042–2048 (16) 2.447–2.841 (4.63–5.51), the 2.447 at 1920; 2061–4096 (76) 2.015–2.467 (5.51–7.54); 4157–8171 (75) 1.7–2.043 (7.51–10.8); 8197: 1.749 (11.2); 8646: 1.873 (11.6); 11063: 1.71 (13.8); 15976: 1.59 (18.4); 24455: 1.542 (26.0); the accuracy check stored as passed at all 210

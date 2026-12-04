@@ -9,7 +9,7 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's MegaMoEV2 built for 8192 tokens a GPU, as stored with each kernel, one run per kernel", value: "1.093–1.355 at 1–256 tokens a GPU; 1.061–1.192 at 320–512; 0.975, 1.083, 0.998, 1.503 at 1024, 2048, 4096, 8192", gpu: MI355X, workload: "8 GPUs, 48 MXFP4 experts a GPU of 384 in aiter's gate/up-interleaved shuffle, MX-fp8 activations, SwiGLU limit 10, hidden 7168, top-6, inter 3072; 19 token counts a GPU from 1 to 8192", date: "2026-12"}
+  - {metric: "speedup over aiter's MegaMoEV2 built for 8192 tokens a GPU, as stored with each kernel, one run per kernel", value: "1.088–1.33 at 1–256 tokens a GPU; 1.06–1.211 at 320–512; 0.975, 1.083, 0.998, 1.503 at 1024, 2048, 4096, 8192", gpu: MI355X, workload: "8 GPUs, 48 MXFP4 experts a GPU of 384 in aiter's gate/up-interleaved shuffle, MX-fp8 activations, SwiGLU limit 10, hidden 7168, top-6, inter 3072; 19 token counts a GPU from 1 to 8192", date: "2026-12"}
 ---
 
 # Expert-parallel MXFP4 MoE as one call per GPU (8 GPUs, 48 experts each, hidden 7168, top-6, inter 3072)
@@ -59,7 +59,7 @@ stores, fences, atomics with a memory scope) are the same file in the three fold
   With 6 rows a token arriving on a rank on average, the chunked GEMM2 claims are expected at 4096 and 8192 tokens
   and not at 1024 and 2048 (estimated), which does not sort the four sizes. No run separates what the 1.503 comes
   from.
-- **320–512 tokens: 1.192, 1.19, 1.104, 1.061 — the small kernel fades towards its capacity** *(field, E1)*. The
+- **320–512 tokens: 1.211, 1.207, 1.127, 1.06 — the small kernel fades towards its capacity** *(field, E1)*. The
   source keeps fixed slots up to 512 tokens a rank, "past it the main path is faster"; 513–1023 is not stored.
 - **The kernels and the baseline reserve different capacities**: the baseline 8192 tokens a rank at every size,
   `kernel_1/` 256, `kernel_2/` 512. In aiter dbd8bf5 `MegaMoEV2` takes fixed slots only when at most 255 tokens are
@@ -267,8 +267,8 @@ The owner's first 8 threads, one a peer (line 1461); the chunk thresholds (line 
 ## Result
 
 Stored speedups, `MegaMoEV2` built for 8192 tokens a rank over the kernel, per size in E1 *(field, E1)*: `kernel_1/`
-1.093 (2 tokens) to 1.355 (192), 118.0 to 405.0 µs from 1 to 256 tokens (3.4 times the time for 256 times the
-tokens); `kernel_2/` 1.061–1.192, 431.0–590.0 µs (1.46 times from 256 tokens on `kernel_1/` to 512 on `kernel_2/`,
+1.088 (2 tokens) to 1.33 (192), 118.0 to 399.0 µs from 1 to 256 tokens (3.4 times the time for 256 times the
+tokens); `kernel_2/` 1.06–1.211, 426.0–584.0 µs (1.46 times from 256 tokens on `kernel_1/` to 512 on `kernel_2/`,
 two runs); `kernel_3/` 0.975–1.503, 894.0–4350.0 µs (4.9 times from 1024 to 8192). Two sizes under 1, both on
 `kernel_3/`. Not timed: the parts separately; the baseline built for the kernels' capacities; the two kernels at a
 shared size; skewed routing; any port.

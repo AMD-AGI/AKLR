@@ -154,7 +154,7 @@ between the last size inside the round and the next.
 | Attention residual with a separate prefix output, 1–2 bank rows | 320–384 tokens | 0.955–1.032, where the grid passes one round (stored) | [cases/attn_residual_prefix_out_hidden7168](../cases/attn_residual_prefix_out_hidden7168.md) § Counter-signals (S25) |
 | fp8 GEMM with per-row scales, N 6288 × K 7168, 8-wave tiles | m 2243–3122 | 0.669 at m 2243: 275 workgroups, 25 past the 250 the tile is sized for (stored; read) | [cases/a8w8_per_row_scales_n6288_k7168_m8_8192](../cases/a8w8_per_row_scales_n6288_k7168_m8_8192.md) § Counter-signals (S16) |
 | fp8 block-scaled GEMM, N 6144 × K 4096, FlyDSL | m 168–200 | 1.07–1.103 (stored), none under 1.05 since the re-measure: thresholds of an N 4096 kernel, so the grid steps 480 → 576 → 672 (read) | [cases/a8w8_shuffled_b_n6144_n2048](../cases/a8w8_shuffled_b_n6144_n2048.md) § Counter-signals (S29) |
-| DSA indexer preparation in Gluon, the key-only op | 9216, 10240, 11264 tokens | 0.889–1.019 (stored): only these grids need a second round, one 96 KiB-LDS program per CU (estimated) | [cases/dsa_indexer_prepare_gluon_dim6144](../cases/dsa_indexer_prepare_gluon_dim6144.md) § Counter-signals (S30) |
+| DSA indexer preparation in Gluon, the key-only op | 9216, 10240, 11264 tokens | 0.885–0.995 (stored): only these grids need a second round, one 96 KiB-LDS program per CU (estimated) | [cases/dsa_indexer_prepare_gluon_dim6144](../cases/dsa_indexer_prepare_gluon_dim6144.md) § Counter-signals (S30) |
 
 **7. A path picked by a threshold that the call's inputs do not fit.** The weak sizes follow the table width, page
 layout or request lengths, not m or the batch; the stored sizes may hold only inputs the fast path fits.

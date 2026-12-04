@@ -9,8 +9,8 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 for the speedups, which are the ones stored with the kernels, one run per kernel; the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over aiter's Gluon MLA kernel (`mla_gluon`) on the same block table, as stored with each kernel, one run per kernel", value: "2-D table read up to per-request lengths: 3.449–8.76 at batch 5–40 and 4.06–9.165 at batch 8–112; flat table cut by cumulative lengths: 5.285–18.559 at batch 8–60", gpu: MI355X, workload: "bf16 query (batch × 1 × 96 × 576), fp8 pool of 0.76–1.38 million one-row pages; 84 stored sizes", date: "2026-12"}
-  - {metric: "speedup over aiter's assembly MLA kernel (`mla_decode_fwd`) behind its persistent schedule of 64 splits a request, as stored with each kernel, one run per kernel", value: "1.103–1.734 at batch 1–20 (lowest 1.103 at batch 4 with 65,536 rows a request); 1.21–1.354 at batch 24–64 (lowest 1.21 at batch 32 with 131,072 rows a request)", gpu: MI355X, workload: "fp8 query (batch × 96 × 576), fp8 pool of 16,777,216 rows, device-read query and KV scales; 26 stored sizes", date: "2026-12"}
+  - {metric: "speedup over aiter's Gluon MLA kernel (`mla_gluon`) on the same block table, as stored with each kernel, one run per kernel", value: "2-D table read up to per-request lengths: 3.449–8.76 at batch 5–40 and 4.052–9.178 at batch 8–112; flat table cut by cumulative lengths: 5.383–18.858 at batch 8–60", gpu: MI355X, workload: "bf16 query (batch × 1 × 96 × 576), fp8 pool of 0.76–1.38 million one-row pages; 84 stored sizes", date: "2026-12"}
+  - {metric: "speedup over aiter's assembly MLA kernel (`mla_decode_fwd`) behind its persistent schedule of 64 splits a request, as stored with each kernel, one run per kernel", value: "1.111–1.744 at batch 1–20 (lowest 1.111 at batch 4 with 65,536 rows a request); 1.216–1.413 at batch 24–64 (lowest 1.216 at batch 32 with 131,072 rows a request)", gpu: MI355X, workload: "fp8 query (batch × 96 × 576), fp8 pool of 16,777,216 rows, device-read query and KV scales; 26 stored sizes", date: "2026-12"}
 ---
 
 # MLA of one query token per request over an fp8 pool, 96 heads: a chunk per 8-wave workgroup, split inside the launch
@@ -42,8 +42,8 @@ query tokens: [cases/mla_cprr_split_kv](mla_cprr_split_kv.md); op card [attentio
 
 ## Counter-signals
 
-- **Batch 4 at 65,536 rows a request (1.103) and batch 32 at 131,072 (1.21): the longest requests are the weakest.**
-  The same kernels stored 1.729 at 4,096 rows and 1.358 at 23,678 (batch 4), 1.344 at 4,096 (batch 32)
+- **Batch 4 at 65,536 rows a request (1.111) and batch 32 at 131,072 (1.216): the longest requests are the weakest.**
+  The same kernels stored 1.744 at 4,096 rows and 1.354 at 23,678 (batch 4), 1.369 at 4,096 (batch 32)
   *(field, E3)*. No stored size is under 1.05.
 - **The two speedup sets have different baselines** (`mla_gluon` for E1, E2; the planned assembly kernel for E3);
   the FlashMLA and aiter-API sources were not timed against each other: the margins do not rank the designs.
@@ -66,10 +66,10 @@ query tokens: [cases/mla_cprr_split_kv](mla_cprr_split_kv.md); op card [attentio
 | Source | Batch | Rows a request (mean) | Stored speedup | Kernel, µs | Baseline |
 |---|---|---|---|---|---|
 | `kernel_1.py` | 5–40 (16 counts × 4 pools) | drawn from 1–131,073 | 3.449–8.76 | 67.9–537.0 | Gluon |
-| `kernel_1.py` | 8–112 (11 counts) | drawn from 1–112,431 | 4.06–9.165 | 109.0–1200.0 | Gluon |
-| `kernel_2.py` | 8–60 (9 counts) | 23,678 | 5.285–18.559 | 53.4–258.0 | Gluon |
-| `kernel_3.py` | 1–20 (12 counts) | 23,678 | 1.243–1.734 | 19.1–92.1 | assembly |
-| `kernel_4.py` | 24–64 (10 counts) | 23,678 | 1.248–1.354 | 104.0–236.0 | assembly |
+| `kernel_1.py` | 8–112 (11 counts) | drawn from 1–112,431 | 4.052–9.178 | 109.0–1200.0 | Gluon |
+| `kernel_2.py` | 8–60 (9 counts) | 23,678 | 5.383–18.858 | 52.2–259.0 | Gluon |
+| `kernel_3.py` | 1–20 (12 counts) | 23,678 | 1.323–1.705 | 19.0–86.8 | assembly |
+| `kernel_4.py` | 24–64 (10 counts) | 23,678 | 1.29–1.413 | 99.6–231.0 | assembly |
 
 **The partial launch, common to the four** (§ Code 1–3).
 - **8 waves on one chunk**, 32 keys a step. Waves 0–2: logits and softmax of two 16-head tiles each (one each
@@ -185,8 +185,8 @@ request-aligned one ([attention/split_kv](../attention/split_kv.md) §5).
 ## Result
 
 Per size in E1–E3. `kernel_1.py`: lowest 3.449 at batch 5, highest 8.76 at batch 24 (pools of 1.048–1.050 million
-pages); 4.06 at batch 8 to 9.165 at batch 24 (760,149 pages). `kernel_2.py`: 5.285 at batch 8 to 18.559 at 24.
-`kernel_3.py`: 1.734 at batch 1 down to 1.243 at 20, `kernel_4.py`: 1.248–1.354 over batch 24–64, both at
+pages); 4.052 at batch 8 to 9.178 at batch 24 (760,149 pages). `kernel_2.py`: 5.383 at batch 8 to 18.858 at 24.
+`kernel_3.py`: 1.705 at batch 1 down to 1.323 at 20, `kernel_4.py`: 1.29–1.413 over batch 24–64, both at
 23,678 rows a request (longer requests: § Counter-signals).
 
 Not timed: the in-launch plan against a host plan, request-spanning against request-aligned chunks at one batch,
@@ -195,6 +195,6 @@ launch, requests of a few hundred rows, a second GPU, any port.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with the two delivered kernels of one source text as of this month, one run each; the ruler's settings are not stored with the values] bf16 query, 96 heads, 2-D block table read up to per-request lengths, baseline aiter's `mla_gluon`; 64 sizes at batch 5, 6, 8, 10, 12, 15, 16, 18, 20, 24, 25, 30, 32, 35, 36, 40 × pools of 1,048,006, 1,048,747, 1,049,488 and 1,049,855 pages, table width 131,073: 3.449–8.76, 67.9–537.0 µs; 11 sizes at batch 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, a pool of 760,149 pages, table width 112,431: 4.06, 6.068, 9.165, 6.399, 6.265, 7.865, 5.729, 6.456, 5.173, 5.297, 4.586 (109.0–1200.0 µs); none below 1.05; the accuracy check stored with every size reads passed (MLA, one query token a request, fp8 pool, 2-D block table)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with the two delivered kernels of one source text as of this month, one run each; the ruler's settings are not stored with the values] bf16 query, 96 heads, 2-D block table read up to per-request lengths, baseline aiter's `mla_gluon`; 64 sizes at batch 5, 6, 8, 10, 12, 15, 16, 18, 20, 24, 25, 30, 32, 35, 36, 40 × pools of 1,048,006, 1,048,747, 1,049,488 and 1,049,855 pages, table width 131,073: 3.449–8.76, 67.9–537.0 µs; 11 sizes at batch 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, a pool of 760,149 pages, table width 112,431: 4.052, 6.119, 9.178, 6.426, 6.254, 7.747, 5.658, 6.326, 5.196, 5.319, 4.578 (109.0–1200.0 µs); none below 1.05; the accuracy check stored with every size reads passed (MLA, one query token a request, fp8 pool, 2-D block table)
 - E2 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel as of this month, one run; the ruler's settings are not stored with the values] bf16 query, 96 heads, flat block table of 23,678 × batch entries cut by cumulative lengths, a pool of 1,376,021 pages, baseline aiter's `mla_gluon`; batch: speedup (µs): 8: 5.383 (52.2); 12: 7.571 (67.6); 16: 9.513 (82.6); 24: 18.858 (113.0); 32: 14.307 (146.0); 40: 10.797 (179.0); 48: 12.261 (212.0); 56: 9.702 (240.0); 60: 11.084 (259.0); the accuracy check stored with every size reads passed (MLA, one query token a request, fp8 pool, flat block table)
-- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] fp8 query, 96 heads, a pool of 16,777,216 rows, `sm_scale` 0.0722, baseline aiter's `mla_decode_fwd` on its persistent schedule of 64 splits a request; batch 1–20, 23,678 rows a request: 1.734 (19.1 µs), 1.598 (24.3), 1.443 (29.8), 1.354 (34.8), 1.468 (36.5), 1.465 (38.8), 1.395 (47.2), 1.418 (52.5), 1.387 (60.1), 1.393 (65.9), 1.347 (73.9), 1.323 (86.8) at batch 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20; batch 4 with 4,096 and 65,536 rows a request: 1.744 (18.2), 1.111 (70.1); batch 24–64, 23,678 rows a request: 1.413 (99.6), 1.3 (113.0), 1.298 (125.0), 1.331 (136.0), 1.321 (150.0), 1.335 (160.0), 1.329 (174.0), 1.312 (201.0), 1.302 (213.0), 1.29 (231.0) at batch 24, 28, 32, 36, 40, 44, 48, 56, 60, 64; batch 32 with 4,096 and 131,072 rows a request: 1.369 (42.5), 1.216 (651.0); none below 1.05; the accuracy check stored with every size reads passed (MLA, one query token a request, fp8 query and pool)
+- E3 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] fp8 query, 96 heads, a pool of 16,777,216 rows, `sm_scale` 0.0722, baseline aiter's `mla_decode_fwd` on its persistent schedule of 64 splits a request; batch 1–20, 23,678 rows a request: 1.705 (19.0 µs), 1.598 (24.3), 1.443 (29.8), 1.354 (34.8), 1.468 (36.5), 1.465 (38.8), 1.395 (47.2), 1.418 (52.5), 1.387 (60.1), 1.393 (65.9), 1.347 (73.9), 1.323 (86.8) at batch 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20; batch 4 with 4,096 and 65,536 rows a request: 1.744 (18.2), 1.111 (70.1); batch 24–64, 23,678 rows a request: 1.413 (99.6), 1.3 (113.0), 1.298 (125.0), 1.331 (136.0), 1.321 (150.0), 1.335 (160.0), 1.329 (174.0), 1.312 (201.0), 1.302 (213.0), 1.29 (231.0) at batch 24, 28, 32, 36, 40, 44, 48, 56, 60, 64; batch 32 with 4,096 and 131,072 rows a request: 1.369 (42.5), 1.216 (651.0); none below 1.05; the accuracy check stored with every size reads passed (MLA, one query token a request, fp8 query and pool)
