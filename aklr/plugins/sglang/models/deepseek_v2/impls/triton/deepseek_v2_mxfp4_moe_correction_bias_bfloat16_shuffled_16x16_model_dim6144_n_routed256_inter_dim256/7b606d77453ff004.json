@@ -163,7 +163,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.504,
+      "microseconds": 31.0
     },
     {
       "axes": {
@@ -171,7 +174,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 1.22,
+      "microseconds": 46.9
     }
   ],
   "layout_variants": {

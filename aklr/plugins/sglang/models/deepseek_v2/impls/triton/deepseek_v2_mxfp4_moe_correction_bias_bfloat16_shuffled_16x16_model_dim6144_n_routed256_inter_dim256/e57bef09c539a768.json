@@ -163,7 +163,10 @@
       },
       "scalars": {
         "routed_scaling_factor": 2.5
-      }
+      },
+      "accuracy": "passed",
+      "speedup": 2.441,
+      "microseconds": 13.4
     }
   ],
   "layout_variants": {
