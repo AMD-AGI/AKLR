@@ -27,7 +27,16 @@ from perf_utils.server import (
 
 from e2e_perf import client
 from e2e_perf.model_config import PLUGIN_SWITCHES
-from e2e_perf.utils import SCHEMA, begin_attempt, metrics_of, read_json, snapshot, utc_now, write_json
+from e2e_perf.utils import (
+    SCHEMA,
+    begin_attempt,
+    metrics_of,
+    read_into_page_cache,
+    read_json,
+    snapshot,
+    utc_now,
+    write_json,
+)
 
 MODES = ("disabled", "enabled")
 
@@ -221,6 +230,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (RuntimeError, FetchError, OSError, ValueError, KeyError, TypeError) as error:
         return fail(f"{type(error).__name__}: {error}")
+    try:
+        size, seconds = read_into_page_cache(Path(host["model_path"]))
+        print(f"read {size / 2**30:.1f} GiB of weights into the page cache in {seconds:.0f} s", flush=True)
+    except OSError as error:  # the server reads them itself
+        print(f"weights not read into the page cache: {error}", flush=True)
     for mode in MODES:
         try:
             run_mode(plan, mode, host, out / "attempts" / attempt_id / mode, results["modes"][mode], save)

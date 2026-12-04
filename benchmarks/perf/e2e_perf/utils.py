@@ -8,6 +8,7 @@ import json
 import math
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCHEMA = 1
@@ -54,6 +55,27 @@ def snapshot(weights: dict, hub: Path) -> Path:
     if not path.is_dir():
         raise RuntimeError(f"model snapshot {path} not found; prefill the HF hub cache")
     return path
+
+
+def read_into_page_cache(directory: Path, readers: int = 32) -> tuple[int, float]:
+    """Read every file under ``directory`` once, ``readers`` files at a time: (bytes read, seconds).
+
+    A server loads a cold checkpoint a few shards at a time: Kimi-K3's 1.5 TB took SGLang's loader 6,642 s from the
+    shared hub, which left its first mode not ready after 7,200 s, and 76 s once the pages were cached. Whole files
+    read side by side take the mount's full throughput, and the loader then finds them in the page cache."""
+
+    def read(path: Path) -> int:
+        buffer, total = bytearray(16 << 20), 0
+        with path.open("rb", buffering=0) as file:
+            while count := file.readinto(buffer):
+                total += count
+        return total
+
+    began = time.monotonic()
+    files = [path for path in sorted(directory.rglob("*")) if path.is_file()]
+    with ThreadPoolExecutor(max_workers=readers) as pool:
+        total = sum(pool.map(read, files))
+    return total, time.monotonic() - began
 
 
 def positive(value) -> bool:
