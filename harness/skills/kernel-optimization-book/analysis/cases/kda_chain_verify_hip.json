@@ -1,0 +1,23 @@
+{
+  "contracts": [
+    "kda_chain_verify_ring",
+    "kimi_k3_sgl_kda_verify",
+    "kimi_k3_kda_decode_spec"
+  ],
+  "kernels": [
+    "kda_chain_verify_ring_n_verify_tokens5_n_heads12",
+    "kimi_k3_sgl_kda_verify_strided_rows_n_verify_tokens8_n_heads12",
+    "kimi_k3_kda_decode_spec_strided_rows_n_heads12_head_dim128"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/sglang/layers/kda_backend_hip/impls/hip/kda_chain_verify_ring_n_verify_tokens5_n_heads12/1ae242d085b7961d.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/layers/kda_triton/impls/hip/kimi_k3_sgl_kda_verify_strided_rows_n_verify_tokens8_n_heads12/d8e10f23e049a3ed.json"
+    },
+    "kernel_3.py": {
+      "definition": "aklr/plugins/vllm/models/kimi_k3/kda_decode/impls/flydsl/kimi_k3_kda_decode_spec_strided_rows_n_heads12_head_dim128/5a5028caf31e7587.json"
+    }
+  }
+}

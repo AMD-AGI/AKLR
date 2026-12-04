@@ -1,0 +1,29 @@
+{
+  "contracts": [
+    "gated_attention_decode_group_fp8_quant",
+    "gated_attention_decode",
+    "qwen3_next_gated_attention_decode_group_fp8_quant"
+  ],
+  "kernels": [
+    "gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256",
+    "gated_attention_decode_qkv_dim4608_n_kv_heads1_head_dim256",
+    "qwen3_next_gated_attention_decode_group_fp8_quant_*qkv_dim2560_n_kv_heads1_head_dim256"
+  ],
+  "sources": {
+    "kernel_1": {
+      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256/f50a312b9bb3b553.json"
+    },
+    "kernel_2": {
+      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256/6fbf73717466ed35.json"
+    },
+    "kernel_3": {
+      "definition": "aklr/plugins/sglang/models/qwen3_5/impls/triton/gated_attention_decode_group_fp8_quant_qkv_dim4608_n_kv_heads1_head_dim256/b9368fd8d609df39.json"
+    },
+    "kernel_4": {
+      "definition": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gated_attention_decode_group_fp8_quant_max_context131072_qkv_dim2560_n_kv_heads1_head_dim256/a40600ece483913a.json"
+    },
+    "kernel_5": {
+      "definition": "aklr/plugins/sglang/models/qwen3_next/impls/triton/qwen3_next_gated_attention_decode_group_fp8_quant_qkv_dim2560_n_kv_heads1_head_dim256/e22c8324ea4f83a1.json"
+    }
+  }
+}
