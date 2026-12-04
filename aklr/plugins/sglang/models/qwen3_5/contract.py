@@ -542,6 +542,8 @@ _REPLAY_CONSTRAINTS = (
     "n_v_heads % n_k_heads == 0",
     "n_tokens == draft_tokens * n_sequences",
     "ring_len >= 2 * draft_tokens",
+    # a power of two: sglang's launcher asserts it, and positions wrap by masking with ring_len - 1
+    "bit_length(ring_len - 1) < bit_length(ring_len)",
     "n_replay_rows >= n_sequences",
     "n_inter_rows >= n_sequences",
     "n_sequences <= n_slots",
@@ -549,7 +551,8 @@ _REPLAY_CONSTRAINTS = (
 # The ring keeps each FP32 record as a BF16 high part and the BF16 rest (sglang's commit sums them).
 # Kernel and reference sum in different orders, so a value near a BF16 rounding boundary may round its
 # high part one ulp apart (2**-8 of it, within the relative bound) and its low part by that ulp:
-# at the drawn magnitudes (|update| up to ~16, |key| <= 1) at most 2**-4 and 2**-8.
+# at the drawn magnitudes (|update| up to ~16, |key| <= 1) at most 2**-4 and 2**-8. These bounds alone
+# would pass a low part of zeros: the reference's check also compares each record's high + low sum.
 _RING_D_HIGH = ToleranceBound(absolute_tolerance=1e-3, relative_tolerance=2**-7)
 _RING_D_LOW = ToleranceBound(absolute_tolerance=2**-3, relative_tolerance=0)
 _RING_K_HIGH = ToleranceBound(absolute_tolerance=1e-4, relative_tolerance=2**-7)
@@ -565,7 +568,9 @@ _REPLAY_INPUTS = {
         "Each request's distinct checkpoint slot, or -1 for a padding request.",
         ("n_sequences",),
         _INT32,
-        distribution=IntRangeDistribution(lo=0, hi="n_slots - 1", distinct=True),
+        # drawn distinct, -1 among them at most once: sglang's replay chain, the baseline, takes a
+        # padding request by its -1 (the conv update's pad slot, the replay kernel's null block)
+        distribution=IntRangeDistribution(lo=-1, hi="n_slots - 1", distinct=True),
     ),
     "replay_indices": _tensor(
         "Each request's distinct ring and cursor row (its request slot).",

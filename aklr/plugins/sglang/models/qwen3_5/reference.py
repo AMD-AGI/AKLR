@@ -12,6 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from aklr.core.contract.reference import OpReference
+from aklr.core.contract.semantics import SqnrBound
 
 __all__ = [
     "MROPE_SECTION",
@@ -358,7 +359,32 @@ def _split(x, dtype):
     return high, (x - high.float()).to(dtype)
 
 
+# A ring record's high + low sum, over the positions a call writes, against the reference's. The two
+# BF16 parts hold the FP32 record to 2**-16 of it (105 dB, whichever way the high part rounds), and
+# sglang's commit folds their sum into the checkpoint; a record whose low part is not written keeps
+# BF16 alone, 55.7 dB at any size, which the parts' own bounds pass. Another correct kernel's sums
+# differ by its FP32 summation order (above 100 dB) and, where its SiLU rounds a channel to the
+# next BF16 value, by that step in one key or value (about 80 dB when it falls on a single request).
+_RING_RECORD_SNR = SqnrBound(min_sqnr_db=70.0)
+
+
 class GdnReplayVerifyTokenFp8QuantReference(OpReference):
+    def check(self, outputs, expected, schema):
+        """``OpReference.check``, and each written ring record's high + low sum (updates, keys)
+        against the reference's under ``_RING_RECORD_SNR``: the parts' own bounds allow a high
+        part one BF16 ulp from the reference's with the low part making up for it, and so cannot
+        tell a low part that was never written."""
+        failures = super().check(outputs, expected, schema)
+        written = expected["ring_written"]
+        for high, low in (("ring_d", "ring_d_lo"), ("ring_k", "ring_k_lo")):
+            rows = written[:, None, :, None].expand_as(expected[high])
+            actual = outputs[high].float() + outputs[low].float()
+            wanted = expected[high].float() + expected[low].float()
+            is_within, detail = _RING_RECORD_SNR.compare(actual[rows], wanted[rows])
+            if not is_within:
+                failures[f"{high} + {low}"] = detail
+        return failures
+
     def reference(
         self,
         *,
@@ -398,7 +424,8 @@ class GdnReplayVerifyTokenFp8QuantReference(OpReference):
         high and low BF16 parts, and its g in FP32. The core rounds to BF16, is gated
         RMS-normalized with norm_weight and sigmoid of the row's Z, rounded to BF16 and
         quantized per row to E4M3FN. A request whose cache index is -1 is padding: zero
-        core, no state, window or ring change.
+        core, no state, window or ring change. ``ring_written`` holds the (ring row, position)
+        pairs written, for ``check``.
         """
         slots, heads, value_dim, key_dim = delta_state.shape
         channels = conv_state.shape[1]
@@ -430,6 +457,7 @@ class GdnReplayVerifyTokenFp8QuantReference(OpReference):
             ring_g.clone(),
         )
         core = torch.zeros((rows, heads, value_dim), dtype=torch.float32, device=projected_qkvz.device)
+        written = torch.zeros((ring_g.shape[0], ring_len), dtype=torch.bool, device=ring_g.device)
         ratio, width = heads // key_heads, key_heads * key_dim
         for request, (slot, ridx, wrow) in enumerate(
             zip(indices, replay_indices.tolist(), inter_indices.tolist(), strict=True)
@@ -471,6 +499,7 @@ class GdnReplayVerifyTokenFp8QuantReference(OpReference):
                     d_hi[ridx, :, p], d_lo[ridx, :, p] = _split(update, ring_d.dtype)
                     k_hi[ridx, :, p], k_lo[ridx, :, p] = _split(k, ring_k.dtype)
                     g_out[ridx, :, p] = g
+                    written[ridx, p] = True
         gate = (
             projected_qkvz[:, channels : channels + heads * value_dim].reshape(rows, heads, value_dim).float()
         )
@@ -487,6 +516,8 @@ class GdnReplayVerifyTokenFp8QuantReference(OpReference):
             "ring_k": k_hi,
             "ring_k_lo": k_lo,
             "ring_g": g_out,
+            # for check: the (ring row, position) pairs this call writes
+            "ring_written": written,
         }
 
 
