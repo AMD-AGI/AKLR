@@ -56,16 +56,16 @@ def is_dsv41_flash(config) -> bool:
 @sglang_route("sglang.srt.models.deepseek_v4.DeepseekV4ForCausalLM.__init__", versions=_VERSIONS, around=True)
 def _model_init(orig, self, config, quant_config=None, prefix=""):
     orig(self, config, quant_config=quant_config, prefix=prefix)
-    if _DONE or not is_dsv41_flash(config):
+    if not is_dsv41_flash(config):
         return
-    _DONE.append(True)
     if switched_on(KNOBS_ENV):
         for knob in SGLANG_KNOBS:
             os.environ.setdefault(knob, "1")
     if switched_on(PRESHUFFLE_ENV):
         os.environ.setdefault(SGLANG_PRESHUFFLE_KNOB, "1")
-    if not switched_on(ENV):
+    if _DONE or not switched_on(ENV):
         return
+    _DONE.append(True)
     import torch
 
     from aklr.plugins.sglang.monokernels.deepseek_v41 import glue
