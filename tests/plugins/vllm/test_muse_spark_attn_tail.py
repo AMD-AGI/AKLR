@@ -9,6 +9,7 @@ kernel, each row count's first-call check and each layer's judgement; every test
 
 import inspect
 import itertools
+import json
 import logging
 import sys
 import types
@@ -20,6 +21,7 @@ import torch
 
 import aklr.plugins.vllm as plugin
 from aklr.core.contract.fastkey import FastKeyCodec, FastKeyFnGenerator
+from aklr.core.contract.locate import committed_schema_paths, op_dir
 from aklr.core.runtime.dispatch import FallbackReason
 from aklr.plugins.vllm import hook, ranks
 from aklr.plugins.vllm.models.muse_spark.attn_tail import api
@@ -213,10 +215,19 @@ def test_the_contract_states_the_ops_rows():
     assert rows.lo == 1 and rows.hi >= 8192
 
 
-@pytest.mark.parametrize("n", [1, 7, 24, 64, 4096])
+def test_each_row_count_has_one_kernel():
+    """The op's committed kernels serve row counts apart: the 8/16-row one's, and the one from 17 to 128 rows."""
+    paths = committed_schema_paths(op_dir(MUSE_SPARK_ATTN_TAIL.op_package))
+    rows = [[w["axes"]["n_tokens"] for w in json.loads(path.read_text())["workloads"]] for path in paths]
+    served = [n for kernel in rows for n in kernel]
+    assert len(paths) == 2 and len(served) == len(set(served))
+    assert sorted(min(kernel) for kernel in rows) == [8, 24] and max(served) <= 128
+
+
+@pytest.mark.parametrize("n", [1, 7, 20, 64, 80, 136, 4096])
 def test_rows_without_a_kernel_go_back_to_vllm_untouched(vllm, op, n):
-    """Rows the contract states that no committed schema has a workload for: vLLM's forward runs, nothing of the
-    route's."""
+    """Rows the contract states that no committed schema has a workload for, those inside a kernel's range that are
+    left to vLLM (64, 80) too: vLLM's forward runs, nothing of the route's."""
     decoder, _ = layer(vllm)
     # the route declines on the row count alone, so the rows hold nothing
     rows = Stream(torch.empty(n, HIDDEN), torch.empty(n, HIDDEN, dtype=BF16), object(), object())
@@ -467,23 +478,23 @@ def test_rows_of_another_kernel_first_reached_inside_a_capture_are_vllms(vllm, o
 
     def serving(*args, **kwargs):
         served = first_serving(*args, **kwargs)
-        return SimpleNamespace(misc={"module_name": f"{second}.kernel"}) if args[0].shape[0] > 8 else served
+        return SimpleNamespace(misc={"module_name": f"{second}.kernel"}) if args[0].shape[0] > 16 else served
 
     monkeypatch.setattr(op, "serving", serving)
     LAYER(layer(vllm)[0], None, before())
     assert len(op.setups) == 1 and len(op.calls) == 1
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
-    decoder, _ = layer(vllm, 16)
+    decoder, _ = layer(vllm, 24)
     vllm.calls.clear()
-    LAYER(decoder, None, before(16))
+    LAYER(decoder, None, before(24))
     assert names(vllm) == [*FRONT, "back", "norm_residual_then_norm", "feed_forward"]
     assert len(op.setups) == 1 and len(op.calls) == 1
-    assert "16 rows first reached inside a graph capture" in caplog.text
+    assert "24 rows first reached inside a graph capture" in caplog.text
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
-    LAYER(decoder, None, before(16))
+    LAYER(decoder, None, before(24))
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
     vllm.calls.clear()
-    LAYER(decoder, None, before(16))
+    LAYER(decoder, None, before(24))
     assert names(vllm) == [*FRONT, "feed_forward"] and len(op.setups) == 2 and len(op.calls) == 3
 
 
