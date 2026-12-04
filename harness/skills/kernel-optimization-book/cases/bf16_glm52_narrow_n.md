@@ -62,9 +62,10 @@ kernels, carried:
   was not measured (`../pitfalls/profiled_timer_floor.md`).
 - **Plain Triton: N 32 × K 4096 at m 4 (1.014, 128 programs) is the one size under 1.05** *(field, E12)*; from m 104
   its time grows to 7.52 µs and 1.073 at m 256 on 2048 programs of four rows. All three kernels' times are flat
-  (4.18–4.7 µs at K 7168, 4.35–4.72 to m 96 at K 4096) near a profiling clock's ~4 µs empty-kernel floor
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ratio grows with the baseline's time,
-  and the ruler of the stored values is not stored.
+  (4.18–4.7 µs at K 7168, 4.35–4.72 to m 96 at K 4096) near the ~4 µs empty-kernel floor of the earlier tracer that
+  stored them ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the ratio grows with the
+  baseline's time. The ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about
+  2.2 µs, rising with the grid (that page's E9), and no longer holds such sizes at that floor.
 - **The Triton entries read none of `trans_b`, `bias`, `out_dtype`** and check no dtype or shape; `kernel_2.py` takes
   rows K apart (operands must be contiguous) and is a tile kernel with an XCD remap called with one output a program
   and no remap ("the measured route's m <= 16 configuration"); its other settings are not timed.

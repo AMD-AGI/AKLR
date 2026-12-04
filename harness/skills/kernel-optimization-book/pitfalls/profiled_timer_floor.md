@@ -21,6 +21,7 @@ sources:
   - cases/bmm_bf16_output_gate_gluon.md
   - cases/decoder_layer_one_call_flydsl_dim6144_tp8.md
   - cases/dsa_sparse_mla_speculative_steps.md
+  - cases/fused_moe_top1_shuffled_16x16_dim4096.md
   - cases/gated_attention_gluon.md
   - cases/gdn_step_gluon.md
   - cases/group_quant_fp8_hip_and_gemm_epilogue_triton.md
@@ -30,6 +31,7 @@ sources:
   - cases/mla_qkv_a_norm_gluon_hidden6144.md
   - cases/mla_query_heads_fp8_pack.md
   - cases/moe_router_sqrtsoftplus_shared_slot_triton.md
+  - cases/mxfp4_moe_gluon_dim6144.md
   - cases/paged_gqa_attention_triton_16_heads.md
   - cases/rmsnorm_triton_hidden6144.md
   - cases/topk_page_slots_radix_select.md

@@ -25,7 +25,9 @@ How Gluon kernels compute a rank's router-and-expert portion of a SGLang MoE lay
 design to copy at which token count: the Triton side of [../moe/INDEX.md](../moe/INDEX.md), whose MoE-kernel numbers
 are FlyDSL's unless it names another language. The numbers here are these Gluon kernels' on MI355X. *The ruler's
 timer* is the ruler's per-call time ([tuning.md](tuning.md) §1), which holds every short kernel at its floor
-([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)); *replay time* is a bare graph replay's.
+([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)): about 4 µs in these runs (Kineto); since
+the timer signals only the timed kernels, about 2.2 µs for a one-workgroup empty kernel, rising with the grid (that
+page's E9); *replay time* is a bare graph replay's.
 The page covers 65 implementations of the library, each a host function that launches a few Gluon kernels
 ([kernels/kernel_library.md](kernels/kernel_library.md) §1, §7–§10), and quotes each one's speedup, the ruler's
 stored value for one size against SGLang's path on aiter *(field, E1)*. m is a call's token count, a route one
@@ -113,10 +115,11 @@ not classify the job forms *(field, E15)*.
   64 % of the experts at 32 tokens and 98 % from 128 (estimated, 1 − (31/32)^m).
 - **≥ 1024 tokens: a sorted grouped GEMM.** Counting sort into tile-padded segments (DeepSeek: variable-height tails,
   tallest first), a down GEMM that reuses one operand across tiles, a fixed-order combine (§6, §7, §9, §10).
-- **Price the size before you design.** A launch costs about 4 µs on the ruler's timer, about 1.8 µs per extra
-  kernel replayed *(field, E11)* ([authoring.md](authoring.md) §7; FlyDSL: `../moe/few_tokens.md` §1–2). DS256/m2 at
-  2 tokens reads about 42 MB, a 6–7 µs stream (estimated), yet takes 19.06–19.61 µs in 4 launches *(field, E11)*
-  against a 4.03–4.07 µs launch floor *(field, E10)*, which fits a launch or latency cost but does not isolate it. At 256 tokens DS512/m256 reads about 1.29 GB in 225.5–236.8 µs, about 80–95 % of the
+- **Price the size before you design.** A launch costs about 2.2 µs on the ruler's timer for a one-workgroup empty
+  kernel, more for larger grids (`../pitfalls/profiled_timer_floor.md` E9; about 4 µs in these runs), about 1.8 µs per
+  extra kernel replayed *(field, E11)* ([authoring.md](authoring.md) §7; FlyDSL: `../moe/few_tokens.md` §1–2). DS256/m2
+  at 2 tokens reads about 42 MB, a 6–7 µs stream (estimated), yet took 19.06–19.61 µs in 4 launches *(field, E11)*
+  against these runs' 4.03–4.07 µs launch floor *(field, E10)*, which fits a launch or latency cost but does not isolate it. At 256 tokens DS512/m256 reads about 1.29 GB in 225.5–236.8 µs, about 80–95 % of the
   stream rate (estimated), little left over a stream the baseline pays too *(field, E11)*. At thousands of tokens
   price each stage: at MM256-FP4/m8192 the fp32 router (82 µs on fp32 MFMAs, 16 µs as three bf16 MFMAs, §5.1) and the
   403 MB bf16 route-row round trip (118–134 µs) each exceed the expert GEMMs' 66 µs MFMA floor (all estimated at the

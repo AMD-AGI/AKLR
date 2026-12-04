@@ -60,8 +60,9 @@ and quantizes and two tiled GEMMs follow. Several routes a token:
      (`../moe/grouped_sorted_tokens.md` §4, its E52). On an fp8 × MXFP4 fused MoE W1 gained 2.5–5.8% and W2 up to
      3.3% while an expert held one block, and cost 3–20% above (§8 there, its E62); a read-only HIP kernel over the
      touched experts' bytes ran 1.10–1.12× faster with them (`../patterns/memory_bound.md` § Symptom).
-  2. **Two launches instead of three.** A near-empty launch reads about 4.2 µs on the graph timer; folding the sort
-     into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
+  2. **Two launches instead of three.** A one-workgroup empty launch reads about 2.2 µs on the ruler's timer since it
+     signals only the timed kernels, more for larger grids, and read about 4.2 µs on the earlier tracer
+     (`../pitfalls/profiled_timer_floor.md` E9); folding the sort into stage 1 saved 8.7 and 13.5 µs at 256 and 512 tokens on a 257-expert, top-9 layer (hidden 6144, inter
      256; `../moe/few_tokens.md` §1, its E12 and E14); a sort, quantization and zeroing launch took 6.9–9.7 µs on a
      513-expert, top-11 layer of this hidden and inter (`../moe/grouped_sorted_tokens.md` §7, its E47). The small
      plan's stage 1 quantizes inline when `_dec_config`'s first value is 0.

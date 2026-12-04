@@ -56,7 +56,9 @@ with a few lines changed (ring, MFMAs, key sort, merge explained there); the Glu
   §2). At 128 tokens they share one; at these counts they do not (computed, not observed), so the merge rests on
   the `SC1` scope bits alone.
 - **Gluon sizes, 8.6–11.4 µs for two launches: check the ruler.** A queue-profiling clock reads about 4 µs for an
-  empty kernel ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); the stored ruler is unknown.
+  empty kernel ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)), as did the earlier tracer the
+  stored values were measured on (its settings not stored); the ruler's timer, since it signals only the timed kernels,
+  reads about 2.2 µs for a one-workgroup empty kernel, rising with the grid (that page's E9).
 - **`sm_scale` is a constexpr in the Gluon texts:** a new scale builds new binaries, inside a graph capture if it
   first appears there (`../gemm/autotune.md` §6). The FlyDSL texts take scale × log2 e as a launch argument.
 - **Arms no delivered size takes.** `kernel_4/` is "Scheduled for 8 tokens" but delivered at 6 and 12: its packed

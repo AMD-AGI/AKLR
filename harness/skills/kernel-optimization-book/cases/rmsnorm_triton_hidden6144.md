@@ -80,7 +80,7 @@ speedup there (§ Counter-signals; one run each).
   It stores 1.028 (4.37 µs) at 4 tokens, 1.025 (4.35) at 8, 1.035 (4.36) at 32, 1.046 (4.36) at 64 and 1.049 (30.2)
   at 4096 *(field, E13)*. Every size is one launch of one 256-thread workgroup per row (read from the source): 4, 8
   and 64 workgroups on 256 CUs at 4, 8 and 64 tokens, where the time is flat at 4.35–4.45 µs from 4 to 256 tokens,
-  the floor of the bullet below. 1.05 there needs about 4.25–4.34 µs (estimated: stored speedup × stored time,
+  the earlier tracer's floor of the bullet below. 1.05 there needs about 4.25–4.34 µs (estimated: stored speedup × stored time,
   4.46–4.56 µs, over 1.05), under any add + RMSNorm time stored at hidden 6144. At 512 tokens 512 workgroups, two a
   CU, and the time steps from 4.45 to 5.76 µs (1.29×), the baseline's, estimated as above, from 4.79 to 6.16 µs
   (1.29×), so 512 stores 1.07; 2048 tokens store 16.7 µs (1.072), 4096 30.2 µs (1.049). Moved bytes, two bf16
@@ -89,13 +89,15 @@ speedup there (§ Counter-signals; one run each).
   per workgroup on 256 workgroups, the grid-stride loop that `kernel_1.py` runs from 1024 rows (§ Code 1); the weight
   loaded before `x` and `residual`, 2.7% faster at 1024 tokens only and slower at 16384
   ([hip/memory_bound](../hip/memory_bound.md) §2).
-- **One launch on a timer that reads about 4 µs for a trivial kernel; the weak sizes may read its floor.** The
-  call times of add + RMSNorm and of its baseline on the ruler's timer (Kineto) are in § Result; the same runs
+- **One launch; the weak sizes' stored times may be the earlier tracer's floor of about 4 µs.** The
+  call times of add + RMSNorm and of its baseline on the ruler's timer then (Kineto) are in § Result; the same runs
   measured a slope of 4.029–4.066 µs per added trivial kernel *(field, E4)*. RMSNorm stores 4.44–4.47 µs at each
   of its eight weak sizes and from 3 to 512 tokens, one path (§ Mechanism) *(field, E12)*: inside the
   4.24–4.60 µs that four profiled timers read for Triton spin kernels running 2.38 and 3.37 µs back to back
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) § Scope), so it may be the timer's floor
-  and not the kernel's cost (not timed: § Result). The baseline's time there, estimated as stored speedup × stored
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) § Scope), so it may be that timer's floor
+  and not the kernel's cost (not timed: § Result). These values were measured on the earlier tracer; the ruler's timer,
+  since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more for larger
+  grids (that page's E9), and no longer holds such sizes at 4 µs. The baseline's time there, estimated as stored speedup × stored
   time, is 4.55–4.58 µs: 1.05 needs the kernel's reading down by an estimated 0.10–0.12 µs at 3–18 tokens and
   0.09 µs at 64; 128 stores 1.05 itself, at the rounding of the stored values. The stored times are of another run
   than the Kineto ones, its settings not stored: add + RMSNorm read 4.07–4.24 µs on Kineto *(field, E4)* and
@@ -192,7 +194,7 @@ Explained in [triton/authoring](../triton/authoring.md) §2.
 - **Reference runs of the ruler**, over aiter *(field, E1, E11)*: RMSNorm 1.006 (4 tokens) to 1.212 (2048) in one,
   1.023–1.029 at 3–18 tokens and 1.040–1.214 at 64–4096 in another; add + RMSNorm 1.024 (8 tokens) to 1.093 (256).
   The ruler, its timer and the bar a size is counted against: [triton/tuning](../triton/tuning.md) §1.
-- **Call time**, the ruler's timer (Kineto), 3 runs *(field, E4)*: add + RMSNorm 4.07–4.24 µs
+- **Call time**, the ruler's timer then (Kineto), 3 runs *(field, E4)*: add + RMSNorm 4.07–4.24 µs
   against its baseline's 4.19–4.72 µs at its 7 sizes.
 - **Run to run**, the median gap between two reference runs of a size is 0.9% for the plain-Triton GEMMs and
   RMSNorm *(field, E2)*.

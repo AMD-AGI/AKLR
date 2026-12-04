@@ -270,9 +270,11 @@ of the ruler each *(field, E1)* ([triton/tuning](../triton/tuning.md) §1):
 | DS256 | 2.139 | 2.186 | 1.867 | 1.521 | 1.245 | 1.086 | 1.030 | 1.160 | 1.402 | 1.329 | 1.407 | 1.420 | 1.378 |
 | DS512 | 2.093 | 1.829 | 1.324 | 1.184 | 1.097 | — | — | 1.043 | 1.152 | 1.391 | 1.235 | 1.161 | 1.166 |
 
-- **At 2 tokens, launches.** The DS256 call took 19.06–19.61 µs in 4 launches, 4.76–4.90 µs each *(field, E5)*,
-  against a separately measured floor of 4.03–4.07 µs per launch *(field, E7)*: it fits a launch cost and does not
-  isolate it. On rocprofiler-sdk the kernel took 18.9–19.3 µs, the
+- **At 2 tokens, launches.** The DS256 call took 19.06–19.61 µs in 4 launches, 4.76–4.90 µs each, on the ruler's
+  timer then (Kineto) *(field, E5)*, against a separately measured floor of 4.03–4.07 µs per launch there
+  *(field, E7)*: it fits a launch cost and does not isolate it. The ruler's timer, since it signals only the timed
+  kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid
+  (`../pitfalls/profiled_timer_floor.md` E9), and no longer holds a launch at 4 µs. On rocprofiler-sdk the kernel took 18.9–19.3 µs, the
   baseline 41.8–42.5 µs *(field, E3)*, which enqueues 8–11 device operations to these kernels' 3–4 *(field, E5)*.
 - **At 256 tokens, bandwidth.** The DS512 call reads about 1.29 GB of weights in 225.5–236.8 µs *(field, E5)*, about
   80–95% of a 6.0–6.8 TB/s stream (estimated), which the baseline pays too.

@@ -48,7 +48,8 @@ sources:
   2026-10 measurements read durations through Kineto with `GPU_FORCE_QUEUE_PROFILING` forced; 2026-11 ones through
   Kineto or a rocprofiler-sdk tracer, which a line names where known. **Through either, a kernel reads at least
   about 4 µs** (`../pitfalls/profiled_timer_floor.md`): a call of n kernels reads at least n floors, and two kernels
-  shorter than the floor read alike.
+  shorter than the floor read alike. The ruler's timer, since it signals only the timed kernels, reads a one-workgroup
+  empty kernel at about 2.2 µs, its floor rising with the grid (that page's E9).
 - **Lower-bound speedup.** Per size, kernel and baseline each give one reading of that timer per round, same
   inputs, random order, after one discarded warm-up round. The speedup is the one-sided Student-t lower bound of the
   mean of log(baseline / kernel) over the rounds, each clamped at ±ln 2, at 97.5% per look (two looks, at 16 and 32
@@ -139,8 +140,10 @@ sources:
 - **Keep the host out of the GPU window.** An event pair and `synchronize` per call read 1.38× the time of 50 calls
   in one pair on a 12.9 µs GEMM; R calls in one pair hide the host only while its time per call is under the GPU's
   *(field, E23)*. Fix or graph-capture a wrapper that does host work per call. **If time is flat across sizes, you
-  are measuring the host, a launch floor or the per-kernel timer's floor**: it read 4.35 µs for spin kernels of 0
-  and 2 µs *(field, E50)*, so kernels under ~4.5 µs read alike (§1; `../pitfalls/profiled_timer_floor.md`).
+  are measuring the host, a launch floor or the per-kernel timer's floor**: the earlier tracer read 4.35 µs for spin
+  kernels of 0 and 2 µs *(field, E50)*, so kernels under ~4.5 µs read alike there; the ruler's timer since it signals only
+  the timed kernels reads a one-workgroup empty kernel at about 2.2 µs, more for larger grids (§1;
+  `../pitfalls/profiled_timer_floor.md`).
 - **One call per graph replay reads a launch floor:** 4.87–4.89 µs per call for 0–2 µs kernels against 1.71–2.85 µs
   in a 100-call graph *(field, E39)*. Put many calls in one graph. Read `torch.cuda.current_stream()` inside the
   captured closure, or pass `stream=` and launch on it: kernels on a stream read before capture ran during capture

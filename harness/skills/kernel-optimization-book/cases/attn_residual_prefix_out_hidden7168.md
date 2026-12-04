@@ -107,9 +107,11 @@ vLLM's form and the 14-wave token body two files share with it:
   whole token again; how often was not counted.
 - **`kernel_2.py`'s `run` reads neither `n_valid_rows` nor `write_bank`:** it computes 8 rows, no bank write,
   whatever is passed. `kernel_3.py` and `kernel_5.py` assert, `kernel_4.py` raises.
-- **Few tokens sit near the profiled-clock floor** (about 4 µs, [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)):
+- **Few tokens' stored times sit near the earlier tracer's floor** (about 4 µs, [pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)):
   4.41–6.51 µs at 8–128 tokens with 1–7 rows, 4.92–7.34 at 1–128 with 8, and the 1-row baseline an estimated
-  4.78–5.04 µs *(field, E1)*; the ruler is not stored.
+  4.78–5.04 µs *(field, E1)*; the ruler's settings are not stored. The ruler's timer, since it signals only the timed
+  kernels, reads a one-workgroup empty kernel at about 2.2 µs, rising with the grid (that page's E9), and no longer
+  holds such sizes at 4 µs.
 - **`kernel_2.py`–`kernel_4.py` launch through `@flyc.jit` every call** (`kernel_1.py`, `kernel_5.py` keep a
   `flyc.compile` object): graph-replay timings leave that host time out
   ([pitfalls/eager_call_host_time](../pitfalls/eager_call_host_time.md)).
