@@ -30,6 +30,9 @@ inlined-imports: true
 # The foreman's runner: the one with a route to the model gateway and the batches' returns on its disk.
 runs-on: aklr-shepherd
 timeout-minutes: 30
+# As in optimize-and-deliver-kernels.md: gh-aw's defaults would hold a diagnosis that reads several logs.
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 
 model: ${{ vars.SHEPHERD_LLM_MODEL }}
 engine:
@@ -81,6 +84,8 @@ tools:
   bash: [":*"]
   edit:
   github:
+    # As in optimize-and-deliver-kernels.md: `gh` in place of a GitHub MCP server.
+    mode: gh-proxy
     toolsets: [repos, issues, pull_requests, actions]
     # The progress comment is the shepherd App's: without this the gateway withholds it from the doctor.
     min-integrity: approved
