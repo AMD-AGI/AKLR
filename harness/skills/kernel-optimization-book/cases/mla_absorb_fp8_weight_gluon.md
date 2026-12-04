@@ -78,8 +78,8 @@ The value kernels for 16 heads at 8 tokens and 8 heads at 2 and 4 tokens are not
 | value | 8 | 2; 4 | 1.082; 1.089 | 4.28; 4.3 | 128 × 4 | not copied |
 | value | 16 | 4; 8 | 1.087; 1.082 | 4.37; 4.44 | 256 × 4 | `kernel_1.py`; not copied |
 | value | 16 | 128; 256 | 1.194; 1.361 | 4.32; 4.26 | 256 × 4; 256 × 8 | `kernel_2.py`; `kernel_3.py` |
-| value | 8 | 256 | 1.121 | 4.67 | 256 × 4 | `kernel_4.py` |
-| query, RoPE, pool | 16 | 256 | 1.176 | 10.2 | 512 × 4, then a torch cast | `kernel_5.py` |
+| value | 8 | 256 | 1.162 | 4.44 | 256 × 4 | `kernel_4.py` |
+| query, RoPE, pool | 16 | 256 | 1.149 | 10.5 | 512 × 4, then a torch cast | `kernel_5.py` |
 
 Values *(field, E1, E2)*. One Gluon launch, no atomic, no inter-program scratch; the value kernels launch 256 programs, one
 round of 256 CUs (`../gemm/grid_pricing.md` §1), or 128 at 8 heads, 2–4 tokens; the query step 512.
@@ -195,5 +195,5 @@ wait against one wait; the query step with an fp8 store in the kernel; 9–127 t
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the six kernels, one run per kernel; the ruler's settings are not stored] value absorption, latent 512 → 256 value channels a head, fp8 weight at one scale per tensor, baseline aiter's a8w8 batched GEMM with per-token-group prequantization as SGLang calls it; heads, tokens: speedup (µs): 8, 2: 1.082 (4.28); 8, 4: 1.089 (4.3); 16, 4: 1.087 (4.37); 16, 8: 1.082 (4.44); 16, 128: 1.194 (4.32); 16, 256: 1.361 (4.26); 8, 256: 1.121 (4.67); none below 1.05; accuracy passed at every size
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernels require (the version of the runs is not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the six kernels, one run per kernel; the ruler's settings are not stored] value absorption, latent 512 → 256 value channels a head, fp8 weight at one scale per tensor, baseline aiter's a8w8 batched GEMM with per-token-group prequantization as SGLang calls it; heads, tokens: speedup (µs): 8, 2: 1.054 (4.42); 8, 4: 1.069 (4.43); 16, 4: 1.087 (4.37); 16, 8: 1.082 (4.44); 16, 128: 1.194 (4.32); 16, 256: 1.361 (4.26); 8, 256: 1.162 (4.44); none below 1.05; accuracy passed at every size
 - E2 [2026-12, gfx950 (MI355X), Triton 3.8 or later as the kernel requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the kernel, one run; the ruler's settings are not stored] query absorption with RoPE and the KV-pool write, 16 heads, query 192 + 64, a pool of 257 rows, 65536 positions, baseline aiter's fused fp8 BMM, RoPE and cache write as SGLang calls it: 1.176 (10.2 µs) at 256 tokens; accuracy passed

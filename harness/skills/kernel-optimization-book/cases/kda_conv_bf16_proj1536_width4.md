@@ -184,13 +184,13 @@ Stored speedup (kernel µs), one run per kernel, ruler settings not stored *(fie
 
 | Tokens | 1 sequence | 2–4 sequences, range |
 |---|---|---|
-| 512 | 2.245 (7.48) | 2.07–2.093 |
-| 1024 | 2.981 (9.36) | 2.829–2.878 |
-| 2048 | 3.764 (13.0) | 3.637–3.678 |
-| 2560 | 4.118 (14.4) | 3.161–3.977 |
-| 4096 | 4.667 (19.5) | 4.243–4.629 |
-| 4608 | 4.868 (20.6) | 3.618–4.749 |
-| 8192 | 5.41 (32.1) | 5.385–5.431 |
+| 512 | 2.252 (7.5) | 2.07–2.093 |
+| 1024 | 3.01 (9.29) | 2.829–2.878 |
+| 2048 | 3.778 (13.0) | 3.637–3.678 |
+| 2560 | 4.082 (14.7) | 3.161–3.977 |
+| 4096 | 4.706 (19.2) | 4.243–4.629 |
+| 4608 | 4.817 (20.9) | 3.618–4.749 |
+| 8192 | 5.448 (31.5) | 5.385–5.431 |
 
 With 1 sequence the speedup rises with the token count, 2.245 at 512 tokens to 5.43 at 7688; the kernel's time
 goes from 7.48 to 32.1 µs over a 16-fold token count *(field, E1)*. The second kernel's 15 sizes run the same source.
@@ -200,4 +200,4 @@ fusing the convolution into the recurrence's first launch.
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.4 or later and aiter 0.1.21 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] 3 × 1536 bf16 channels, 4 fp32 taps, 64 state slots, baseline aiter's Triton tile kernel for the op as vLLM calls it (`block_m=8`); tokens: speedup (kernel µs) at 1 / 2 / 3 / 4 sequences, – where not stored: 512: 2.245 (7.48) / 2.093 (7.52) / 2.07 (7.6) / 2.087 (7.66); 1024: 2.981 (9.36) / 2.87 (9.49) / 2.878 (9.51) / 2.829 (9.59); 1536: 3.638 (10.7) / 3.559 (10.6) / 3.5 (10.9) / 3.531 (10.9); 2048: 3.764 (13.0) / 3.678 (13.3) / 3.651 (13.4) / 3.637 (13.5); 2560: 4.118 (14.4) / 3.977 (14.9) / 3.161 (15.0) / 3.766 (15.3); 3072: 4.209 (16.5) / 4.183 (16.5) / 3.399 (16.8) / 3.703 (17.0); 3584: 4.477 (17.7) / 4.228 (18.1) / 3.967 (18.1) / 3.464 (18.3); 4096: 4.667 (19.5) / 4.629 (19.8) / 4.243 (19.6) / 4.608 (20.3); 4608: 4.868 (20.6) / 4.749 (21.0) / 4.344 (21.4) / 3.618 (21.8); 4632: 4.943 (21.0) / – / 4.853 (21.6) / 4.789 (22.0); 4712: 4.947 (21.4) / – / 4.775 (22.3) / 4.828 (22.0); 5120: 5.045 (22.0) / 4.837 (22.3) / 3.999 (23.1) / 3.906 (23.4); 5632: 5.098 (23.8) / 4.768 (23.9) / 4.895 (24.7) / 5.088 (24.6); 6144: 5.162 (25.5) / 5.163 (25.7) / 5.154 (26.5) / 5.104 (26.3); 6240: 5.332 (25.9) / – / – / –; 6656: 5.211 (27.3) / 5.199 (27.6) / 5.222 (27.8) / 5.22 (27.9); 7168: 5.293 (28.8) / 5.36 (28.8) / 5.334 (29.0) / 5.374 (29.0); 7680: 5.356 (30.2) / 5.415 (30.2) / 4.811 (30.4) / 4.581 (30.6); 7688: 5.43 (30.4) / – / – / –; 8192: 5.41 (32.1) / 5.429 (32.5) / 5.385 (32.9) / 5.431 (33.1); 72 stored sizes, none below 1.05; the accuracy check stored with every size reads passed (causal width-4 convolution with SiLU over packed q|k|v rows)
+- E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.4 or later and aiter 0.1.21 or later as the kernels require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the two kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] 3 × 1536 bf16 channels, 4 fp32 taps, 64 state slots, baseline aiter's Triton tile kernel for the op as vLLM calls it (`block_m=8`); tokens: speedup (kernel µs) at 1 / 2 / 3 / 4 sequences, – where not stored: 512: 2.252 (7.5) / 2.092 (7.5) / 2.075 (7.58) / 2.094 (7.64); 1024: 3.01 (9.29) / 2.892 (9.46) / 2.902 (9.52) / 2.655 (9.56); 1536: 3.655 (10.6) / 2.674 (10.6) / 3.113 (10.9) / 2.666 (10.8); 2048: 3.778 (13.0) / 3.592 (13.3) / 3.732 (13.3) / 3.687 (13.5); 2560: 4.082 (14.7) / 3.572 (14.9) / 3.195 (15.0) / 3.803 (15.3); 3072: 4.241 (16.5) / 3.233 (16.5) / 4.073 (16.8) / 3.91 (17.0); 3584: 4.507 (17.8) / 3.134 (18.1) / 4.122 (18.2) / 3.693 (18.4); 4096: 4.706 (19.2) / 4.64 (19.8) / 4.626 (19.8) / 4.558 (20.5); 4608: 4.817 (20.9) / 4.716 (21.1) / 4.302 (21.5) / 3.59 (21.9); 4632: 4.946 (21.0) / – / 4.185 (21.4) / 3.459 (21.7); 4712: 5.023 (20.8) / – / 4.755 (22.3) / 4.826 (22.0); 5120: 4.952 (22.4) / 4.794 (22.5) / 3.96 (23.3) / 4.912 (23.3); 5632: 5.007 (24.3) / 4.698 (24.2) / 4.833 (24.9) / 5.167 (24.1); 6144: 5.207 (25.1) / 5.274 (25.5) / 5.022 (26.0) / 4.494 (25.9); 6240: 5.291 (25.9) / – / – / –; 6656: 5.319 (26.8) / 5.207 (27.1) / 5.174 (27.1) / 4.566 (27.6); 7168: 5.4 (28.3) / 5.345 (28.3) / 5.195 (28.7) / 3.941 (28.5); 7680: 5.409 (29.7) / 5.5 (29.7) / 4.883 (29.9) / 4.89 (30.2); 7688: 5.455 (29.8) / – / – / –; 8192: 5.448 (31.5) / 5.406 (31.8) / 4.767 (32.0) / 4.32 (32.6); 72 stored sizes, none below 1.05; the accuracy check stored with every size reads passed (causal width-4 convolution with SiLU over packed q|k|v rows)

@@ -235,13 +235,13 @@ workgroups counted from the sources; a range is over the row's sizes.
 | | | 72–128 | 32 × 64; 288–384 | 1.216–1.401 | 11.3–12.6 |
 | | | 136–160 | 32 × 64; 480 | 1.193–1.295 | 13.4–13.6 |
 | | | 168–192 | 32 × 64; 576 | 1.084–1.095 | 16.5–16.8 |
-| | | 200 | 32 × 64; 672 | 1.056 | 17.2 |
+| | | 200 | 32 × 64; 672 | 1.07 | 17.0 |
 | 128 × 6144 | `kernel_1.py`, `_N` 128, `_K` 6144 | 1–64 | 16 × 64; 2–8 | 1.092–1.168 | 11.8–12.6 |
 | 6144 × 2048 | `kernel_2.py` | 1–8, 16 | blocks of 1–16 rows; 192 | 1.495–1.531 | 4.5–4.6 |
 | | | 9–15 | blocks of 8; 384 | 1.396–1.43 | 4.82–4.96 |
 | | | 18, 20, 24 | blocks of 8; 576 | 1.2–1.28 | 5.34–5.69 |
-| | | 28 | blocks of 8; 768 | 1.081 | 6.36 |
-| | | 32 | blocks of 16; 384 | 1.216 | 5.61 |
+| | | 28 | blocks of 8; 768 | 1.099 | 6.29 |
+| | | 32 | blocks of 16; 384 | 1.234 | 5.58 |
 | | | 36–48 | blocks of 16; 576 | 1.179–1.321 | 6.6–7.35 |
 | | | 52–60 | blocks of 16; 768 | 1.064–1.081 | 8.09–8.16 |
 | | | 68–80 | blocks of 16; 960 | 1.152–1.298 | 8.47–9.51 |
@@ -266,4 +266,4 @@ sizes and 256, 512, 1024, 2048; 7168 × 2048: the 20 sizes; 768 × 7168: 1, 2, 4
 ## Evidence
 
 - E1 [2026-12, gfx950 (MI355X), FlyDSL 0.3.2 or later, Triton 3.8 or later and HIP 7.15 or later as the definitions require (the versions of the runs are not recorded), N=1, the speedup over the baseline and the kernel time stored with each of seven kernel definitions as of this month, one run per definition; the ruler's settings are not stored with the values] fp8 block-scaled GEMM, shuffled B, baseline aiter's block-scaled fp8 GEMM for a preshuffled B: 182 stored sizes at N 6144 × K 3072 (37), N 6144 × K 4096 (30), N 128 × K 6144 (13), N 6144 × K 2048 (32), N 2048 × K 2048 (30), N 2048 × K 7168 (20) and N 8192 × K 1536 (20), per size band as in § Result; none below 1.05, the lowest 1.056 at N 6144 × K 4096, m 200; the accuracy check stored with every size reads passed
-- E2 [2026-12, gfx950 (MI355X), HIP 7.15 or later as the definition requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the definition of code objects as of this month, one run; the ruler's settings are not stored with the values] N 7168 × K 2048, m: speedup (µs): 7: 1.523 (4.42); 14: 1.499 (4.52); 21: 1.545 (4.48); 28: 1.448 (4.82); 35: 1.38 (5.68); 42: 1.415 (5.47); 49: 1.461 (5.32); 56: 1.439 (5.44); 70: 1.803 (6.05); 84: 1.782 (6.2); 98: 1.52 (7.24); 112: 1.498 (7.41); 126: 1.515 (7.44); 140: 1.357 (8.1); 154: 1.352 (8.14); 168: 1.351 (8.2); 182: 1.346 (8.28); 196: 1.073 (11.0); 210: 1.284 (11.0); 224: 1.282 (11.1); the accuracy check stored with every size reads passed (fp8 block-scaled GEMM, shuffled B, code objects, baseline aiter's block-scaled fp8 GEMM for a preshuffled B)
+- E2 [2026-12, gfx950 (MI355X), HIP 7.15 or later as the definition requires (the version of the run is not recorded), N=1, the speedup over the baseline and the kernel time stored with the definition of code objects as of this month, one run; the ruler's settings are not stored with the values] N 7168 × K 2048, m: speedup (µs): 7: 1.566 (4.38); 14: 1.553 (4.42); 21: 1.545 (4.56); 28: 1.473 (4.78); 35: 1.449 (5.43); 42: 1.48 (5.38); 49: 1.461 (5.37); 56: 1.43 (5.52); 70: 1.794 (6.11); 84: 1.787 (6.21); 98: 1.501 (7.34); 112: 1.498 (7.43); 126: 1.516 (7.4); 140: 1.322 (8.13); 154: 1.32 (8.18); 168: 1.308 (8.29); 182: 1.305 (8.42); 196: 1.06 (10.9); 210: 1.286 (11.0); 224: 1.276 (11.1); the accuracy check stored with every size reads passed (fp8 block-scaled GEMM, shuffled B, code objects, baseline aiter's block-scaled fp8 GEMM for a preshuffled B)

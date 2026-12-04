@@ -85,7 +85,7 @@ names such as `_reduce`):
 | 4 | 1.574 | 68.6 | `_router_partial` → `_router_routes` → `_project_w13` → `_activate` → `_w2_parallel` |
 | 8 | 1.382 | 113.0 | `_router_partials` → `_router_rank_finish` → `_project_fp8` → `_activate_quantize` → `_project_fp8` → `_reduce` |
 | 16 | 1.189 | 174.0 | `_router_and_quantize` → `_select_routes` → `_project_w13` → `_activate_quantize_fp8` → `_project_w2` → `_reduce` |
-| 32 | 1.077 | 264.0 | `_decode_prepare` → `_decode_select` → `_project_experts_fp8` ×2 with `_activate_quantize_batched` between → `_reduce` (`kernel_2.py`) |
+| 32 | 1.126 | 255.0 | `_decode_prepare` → `_decode_select` → `_project_experts_fp8` ×2 with `_activate_quantize_batched` between → `_reduce` (`kernel_2.py`) |
 | 64 | 1.183 | 306.0 | `_router_projection_quantize` → `_router_topk` → `_first_projection` → `_quantize_activation` → `_second_projection` → `_reduce_routes` |
 | 128 | 1.298 | 300.0 | `_router_split_n16` → `_router_finish_topk` → `_prepare` → `_project_w13` → `_activate_quantize_batched` → `_project_w2` → `_reduce` |
 | 256 | 1.331 | 319.0 | `_router_bf16_quantize` → `_select_routes` → `_pack_schedule` → `_project_activate` → `_project_w2` → `_reduce` (`kernel_3.py`) |
@@ -259,4 +259,4 @@ tokens (highest at 16384). One run per kernel, against SGLang's path on aiter; n
 
 ## Evidence
 
-- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the eleven kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 2.571 (26.6); 2: 2.098 (39.7); 4: 1.574 (68.6); 8: 1.382 (113.0); 16: 1.189 (174.0); 32: 1.077 (264.0); 64: 1.183 (306.0); 128: 1.298 (300.0); 256: 1.331 (319.0); 1024: 1.994 (428.0); 2048: 2.218 (650.0); 4096: 3.031 (885.0); 5120: 3.142 (1040.0); 8192: 3.122 (1580.0); 10240: 3.605 (1750.0); 16384: 3.676 (2600.0); the accuracy check stored with every size reads passed (Qwen3-MoE fp8 layer, model dim 6144, 160 experts, top-8, intermediate dim 640)
+- E1 [2026-12, gfx950 (MI355X), Triton 3.8 or later (its version was not recorded), N=1, the speedup over the baseline and the kernel time stored with each of the eleven kernels as of this month, one run per kernel; the ruler's settings are not stored with the values] tokens: speedup (µs): 1: 2.571 (26.6); 2: 2.098 (39.7); 4: 1.574 (68.6); 8: 1.382 (113.0); 16: 1.189 (174.0); 32: 1.126 (255.0); 64: 1.183 (306.0); 128: 1.298 (300.0); 256: 1.331 (319.0); 1024: 1.994 (428.0); 2048: 2.218 (650.0); 4096: 3.031 (885.0); 5120: 3.142 (1040.0); 8192: 3.122 (1580.0); 10240: 3.512 (1780.0); 16384: 3.64 (2640.0); the accuracy check stored with every size reads passed (Qwen3-MoE fp8 layer, model dim 6144, 160 experts, top-8, intermediate dim 640)
