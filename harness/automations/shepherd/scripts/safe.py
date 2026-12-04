@@ -1,9 +1,11 @@
 """Primus-SaFE's workloads over its REST API, the way AKLR's GPU CI reaches them (.github/scripts/safe_gpu_job.py).
 
 Only `shepherd.py batch` and `shepherd.py release` use it, in the one job that holds the SaFE key: no agent
-reaches SaFE. A workload's ID is its batch's name, `shp-<issue>-b<n>`: `create` refuses a name SaFE has, so a
-batch is never two workloads. `state` is None once SaFE has none. `log` is the end of the first pod's log.
-`delete` returns only once SaFE has none. The key is never part of an error.
+reaches SaFE. A workload's ID is its batch's name, `shp-<issue>-b<n>-<run>-<attempt>`: `create` refuses a name
+SaFE has, so a batch is never two workloads. SaFE answers 200 to an ID it has had, a deleted workload's too,
+and creates nothing: `create` fails then, and the caller's names never repeat. `state` is None once SaFE has
+none. `log` is the end of the first pod's log. `delete` returns only once SaFE has none. The key is never
+part of an error.
 """
 
 import json
@@ -63,7 +65,7 @@ class Safe:
         if self.state(name) is not None:
             raise ValueError(f"workload {name} exists")
         self.api("POST", payload=payload)
-        # SaFE answers 404 for the first moments after it accepts a workload.
+        # SaFE answers 404 for the first moments after it accepts a workload, and for good when it has had the ID.
         for _ in range(30):
             if self.state(name) is not None:
                 return

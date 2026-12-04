@@ -32,8 +32,9 @@ to `<execution.work_dir>/batches/<batch>/`, deletes the workload and records wha
 `shepherd.py progress` rewrites each request's one comment and sets its `shepherd:<status>` label, and ends
 this run's passes.
 
-Environment: `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` (a pass is its run's), `GITHUB_SHA` (observe, batch);
-`SHEPHERD_SAFE_API_KEY` (batch, release); `gh` needs a token that may write issues and pull requests.
+Environment: `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` (a pass is its run's), `GITHUB_SHA` (observe, batch),
+`GITHUB_RUN_ATTEMPT` (batch); `SHEPHERD_SAFE_API_KEY` (batch, release); `gh` needs a token that may write
+issues and pull requests.
 Exit 2: error.
 """
 
@@ -433,8 +434,13 @@ class Shepherd:
             digest = hashlib.sha256()
             for path in sorted(path for path in WORKER.iterdir() if path.is_file()):
                 digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+            attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+            if not re.fullmatch(r"[0-9]+", attempt):
+                raise ValueError("GITHUB_RUN_ATTEMPT is not a number")
             batch = {
-                "name": f"shp-{asked['batch']}",
+                # SaFE answers 200 to an ID it has had and creates nothing, and a request whose record is
+                # gone counts its batches from one again: the run and its attempt make the name a new one.
+                "name": f"shp-{asked['batch']}-{self.run}-{attempt}",
                 "batch": asked["batch"],
                 "run": self.run,
                 "worker_sha256": digest.hexdigest(),

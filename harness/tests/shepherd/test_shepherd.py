@@ -40,11 +40,17 @@ class FakeSafe:
 
     def __init__(self):
         self.workloads, self.logs, self.script, self.deleted, self.refuses = {}, {}, [], [], None
+        self.had = set()
 
     def create(self, payload):
         if self.refuses:
             raise RuntimeError(self.refuses)
-        self.workloads[payload["workloadId"]] = {
+        name = payload["workloadId"]
+        # SaFE answers 200 to an ID it has had, a deleted workload's too, and creates nothing.
+        if name in self.had:
+            raise RuntimeError(f"SaFE accepted {name} and does not show it")
+        self.had.add(name)
+        self.workloads[name] = {
             "phase": "Pending",
             "message": "no free node",
             "payload": payload,
@@ -94,6 +100,7 @@ def shepherd(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(module, "Safe", lambda *args, **kwargs: safe)
     monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
     monkeypatch.setenv("GITHUB_RUN_ID", "900")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
     monkeypatch.setenv("GITHUB_SHA", "c" * 40)
     clock = [module.now()]
     monkeypatch.setattr(module, "now", lambda: clock[0])
@@ -148,6 +155,10 @@ def shepherd(tmp_path, monkeypatch, capsys):
         def record(self):
             return json.loads((self.state / "requests/5.json").read_text())
 
+        def workload(self, batch="5-b1"):
+            """The name of a batch's workload."""
+            return next(entry["name"] for entry in self.record()["batches"] if entry["batch"] == batch)
+
         def inbox(self):
             return json.loads((self.work / "inbox/900/inbox.json").read_text())
 
@@ -185,13 +196,13 @@ def shepherd(tmp_path, monkeypatch, capsys):
             files = {"batch.json": {"stage": stage}}
             for card, reached in enumerate(stages):
                 files[f"{batch}-c{card}/result.json"] = {"stage": reached, "changed_files": list(changed)}
-            safe.workloads[f"shp-{batch}"].update(phase="Running", message="")
-            safe.logs[f"shp-{batch}"] = pod_log(files)
+            safe.workloads[self.workload(batch)].update(phase="Running", message="")
+            safe.logs[self.workload(batch)] = pod_log(files)
 
         def batch(self, stages=None, **returned):
             """The run's batch job, to its end. With `stages`, the pod returns them after two looks."""
             if stages is not None:
-                safe.script += [lambda: safe.workloads["shp-5-b1"].update(phase="Running", message="")]
+                safe.script += [lambda: safe.workloads[self.workload()].update(phase="Running", message="")]
                 safe.script += [lambda: self.returns(stages, **returned)]
             return self.run("batch", "--issue", "5")
 
@@ -325,7 +336,7 @@ def test_the_specs_the_agent_asks_for_become_the_runs_batch_with_the_scripts_tim
     record = shepherd.record()
     (batch,) = record["batches"]
     # The longest loop and the manual's overhead: never the agent's number.
-    assert (batch["name"], batch["batch"], batch["timeout_minutes"]) == ("shp-5-b1", "5-b1", 60 + 240)
+    assert (batch["name"], batch["batch"], batch["timeout_minutes"]) == ("shp-5-b1-900-1", "5-b1", 60 + 240)
     # As the pod names them: the campaign's place in the batch is its ID and its card.
     assert [
         (c["id"], c["spec"]["card"], c["spec"]["backend"], c["spec"]["model"]) for c in batch["campaigns"]
@@ -343,7 +354,7 @@ def test_the_batchs_workload_is_made_from_the_manual_and_carries_no_key(shepherd
     # The workload as the first look finds it.
     seen = []
     shepherd.safe.script[0] = lambda: (
-        seen.append(dict(shepherd.safe.workloads["shp-5-b1"]["payload"])) or shepherd.returns(["loop"])
+        seen.append(dict(shepherd.safe.workloads["shp-5-b1-900-1"]["payload"])) or shepherd.returns(["loop"])
     )
     shepherd.run("batch", "--issue", "5")
     (payload,) = seen
@@ -351,7 +362,7 @@ def test_the_batchs_workload_is_made_from_the_manual_and_carries_no_key(shepherd
 
     manual = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
     assert (payload["workloadId"], payload["workspaceId"], payload["images"]) == (
-        "shp-5-b1",
+        "shp-5-b1-900-1",
         manual["workload"]["workspace_id"],
         [IMAGE],
     )
@@ -373,7 +384,7 @@ def test_the_batch_job_waits_for_the_worker_keeps_what_it_returned_and_deletes_t
     shepherd.label("optimize")
     shepherd.asks(SCHEMA, OTHER, THIRD)
     ended = shepherd.batch(["validated", "loop", "started"])
-    assert ended["ended"] == "the worker ended" and shepherd.safe.deleted == ["shp-5-b1"]
+    assert ended["ended"] == "the worker ended" and shepherd.safe.deleted == ["shp-5-b1-900-1"]
     record = shepherd.record()
     (batch,) = record["batches"]
     assert batch["started_at"] and batch["ended_at"] and batch["stage"] == "campaigns"
@@ -417,7 +428,7 @@ def test_specs_outside_the_limits_are_refused_and_no_batch_is_created(shepherd, 
         ({"campaigns": []}, "1 to 8 campaigns"),
         (
             {
-                "workload": "shp-5-b1",
+                "workload": "shp-5-b1-900-1",
                 "campaigns": [{"target": {"schema": SCHEMA, "points": None}, "mode": "new"}],
             },
             "holds only",
@@ -456,7 +467,7 @@ def test_a_batch_whose_bootstrap_failed_asks_the_owner_and_costs_no_attempt(shep
     shepherd.batch([], stage="bootstrap")
     record = shepherd.record()
     assert record["status"] == "needs-owner" and "started no optimization loop" in record["alert"]
-    assert "shp-5-b1" in record["alert"] and record["todo"] == ["stopped"]
+    assert "shp-5-b1-900-1" in record["alert"] and record["todo"] == ["stopped"]
     assert [c["outcome"] for c in record["batches"][0]["campaigns"]] == ["infra-failed"] * 2
     # The foreman is told once, to start the doctor; the playbook has nothing to do until the owner answers.
     shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")
@@ -544,17 +555,19 @@ def test_a_foreman_holds_a_request_while_its_run_lasts_and_no_longer(shepherd, m
     "happens, why",
     [
         (
-            lambda safe: safe.workloads["shp-5-b1"].update(phase="Failed", message="image pull back-off"),
+            lambda safe: safe.workloads["shp-5-b1-900-1"].update(
+                phase="Failed", message="image pull back-off"
+            ),
             "SaFE ended the workload: Failed image pull back-off",
         ),
         (lambda safe: safe.workloads.clear(), "SaFE has no such workload"),
         (
-            lambda safe: safe.logs.update({"shp-5-b1": ["SHEPHERD_ERROR the secret is not mounted"]}),
+            lambda safe: safe.logs.update({"shp-5-b1-900-1": ["SHEPHERD_ERROR the secret is not mounted"]}),
             "the secret is not mounted",
         ),
         (
             lambda safe: safe.logs.update(
-                {"shp-5-b1": ["SHEPHERD_DATA AAAA", "SHEPHERD_DONE 0 3 " + "0" * 64]}
+                {"shp-5-b1-900-1": ["SHEPHERD_DATA AAAA", "SHEPHERD_DONE 0 3 " + "0" * 64]}
             ),
             "could not be read",
         ),
@@ -585,7 +598,7 @@ def test_a_workload_past_its_time_limit_is_ended_by_the_job_that_waits_for_it(sh
     shepherd.asks(SCHEMA)
     shepherd.safe.script += [lambda: shepherd.later(hours=8)]
     assert "outlived its time limit" in shepherd.batch()["ended"]
-    assert shepherd.safe.deleted == ["shp-5-b1"]
+    assert shepherd.safe.deleted == ["shp-5-b1-900-1"]
 
 
 def test_results_are_judged_by_the_next_runs_agent_and_a_pull_request_is_recorded_by_its_marker(shepherd):
@@ -694,7 +707,7 @@ def test_closing_the_issue_ends_its_batch_and_the_agent_writes_the_summary_once_
     # The owner closes the issue while the batch's job waits: nothing is the agent's until the batch is over.
     shepherd.safe.script += [lambda: shepherd.label("optimize", action="closed")]
     assert shepherd.batch()["ended"] == "the request was stopped"
-    assert shepherd.safe.deleted == ["shp-5-b1"] and shepherd.record()["todo"] == []
+    assert shepherd.safe.deleted == ["shp-5-b1-900-1"] and shepherd.record()["todo"] == []
     assert (
         shepherd.run("enter", "--event-name", "workflow_run", "--actor", "aklr-shepherd[bot]")["due"] is True
     )
@@ -731,14 +744,27 @@ def test_a_batch_whose_job_died_is_ended_by_a_gate_once_its_time_is_over(shepher
     assert record["status"] == "needs-owner" and "ended without its result" in record["alert"]
 
 
+def test_a_workloads_name_is_one_safe_never_had_though_the_requests_record_is_gone(shepherd, monkeypatch):
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    assert shepherd.batch(["loop"])["ended"] == "the worker ended"
+    # The records are one runner's disk's: without its record a request counts its batches from one again.
+    (shepherd.state / "requests/5.json").unlink()
+    monkeypatch.setenv("GITHUB_RUN_ID", "901")
+    shepherd.label("optimize")
+    shepherd.asks(SCHEMA)
+    assert shepherd.batch(["loop"])["ended"] == "the worker ended"
+    assert shepherd.safe.deleted == ["shp-5-b1-900-1", "shp-5-b1-901-1"]
+
+
 def test_the_runs_cleanup_deletes_a_workload_its_batch_job_left(shepherd):
     shepherd.label("optimize")
     shepherd.asks(SCHEMA)
     shepherd.safe.script += [lambda: (_ for _ in ()).throw(KeyboardInterrupt())]
     with pytest.raises(KeyboardInterrupt):
         shepherd.run("batch", "--issue", "5")
-    assert shepherd.run("release", "--issue", "5") == {"released": "shp-5-b1"}
-    assert shepherd.safe.deleted == ["shp-5-b1"] and shepherd.record()["batches"][0]["ended_at"]
+    assert shepherd.run("release", "--issue", "5") == {"released": "shp-5-b1-900-1"}
+    assert shepherd.safe.deleted == ["shp-5-b1-900-1"] and shepherd.record()["batches"][0]["ended_at"]
     # After a batch that ended by itself there is nothing to release.
     assert shepherd.run("release", "--issue", "5") == {"released": None}
 
