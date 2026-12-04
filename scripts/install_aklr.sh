@@ -79,6 +79,20 @@ else:
     assert own, f"{path}: SiTU's gate_mode line is not v0.5.23's"
     print("SGLang's SiTU call passes the weights' gate/up layout by itself:", path)
 PY
+    # A SGLang whose JIT kernels include AITER's headers (Kimi-K3.1's sparse MLA decode) reads them from csrc/include
+    # beside the aiter package, a source checkout's layout; the installed AITER holds them under aiter_meta/csrc.
+    python3 - <<'PY'
+from importlib.util import find_spec
+from pathlib import Path
+
+root = Path(find_spec("aiter").origin).resolve().parent.parent
+link, headers = root / "csrc", root / "aiter_meta" / "csrc"
+if not (link / "include" / "hip_reduce.h").is_file():
+    assert (headers / "include" / "hip_reduce.h").is_file(), f"no AITER headers under {headers}"
+    assert not link.exists() and not link.is_symlink(), f"{link} is not AITER's headers"
+    link.symlink_to(headers, target_is_directory=True)
+    print("AITER's headers linked at", link)
+PY
   fi
 fi
 python3 -m pip install -e .
