@@ -347,14 +347,18 @@ def test_the_batchs_workload_is_made_from_the_manual_and_carries_no_key(shepherd
     )
     shepherd.run("batch", "--issue", "5")
     (payload,) = seen
+    import yaml
+
+    manual = yaml.safe_load((ROOT / "RESOURCES.md").read_text().split("\n---\n")[0])
     assert (payload["workloadId"], payload["workspaceId"], payload["images"]) == (
         "shp-5-b1",
-        "crusoe-hyperloom-cicd",
+        manual["workload"]["workspace_id"],
         [IMAGE],
     )
     assert payload["resources"][0]["gpu"] == "8" and payload["groupVersionKind"]["kind"] == "Deployment"
     # SaFE counts from the moment the workload is created, the wait for a node included.
-    assert payload["timeout"] == (2 * 60 + 240 + 60) * 60 and payload["lowUtilizationExempt"] is True
+    assert payload["timeout"] == (2 * 60 + 240 + 60) * 60
+    assert payload["lowUtilizationExempt"] is manual["workload"]["low_utilization_exempt"]
     # The model's access is a SaFE secret the pod mounts: the workload names it and holds no key.
     assert payload["secrets"] == [{"id": "shepherd-model", "type": "general"}]
     env = payload["env"]
