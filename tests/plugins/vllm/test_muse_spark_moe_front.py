@@ -236,6 +236,17 @@ def test_a_step_first_reached_in_a_capture_is_vllms(op, monkeypatch):
     assert op.asked == [] and op.setups == []
 
 
+def test_a_row_count_first_reached_in_a_capture_is_not_served_unchecked(op, monkeypatch):
+    """On a device whose group another row count's eager call set up, a row count first reached inside a capture
+    stays with vLLM in that graph: its first call's check runs eagerly, and graph replays never reach it."""
+    layer = moe()
+    assert isinstance(api.front(layer, rows(16)), api.Front)
+    calls = len(op.calls)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: True)
+    assert api.front(layer, rows(8)) is FallbackReason.NOT_WARMED
+    assert len(op.calls) == calls and len(op.setups) == 1
+
+
 def test_another_kernels_group_is_not_set_up_inside_a_capture(op, monkeypatch):
     layer = moe()
     assert isinstance(api.front(layer, rows()), api.Front)
