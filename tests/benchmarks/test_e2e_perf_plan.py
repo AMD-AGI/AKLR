@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from e2e_perf import launcher, plan
+from e2e_perf import launcher, plan, registry
 from e2e_perf.model_config import DEFAULT_CONFIG, groups, load_config, load_recipe, recipe_path
 from e2e_perf.runtime import switches
 from e2e_perf.utils import read_json
@@ -169,6 +169,7 @@ def test_kimi_k31_is_planned_on_its_recipes_image(tmp_path):
         ("lmsysorg/sglang:dev@sha256:" + "a" * 64, True),
         ("lmsysorg/sglang:dev", False),
         ("sha256:" + "a" * 64, False),
+        ("lmsysorg/sglang:dev@@sha256:" + "a" * 64, False),
     ],
 )
 def test_a_recipes_image_is_pinned_by_digest(tmp_path, image, ok):
@@ -181,6 +182,31 @@ def test_a_recipes_image_is_pinned_by_digest(tmp_path, image, ok):
     else:
         with pytest.raises(ConfigError, match="image must be pinned by digest"):
             load_recipe(group, tmp_path)
+
+
+def test_an_image_the_registry_cannot_report_fails_only_its_groups(tmp_path, monkeypatch):
+    """K3.1's image missing from the registry: its group is recorded failed, the plan's other groups keep theirs."""
+    run_plan(tmp_path, "--models", "kimik31-fp4,kimik3-fp4", "--frameworks", "sglang")
+    plan_dir = tmp_path / "plan"
+    k31_image = read_json(plan_dir / "models/kimik31-fp4/targets/mi355x/frameworks/sglang/plan.json")[
+        "image"
+    ]["run"]
+
+    def inspection(image):
+        if image == k31_image:
+            raise RuntimeError("manifest unknown")
+        return {"Id": "sha256:" + "b" * 64}
+
+    monkeypatch.setattr(registry, "registry_inspection", inspection)
+    assert registry.main(["--plan", str(plan_dir)]) == 0
+    groups = {g["model"]["id"]: g for g in read_json(plan_dir / "manifest.json")["groups"]}
+    assert (
+        groups["kimik31-fp4"]["status"] == "resolve-failed"
+        and "manifest unknown" in groups["kimik31-fp4"]["error"]
+    )
+    assert groups["kimik3-fp4"]["status"] == "planned"
+    assert (plan_dir / "models/kimik3-fp4/targets/mi355x/frameworks/sglang/execution.json").is_file()
+    assert not (plan_dir / "models/kimik31-fp4/targets/mi355x/frameworks/sglang/execution.json").exists()
 
 
 def test_only_the_enabled_mode_puts_aklr_among_aiters_providers():

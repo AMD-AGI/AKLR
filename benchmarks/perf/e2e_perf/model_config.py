@@ -154,6 +154,6 @@ def load_recipe(group: dict, root: Path = APP_DIR / "recipes") -> dict:
         raise ConfigError(f"{path}: gpus {gpus} exceeds the target's {group['hardware']['gpu_count']}")
     if recipe.get("aiter", "image") not in AITER_SOURCES:
         raise ConfigError(f"{path}: aiter must be one of {', '.join(AITER_SOURCES)}")
-    if "image" in recipe and not (pinned_image(recipe["image"]) and "@" in recipe["image"]):
+    if "image" in recipe and not (pinned_image(recipe["image"]) and str(recipe["image"]).count("@") == 1):
         raise ConfigError(f"{path}: image must be pinned by digest, name:tag@sha256:...")
     return recipe
