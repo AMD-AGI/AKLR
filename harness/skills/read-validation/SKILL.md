@@ -46,7 +46,7 @@ Read [references/ruler.md](references/ruler.md) (how a Point is timed and judged
 5. **Classify the failure.**
    - **Spikes**: one trial of one side well above its others, the other trials' ratios clearing the
      threshold, and spikes on either side elsewhere in the run: the node, not the kernel.
-   - **Floor**: both medians near the graph-node floor (~4 µs): the Point's gain is a fixed latency
+   - **Floor**: both medians near the dispatch floor (~2.2 µs): the Point's gain is a fixed latency
      difference that does not carry across nodes (ruler.md).
    - **Real**: the medians are close or inverted.
 6. **Decide per Point** (thresholds in ruler.md). Keep a Point whose stored speedup is at least the

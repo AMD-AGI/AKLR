@@ -23,20 +23,25 @@ sources:
   - triton-lang/triton@c01b677:third_party/amd/lib/TritonAMDGPUToLLVM/Utility.cpp
   - triton-lang/triton@c01b677:third_party/amd/language/hip/libdevice.py
   - triton-lang/triton@c01b677:third_party/amd/backend/compiler.py
+  - cases/a8w8_shuffled_b_n6144_n2048.md
+  - cases/dsa_indexer_prepare_gluon_dim6144.md
   - cases/dsa_sparse_mla_gluon.md
+  - cases/dsa_sparse_mla_many_tokens_gluon.md
   - cases/fp8_moe_gluon_dim3072.md
+  - cases/fp8_moe_gluon_dim6144_experts160.md
+  - cases/fp8_moe_gluon_dim7168.md
   - cases/gdn_chunked_gluon.md
   - cases/gdn_step_gluon.md
+  - cases/kda_chain_verify_hip.md
+  - cases/mxfp4_latent_moe_gluon_dim7168.md
   - cases/mxfp4_moe_gluon_dim3072.md
+  - cases/mxfp4_moe_gluon_dim4096.md
   - cases/mxfp4_moe_gluon_dim6144.md
 ---
 
 # Inline assembly and cross-lane operations in Gluon (gfx950)
 
-In the library (154 Triton and Gluon kernels for gfx950: [../kernels/kernel_library.md](../kernels/kernel_library.md) §1; its kernels are the examples here, MoE layers under the labels of [../moe.md](../moe.md) §1: DS256 and DS512 are DeepSeek-V2 MXFP4 on a rank of that intermediate dimension, MM256-FP8, MM64-FP8, MM256-FP4 and MM64-FP4 MiniMax-M2 on a rank holding that many of its experts), 83 of the 154 kernels, all Gluon, called
-`gl.inline_asm_elementwise` (134 of 280 after the library's growth): for hardware converts, one-instruction transcendentals and wave-level selection (ballots, first lane, lane rank, lane reads and writes, DPP scans).
-Here: what each instruction does on gfx950, how to write the call, what the asm-free spelling compiles to, and the hazards. "Compiled" marks what the ISA of a Triton 3.8.0 compile for gfx950
-showed, with no GPU run; a field mark, an MI355X run (conditions under Evidence); "untested", what no run established.
+83 of the library's 154 kernels ([../kernels/kernel_library.md](../kernels/kernel_library.md) §1; MoE labels DS256, MM64-FP4 etc.: [../moe.md](../moe.md) §1) call `gl.inline_asm_elementwise`: for hardware converts, one-instruction transcendentals and wave-level selection (ballots, first lane, lane rank, lane reads and writes, DPP scans). Here: what each instruction does on gfx950, how to write the call, what the asm-free spelling compiles to, and the hazards. "Compiled" marks what a Triton 3.8.0 gfx950 compile showed, with no GPU run; a field mark, an MI355X run; "untested", what no run established.
 
 ## 1. What the kernels use inline assembly for
 Kernels: of the library's 154, those whose sources hold the instruction in an asm string; Example: one of them.
@@ -66,20 +71,17 @@ Kernels: of the library's 154, those whose sources hold the instruction in an as
 - **Shape and layout.** `args` are broadcast to one shape; a Python number becomes a constant tensor. The result has
   that shape and the arguments' layout (S17, S19). The asm runs per thread over the registers the layout gives it,
   so the layout decides which tensor elements one asm instance sees.
-- **Instances.** One instance per `pack` consecutive registers of the thread (S20; the docstring: "unspecified", S19):
-  at `pack=2` over 4 int32 per thread, 2 instances, on registers 0–1 and 2–3 *(field, E1)*; at `pack` 2, 4 and 8 on two
-  layouts each instance took consecutive registers, not consecutive tensor elements *(field, E2)*, the grouping the GDN
-  prefill swap (`pack=8`, §6.7) is written on. The verifier checks only the tensor's element count against `pack` (S21);
-  a thread holding fewer, or not a multiple, gets undefined inputs for the rest without a message (S20): compiled, the
-  §6.7 swap on 4 fp32 per thread swapped the 4 real registers with 4 unwritten VGPRs. Give each thread a multiple of
+- **Instances.** One instance per `pack` consecutive registers of the thread (S20), not consecutive tensor elements
+  *(field, E1, E2)*. The verifier checks only the tensor's element count against `pack` (S21): a thread holding fewer,
+  or not a multiple, silently gets undefined inputs for the rest (S20; compiled, the §6.7 swap on 4 fp32 per thread
+  swapped 4 real registers with 4 unwritten VGPRs). Give each thread a multiple of
   `pack` elements and pin the shape the asm assumes with `gl.static_assert` (the swap's:
   [cases/gdn_chunked_gluon](../../cases/gdn_chunked_gluon.md) §6; the scan's: §6.6).
 - **Statements.** With `args=[]` the result is a scalar and the asm appears once per thread. With a tensor argument it
   appears once per `pack` elements: compiled, a non-pure `s_nop 7` on a 4-element-per-thread tensor was emitted 4
   times, with `args=[]` once. Waits and mode changes take `args=[]` or a scalar (§8, §7).
-- **At least one result** ("This op does not support empty `dtype`", S17). `dtype=()` fails in 3.8.0 without that
-  message (`args=[]`: `PassManager::run failed`; a tensor argument: "… there must be at least one non-scalar result"). A
-  statement declares a dummy output (`s_mov_b32 $0, 0` with `=s`; `v_mov_b32 $0, 0` with `=v`; the n = 7168 fp8 GEMM's wait never writes its `=v`).
+- **At least one result** (S17; `dtype=()` fails in 3.8.0 with another message). A statement declares a dummy output
+  (`s_mov_b32 $0, 0` with `=s`; the n = 7168 fp8 GEMM's wait never writes its `=v`).
 - **Narrow types.** bf16 elements are packed two per 32-bit register (S20): `pack=2` passes one `<2 x bfloat>` per
   operand, `pack=4` two and returns two (compiled). One constraint per register: 4 input constraints at `pack=4` abort.
 - **Several results.** A tuple `dtype` returns a tuple; LLVM sees a struct of the outputs (S20). For scratch registers
@@ -93,16 +95,15 @@ outputs' registers before the inputs', both in the same order (S20, S17): with `
 |---|---|---|
 | `=v` / `v` | VGPR output / input; a 64-bit type takes a VGPR pair | converts, fast math |
 | `=s` / `s` | SGPR output / input; a `uint64` takes an SGPR pair (compiled: `v_cmp_ne_u32_e64 s[0:1], …`) | ballots, lane reads |
-| `=&v`, `=&s` | early clobber: the output gets a register of its own, needed when the asm writes it before reading every input. Compiled, `=&v` put output and input in v2 and v1, plain `=v` both in v1; `s_mov_b32 $0, 5` then `s_add_u32 $0, $0, $1` on an SGPR input of 3007 returned 3012 with `=&s` and 10 with `=s` *(field, E2)* | two-instruction popcounts, fp4 zeroing |
-| `0`, `1`, … | input shares that output's register: `=v,0` returned x+1 *(field, E1)*; two tied outputs with digits 0 and 1 gave the right sums *(field, E2)*, and 8 and 16 tied outputs (digits 0–7 with the §6.7 swap, 0–15 non-pure as in §8) bitwise-right results *(field, E17)*; digits above 15 untested | `v_writelane`, permlane swaps, empty pins |
-| `n` | must lower to an immediate: a constexpr, a `gl.static_range` index, `range(2)` and `range(constexpr=3)` kept the asm and wrote the intended lanes; a runtime-bound `range` dropped it *(field, E2)* (§9.3) | `v_writelane` lane index |
+| `=&v`, `=&s` | early clobber: the output gets a register of its own, needed when the asm writes it before reading every input; plain `=v`/`=s` may share the input's register (`s_mov_b32 $0, 5` then `s_add_u32 $0, $0, $1` on 3007: 3012 with `=&s`, 10 with `=s`) *(field, E2)* | two-instruction popcounts, fp4 zeroing |
+| `0`, `1`, … | input shares that output's register; up to 16 tied outputs gave bitwise-right results *(field, E1, E2, E17)*, digits above 15 untested | `v_writelane`, permlane swaps, empty pins |
+| `n` | must lower to an immediate (a constexpr, a `gl.static_range` index); a runtime-bound `range` index silently dropped the asm *(field, E2)* (§9.3) | `v_writelane` lane index |
 | `~{scc}`, `~{vcc}`, `~{memory}` | declare SCC/VCC writes, or memory effects not expressed by operands (`~{memory}` is a compiler memory clobber, not a hardware memory write or fence) | `s_cmp`/`s_bcnt1`, `_e32` compares, waits |
-- **`s` takes only wave-uniform values.** Given a value LLVM keeps per lane, it inserts `v_readfirstlane_b32` without
-  a word (compiled): every lane then gets one lane's value. A uniform value left in a VGPR (a scalar `gl.load` that did
-  not become `s_load`) reached the asm as a VGPR, which an SGPR-only operand rejects (compiled): pass it through a
-  `v_readfirstlane_b32` asm first. Uniform sources: kernel arguments, program ids, full-wave `gl.max`/`gl.sum` (they
-  end in `v_readlane`, §5), other `=s` outputs. LLVM put nothing between `gl.max`'s closing `v_readlane_b32` and an
-  asm whose first `v_cmp` read that SGPR, where its own VALU read waits 2 (compiled): open such an asm with `s_nop 1`.
+- **`s` takes only wave-uniform values.** Given a value LLVM keeps per lane, it silently inserts
+  `v_readfirstlane_b32`: every lane then gets one lane's value. A uniform value left in a VGPR reached the asm as a
+  VGPR, which an SGPR-only operand rejects: pass it through a `v_readfirstlane_b32` asm first (compiled). Uniform
+  sources: kernel arguments, program ids, full-wave `gl.max`/`gl.sum` (§5), other `=s` outputs; after `gl.max`'s
+  closing `v_readlane` open the asm with `s_nop 1` (§9.2).
 - **A tied `=s,0` on a per-lane value** prints `error: … illegal VGPR to SGPR copy` on stderr and still returns a
   binary whose SGPR holds something else (compiled). Read stderr whenever you compile asm.
 - **Data and lane both in SGPRs.** `v_writelane_b32 $0, $2, $3` with `=v,0,s,s` fails the assembler ("invalid
@@ -126,21 +127,19 @@ outputs' registers before the inputs', both in the same order (S20, S17): with `
 
 A pure asm must be a function of its inputs: it has no memory effects and is Speculatable (S21), so the compiler may
 merge, delete or move it, and EXEC is not one of its operands; a pure ballot or `v_readfirstlane`, whose result depends
-on EXEC, belongs where every lane is active (§9.2). These pure asm calls gave right values: `v_cvt_pk_bf16_f32` and
-`v_readlane_b32` bitwise *(field, E1)*; `ds_bpermute` with its own wait, merged and in two loop forms *(field, E2)*;
-`v_rcp` on normal-range inputs *(field, E5)*; the ballot, rank and count of §2.5 in its compaction over 64 programs
-*(field, E6)*. Mark impure a statement whose result is unused (a wait, `s_setreg`, an empty pin): pure, all three were
+on EXEC, belongs where every lane is active (§9.2). Pure converts, lane reads, `ds_bpermute` with its own
+wait, `v_rcp` on normal-range inputs and §2.5's ballot gave right values *(field, E1, E2, E5, E6)*. Mark impure a statement whose result is unused (a wait, `s_setreg`, an empty pin): pure, all three were
 deleted (compiled). Impure keeps later loads after the asm (the table, §8) but does not order arithmetic: pass a value
 through the operands (§7).
 ### 2.4 Building the asm string
-The string must be a compile-time constant. An f-string over constexprs (§8; S25), `+` on constexpr strings, a tuple of strings indexed by
-a `gl.static_range` index and a constexpr `if`/`elif` choosing the string are in the kernels; all four, and `str.format` on a literal, compile. By default, a module-level asm string must be a
-`gl.constexpr(...)` instance (unlike exempt globals such as imported modules and JIT functions; `TRITON_ALLOW_NON_CONSTEXPR_GLOBALS=1` also bypasses this check).
+The string must be a compile-time constant: an f-string over constexprs (§8; S25), `+` on constexpr strings, a tuple
+indexed by a `gl.static_range` index, a constexpr `if`/`elif`, `str.format` on a literal all compile. By default a module-level
+asm string must be a `gl.constexpr(...)` instance (`TRITON_ALLOW_NON_CONSTEXPR_GLOBALS=1` bypasses the check).
 ### 2.5 Example: ballot, rank and count
-Wave-level stream compaction, one wave per program. The caller must provide at least `64 * grid` input elements and output slots, plus `grid` count entries; each program owns a separate 64-slot output segment and only its first `count[pid]` entries are valid. Pad or add tail masking for shorter input; this is not global tightly packed compaction. It compiles with Triton 3.8.0 for gfx950 at `num_warps=1` (the
-default 4 fails: "Layout has 1 warps per CTA, but the context requires 4 warps per CTA"). The amdgcn holds
-`v_cmp_ne_u32_e64 s[0:1]`, `v_mbcnt_lo/hi_u32_b32` reading `s0`/`s1`, and `s_bcnt1_i32_b64`. The ballot's `s_nop 1`
-covers a VALU read of its SGPR pair right after the asm (§9.2); `_rank` counts the set bits in the lanes below:
+Wave-level stream compaction, one wave per program: each program owns a 64-slot output segment of which the first
+`count[pid]` entries are valid (not global packed compaction; pad or mask a shorter input). Compiles at
+`num_warps=1` (the default 4 fails). The ballot's `s_nop 1` covers a VALU read of its SGPR pair right after the asm
+(§9.2); `_rank` counts the set bits in the lanes below:
 ```python
 @gluon.jit
 def _ballot(pred):
@@ -177,20 +176,18 @@ The kernels prescale by an exact power of two and pass `1.0`: `even, odd = gl.sp
 - **The other three bytes are garbage** under a plain `=v`: return `gl.uint32` and `.to(gl.uint8)`, or zero the
   register first, `"v_mov_b32 $0, 0\n…"` with `=&v` (one more instruction).
 - **Pairs.** `gl.split(gl.reshape(x, (..., 16, 2)))` puts element 2i in `even` and 2i+1 in `odd` in matching
-  registers, so one instance packs one byte; it needs 2 or more elements per thread on the last axis (1: "SplitOp
-  requires at least 2 elements per thread", compiled). The store follows the layout: 2 values per thread per run give a
-  `global_store_byte` per pair, 8 a `v_perm_b32`-packed `global_store_dword`, 32 one `global_store_dwordx4` (compiled).
-- **Signs.** Converting the signed values, or the magnitudes (`gl.abs` first; `abs($1), abs($2)` modifiers)
-  and OR-ing the two sign bits back after `& 119`, gave the same byte, −0 included, when signs were extracted from the fp32 bit patterns *(field, E4)*. The two DeepSeek-V2 kernels that take magnitudes instead use `x < 0` for signs, which does not preserve −0.
-- **Two converts into one register**: the ISA asks for a NOP or a write of another register between them (S57); in an
-  asm two `v_cvt_scalef32_pk_fp4_f32` into one register (the second `op_sel:[0,0,1,0]`) stayed back to back (compiled)
-  and gave right bytes with and without `s_nop 0` *(field, E4)*. The kernels write one byte per fresh register.
+  registers, so one instance packs one byte; it needs 2 or more elements per thread on the last axis. The store
+  width follows the layout: 32 values per thread per run give one `global_store_dwordx4` (compiled).
+- **Signs.** Converting the signed values, or the magnitudes and OR-ing the two sign bits back after `& 119`, gave
+  the same byte, −0 included, with signs from the fp32 bit patterns *(field, E4)*; `x < 0` for signs (two DeepSeek-V2
+  kernels) loses −0.
+- **Two converts into one register**: the ISA asks for a NOP or another write between them (S57); back to back
+  gave right bytes in a probe *(field, E4)*, but the kernels write one byte per fresh register.
 - The scale exponent, NaN guards and rounding: [numerics.md](../numerics.md) §3; feeding `mfma_scaled`: [mfma.md](mfma.md).
 ### 3.2 fp32 → e4m3: `v_cvt_scalef32_pk_fp8_f32`
-Triton's `.to(gl.float8e4nv)` emits this same instruction. Compiled, in 38 fp32/fp16/bf16 → E4M3FN/E5M2 cast variants
-Triton accepts, it put `s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1` before the cast-containing function's first
-VALU; in the six noinline variants that was the callee, not the kernel entry *(field, E7)*. The asm convert adds no
-setreg, so with FP16_OVFL = 0, ±Inf and out-of-range values become NaN instead of ±448 (S24). Clamp first, as the
+Triton's `.to(gl.float8e4nv)` emits this same instruction, plus `s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1`
+before the cast-containing function's first VALU (a noinline callee's, not the kernel entry's) *(field, E7)*. The asm
+convert adds no setreg, so with FP16_OVFL = 0, ±Inf and out-of-range values become NaN instead of ±448 (S24). Clamp first, as the
 Qwen3-Next GDN decode kernels' shared primitives do. `gl.clamp` to ±448 is one `v_med3_f32`, as the Qwen3.5 GDN decode writes in asm (a
 quiet NaN gives −448 *(field, E3)*; [numerics.md](../numerics.md) §6). Then convert to
 `BlockedLayout([2], [64], [NUM_WARPS], [0])`, split `first, second = gl.split(gl.reshape(values, (values.shape[0] // 2, 2)))` and call
@@ -206,9 +203,9 @@ What each fp32 call lowers to, its VALU count and precision, and when the native
   which MM64-FP8 uses and the compiler sees as an intrinsic. LLVM already packs fp32 `gl.fma`, `*` and `+` on
   register-adjacent pairs into `v_pk_fma_f32`, `v_pk_mul_f32`, `v_pk_add_f32`: check the amdgcn first.
 - **A quotient in 7 instructions instead of 11.** `r = v_rcp(d)`, a Newton step `r = fma(fma(-d, r, 1), r, r)`,
-  `q = n·r`, a residual step `q = fma(fma(-q, d, n), r, q)`, then `v_div_fixup_f32 q, d, n` (S29; no `v_div_scale`; code: [cases/gdn_step_gluon](../../cases/gdn_step_gluon.md) §7).
-  It matched the compiler’s `n / d` on 16 tested special cases (non-NaN results bitwise; NaN classification only) and bitwise on 843198 random normal quotients with 2^-126 ≤ |d| ≤ 2^126, and was
-  off by more than 1 ulp at d = ±2^127 and ±2^-127 *(field, E8)*. Which quotient an accuracy bound allows: [numerics.md](../numerics.md) §2.
+  `q = n·r`, a residual step `q = fma(fma(-q, d, n), r, q)`, then `v_div_fixup_f32 q, d, n` (S29; code:
+  [cases/gdn_step_gluon](../../cases/gdn_step_gluon.md) §7). Bitwise equal to the compiler's `n / d` on
+  843198 random normal quotients with 2^-126 ≤ |d| ≤ 2^126 and on 16 special cases (NaN results by class only), off by more than 1 ulp at d = ±2^127 and ±2^-127 *(field, E8)*. Which quotient an accuracy bound allows: [numerics.md](../numerics.md) §2.
 - **Canonicalization.** Under the default IEEE mode LLVM quiets each min/max operand it cannot prove canonical (a
   loaded or bit-cast value) with an extra `v_max x, x, x`: `gl.maximum` of two loads is 3 instructions, against a
   constant 2, of two arithmetic results 1 (compiled). One asm instruction skips it (`v_max_f64` on packed keys saves
@@ -217,8 +214,6 @@ What each fp32 call lowers to, its VALU count and precision, and when the native
 - `v_mad_u32_u24` (S29; DSA's gather addresses) gave (a·b + c) mod 2^32 for factors below 2^24, and
   a first factor of 2^24 + 5 lost bit 24 *(field, E9)*: keep both factors within 24 bits.
 
-The quotient, as Qwen3-Next's GDN decode writes it for its fp8 quantization scale, is in
-[cases/gdn_step_gluon](../../cases/gdn_step_gluon.md) §7.
 
 ## 5. Cross-lane operations Gluon emits by itself
 Compiled, one wave, a 64-element `int32` tensor on 64 lanes, the instructions between the load's wait and the store;
@@ -235,17 +230,15 @@ the lane-bits 4–5 and `convert_layout` rows are read from the source:
 | `gl.convert_layout` moving data between lanes | DPP or permlane for xor patterns, `ds_bpermute` for the rest, or LDS: [layouts.md](layouts.md) | |
 | `gl.extra.libdevice.popc` on `int32` | `v_bcnt_u32_b32` | 1 |
 
-- A full-wave `gl.sum`, an int32 `gl.max` or an fp32 `gl.max` with `amdgpu-ieee` false: use `gl.sum`/`gl.max` (18, no
-  quieting; the Qwen3-Next asm max, an in-place `v_max_f32 … row_shr` per step plus a two-input pre-combine and an
-  `|x|` with a floor: 19). To the closing `v_readlane` the kernels' asm trees are 1–2 shorter (15, 15, 16 against 17; compiled).
+- A full-wave `gl.sum`, an int32 `gl.max` or an fp32 `gl.max` with `amdgpu-ieee` false: use `gl.sum`/`gl.max`; the
+  kernels' asm trees are only 1–2 instructions shorter (compiled).
 - Gluon has no ballot, first-set-lane, lane rank, lane write or "this value is uniform": §6.
 - **`gl.gather(src, index, axis)`**: `index` has the source's rank and sizes off `axis`; the result takes the index's
   shape and layout (S58). Compiled, it stayed in registers with index and source in one layout and `axis` in one wave;
   with `axis` over the warps, or the index's other dimension on other lanes and waves, the whole source went through LDS
   (256 fp32 over 4 waves: 1 KB, an `s_barrier`; [64, 64] fp32: 16 KB; S59). Build the index in the source's layout.
-- `ds_bpermute_b32` was in 291 of the 897 GPU kernels the library's 154 kernels compile to,
-  `v_permlane16/32_swap` in 144 *(field, E10)*. 255 of the 291 were in sources with no `ds_bpermute` asm (the 11 of §1
-  hold 36): most are compiler-emitted, by constructs not counted.
+- Most `ds_bpermute_b32` in the library's compiled kernels are compiler-emitted: 255 of 291 were in sources with no
+  `ds_bpermute` asm *(field, E10)*.
 
 ## 6. Ballots, lane reads and the scalar unit
 ### 6.1 Ballot
@@ -261,8 +254,8 @@ MiniMax-M2's ballot is `_ballot` of §2.5 without the `s_nop`: `"=s,v"`, `dtype=
 - The mask is wave-uniform and lives in an SGPR pair: `&`, `>> 32`, `.to(gl.uint32)` on it are scalar.
 - **To branch or loop on it, take one element as a 0-d scalar.** Called on a tensor, an asm returns a tensor, one copy
   per lane: `if mask != 0:` fails with "Boolean value of Tensor with more than one value is ambiguous" (compiled).
-  Write `gl.gather(mask, gl.full((1,), 0, gl.int32, layout), 0).reshape(())` (the Qwen2-MoE router; `gl.sum` of such a gather, §6.4; lane 63's total, §6.6): the branch then tests the SGPR pair right after
-  the asm (`s_cmp_eq_u64 s[0:1], 0`), where `gl.max(mask, 0)` spends a 64-bit DPP tree of 49 instructions (compiled). An asm on a 0-d scalar returns one.
+  Write `gl.gather(mask, gl.full((1,), 0, gl.int32, layout), 0).reshape(())` (the Qwen2-MoE router): the branch
+  then tests the SGPR pair right after the asm, where `gl.max(mask, 0)` spends a 49-instruction DPP tree (compiled).
 - A counting sort with no atomics: a validity ballot, then one ballot per expert-id bit, per 64-route stripe ([moe.md](../moe.md)).
 ### 6.2 First lane: argmax with a lowest-index tie
 ```python
@@ -283,7 +276,7 @@ _, _, _, winner = gl.inline_asm_elementwise(
 - Two ballots and a scalar select (`s_cmp_lg_u64`, `s_cselect_b64`, `~{scc}`) pick a fallback mask when the first is empty (a DeepSeek-V2 MXFP4 MoE).
 - **The three `s_nop 1`** (2 wait states each, S46): `gl.max`'s closing `v_readlane` has just written `largest`;
   `v_cmp` writes the SGPR `v_cndmask` reads; the next VALU reads the winner, where LLVM put only `s_nop 0` (compiled).
-  The router as written runs its 10 blocks unpadded at entry (`v_readlane_b32 s24, v19, 63`, then `v_cmp_eq_f32_e64 s[4:5], v28, s24`, compiled for 256 tokens), and it passed its accuracy check; the ISA lists the waits.
+  The router as written runs unpadded at entry and passed its accuracy check; the ISA lists the waits.
 ### 6.3 Rank and count: compaction, aggregated atomics
 - `v_mbcnt_lo_u32_b32 d, mask_lo, 0` then `v_mbcnt_hi_u32_b32 d, mask_hi, d` count the set bits of the mask in the
   lanes below this one (S29). The mask may be an SGPR pair (a ballot, `=v,s,s`) or per-lane VGPRs.
@@ -293,7 +286,7 @@ _, _, _, winner = gl.inline_asm_elementwise(
 - Compaction: ballot, rank and count, `slot = base + rank`; one `gl.atomic_add` per program reserves them (§2.5).
 - Warp-aggregated atomics: for each lane, AND the ballots of every key bit (or their complement) to get the lanes
   with the same key; the lane with rank 0 takes one `gl.atomic_add` for the group and the others `gl.gather` its
-  ticket from `v_ffbl_b32` of the group mask. MM256-FP4 has such a scatter, and no measurement exercises it: at the two sizes it is built for (2048 and 4096 tokens) the kernel takes the ticket path instead.
+  ticket from `v_ffbl_b32` of the group mask (MM256-FP4 has such a scatter; no measurement exercises it).
 ### 6.4 Lane reads, lane writes, uniform values
 - **`v_readlane_b32 $0, $1, $2`** (`=s,v,s`): the value lane `$2[5:0]` holds, into an SGPR, regardless of EXEC
   (S29). A register table with one weight scale per K group in consecutive lanes, read once per group (an n = 3072 fp8 GEMM, which takes the scalar as `gl.sum(gl.gather(selected, gl.full((1,), 0, gl.int32, wl), 0), 0)`).
@@ -302,12 +295,13 @@ _, _, _, winner = gl.inline_asm_elementwise(
   other lanes, regardless of EXEC (S29); the tie keeps the old register. One top-k result per step into lane `slot`.
 - **`v_readfirstlane_b32`** (`=s,v`): the lowest active lane's value (lane 0 if EXEC is 0) into an SGPR (S38), for
   values that are uniform but that LLVM may hold per lane: a tile descriptor merged from two branches, a reduction
-  result, an LDS-gathered scale; a DeepSeek-V2 MXFP4 MoE passes its job descriptor, reduced with `gl.max`, through `gl.inline_asm_elementwise("v_readfirstlane_b32 $0, $1;", "=s,v", [descriptor], dtype=gl.int32, is_pure=True, pack=1)`. Compiled on a uniform `gl.load` result held in a VGPR, it turned
-  `v_cmp` + `s_cbranch_vccnz` into `s_cmp` + `s_cbranch_scc1` and gave the dependent load an SGPR base address.
+  result, an LDS-gathered scale (a DeepSeek-V2 MXFP4 MoE's job descriptor: `gl.inline_asm_elementwise("v_readfirstlane_b32 $0, $1;", "=s,v", [descriptor], dtype=gl.int32, is_pure=True, pack=1)`).
+  Compiled on a uniform load held in a VGPR, it turned a VCC branch into an SCC branch and gave the dependent load an
+  SGPR base address.
 - **SGPR addresses.** A kernel-argument pointer passed as `WS.to(gl.uint64)` through `"", "=s,0"` and cast with
   `.to(gl.pointer_type(gl.float32, 4))` (address space 4, AMDGPU's constant space: `ptr addrspace(4)` in the llir) is
-  read with scalar loads; compiled, four uniform `gl.load`s of a plain kernel-argument pointer became
-  `s_load_dword` too: look at the amdgcn before adding the cast ([memory.md](memory.md)). A per-lane value fails (§2.2).
+  read with scalar loads; but uniform `gl.load`s of a plain kernel-argument pointer already became `s_load_dword`
+  (compiled): look at the amdgcn before adding the cast ([memory.md](memory.md)). A per-lane value fails (§2.2).
 - An asm with `args=[]` computing a per-lane value (the lane id from `v_mbcnt_lo/hi`, mask −1) is a scalar `i32`:
   broadcast, it gave 0..63, but as a scalar it is lane 0's (`if lid < 32:` ran lane 0's branch) *(field, E6)*: do not branch on it.
 ### 6.5 `ds_bpermute_b32`
@@ -321,13 +315,12 @@ reads the four 16-lane top-k winners from lanes 15, 31, 47, 63 with two `ds_bper
 - `gl.gather` with a warp-local lane-dependent index is the same instruction (§5), and two gathers with one index share
   the address and wait together (one `s_waitcnt lgkmcnt(0)` when both feed one expression, compiled). The MiniMax asm
   and `gl.gather` were not compared in a complete kernel.
-- Whole-tile cost depends on the permutation and the configuration. On a 16 KB fp32 tile, one conversion lowered to
-  `ds_bpermute_b32` took 661–663 ns and a different one through LDS with b128 accesses 574–581 ns, over 3 runs
-  *(field, E12)*. Over matched permutations (bit-5 flip, rotate by 7, random; 4, 16 and 64 KiB; 1 and 4 waves), the `ds_bpermute`
-  gather took 1.12–1.34× the LDS round trip in 12 of the 14 configurations whose LDS path was all b128 and at most 2-way bank-conflicted (estimated) *(field, E13)*; with lane-bit reversal or an 8×8 lane transpose, 4- to 8-way conflicted in an unswizzled buffer, the gather took 0.51–0.59× of it at 4–32 KiB, 8 KiB at 1 wave aside *(field, E18)*. Random 64 KiB at
-  1 wave gave 0.387×, but both versions spilled, so that is not shuffle throughput; random 4 KiB at 4 waves gave 1.17×
-  with one outlying LDS cluster *(field, E13)*, 1.18× with none in a second run *(field, E18)*; where the LDS path fell back to narrower accesses (4 one-wave
-  configurations) the gather took 0.15–0.72× *(field, E13)*; [layouts.md](layouts.md) §8.
+- Whole-tile cost depends on the permutation (on one 16 KB fp32 tile, a conversion lowered to `ds_bpermute` took
+  661–663 ns, a different one through b128 LDS 574–581 ns *(field, E12)*). Over matched permutations the gather took
+  1.12–1.34× an LDS round trip in 12 of the 14 configurations whose path was all b128 and at most 2-way conflicted
+  (estimated) *(field, E13)*, but 0.51–0.59× of one 4- to 8-way conflicted (lane-bit
+  reversal, 8×8 lane transpose) *(field, E18)*, and 0.15–0.72× where the LDS path fell back to narrower accesses
+  *(field, E13)*; [layouts.md](layouts.md) §8.
 ### 6.6 DPP
 DPP routes the first source of a VOP1/VOP2/VOPC instruction from another lane (S52):
 
@@ -339,12 +332,13 @@ DPP routes the first source of a VOP1/VOP2/VOPC instruction from another lane (S
 | `quad_perm:[2,3,0,1]`, `quad_perm:[1,0,3,2]` | within groups of 4 | xor 2, xor 1 |
 | `row_bcast:15` with `row_mask:0xa` · `row_bcast:31` with `row_mask:0xc` | lane 15 of the previous row · lane 31, for rows 2–3 | |
 
-- **`bound_ctrl`.** Compiled and decoded from the binary: `bound_ctrl:0` and `bound_ctrl:1` set the same BC bit
-  (an out-of-row source reads 0); no `bound_ctrl` leaves BC = 0 (the lane is not written). An in-place DPP op
-  (`OP_dpp $0, $0, $0` with a row or wave shift) gives the same result with and without `bound_ctrl` on the filled lanes, and on the out-of-row lanes exactly where op(0, x) = x: every x for `v_add_u32`, `v_or_b32`, `v_xor_b32`, `v_max_u32`; x of one sign for signed or float max and min; no tested nonzero x for `v_mov_b32_dpp`, `v_min_u32`, `v_sub_u32`
-  *(field, E11, E19)*: read only the lanes the pattern fills, or drop `bound_ctrl`. `row_mask`/`bank_mask` disable writes (S52).
-- **Inclusive wave scan**, the sequence of MM64-FP8's job-table builder (compiles with Triton 3.8.0 for gfx950: 13 instructions against 52 for
-  `gl.associative_scan`, §5). The leading `v_mov_b32` reads the input without DPP: unpadded, it was exact *(field, E11)*:
+- **`bound_ctrl`.** `bound_ctrl:0` and `bound_ctrl:1` set the same BC bit (an out-of-row source reads 0); without it
+  the lane is not written (compiled). An in-place DPP op gives the same out-of-row lanes either way only where
+  op(0, x) = x (`v_add_u32`, `v_or_b32`, `v_xor_b32`, `v_max_u32`; not `v_mov_b32_dpp`, `v_min_u32`, `v_sub_u32`)
+  *(field, E11, E19)*: read only the lanes the pattern fills, or drop `bound_ctrl`. `row_mask`/`bank_mask` disable
+  writes (S52).
+- **Inclusive wave scan**, MM64-FP8's job-table builder: 13 instructions against 52 for `gl.associative_scan` (§5);
+  exact *(field, E11)*:
 
   ```python
   @gluon.jit
@@ -360,25 +354,22 @@ DPP routes the first source of a VOP1/VOP2/VOPC instruction from another lane (S
           "v_add_u32_dpp $0, $0, $0 row_bcast:31 row_mask:0xc bank_mask:0xf bound_ctrl:1",
           "=v,v", [value], dtype=gl.int32, is_pure=True, pack=1)
   ```
-  That kernel takes it when `E == 64` and falls back to `gl.associative_scan` for any other expert count. It scans one register
-  slot across the 64 lanes of one wave: give it `BlockedLayout([1], [64], [1], [0])` at `num_warps=1` and keep the
-  shape assert (compiled, 2 elements per thread gave two interleaved scans and a 4-wave tensor four separate ones,
-  without an error). The total is lane 63's: `gl.sum(gl.gather(ends, gl.full((1,), 63, gl.int32, layout), 0), 0)`.
+  It scans one register slot across the 64 lanes of one wave: give it `BlockedLayout([1], [64], [1], [0])` at
+  `num_warps=1` and keep the shape assert (2 elements per thread silently gave two interleaved scans, compiled). The
+  total is lane 63's: `gl.sum(gl.gather(ends, gl.full((1,), 63, gl.int32, layout), 0), 0)`.
 - **Row reductions** over `row_shr:8`, `4`, `2`, `1` leave a row's result only in its lane 15 (shown for an in-place
   max *(field, E11)*): read lanes 15, 31, 47, 63 (MM256-FP4 at 64 tokens gathers `gl.arange(0, 4) * 16 + 15`).
 - **Xor exchanges** for an argmax of (value, index) pairs: the table's xor rows, one `v_mov_b32_dpp` per value per
   step and two per value for xor 4; Triton emits the same DPP for its own xor shuffles (S41).
-- **Spacing.** A VALU write then a DPP read of that VGPR needs 2 wait states (S46): `s_nop 1` between steps. Four
-  independent chains interleaved in one block (`pack=4`, in the Qwen3-Next GDN decode) ran right without NOPs *(field, E11)*. On gfx950 `v_mov_b64_dpp` with `row_shr:1` fails to assemble ("DP ALU dpp only supports row_newbcast"), with `row_newbcast:3` it
-  assembles (the kernels move 64-bit keys as two 32-bit halves); `v_cvt_scalef32_pk_fp4_f32` and `v_cvt_pk_fp8_f32` take no DPP ("dpp variant of
-  this instruction is not supported"), `v_cvt_f32_i32_dpp` does assemble (compiled, no kernel run).
+- **Spacing.** A VALU write then a DPP read of that VGPR needs 2 wait states (S46): `s_nop 1` between steps, or
+  interleave four independent chains (ran right without NOPs) *(field, E11)*. `v_mov_b64_dpp` failed to assemble
+  with `row_shr:1` and assembled with `row_newbcast:3` (move 64-bit keys as two 32-bit halves); the fp4 and fp8 converts take no DPP (compiled).
 ### 6.7 `v_permlane16_swap_b32`, `v_permlane32_swap_b32`
 `v_permlane16_swap_b32 a, b` swaps the odd 16-lane rows of `a` with the even rows of `b`; the 32 form swaps rows 2–3
 of `a` with rows 0–1 of `b` (S38). Both registers change: tie the outputs. Gluon emits these swaps itself for
-reductions over lane bits 4–5 and for xor-16/32 shuffles (S39, S41); making a `convert_layout` permlane-sized is in
-[layouts.md](layouts.md). The GDN prefill store swaps registers 0–3 with 4–7 of each 8-register block across lane
-bit 4, so that K bits 0–2 land in consecutive registers for 8-value bf16 stores, then relabels the axes and asserts
-that no data moves (its docstring: "Entry and exit delays cover GFX950 hazards."); the code is in
+reductions over lane bits 4–5 and xor-16/32 shuffles (S39, S41; permlane-sized `convert_layout`: [layouts.md](layouts.md)).
+The GDN prefill store swaps registers 0–3 with 4–7 of each 8-register block across lane bit 4 so K bits 0–2 land in
+consecutive registers for 8-value bf16 stores, padding its own hazards; code:
 [cases/gdn_chunked_gluon](../../cases/gdn_chunked_gluon.md) §6.
 
 ### 6.8 Bit scans
@@ -388,24 +379,18 @@ on its halves. HIP's libdevice has `clz` (`v_ffbh_u32` and a `v_min`, compiled) 
 
 ## 7. Mode bits: `s_setreg` and FP16_OVFL
 - **The bit.** MODE[23] FP16_OVFL (S53). With 1, fp32 → fp8 saturates finite out-of-range values to ±448, and the scaled converts (`v_cvt_scalef32_pk_fp8_f32`, `v_cvt_scalef32_sr_fp8_f32`) also turn ±Inf into ±448, but the non-scaled `v_cvt_pk_fp8_f32` and `v_cvt_sr_fp8_f32` still give NaN for ±Inf; with 0, all four give NaN *(field, E3, E20)*.
-  Seven tested fp16-result instructions (add/mul/fma, their packed forms, fp32 → fp16) overflowed to ±65504 with
-  1, ±Inf with 0; fp32 add/mul stayed ±Inf in both modes. Other fp16-result instructions are untested *(field, E7)*.
-- **MFMA.** `v_mfma_f32_16x16x4_f32` / `32x32x2_f32` returned ±Inf in both modes for finite ±2^64 × 2^64. Only the
-  tested bf16 `16x16x32` / `32x32x16` and scaled F8F6F4 `16x16x128` / `32x32x64` overflowed to ±FLT_MAX with 1, ±Inf
-  with 0 *(field, E3, E7)*; f16 and non-scaled fp8 MFMAs were not driven to overflow, so their behaviour is untested.
-  Compiled, the assembler rejected the `clamp` modifier on all eight (both sizes of bf16, f16, scaled and non-scaled
-  fp8) and accepted the same instructions without it *(field, E7)*; the ISA notes "CLAMP is not supported" for the two
-  bf16 and two F8F6F4 shapes (S62). What an encoded CLAMP bit would do is untested. What the mode means for an accuracy bound, and the Qwen3-Next GDN source's claim that it "also saturates BF16 conversions": [numerics.md](../numerics.md) §2.
-- **Triton sets it in the cast-containing function**, not necessarily at kernel entry (§3.2): compiled, all 38 accepted
-  cast variants carried the setreg and none of 7 controls without an fp8 cast did (fp8 upcasts, a bitcast,
-  `mfma_scaled`, the asm convert, bf16 only) *(field, E7)*. `.amdhsa_fp16_overflow 0` does not describe the mode after a
-  setreg. Triton 3.8.0 refuses the rtz casts to E4M3FN (and bf16 → E5M2 rtz) and a `buffer_store` of the wider value
-  into an fp8 pointer; those are not among the 38.
-- **The Qwen3-Next decode kernels switch it by hand** (2 kernels of the library; after its growth three Qwen3-Next and two Qwen2-MoE fp8 router-expert kernels write MODE[23]), `is_pure=False`: to 0 at
-  entry, fused with the program id (`_ieee_pid`: `"s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 0\ns_mov_b32 $0, $1"`,
-  `"=s,s"`), to 1 right before the packed fp8 converts, fused with the quantization scale (`_fp8_scale`:
-  `"s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1\nv_mov_b32 $0, $1"`, `"=v,v"`). The Qwen3-Next GDN decode template (one kernel written for all nine sizes: [gdn.md](../gdn.md) §1) runs this pair (as `ieee_pid` and `fp8_mode_scale`) at 2, 4, 8 and 32 tokens; the 32-token kernel carries it for configurations other than its own and at its size sets the bit in the convert's own asm string: "All BF16 rounding boundaries
-  precede the wave-wide saturating FP8 mode change." (the 32-token kernel's docstring).
+  Tested fp16-result instructions overflowed to ±65504 with 1, ±Inf with 0; fp32 add/mul stayed ±Inf *(field, E7)*.
+- **MFMA.** The tested bf16 and scaled F8F6F4 MFMAs overflowed to ±FLT_MAX with 1, ±Inf with 0; the fp32 MFMAs
+  returned ±Inf in both *(field, E3, E7)*; f16 and non-scaled fp8 MFMAs are untested. The assembler rejected the
+  `clamp` modifier on the bf16, f16 and fp8 MFMAs tried *(field, E7)* (S62). What the mode means for an accuracy bound, and the Qwen3-Next GDN source's claim that it "also saturates BF16 conversions": [numerics.md](../numerics.md) §2.
+- **Triton sets it in the cast-containing function**, not necessarily at kernel entry (§3.2): all 38 accepted cast
+  variants carried the setreg, no control without an fp8 down-cast did *(field, E7)*. `.amdhsa_fp16_overflow 0` does
+  not describe the mode after a setreg.
+- **The Qwen3-Next decode kernels switch it by hand**, `is_pure=False`: to 0 at entry, fused with the program id
+  (`_ieee_pid`: `"s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 0\ns_mov_b32 $0, $1"`, `"=s,s"`), to 1 right before
+  the packed fp8 converts, fused with the quantization scale (`_fp8_scale`:
+  `"s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1\nv_mov_b32 $0, $1"`, `"=v,v"`), so that all bf16 rounding precedes
+  the saturating mode change (the GDN decode template: [gdn.md](../gdn.md) §1).
 
 Risks:
 1. **Order comes from data, not from `is_pure=False`.** Compiled: a bf16 convert written before a non-pure setreg asm
@@ -413,14 +398,11 @@ Risks:
    input kept the convert before it. Route a dependency through the operands, as `_ieee_pid` and `_fp8_scale` do.
 2. **An accepted Triton fp8 cast adds Triton's setreg at the start of the cast-containing function, including a
    noinline callee** (compiled), whatever the hand-written ones do.
-3. **Wave-local, and a callee's change outlives the call.** Set in wave 0 or 2 of 4, the bit changed only that wave,
-   across a barrier. Across one noinline call, the modes before / inside / after the call were (1, 1, 1), (1, 0, 0) and
-   (0, 1, 1) in three scenarios: a change in the callee survived the return *(field, E7)*; longer call chains are
-   untested. The next launch of a kernel without a setreg started clear (768 of 768 NaN codes) *(field, E3)*.
-4. **Back-to-back setregs of one register**: the ISA asks for 2 wait states (S46, S54); compiled, Triton's entry setreg
-   came directly before `_ieee_pid`'s. Read back, two setregs of MODE[23] gave no wrong value with `s_nop 1` or without
-   (20480 program runs) *(field, E14)*, nor did setregs of the same or another MODE field, or one right after Triton's
-   entry setreg, at 0–6 wait states (4096 programs × 5 launches each) *(field, E15)*.
+3. **Wave-local, and a callee's change outlives the call.** Set in one wave, the bit changed only that wave; a
+   change in a noinline callee survived the return *(field, E7)*. The next launch of a kernel without a setreg
+   started clear *(field, E3)*.
+4. **Back-to-back setregs of one register**: the ISA asks for 2 wait states (S46, S54) and Triton's entry setreg can
+   come directly before yours; no wrong value was read back at 0–6 wait states *(field, E14, E15)*, but keep them.
 
 Prefer an explicit ±448 clamp with Triton's cast, or a clamp with the asm convert (§3.2). Switch the mode only when the required results need both behaviours in one kernel ([numerics.md](../numerics.md)).
 
@@ -429,15 +411,15 @@ Prefer an explicit ±448 clamp with Triton's cast, or a clamp with the asm conve
   SMEM or VMEM work ends with its own wait.
 - **Partial `vmcnt`.** DSA waits for part of a commit group: `f"s_waitcnt vmcnt({OUTSTANDING}); s_mov_b32 $0, 0;"`,
   `=s,~{memory}`, `is_pure=False`, `args=[]`. N holds only while the vector-memory instructions per group stay
-  fixed (compiled: 12 loads per group at 1 warp, 3 at 4): re-derive it from the amdgcn after any change ([memory.md](memory.md) §11).
+  fixed (they change with `num_warps`): re-derive it from the amdgcn after any change ([memory.md](memory.md) §11).
 - **`s_waitcnt lgkmcnt(0)` to retire LDS reads before a refill** (`=v,~{memory}`, `is_pure=False`). With one wave
   `gl.barrier()` emits neither a wait nor `s_barrier`, so the one-warp MiniMax router writes this asm between its
   relaxed reads and the next async copy into the same slot (code: [cases/fp8_moe_gluon_dim3072](../../cases/fp8_moe_gluon_dim3072.md) §6). With 4 waves `gl.barrier()` compiles to
   `s_waitcnt lgkmcnt(0)` and `s_barrier`, so the 4-wave n = 7168 fp8 GEMM's asm repeats it ([memory.md](memory.md) §11).
 - **Empty asm with tied operands** leaves an empty block and is opaque (compiled: `x*3`, pin, `*5` kept two multiplies):
-  - `"", "=v,0"`, pure: the value must exist in VGPRs there and nothing folds across it; between two `convert_layout`s
-    that each lower to permlane swaps (Qwen3.5 GDN prefill), where compiled with and without it they give 2 `v_permlane32_swap` + 2
-    `v_permlane16_swap` and no LDS ([layouts.md](layouts.md) §7), and after each accumulator update (the n = 3072 fp8 GEMM at m = 8193);
+  - `"", "=v,0"`, pure: the value must exist in VGPRs there and nothing folds across it (between two permlane
+    `convert_layout`s in Qwen3.5 GDN prefill, [layouts.md](layouts.md) §7; after each accumulator update in the
+    n = 3072 fp8 GEMM at m = 8193);
   - `"", "=s,0"` on a kernel-argument pointer: the address in SGPRs for scalar loads (§6.4);
   - 16 tied outputs, `pack=16`, `is_pure=False` on the accumulator between K groups: the accumulator is
     materialized there, and the async refill issued after it stays after it, as an impure asm keeps loads (§2.3; the n = 7168 fp8 GEMM at m = 256).
@@ -451,18 +433,14 @@ One step of the one-warp MM64-FP8 router's two-slot ring is in [cases/fp8_moe_gl
   16- and 8-lane sums have one: `gl.sum` lowers them to DPP (9 and 8 instructions with the store, 4 and 3 for a hand asm).
 - Not for `gl.exp2`, `gl.clamp`, `fast_dividef`, packed fp32 arithmetic or `popc` on `int32` (the same instruction,
   §4, §5); full-wave `gl.sum` and `gl.max` on int32 or under `amdgpu-ieee` false cost 1–2 instructions more (§5).
-- A/B an asm idiom against its asm-free version ([tuning.md](../tuning.md) §2). Replacing the DPP scan of §6.6 by
-  `gl.associative_scan` (112 against 67 instructions in its job-table builder, compiled) in MM64-FP8
-  at 128 and 256 tokens gave B/A speedups of 0.994–1.007 and kernel times of 0.989–1.009×, with no consistent sign over
-  3 runs and no paired A/A measurement of the noise; measured with the ruler ([tuning.md](../tuning.md) §1; Kineto) *(field, E16)*.
+- A/B an asm idiom against its asm-free version ([tuning.md](../tuning.md) §2): replacing the DPP scan of §6.6 by
+  `gl.associative_scan` in MM64-FP8 gave no consistent sign over 3 runs (B/A 0.994–1.007) *(field, E16)*.
 ### 9.2 Hazards
 The hardware does not check some dependencies: ISA Table 11 (S46;
 [memory_and_sync.md](../../hardware/gfx950/memory_and_sync.md) §6) and, for MFMA results, Table 38
 ([matrix_core.md](../../hardware/gfx950/matrix_core.md) §3). LLVM pads its own instructions, not those inside an asm.
-`s_nop N` gives N+1 wait states (`s_nop 1` for 2, `s_nop 15` + `s_nop 3` for 20; memory_and_sync.md §5). N above 15
-works too: by `s_memtime`, N = 0, 1, 3, 7, 15, 16, 17, 19, 23 and 31 each gave N + 1 wait states, and `s_nop 19`
-protected the tested 20-state MFMA read where `s_nop 15` alone did not *(field, E15)*; other values of N are untested.
-An independent instruction counts as one.
+`s_nop N` gives N+1 wait states (`s_nop 1` for 2; memory_and_sync.md §5), N above 15 too (16, 17, 19, 23, 31 measured; other values untested): `s_nop 19` protected the
+tested 20-state MFMA read where `s_nop 15` alone did not *(field, E15)*. An independent instruction counts as one.
 
 | First | Then | Wait states (ISA) | Checked |
 |---|---|---|---|
@@ -477,15 +455,14 @@ An independent instruction counts as one.
 | `s_setreg` | `s_setreg` of the same register | 2 | no wrong value without it *(field, E14, E15)* |
 
 - **Entry.** Compiled, LLVM put nothing before an asm whose first instruction read a fresh result: a VGPR by DPP,
-  `v_permlane16_swap` or `v_readlane`; an SGPR a VALU wrote (the `v_readlane_b32 s0, …, 63` ending `gl.max`/`gl.sum`);
-  an MFMA's accumulator (after `v_mfma_f32_32x32x16_bf16`, an asm `s_nop 1; v_permlane16_swap_b32` on it followed at
-  once, where LLVM's own read waited 12). Open a block with `s_nop 1` (§6.7); one that reads an accumulator
-  straight from one of the tested bf16/scaled MFMAs, with `s_nop 7`, `s_nop 11` or `s_nop 15` + `s_nop 3` as appropriate (the table). Other opcodes need their own Table-38 row: fp64 `16x16x4` → VALU needs 19 states (for example `s_nop 15` + `s_nop 2`); the 8/12/20 recipe is not universal. The GDN prefill swap reads
-  `v_mov_b32` copies written right before it, unpadded by LLVM, and pads them itself (compiled); the same hazard in FlyDSL: [gemm/correctness.md](../../gemm/correctness.md) §7.
+  `v_permlane16_swap` or `v_readlane`; an SGPR a VALU wrote (the `v_readlane` ending `gl.max`/`gl.sum`); an MFMA's
+  accumulator (where LLVM's own read waited 12). Open a block with `s_nop 1`; one that reads an accumulator straight
+  from a tested bf16/scaled MFMA with `s_nop 7`, `s_nop 11` or `s_nop 15` + `s_nop 3` (the table). Other opcodes need
+  their own Table-38 row (fp64 `16x16x4` → VALU: 19 states); the 8/12/20 recipe is not universal. The same hazard in
+  FlyDSL: [gemm/correctness.md](../../gemm/correctness.md) §7.
 - **Inside.** Apply the table, or interleave independent chains (§6.6; both gave exact DPP scans *(field, E11)*).
-- **Exit.** Compiled: after an asm ending in `v_readlane_b32`, LLVM left 1 wait state before the next VALU read of its
-  SGPR in 9 of 11 exits, where its own code uses 2. End such a block with `s_nop 1`, as the Qwen3-Next reductions do
-  ("Explicit s_nop covers DPP and readlane operand hazards", a comment in their source).
+- **Exit.** After an asm ending in `v_readlane_b32`, LLVM left 1 wait state before the next VALU read of its SGPR in
+  9 of 11 exits, where its own code uses 2 (compiled): end such a block with `s_nop 1`.
 - **EXEC.** `v_readlane` and `v_writelane` ignore it (S29); `v_readfirstlane` reads the lowest active lane, lane 0
   when EXEC is 0 (S38); ballots and `ds_bpermute` see active lanes only (S51). In a Gluon kernel your asm runs with
   every lane of the wave active unless it sits under a branch on a value that differs per lane (§6.4); a masked store
@@ -499,10 +476,9 @@ An independent instruction counts as one.
   or `constraint 'n' expects an integer constant expression`, after which the asm is gone (compiled: the index of a
   `range` loop with a runtime bound lost every `v_writelane`; fixed `range(2)` and `range(constexpr=3)` kept it *(field, E2)*;
   a kernel-argument lane left only `s_endpgm`).
-- **What a mistake looks like.** An assembler error anywhere in the string (a typo, a 32-bit `=s` for a ballot, two
-  SGPRs in one VALU instruction) raises `RuntimeError: LLD failed to link hsaco … target emulation unknown`; the
-  assembler's `error:` line is only on stderr. More constraints than registers (§2.1) abort the process (exit 134):
-  "number of input constraints does not match number of parameters", or of outputs, "… return struct elements" (compiled).
+- **What a mistake looks like.** An assembler error anywhere in the string raises `RuntimeError: LLD failed to link
+  hsaco … target emulation unknown`, the `error:` line only on stderr. More constraints than registers (§2.1) abort
+  the process (exit 134) (compiled).
 - Asm-free versions: §4, §5. Kernels per idiom: [kernel_library.md](../kernels/kernel_library.md), [gdn.md](../gdn.md), [moe.md](../moe.md).
 
 ## Evidence

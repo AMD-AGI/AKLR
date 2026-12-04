@@ -1,0 +1,18 @@
+{
+  "contracts": [
+    "fp8_paged_mqa_logits",
+    "fp8_paged_mqa_logits_verify"
+  ],
+  "kernels": [
+    "fp8_paged_mqa_logits_page_size64_n_heads64",
+    "fp8_paged_mqa_logits_verify_page_size64_next_n5_n_heads32"
+  ],
+  "sources": {
+    "kernel_3.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/db2a94175bd6e1d0.json"
+    },
+    "kernel_4.py": {
+      "definition": "aklr/plugins/aiter/provider/mla/impls/flydsl/fp8_paged_mqa_logits_page_size64_n_heads64/42a899ba9a5c8310.json"
+    }
+  }
+}
