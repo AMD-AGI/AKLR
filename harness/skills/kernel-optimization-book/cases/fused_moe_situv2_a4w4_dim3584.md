@@ -71,7 +71,9 @@ All speedups and times are stored, one run per kernel, the ruler's settings not 
   experts' weight bytes / 6.5 TB/s + 4.2 µs a launch, 2.19 MB an expert in its row for this layer's fp8 form
   (`../moe/INDEX.md` § Bottleneck by regime); with 325 experts touched at 25 tokens and 569 at 56 under uniform routing,
   that is 122–204 µs, and the stored 117.0–194.0 µs are 94–96% of it (6.36–6.46 TB/s at 45–56, against a read-only
-  stream's 6.54–6.64 in the index). A launch is 4.2 µs, where 1.05 needs 0.4–3.0.
+  stream's 6.54–6.64 in the index). A launch read 4.2 µs on the ruler's earlier tracer that stored these, where 1.05
+  needs 0.4–3.0; the ruler's timer since it signals only the timed kernels reads an empty one at about 2.2 µs, more
+  with the grid (`../moe/grouped_sorted_tokens.md` §7).
 - **Stage tiles differ from aiter's tuned table** (copy in `kernel_3/`, `kernel_4/`): stage 2 is the 128-column tile at
   17–47 where the table names 256; stage 1 is 32 × 64 × 256 at 33–64 where it names 32 × 32 × 256, `w4` at 129–159 where
   it names `w3`. So 20–30 differ in stage 2, 35–46 in both, 55 and 56 in stage 1, 165–250 in neither (what the installed

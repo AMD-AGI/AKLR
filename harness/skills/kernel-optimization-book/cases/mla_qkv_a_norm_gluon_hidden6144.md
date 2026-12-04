@@ -67,9 +67,9 @@ and the launch that adds them in fixed order rounds, normalizes and stores. Rela
 - **Two kernels of a size are separate runs:** at 128 tokens the faster stored time has the lower speedup
   *(field, E1)*; stored speedups do not rank the two.
 - **Two launches near the floor of a profiled clock** (fp8 9.02–9.73 µs, bf16 10.8–12.0 up to 16 tokens *(field, E1,
-  E2)*): at about 4 µs or more a kernel, near that floor the ratio follows the launch counts
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)); which ruler the stored values were taken on
-  is not stored with them.
+  E2)*): at about 4 µs or more a kernel, near that floor the ratio follows the launch counts. The values were stored
+  on the ruler's earlier tracer, whose floor was about 4 µs; since the tracer signals only the timed kernels, the
+  ruler no longer holds such sizes there ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9).
 - **The intermediate is wider than the latent:** 24 bytes a value at six splits, 12 at three, against 2 in bf16 (8.06 MB
   against 1.34 MB at 256 tokens); `torch.empty` every call ([triton/authoring](../triton/authoring.md) §6).
 - **Few entries check the shape.** `kernel_2.py` builds a 16-row tile for any count with the literal pitch 3072:

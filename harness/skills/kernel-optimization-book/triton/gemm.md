@@ -198,7 +198,7 @@ Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MF
   accumulators, or pin it with an empty tied asm (`gluon/wave_ops.md`); removing m = 256's delay gave B/A 0.996–1.036
   and n7168 M = 2's 0.974–1.049, neither a gain nor equivalence *(field, E23)*.
 - **`waves_per_eu` at M ≤ 64** acts through register allocation, not occupancy (estimated from launch counts): those
-  grids launch at most 896 waves for 1024 SIMDs; unsetting it at m = 16 read 0.990–0.997 at the timer floor
+  grids launch at most 896 waves for 1024 SIMDs; unsetting it at m = 16 read 0.990–0.997 at the earlier timer's floor
   *(field, E13, E17)* (`tuning.md` §8).
 ## 6. LDS layout: swizzle and padding
 - **m = 16–64 (n3072): plain buffers read through a linear view.** Each K group's 16 rows × 128 bytes land as two
@@ -212,7 +212,7 @@ Compiled at N = 3072, K = 1536 (`PREFETCH` 5, one warp, `waves_per_eu` 3): 12 MF
   view's basis `[4, 32]` undoes it, and both offsets pass through
   `gl.max_contiguous(gl.multiple_of(offsets, [1, 16]), [1, 16])`: without the hints the copy fails with the same
   error (n7168's XOR `((kk // 16) ^ (rows % 16)) * 16 + kk % 16` needed none; `gluon/memory.md` §5). At m = 16 it was
-  timed only at the ruler's floor *(field, E12)*: no result. Swizzle against padding on an LDS-bound
+  timed only at the earlier ruler's floor *(field, E12)*: no result. Swizzle against padding on an LDS-bound
   microbenchmark: `gluon/layouts.md` §5. Conflict counters failed on these workloads (`debugging.md` §7; pricing:
   `../gemm/datapath.md` §3).
 - **m ≥ 128 (n3072): padded layouts, one padding interval per wave instruction.** `PaddedSharedLayout`s by hand
@@ -276,7 +276,7 @@ The two plain-Triton kernels give a workgroup one N tile across all rows of `a`:
   and rounds once (`../cases/bf16_triton_small_m.md` §4).
 - **XCD runs cross split boundaries**: the remap hands each XCD 30–31 consecutive split-major tiles, so five XCDs
   straddle two 41-tile splits. One split per XCD (`../gemm/schedule_and_locality.md` §2) needs aligned runs.
-- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
+- **Price the reduce launch under the ruler that judges it.** A per-kernel profiler timer adds its own floor per kernel (`../pitfalls/profiled_timer_floor.md`): read from Kineto, the ruler then, the M = 64 call read 4.2 µs more than its split GEMM alone, while a bare graph replay added about 1.8 µs for an extra trivial kernel *(field, E19)* (`authoring.md` §7); the ruler's timer, since it signals only the timed kernels, reads a one-workgroup empty kernel at about 2.2 µs, more with the grid (`../pitfalls/profiled_timer_floor.md` E9). A one-launch fold, the last split adding all partials in order (`../gemm/wait_free_fold.md`), drops the reduce kernel but not the node that zeroes per-call counters: without it replays after the first went wrong (MI355X). Forms: `../gemm/grid_pricing.md` §2, `../gemm/small_m.md` §4; split against no split: `gemm/small_m_gemm.md` §6.
 - **The a8w8 GEMMs do not split K.** In register-operand micro-kernels, wave split against cross-workgroup split +
   reduce flipped with shape: 0.863 at M = 32, N = 4096, K = 7168, but 1.149 / 1.380 at N = 2048, M = 32 / 64
   *(field, E8, E25)*. An extra reduction launch does not imply a slower call; placement is shape-specific.
@@ -321,8 +321,9 @@ Runs of the ruler ([tuning.md](tuning.md) §1; Kineto) on one idle MI355X, the u
 | n3072 m = 4096: M bands of 4 → 1 | mean time 1.01862 | measured size only (§8) | *(field, E28)* |
 | n3072 m = 8193: bulk compiled at M = 8193, not 8192 | speedup 0.91 | compile the bulk at 8192 (§7) | *(field, E5)* |
 | n7168 m = 64: tile permutation removed | mean time 0.99305 | equivalent within ±1.5%, not zero (§8) | *(field, E28)* |
-- **The m = 16 call read at the floor of the ruler's timer.** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*,
-  where a trivial kernel reads about 4.17 µs *(field, E19)* ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)).
+- **The m = 16 call read at the floor of the ruler's earlier timer (Kineto).** Its kernel read 4.2–4.3 µs *(field, E10, E13, E16)*,
+  where a trivial kernel read about 4.17 µs *(field, E19)* ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md));
+  the ruler's timer since it signals only the timed kernels no longer holds such sizes at that floor (E9 there).
   Test a speed-up at a size above the floor (n7168 M = 64, m = 4096), where an identical copy alternated with A read
   the same kernel time to 0.08 % and 0.03 % *(field, E16)*, and compare the paired uncertainty (`tuning.md` §2).
 - **Budget the sizes above the floor** (`tuning.md` §13, `../gemm/mainloop.md` §9): m = 4096 ran at 30.51–31.20 % of MFMA

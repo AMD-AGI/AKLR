@@ -76,10 +76,11 @@ estimate, not a measured time (a stored speedup is a bound over paired rounds, [
   chunks, so 33 of the 64, or 22 of the 32, programs per (request, KV head) have keys; the rest return at once. The
   producer is 128, 256, 258, 256 and 320 programs at batch 1 to 5 on 256 CUs, of which 66, 132, 198 or 204, 176 and 220
   have keys (computed from § Code 2). Batch 4–5 stored 13.4–13.8 µs, more than batch 6–7 on the next row (12.0–12.5 µs).
-  The stored 10.6–13.8 µs at batch 1–8 are two launches; a profiling clock reads about 4 µs for an empty launch
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)). On a Triton kernel of this op, shape and
-  window the grid card measured 0.27× of the speed the kept keys predict from the unwindowed call at batch 8 and 0.70×
-  at batch 64 ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
+  The stored 10.6–13.8 µs at batch 1–8 are two launches; a profiling clock reads about 4 µs for an empty launch, as
+  the ruler's earlier tracer that stored them did; since the tracer signals only the timed kernels an empty one reads
+  about 2.2 µs, more with the grid ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9). On a
+  Triton kernel of this op, shape and window the grid card measured 0.27× of the speed the kept keys predict from the
+  unwindowed call at batch 8 and 0.70× at batch 64 ([attention/grid_dispatch](../attention/grid_dispatch.md) § Route here when).
 - **No window, batch 1: 0.987** (16.3 µs; batch 2 also under 1.05, 1.048): 128 segments a request, 256 producer programs, 128
   merge programs each reading up to 128 partials.
 - **No window, the program-count rows store steps in time**: 102.0 → 122.0 µs at batch 39 → 40 (16 → 6 segments),

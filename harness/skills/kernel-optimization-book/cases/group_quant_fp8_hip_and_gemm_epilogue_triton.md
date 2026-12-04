@@ -48,8 +48,9 @@ per-128 rule in Gluon: [cases/fp8_moe_gluon_dim3072](fp8_moe_gluon_dim3072.md) �
 ## Counter-signals
 
 - **Per 128 at 448 tokens (1.051 hidden 7168, 1.082 hidden 16384), per 32 at 1792 tokens (1.073): thin margins**
-  *(field, E1, E2)*. At 448 tokens the kernel stores 4.87 and 5.44 µs, near a timer floor of about 4 µs
-  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md)).
+  *(field, E1, E2)*. At 448 tokens the kernel stores 4.87 and 5.44 µs, near the floor of about 4 µs of the
+  ruler's earlier tracer that stored them; the ruler's timer since it signals only the timed kernels no longer holds
+  such sizes there ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9).
 - **Another hidden size: follow `run` to the traversal it takes and time that one.** Neither source holds a hidden
   size; the six stored sizes take three of the per-128 kernel's four traversals. The fourth, a flat walk (fewer than
   64 rows; 1024 rows or more with groups not a multiple of 8; 64–1023 rows over 8192 columns with an odd group count),

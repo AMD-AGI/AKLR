@@ -47,7 +47,10 @@ gate in FlyDSL: [cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md); the layer's
   and the FlyDSL kernel without the gate reads one time at every row count on its page's ruler and less than half of
   it back to back ([cases/bmm_bf16_one_launch](bmm_bf16_one_launch.md) § Counter-signals). The ruler is not recorded;
   if it is such a one, the speedups (2.462 at 1 row to 3.829 at 256) follow the baseline's two launches and its
-  growth. To try first: time the schedules back to back, against each other and the baseline (none was).
+  growth. The stored values predate the ruler's timer signalling only the timed kernels: its earlier tracer was such a
+  ruler; the timer now reads an empty kernel at about 2.2 µs, more with the grid
+  ([pitfalls/profiled_timer_floor](../pitfalls/profiled_timer_floor.md) E9). To try first: time the schedules back to
+  back, against each other and the baseline (none was).
 - **What survives the ruler: the gate needs no launch of its own**; at this size a second launch costs about as much as
   the kernel ([patterns/launch_floor_small_m](../patterns/launch_floor_small_m.md)). Which tile shape is fastest at a
   row count has no evidence.

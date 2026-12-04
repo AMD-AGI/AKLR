@@ -170,7 +170,7 @@ pointers into a buffer you carve (§6); put such ints in `do_not_specialize`.
 | Where | One more launch costs |
 |---|---|
 | A replayed CUDA graph (as SGLang replays its decode steps) | 1.82–1.84 µs of replay time per chained trivial kernel, in a bare CUDA graph *(field, E13)* |
-| The ruler's timer ([tuning.md](tuning.md) §1) | no kernel read below about 4.2 µs *(field, E13)* ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md)) |
+| The ruler's timer ([tuning.md](tuning.md) §1) | a one-workgroup empty kernel reads about 2.2 µs, more with the grid, since the timer signals only the timed kernels ([../pitfalls/profiled_timer_floor.md](../pitfalls/profiled_timer_floor.md) E9); on the earlier timer (Kineto) no kernel read below about 4.2 µs *(field, E13)* |
 | An eager call | 6.25 µs + 1.00 µs per tensor + 0.12 µs per int argument of host time *(field, E13)* ([debugging.md](debugging.md) §8) |
 
 Host time lengthens an eager call only while the GPU finishes kernels faster than Python issues them *(field, E13)*;
@@ -192,7 +192,7 @@ fold's time including its zeroing node *(field, E15)*. Phases that are independe
 
 - independent phases can share a grid that splits roles by program id ([moe.md](moe.md) §3): two toy phases took
   0.762–0.854× the replay time of two launches in three of four runs and 1.085× in the fourth, 0.506–0.516× on the
-  ruler's timer *(field, E8)*;
+  ruler's earlier timer *(field, E8)*;
 - a small decision may be recomputed instead of published ([moe.md](moe.md) §4): in a toy MoE at 2 tokens, top-4 of
   32 recomputed in 40 consumer programs took 0.843–0.889× the replay time of a separate selection launch
   *(field, E2)*, while in two synthetic MoEs top-8 of 256 recomputed in every consumer was slower on both timers
