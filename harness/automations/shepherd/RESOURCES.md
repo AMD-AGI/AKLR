@@ -110,7 +110,9 @@ where the owner has none: SaFE may then stop an idle batch, which ends with SaFE
 
 A batch calls the model itself. Its key never passes through a workflow: it is in a SaFE general secret
 whose ID is `workload.model_secret`, with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, which SaFE
-mounts in the pod under `/etc/secrets/<ID>/`. While `workload.model_secret` is empty no batch is taken.
+mounts in the pod under `/etc/secrets/<ID>/`. While `workload.model_secret` is empty no batch is taken. The
+secret is bound to `workload.workspace_id` (its `workspaceIds`): SaFE accepts a workload whose workspace has
+not its secret and never starts its pod, so no workload is created for one and the owner reads why.
 
 ## Entry point
 

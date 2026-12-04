@@ -140,9 +140,10 @@ contents and actions write: the foreman starts workflows as the App),
 gateway's URL is not a variable: each workflow's
 source names it (`engine.env.ANTHROPIC_BASE_URL`), since gh-aw has to read it when it compiles.
 
-Give SaFE, in that workspace, a general secret with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`,
-and put its ID in `RESOURCES.md` as `workload.model_secret`: a batch's model access is that secret, mounted
-in its pod, and no batch is created while the value is empty. `workload.low_utilization_exempt` needs the
+Give SaFE a general secret with the keys `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL`, bound to that
+workspace, and put its ID in `RESOURCES.md` as `workload.model_secret`: a batch's model access is that secret,
+mounted in its pod, and no batch is created while the value is empty or the secret is not bound to the
+workspace. `workload.low_utilization_exempt` needs the
 SaFE key's owner to hold the workspace's `workload/low-util-exempt` grant; set it to `false` otherwise.
 
 `mode: observe` in `RESOURCES.md` plans and reports without creating anything.

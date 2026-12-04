@@ -13,9 +13,10 @@ KEY = "safe-key-0123456789"
 
 
 class FakeSafe(BaseHTTPRequestHandler):
-    """Workloads by ID; `logs` holds each one's pod log, `gateway` the 404s a gateway answers first."""
+    """Workloads by ID; `logs` holds each one's pod log, `gateway` the 404s a gateway answers first,
+    `secrets` the workspaces each secret is bound to."""
 
-    workloads, logs, calls, gateway = {}, {}, [], 0
+    workloads, logs, calls, gateway, secrets = {}, {}, [], 0, {}
 
     def log_message(self, *args):
         pass
@@ -35,6 +36,11 @@ class FakeSafe(BaseHTTPRequestHandler):
         if FakeSafe.gateway:
             FakeSafe.gateway -= 1
             return self.answer(404, {"message": "no route"})
+        if self.path.startswith("/api/v1/secrets/"):
+            secret = self.path.removeprefix("/api/v1/secrets/")
+            if secret not in self.secrets:
+                return self.answer(404, {"errorCode": "Primus.00404", "errorMessage": "not found"})
+            return self.answer(200, {"secretId": secret, "workspaceIds": self.secrets[secret]})
         name = self.path.removeprefix("/api/v1/workloads").strip("/").split("/")[0].split("?")[0]
         if method == "POST":
             payload = json.loads(body)
@@ -68,7 +74,7 @@ def safe(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
-    FakeSafe.workloads, FakeSafe.logs, FakeSafe.calls, FakeSafe.gateway = {}, {}, [], 0
+    FakeSafe.workloads, FakeSafe.logs, FakeSafe.calls, FakeSafe.gateway, FakeSafe.secrets = {}, {}, [], 0, {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeSafe)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield lambda key=KEY: module.Safe(f"http://127.0.0.1:{server.server_port}", key=key)
@@ -92,6 +98,23 @@ def test_a_workload_is_created_once_read_and_deleted_until_safe_has_none(safe):
     assert client.state("shp-5-b1") is None and "shp-5-b1" not in FakeSafe.workloads
     # Deleting what SaFE does not have is no error: a cleanup runs whatever came before.
     client.delete("shp-5-b1")
+
+
+def test_a_workload_whose_secret_its_workspace_has_not_is_not_created(safe):
+    # SaFE accepts such a workload and never starts its pod: the node it waited for is held to the time limit.
+    client = safe()
+    FakeSafe.secrets = {"shepherd-model": ["crusoe-hyperloom-cicd"], "everywhere": []}
+    secret = {"id": "shepherd-model", "type": "general"}
+    payload = {"workloadId": "shp-5-b1", "workspaceId": "crusoe-amd-burst", "secrets": [secret]}
+    with pytest.raises(ValueError, match="shepherd-model is not bound to the workspace crusoe-amd-burst"):
+        client.create(payload)
+    with pytest.raises(ValueError, match="SaFE has no secret gone"):
+        client.create({**payload, "secrets": [{"id": "gone", "type": "general"}]})
+    assert not FakeSafe.workloads
+    # A secret bound to no workspace is the cluster's.
+    client.create({**payload, "secrets": [{"id": "everywhere", "type": "general"}]})
+    client.create({**payload, "workloadId": "shp-5-b2", "workspaceId": "crusoe-hyperloom-cicd"})
+    assert sorted(FakeSafe.workloads) == ["shp-5-b1", "shp-5-b2"]
 
 
 def test_a_gateways_404_is_not_taken_for_a_missing_workload(safe):
