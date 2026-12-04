@@ -6,6 +6,8 @@ from __future__ import annotations
 from aklr.core.contract.op import OpContract
 from aklr.core.contract.semantics import (
     DTYPE_TRAITS,
+    Deepseekv4Fp8KvCacheDistribution,
+    Deepseekv4KvPages,
     DType,
     FiniteDistribution,
     IntRangeDistribution,
@@ -13,6 +15,7 @@ from aklr.core.contract.semantics import (
 )
 from aklr.core.contract.spec import (
     DTypeSpec,
+    LayoutFact,
     LayoutVariant,
     LayoutVariantsSpec,
     ScalarSpec,
@@ -22,9 +25,10 @@ from aklr.core.contract.spec import (
     derived_axis,
 )
 from aklr.plugins.sglang.layers.dsa_backend.reference import ROPE_DIM, DsaSparseMlaReference
-from aklr.plugins.sglang.layers.sparse_mla.baseline import SparseMlaVerifyBaseline
+from aklr.plugins.sglang.layers.sparse_mla.baseline import Dsv4SparseDecodeBaseline, SparseMlaVerifyBaseline
+from aklr.plugins.sglang.layers.sparse_mla.reference import Dsv4SparseDecodeReference
 
-__all__ = ["CONTRACTS", "NATIVES", "ROPE_DIM", "SPARSE_MLA_VERIFY"]
+__all__ = ["CONTRACTS", "DSV4_SPARSE_DECODE", "NATIVES", "ROPE_DIM", "SPARSE_MLA_VERIFY"]
 
 _FP8 = DTypeSpec(any_of=(DType.FLOAT8_E4M3FN,))
 _FINITE = FiniteDistribution()
@@ -118,4 +122,147 @@ SPARSE_MLA_VERIFY = OpContract(
     baseline=SparseMlaVerifyBaseline(),
 )
 
-CONTRACTS = (SPARSE_MLA_VERIFY,)
+_INT32 = DTypeSpec(any_of=(DType.INT32,))
+_FLOAT32 = DTypeSpec(any_of=(DType.FLOAT32,))
+_SLOT_LIMIT = 2**31  # slots are int32 indices
+# a pool page's 576-byte payloads, then its 8-byte exponent slots
+_PAGE_SIZES = (
+    "{0} == 2 or {0} == 4 or {0} == 8 or {0} == 16 or {0} == 32 or {0} == 64 or {0} == 128 or {0} == 256"
+)
+
+
+def _kv_cache_layout(value: str) -> tuple[LayoutFact, ...]:
+    return (LayoutFact(location="arg", name="kv_cache_layout", expected_value=value),)
+
+
+def _pool(description: str, pages: str, page_size: str) -> TensorSpec:
+    return TensorSpec(
+        description=description,
+        shape=(pages, page_size, 1, 584),
+        dtype=DTypeSpec(any_of=(DType.UINT8,)),
+        distribution=Deepseekv4Fp8KvCacheDistribution(),
+        lifetime="weight",
+    )
+
+
+def _slots(description: str, width: str, pages: str, page_size: str) -> TensorSpec:
+    return TensorSpec(
+        description=description,
+        shape=("n_tokens", width),
+        dtype=_INT32,
+        distribution=IntRangeDistribution(lo="-1", hi=f"{pages} * {page_size} - 1"),
+    )
+
+
+DSV4_SPARSE_DECODE = OpContract(
+    contract_id="dsv4_sparse_decode@1.0",
+    description=(
+        "DeepSeek-V4's sparse decode attention as sglang's aiter_sparse_decode_fwd runs it on gfx950 for the "
+        "decode, target_verify and draft steps on the V4 KV pool: each head of each token attends the slots its "
+        "sliding-window list names in the SWA pool and the slots its compressed list names in the compressed "
+        "pool (-1: none), keys and values the slots' 512 decoded values (448 fp8 codes times their ue8m0 "
+        "scale, then 64 bf16 RoPE values), scores q . key * sm_scale, the head's sink in the softmax's "
+        "denominator only; with freqs the last 64 values of each head are then rotated back by the token's "
+        "position (the inverse RoPE sglang folds into the call)."
+    ),
+    op_type="sparse_mla",
+    axes={
+        "n_tokens": axis("Query rows in this call, one token each.", 1, 65536, is_var=True),
+        "n_heads": axis("Query heads on this rank.", 1, 128),
+        "n_pages": axis("Pages of the SWA pool.", 1, _SLOT_LIMIT, is_var=True, any_size=True),
+        "page_size": axis("Slots per page of the SWA pool.", 2, 256),
+        "n_indices": axis("SWA slots per token.", 64, 65536, multiple_of=64),
+        "n_extra_pages": axis("Pages of the compressed pool.", 1, _SLOT_LIMIT, is_var=True, any_size=True),
+        "extra_page_size": axis("Slots per page of the compressed pool.", 2, 256),
+        "n_extra_indices": axis("Compressed slots per token.", 64, 65536, multiple_of=64),
+        "n_positions": axis("Rows of the RoPE table.", 1, _SLOT_LIMIT, is_var=True, any_size=True),
+    },
+    attrs={
+        # the inverse RoPE: freqs and positions come together
+        "has_freqs": attr("Whether freqs is passed.", False, True, default=False, abbrev="inv_rope"),
+        "has_positions": attr("Whether positions is passed.", False, True, default=False, abbrev="pos"),
+    },
+    constraints=(
+        "has_freqs == has_positions",
+        _PAGE_SIZES.format("page_size"),
+        _PAGE_SIZES.format("extra_page_size"),
+        f"n_pages * page_size <= {_SLOT_LIMIT}",
+        f"n_extra_pages * extra_page_size <= {_SLOT_LIMIT}",
+        # the gfx950 kernel's head blocks: 16, 32 or 64 heads a program
+        "n_heads == 16 or n_heads == 32 or n_heads == 64",
+    ),
+    inputs={
+        "q": TensorSpec(
+            description="Each token's query per head: the latent's 448 values, then 64 RoPE'd values.",
+            shape=("n_tokens", "n_heads", 512),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            distribution=_FINITE,
+        ),
+        "kv_cache": _pool("This layer's SWA pool, sglang's V4 pages.", "n_pages", "page_size"),
+        "indices": _slots("The SWA slots each token reads; -1: none.", "n_indices", "n_pages", "page_size"),
+        "extra_kv_cache": _pool(
+            "This layer's compressed pool, sglang's V4 pages.", "n_extra_pages", "extra_page_size"
+        ),
+        "extra_indices": _slots(
+            "The compressed slots each token reads; -1: none.",
+            "n_extra_indices",
+            "n_extra_pages",
+            "extra_page_size",
+        ),
+        "attn_sink": TensorSpec(
+            description="Per-head logit in each softmax's denominator only.",
+            shape=("n_heads",),
+            dtype=_FLOAT32,
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "sm_scale": ScalarSpec(
+            description="Multiplies every score; DeepSeek-V4's is 512 ** -0.5.",
+            dtype=DType.FLOAT32,
+            interval=_POSITIVE_FLOAT32,
+            default=512**-0.5,
+        ),
+        "freqs": TensorSpec(
+            description=(
+                "The model's RoPE table as sglang holds it, view_as_real(freqs_cis) flattened: per position 32 "
+                "(cos, sin) pairs."
+            ),
+            shape=("n_positions", 64),
+            dtype=_FLOAT32,
+            present_when="has_freqs",
+            distribution=_FINITE,
+            lifetime="weight",
+        ),
+        "positions": TensorSpec(
+            description="Each token's position, a row of freqs.",
+            shape=("n_tokens",),
+            dtype=DTypeSpec(any_of=(DType.INT64,)),
+            present_when="has_positions",
+            distribution=IntRangeDistribution(lo="0", hi="n_positions - 1"),
+        ),
+    },
+    outputs={
+        "output": TensorSpec(
+            description="Each head's softmax-weighted sum of the keys it reads, 0 for a token that reads none.",
+            shape=("n_tokens", "n_heads", 512),
+            dtype=DTypeSpec(any_of=(DType.BFLOAT16,)),
+            # the kernels weigh bf16 values with bf16-rounded probabilities and may merge split-K partials
+            # held in bf16; the inverse RoPE rounds the output once more
+            error_bounds=SqnrBound(min_sqnr_db=25.0),
+        ),
+    },
+    layout_variants=LayoutVariantsSpec(
+        by_name={
+            "row_major": LayoutVariant(detect_facts=_kv_cache_layout("row_major")),
+            # sglang slices each pool page out of a row padded to 576 bytes
+            "padded_pages": LayoutVariant(
+                layouts={"kv_cache": Deepseekv4KvPages(), "extra_kv_cache": Deepseekv4KvPages()},
+                detect_facts=_kv_cache_layout("padded_pages"),
+            ),
+        }
+    ),
+    reference=Dsv4SparseDecodeReference(),
+    baseline=Dsv4SparseDecodeBaseline(),
+)
+
+CONTRACTS = (SPARSE_MLA_VERIFY, DSV4_SPARSE_DECODE)

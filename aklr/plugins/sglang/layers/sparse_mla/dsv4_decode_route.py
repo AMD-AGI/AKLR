@@ -11,6 +11,10 @@ applies the inverse RoPE in its own epilogue. Measured on MI355X at DSv4.1's dec
     bitwise sglang's result, 1.2-1.3x;
   - the SWA + c4 top-k layers and the DSpark draft: the split count that measured fastest at the row count, or
     sglang's own path where that was fastest (bf16-rounding-level differences from sglang's fp32 partials).
+
+With 64 heads (DP attention) and a compressed list (the SWA + ratio-4 top-k layers), the call is first offered
+to dsv4_sparse_decode@1.0, whose kernel serves the decode row counts its schemas list (a per-row-count split,
+heads-per-program and combine plan); a call it does not serve continues as above.
 """
 
 from __future__ import annotations
@@ -55,6 +59,43 @@ def _cos_sin(freqs_real):
     return table
 
 
+def _sparse_decode_op(q, k_cache, indices, attn_sink, softmax_scale, extra_k_cache, extra_indices, inv_rope):
+    """The call as one dsv4_sparse_decode@1.0 call, [n, heads, 512]; a FallbackReason where the op does not
+    take it (the op's dispatch then names Points it has no schema for)."""
+    import torch
+
+    from aklr.plugins.sglang.layers.sparse_mla.api import dsv4_sparse_decode
+
+    b, s, heads, d = q.shape
+    n = b * s
+    if (
+        q.dtype != torch.bfloat16
+        or not q.is_contiguous()
+        or extra_k_cache.dim() != 4
+        or extra_k_cache.shape[2] != 1
+        or extra_k_cache.shape[-1] != 584
+        or k_cache.dtype != torch.uint8
+        or extra_k_cache.dtype != torch.uint8
+        or not indices.is_contiguous()
+        or not extra_indices.is_contiguous()
+    ):
+        return FallbackReason.OUT_OF_CONTRACT
+    rope = {}
+    if inv_rope is not None:
+        rope = {"freqs": inv_rope[0], "positions": inv_rope[1].reshape(-1)[:n]}
+    return dsv4_sparse_decode(
+        q=q.view(n, heads, d),
+        kv_cache=k_cache,
+        indices=indices.view(n, -1),
+        extra_kv_cache=extra_k_cache,
+        extra_indices=extra_indices.view(n, -1),
+        attn_sink=attn_sink,
+        sm_scale=softmax_scale,
+        **rope,
+        kv_cache_layout="padded_pages",
+    )
+
+
 @sglang_route("sglang.srt.layers.attention.hip_flash_mla.aiter_sparse_decode_fwd", versions=("0.5.23",))
 def _aiter_sparse_decode_fwd(
     q,
@@ -79,6 +120,12 @@ def _aiter_sparse_decode_fwd(
     n = b * s
     if n >= hfm._AITER_SPARSE_SINGLE_SPLIT_MIN_TOKENS or hfm.hip_attn_kv_splits() > 0:
         return FallbackReason.OUT_OF_CONTRACT
+    if extra_k_cache is not None:
+        out = _sparse_decode_op(
+            q, k_cache, indices, attn_sink, softmax_scale, extra_k_cache, extra_indices_in_kvcache, inv_rope
+        )
+        if not isinstance(out, FallbackReason):
+            return out.view(b, s, heads, d), None
     if q.dtype != torch.bfloat16 or indices.dtype != torch.int32 or not indices.is_contiguous():
         return FallbackReason.OUT_OF_CONTRACT
     main_keys = indices.shape[-1]

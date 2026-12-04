@@ -9,13 +9,30 @@ from aklr.core.runtime.dispatch import FallbackReason, api
 from aklr.plugins.sglang.hook import sglang_route, sglang_version
 from aklr.plugins.sglang.layers.dsa_backend.api import dcp_size, dsa_sparse_mla_decode, dsa_sparse_mla_prefill
 from aklr.plugins.sglang.layers.sparse_mla import dsv4_decode_route  # noqa: F401
-from aklr.plugins.sglang.layers.sparse_mla.contract import ROPE_DIM, SPARSE_MLA_VERIFY
+from aklr.plugins.sglang.layers.sparse_mla.contract import DSV4_SPARSE_DECODE, ROPE_DIM, SPARSE_MLA_VERIFY
 
-__all__ = ["sparse_mla_verify", "triton_sparse_mla_verify"]
+__all__ = ["dsv4_sparse_decode", "sparse_mla_verify", "triton_sparse_mla_verify"]
 
 
 @api(SPARSE_MLA_VERIFY)
 def sparse_mla_verify(q, kv_cache, topk_indices, sm_scale, native="tilelang"): ...
+
+
+@api(DSV4_SPARSE_DECODE)
+def dsv4_sparse_decode(
+    q,
+    kv_cache,
+    indices,
+    extra_kv_cache,
+    extra_indices,
+    attn_sink,
+    sm_scale=512**-0.5,
+    freqs=None,
+    positions=None,
+    output=None,
+    *,
+    kv_cache_layout="row_major",
+): ...
 
 
 # dsa_sparse_mla_prefill's tilelang-native Points are every this many tokens: an extend in between
