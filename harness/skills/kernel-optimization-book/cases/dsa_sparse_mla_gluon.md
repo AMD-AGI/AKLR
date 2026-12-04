@@ -10,7 +10,7 @@ triton: 3.8.0
 basis: measured N=1
 measured:
   - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, per size, a reference run of the ruler", value: "64 heads 1.030 (8 tokens), 1.699 (12), 1.840 (16), 2.188 (24), 1.966 (32); 8 heads 1.062 (32 tokens), 1.196 (128), 1.050 (256)", gpu: MI355X, workload: "fp8 q (tokens, heads, 576) and cache (rows, 576), top-k 2048, bf16 output (tokens, heads, 512); caches of 65536 rows, 262144 at 128 tokens and 524288 at 256", date: "2026-11"}
-  - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.721–1.457; 7 of 27 sizes under 1.05 (12, 24 and 216–248 tokens), 4 under 1", gpu: MI355X, workload: "8 heads as delivered (`kernel_5/`), 12–248 tokens (27 sizes), caches of 65536–507904 rows", date: "2026-12"}
+  - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.722–1.46; 5 of 27 sizes under 1.05 (12, 24 and 232–248 tokens), 3 under 1", gpu: MI355X, workload: "8 heads as delivered (`kernel_5/`), 12–248 tokens (27 sizes), caches of 65536–507904 rows", date: "2026-12"}
   - {metric: "speedup over SGLang's triton_sparse_mla_decode_splitk, as stored with the kernel, one run", value: "0.679–1.076; 21 of 29 sizes under 1.05 (12, 24, 56, 72, 112, 120 and 136–248 tokens), 2 under 1", gpu: MI355X, workload: "16 heads as delivered (`kernel_6/`), 12–256 tokens (29 sizes), caches of 65536–524288 rows", date: "2026-12"}
 ---
 
@@ -69,28 +69,28 @@ and 8) is of them, not of `kernel_5/`.
 - **The three measured 8-head kernels (32, 128, 256 tokens) are not the fastest measured at their sizes.** An earlier
   build of the FlyDSL kernel of [dsa_sparse_mla_8_heads.md](dsa_sparse_mla_8_heads.md) measured 1.536, 1.319, 1.198 over these Gluon kernels *(field, E4)*; the newer Gluon kernels (fp8 q read
   directly) 1.143 and 1.113 at 32 and 128 tokens and 0.925 at 256 *(field, E4)*. Repeat: 1.062, 1.196, 1.05 *(field, E3)*.
-- **`kernel_5/` (8 heads), 7 of 27 sizes under 1.05, 4 under 1** *(field, E15)* (baseline time estimated as stored
+- **`kernel_5/` (8 heads), 5 of 27 sizes under 1.05, 3 under 1** *(field, E15)* (baseline time estimated as stored
   speedup × stored time):
-  - **12 and 24 tokens, 0.721 (20.9 µs) and 0.865 (22.8):** 4 splits of 512 keys in four serial steps on 48 and 96
-    working programs for 256 CUs; stored time flat at 20.9–23.8 µs over 12–48 tokens while the baseline goes 15.1 µs →
-    19.7 → 25.9 at 40. **Try more, shorter splits** (not timed there): delivered texts fill 256 programs with 16 splits of 128 keys at 16
-    tokens (11.2 µs, 1.431) and 8 of 256 at 32 (FlyDSL 11.9 µs, 1.677); on aiter's Gluon split-K decode at 8 heads,
+  - **12 and 24 tokens, 0.722 (20.7 µs) and 0.872 (22.6):** 4 splits of 512 keys in four serial steps on 48 and 96
+    working programs for 256 CUs; stored time flat at 20.7–24.0 µs over 12–48 tokens while the baseline goes 14.9 µs →
+    19.7 → 25.8 at 40. **Try more, shorter splits** (not timed there): delivered texts fill 256 programs with 16 splits of 128 keys at 16
+    tokens (11.2 µs, 1.431) and 8 of 256 at 32 (FlyDSL 11.9 µs, 1.67); on aiter's Gluon split-K decode at 8 heads,
     doubling splits under one workgroup per CU took 20–24% off (`../attention/split_kv.md` §5); the speculative-steps
     op stores 10.7 µs at 12 tokens with 16 splits (192 programs)
     ([dsa_sparse_mla_speculative_steps.md](dsa_sparse_mla_speculative_steps.md) § Mechanism).
-  - **216–248 tokens, 1.044, 1.04, 1.002, 0.997, 0.978 (57.9, 56.0, 60.3, 59.0, 60.4 µs):** from 136 tokens a program
-    runs 1024 keys in eight steps; time steps 32.5 µs at 120 → 48.1 at 136, then grows to 60.4 at 248 while the
-    baseline stays 56.6–60.4: the kernel moves. **Try one workgroup per token, no merge** (not timed there): at 256 tokens
-    the FlyDSL kernel stored 48.4 µs (1.237) and the older Gluon one 57.0 (1.051), against 61.6 (0.973) for two splits
+  - **232–248 tokens, 1.004, 1.005, 0.983 (60.9, 58.7, 60.1 µs):** from 136 tokens a program
+    runs 1024 keys in eight steps; time steps 32.3 µs at 120 → 48.0 at 136, then grows to 60.1 at 248 while the
+    baseline stays 56.7–61.1: the kernel moves. **Try one workgroup per token, no merge** (not timed there): at 256 tokens
+    the FlyDSL kernel stored 47.6 µs (1.28) and the older Gluon one 56.9 (1.085), against 61.6 (0.973) for two splits
     of the newer Gluon kernel *(field, E15)*, which measured 0.925 against the older one *(field, E4)*; the FlyDSL source runs one split from 129 tokens.
 - **`kernel_6/` (16 heads), 21 of 29 sizes under 1.05, 2 under 1** *(field, E17)*:
   - **12 and 24 tokens, 0.679 (23.3 µs) and 0.834 (23.9):** 48 and 96 producers of four serial tiles; flat 23.3–26.1 µs
     over 12–48 tokens; baseline 15.8 → 19.9 µs.
   - **56, 72, 112, 120 tokens, 1.016, 1.045, 1.047, 1.04:** time steps 27.5 µs at 56 (224 producers) → 31.3 at 72
-    (288); here the low ratio is the baseline's (estimated 32.7–36.8 µs at 16 heads against 40.0–43.2 at 8).
+    (288); here the low ratio is the baseline's (estimated 32.7–36.8 µs at 16 heads against 40.1–43.2 at 8).
   - **136–248 tokens, 1.014–1.036 (49.3–59.0 µs):** eight tiles per producer; step 35.4 µs at 128 → 49.3 at 136.
-  - **Try** (none timed): the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md) at every size (10.3 and 11.3
-    µs at 12 and 24 tokens; `kernel_6/` takes 2.26 and 2.12 times that, 1.26–1.48 at the other weak sizes); else
+  - **Try** (none timed): the FlyDSL kernel of [dsa_sparse_mla_16_heads.md](dsa_sparse_mla_16_heads.md) at every size (10.3 and 11.4
+    µs at 12 and 24 tokens; `kernel_6/` takes 2.26 and 2.10 times that, 1.26–1.48 at the other weak sizes); else
     `kernel_5/`'s remedies (the split count is one host line, a constexpr of both launches); `kernel_7/` gives 12 and 24
     tokens its 16-token record (192, 384 producers); `kernel_8.py` gives 56 and 72 tokens 8 splits on 448 and 576.
 - **Do not start a 64-head kernel from the 8-token kernel:** it differs in many choices (16-head groups of 4 warps,
@@ -262,7 +262,7 @@ Speedups over the baseline, 1.030 (64 heads, 8 tokens) to 2.188 (64 heads, 24 to
 | 8 | 32: 1.062; 128: 1.196; 256: 1.050 | | |
 
 A ratio across sizes also ranks the baseline (1.72–1.73 µs per token at 24 tokens, 1.37 at 32) *(field, E11)*: compare
-designs within a size. Stored, one run each: `kernel_5/` 0.721–1.457 *(field, E15)*; `kernel_6/` 0.679–1.076,
+designs within a size. Stored, one run each: `kernel_5/` 0.722–1.46 *(field, E15)*; `kernel_6/` 0.679–1.076,
 `kernel_7/` 1.44 at 16 tokens, `kernel_8.py` 1.288 at 64 *(field, E17)*. Ruler: [triton/tuning](../triton/tuning.md) §1.
 
 ## Evidence

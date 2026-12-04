@@ -9,9 +9,9 @@ gens: [gfx950]
 flydsl: 0.3.2
 basis: "measured N=1 (the speedups stored with the four kernels, one run per kernel); the rest is read from the kernels' source"
 measured:
-  - {metric: "speedup over what vLLM 0.34.0 runs for the op on aiter (its RMSNorm-and-expand Triton kernel, then aiter's fused_moe at per_1x32), as stored with kernel_1.py, one run", value: "1.178–2.226 at the 134 sizes from 1 to 1691 tokens", gpu: MI355X, workload: "model dim 4096, intermediate dim 4096, top-8, 32 of 256 routed experts on the rank (mask of 257), MXFP4 weights in aiter's 16×16 preshuffle", date: "2026-12"}
-  - {metric: "speedup over the same baseline, as stored with kernel_2.py, one run", value: "1.067–1.971 at the 81 sizes from 1 to 8192 tokens", gpu: MI355X, workload: "the same layer", date: "2026-12"}
-  - {metric: "speedup over the same baseline, as stored with kernel_4.py, one run", value: "1.542–1.786 at the 29 sizes from 4048 to 8192 tokens", gpu: MI355X, workload: "the same layer", date: "2026-12"}
+  - {metric: "speedup over what vLLM 0.34.0 runs for the op on aiter (its RMSNorm-and-expand Triton kernel, then aiter's fused_moe at per_1x32), as stored with kernel_1.py, one run", value: "1.179–2.234 at the 134 sizes from 1 to 1691 tokens", gpu: MI355X, workload: "model dim 4096, intermediate dim 4096, top-8, 32 of 256 routed experts on the rank (mask of 257), MXFP4 weights in aiter's 16×16 preshuffle", date: "2026-12"}
+  - {metric: "speedup over the same baseline, as stored with kernel_2.py, one run", value: "1.057–1.96 at the 81 sizes from 1 to 8192 tokens", gpu: MI355X, workload: "the same layer", date: "2026-12"}
+  - {metric: "speedup over the same baseline, as stored with kernel_4.py, one run", value: "1.538–1.82 at the 29 sizes from 4048 to 8192 tokens", gpu: MI355X, workload: "the same layer", date: "2026-12"}
 ---
 
 # MXFP4 MoE experts with the pre-expert RMSNorm, one bf16 row per route (model dim 4096, intermediate dim 4096, top-8, 32 of 256 experts on the rank)
@@ -57,17 +57,17 @@ Each file has its host entry `run` at its end; `kernel_2.py` is 50 diff lines fr
 
 ## Counter-signals
 
-- **1024 tokens in `kernel_2.py`: 1.067, the family's lowest; then 1.092 at 160 and 1.098 at 128.** Use the file the
+- **1024 tokens in `kernel_2.py`: 1.057, the family's lowest; then 1.094 at 160 and 1.104 at 136–152.** Use the file the
   stored values rank first: `kernel_1.py` up to 1691 tokens (its value is the highest at each of its 134 sizes; at
-  1024 1.278 (172.0 µs) against 1.175 (189.0) in `kernel_3.py` and 1.057 (208.0) in `kernel_2.py`), `kernel_4.py`
-  from 4048 (highest at each of its 29; at 4096 1.622 against 1.445 in both others). From 2016 to 3584 only
-  `kernel_2.py` and `kernel_3.py` store values, close to each other: 1.345 and 1.332 at 2048, 1.511 and 1.505 at 3072
+  1024 1.276 (172.0 µs) against 1.175 (189.0) in `kernel_3.py` and 1.057 (208.0) in `kernel_2.py`), `kernel_4.py`
+  from 4048 (highest at each of its 29; at 4096 1.626 against 1.46 and 1.445 in the others). From 2016 to 3584 only
+  `kernel_2.py` and `kernel_3.py` store values, close to each other: 1.324 and 1.343 at 2048, 1.51 and 1.514 at 3072
   *(field, E1, E2, E3, E4)*.
-- **Weakest of each file:** `kernel_1.py` 1.178 at 112, 1.184 at 96, 1.185 at 80; `kernel_3.py` 1.147 at 528, 1.16
-  at 568, 1.161 at 520; `kernel_4.py` 1.542 at 4184, 1.544 at 4560 and 4568 *(field, E1, E3, E4)*. Each is one run.
-- **The ratio steps at 1026 tokens, and the step is the baseline's.** `kernel_1.py` 1.278 at 1024 (172.0 µs), 1.533
+- **Weakest of each file:** `kernel_1.py` 1.179 at 112, 1.184 at 96, 1.188 at 104; `kernel_3.py` 1.154 at 944, 1.156
+  at 528, 1.157 at 608, 912, 968, 984; `kernel_4.py` 1.538 at 4184, 1.546 at 4168, 1.549 at 4104 *(field, E1, E3, E4)*. Each is one run.
+- **The ratio steps at 1026 tokens, and the step is the baseline's.** `kernel_1.py` 1.276 at 1024 (172.0 µs), 1.511
   at 1026 (173.0 µs); `kernel_2.py` 1.057 (208.0) and 1.252 (208.0) *(field, E1, E2)*. The kernel times barely move:
-  the baseline goes from about 220 to 265 µs (estimated: ratio × kernel time). Do not put ratios from 1026 on one curve
+  the baseline goes from about 220 to 261 µs (estimated: ratio × kernel time). Do not put ratios from 1026 on one curve
   with those below.
 - **`kernel_1.py` keeps a counter tensor between calls** (per device; the down launch zeroes it): calls on one device
   must not overlap; untested (§ Code 9; `../pitfalls/state_kept_across_calls.md`). The other files keep nothing.
@@ -90,23 +90,23 @@ and `kernel_4.py` build for the count rounded up to a multiple of 256 (the bucke
 
 | Kernel | Stored token counts | Launches | Row tile; gate-up; down | Stored speedup, lowest – highest (at) | Stored time, µs |
 |---|---|---|---|---|---|
-| `kernel_1.py` | 1, 2, 4 | 3: `_gather_atomic` → `_stage1_small` → `_stage2_small` | 16 rows, a tile or a pair; 16 waves, K in 4 slices; 8 waves, K in 2 | 2.042, 2.226, 1.854 | 21.8, 23.1, 24.8 |
+| `kernel_1.py` | 1, 2, 4 | 3: `_gather_atomic` → `_stage1_small` → `_stage2_small` | 16 rows, a tile or a pair; 16 waves, K in 4 slices; 8 waves, K in 2 | 2.035, 2.234, 1.86 | 21.9, 22.9, 24.7 |
 | | 8 | the same 3 | down: one wave per 64 columns, whole K | 1.444 | 52.6 |
-| | 16–56 (6 sizes) | the same 3 | as at 1–4 | 1.205 (56) – 1.311 (16) | 63.7–122.0 |
-| | 64–160 (13) | the same 3 | down: 4 waves of two 16-column groups, K in 2 | 1.178 (112) – 1.222 (136) | 121.0–143.0 |
-| | 168–384 (20) | the same 3 | 32 rows; gate-up: 4 waves, whole K, up to 4 tiles (128 rows) a workgroup | 1.222 (192) – 1.296 (368) | 142.0–148.0 |
-| | 400–512 (8) | the same 3 | 16 rows; gate-up: up to 8 tiles (128 rows) a workgroup | 1.251 (464) – 1.287 (416) | 152.0–158.0 |
-| | 520–1024 (64; buckets 768, 1024) | the same 3 | 32 rows; gate-up as at 168; down: one wave per 64 columns | 1.254 (520, 528) – 1.325 (776) | 159.0–173.0 |
-| | 1026–1691 (19; buckets 1280–1792) | the same 3 | the same | 1.406 (1691) – 1.55 (1256) | 173.0–208.0 |
-| `kernel_2.py` | 1–16 (5) | 3: `_gather_input` with the routing inside → `_stage1_small` → `_stage2_small` | 16 rows, a tile or a pair; 16 waves, K in 4; 8 waves, K in 2 | 1.24 (16) – 1.971 (2) | 25.0–65.7 |
-| | 24–56 (5) | 3: `_route_gather` → `_stage1_small` → `_stage2_small` | the same | 1.145 (56) – 1.233 (24) | 82.6–129.0 |
-| | 64–160 (13) | the same 3 | down: 4 waves of two 16-column groups | 1.092 (160) – 1.157 (72) | 127.0–161.0 |
-| | 168–512 (28) | the same 3 | 32 rows; gate-up: 4 waves, whole K | 1.119 (512) – 1.22 (256) | 152.0–177.0 |
-| | 1024–1691 (6) | 5: `_clear` → `_route_masked` → `_gather_input` → `_gemm1` → `_gemm2` | 128 rows × 128 gate + 128 up columns; down on 64-row halves × 128 columns | 1.067 (1024) – 1.331 (1691) | 207.0–220.0 |
-| | 2048–8192 (24) | the same 5 | the gate-up launch also zeroes rows of `out` | 1.345 (2048) – 1.767 (7209) | 237.0–477.0 |
-| `kernel_3.py` | 520–1272 (76; buckets 768–1280) | 5: `_clear` → `_route_masked` → `_gather_input` → `_stage1_small` → `_stage2_small` | the stages of `kernel_2.py` at 168–512 | 1.147 (528) – 1.22 (840) to 1024; 1.36 (1072) – 1.432 (1272) from 1056 | 172.0–199.0 |
-| | 1504–8192 (75; buckets 1536–8192) | the 5 of `kernel_2.py` from 1024 | the stages of `kernel_2.py` from 1024 | 1.325 (1504, 1512) – 1.333 (1520) to 1528; 1.33 (2040) – 1.711 (7168) from 2016 | 215.0–480.0 |
-| `kernel_4.py` | 4048–8192 (29; buckets 4096–8192) | the same 5 | padding row blocks skipped | 1.542 (4184) – 1.786 (8192) | 288.0–443.0 |
+| | 16–56 (6 sizes) | the same 3 | as at 1–4 | 1.202 (56) – 1.324 (16) | 63.1–122.0 |
+| | 64–160 (13) | the same 3 | down: 4 waves of two 16-column groups, K in 2 | 1.179 (112) – 1.23 (136) | 121.0–143.0 |
+| | 168–384 (20) | the same 3 | 32 rows; gate-up: 4 waves, whole K, up to 4 tiles (128 rows) a workgroup | 1.229 (224) – 1.289 (384) | 143.0–150.0 |
+| | 400–512 (8) | the same 3 | 16 rows; gate-up: up to 8 tiles (128 rows) a workgroup | 1.267 (496) – 1.304 (416) | 150.0–156.0 |
+| | 520–1024 (64; buckets 768, 1024) | the same 3 | 32 rows; gate-up as at 168; down: one wave per 64 columns | 1.251 (600) – 1.314 (640) | 159.0–174.0 |
+| | 1026–1691 (19; buckets 1280–1792) | the same 3 | the same | 1.436 (1691) – 1.555 (1256) | 173.0–204.0 |
+| `kernel_2.py` | 1–16 (5) | 3: `_gather_input` with the routing inside → `_stage1_small` → `_stage2_small` | 16 rows, a tile or a pair; 16 waves, K in 4; 8 waves, K in 2 | 1.239 (16) – 1.96 (2) | 25.1–66.5 |
+| | 24–56 (5) | 3: `_route_gather` → `_stage1_small` → `_stage2_small` | the same | 1.136 (56) – 1.221 (24) | 83.9–130.0 |
+| | 64–160 (13) | the same 3 | down: 4 waves of two 16-column groups | 1.094 (160) – 1.144 (72) | 129.0–160.0 |
+| | 168–512 (28) | the same 3 | 32 rows; gate-up: 4 waves, whole K | 1.123 (496) – 1.198 (256) | 153.0–177.0 |
+| | 1024–1691 (6) | 5: `_clear` → `_route_masked` → `_gather_input` → `_gemm1` → `_gemm2` | 128 rows × 128 gate + 128 up columns; down on 64-row halves × 128 columns | 1.057 (1024) – 1.332 (1536) | 208.0–219.0 |
+| | 2048–8192 (24) | the same 5 | the gate-up launch also zeroes rows of `out` | 1.324 (2048) – 1.743 (7171) | 233.0–476.0 |
+| `kernel_3.py` | 520–1272 (76; buckets 768–1280) | 5: `_clear` → `_route_masked` → `_gather_input` → `_stage1_small` → `_stage2_small` | the stages of `kernel_2.py` at 168–512 | 1.154 (944) – 1.236 (864) to 1024; 1.374 (1144) – 1.441 (1264) from 1056 | 172.0–199.0 |
+| | 1504–8192 (75; buckets 1536–8192) | the 5 of `kernel_2.py` from 1024 | the stages of `kernel_2.py` from 1024 | 1.316 (1528) – 1.324 (1520) to 1528; 1.319 (2040) – 1.71 (7168) from 2016 | 217.0–473.0 |
+| `kernel_4.py` | 4048–8192 (29; buckets 4096–8192) | the same 5 | padding row blocks skipped | 1.538 (4184) – 1.82 (7168) | 289.0–444.0 |
 
 **Shared by the four files.**
 - **Rows in pairs.** Inside the files a row of `out` has two ids, its route's expert and the mask's last slot, as the
@@ -289,7 +289,7 @@ of every other size are in § Mechanism.
 | `kernel_3.py` | – | – | – | – | 1.175 (189.0) | – | 1.343 (236.0) | 1.445 (327.0) | 1.66 (473.0) |
 | `kernel_4.py` | – | – | – | – | – | – | – | 1.626 (291.0) | 1.771 (444.0) |
 
-The stored time is not monotonic at 16–32 tokens: 63.7, 85.7, 76.5 µs at 16, 24, 32 in `kernel_1.py` *(field, E1)*.
+The stored time is not monotonic at 16–32 tokens: 63.1, 85.1, 76.6 µs at 16, 24, 32 in `kernel_1.py` *(field, E1)*.
 
 ## Evidence
 

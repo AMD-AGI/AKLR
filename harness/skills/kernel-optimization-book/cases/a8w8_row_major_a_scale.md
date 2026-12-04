@@ -187,9 +187,9 @@ a size counts as won from 1.03. FlyDSL 0.3.2, a pin over an image that ships 0.3
 | N 4096 × K 256 | 1.025 *(field, E3)* | 1.912–1.969 *(field, E3)* | 1.989–2.180 *(field, E3)* | 1.818–2.611 *(field, E3)* | 12 of 13 |
 | N 4096 × K 512 | 0.993 *(field, E4)* | 1.866–1.924 *(field, E4)* | 1.900–2.266 *(field, E4)* | 1.661–2.125 *(field, E4)* | 12 of 13 |
 
-All 52 pass the accuracy check. Stored with the kernels, one later run each *(field, E8)*: N 512 × K 4096 4.087 at
-m 1, 4.193–5.106 at m 2–128, 3.249 down to 1.473 at m 256–4096; N 4096 × K 256 1.027 at m 1, 1.742–2.54 above;
-N 4096 × K 512 0.992 at m 1, 1.373–2.222 above; the two m 1 sizes again the only ones under 1.05.
+All 52 pass the accuracy check. Stored with the kernels, one later run each *(field, E8)*: N 512 × K 4096 4.264 at
+m 1, 4.228–5.189 at m 2–128, 3.116–3.141 at m 256, 512, down to 1.482 at 4096; N 4096 × K 256 1.011 at m 1,
+1.792–2.552 above; N 4096 × K 512 1.011 at m 1, 1.346–2.224 above; the two m 1 sizes again the only ones under 1.05.
 
 ## Evidence
 
