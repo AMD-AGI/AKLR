@@ -24,9 +24,10 @@ class Op:
     """An op's api: serves or refuses every call, records what it was handed."""
 
     def __init__(self, result, ask=None):
-        self.result, self.ask, self.calls = result, ask, []
+        self.result, self.ask, self.calls, self.asks = result, ask, [], []
 
     def fallback_reason(self, *args, **kwargs):
+        self.asks.append((args, kwargs))
         return self.ask
 
     def __call__(self, *args, **kwargs):
@@ -124,6 +125,34 @@ def test_no_down_projection_unless_the_mix_takes_its_t(ops):
     ops["hc_mix_up"].ask = FallbackReason.NO_WORKLOAD
     boundary(writer, reader)
     assert not ops["hc_combine_norm_down"].calls and len(ops["hc_combine_norm"].calls) == 1
+
+
+def test_a_write_back_the_down_op_does_not_take_allocates_no_t(ops, monkeypatch):
+    """A prefill chunk or the op turned off: the write-back op is asked without a t, and none is made."""
+    writer, reader = Mixer(), Mixer()
+    MIX(reader, streams())
+    ops["hc_combine_norm_down"].ask = FallbackReason.NO_WORKLOAD
+    made = []
+    empty = torch.empty
+    monkeypatch.setattr(
+        api.torch, "empty", lambda *args, **kwargs: made.append(args) or empty(*args, **kwargs)
+    )
+    boundary(writer, reader)
+    ((_, asked),) = ops["hc_combine_norm_down"].asks
+    assert "t_out" not in asked and not made
+    assert not ops["hc_mix_up"].asks and not ops["hc_combine_norm_down"].calls
+    assert len(ops["hc_combine_norm"].calls) == 1 and len(ops["hc_mix"].calls) == 2
+
+
+def test_the_write_back_fills_the_t_the_mix_was_asked_about(ops):
+    writer, reader = Mixer(), Mixer()
+    MIX(reader, streams())
+    boundary(writer, reader)
+    ((asked, _),) = ops["hc_mix_up"].asks
+    t = asked[1]
+    assert t.shape == (N, LOWRANK) and t.dtype == torch.bfloat16
+    ((_, kwargs),) = ops["hc_combine_norm_down"].calls
+    assert kwargs["t_out"] is t
 
 
 def test_another_mixer_ignores_a_pending_t(ops):

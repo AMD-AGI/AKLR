@@ -182,15 +182,15 @@ def _combine_norm_down(self, next_norm, args):
         return None
     down, up = mixer.input_mix_weight_down.weight, mixer.input_mix_weight_up.weight
     hyper_input = args[0]
+    call = (*args[:5], down, args[5])
+    # asked without t: a write-back the op does not take (a prefill chunk, the op turned off) allocates none
+    if hc_combine_norm_down.fallback_reason(*call, hc_count=self.hc_count) is not None:
+        return None
     t = torch.empty((hyper_input.shape[0], down.shape[0]), dtype=hyper_input.dtype, device=hyper_input.device)
     # the mix must take t, or the down projection is spent for nothing
-    if (
-        hc_combine_norm_down.fallback_reason(*args[:5], down, args[5], hc_count=self.hc_count, t_out=t)
-        is not None
-        or hc_mix_up.fallback_reason(hyper_input, t, up, hc_count=self.hc_count) is not None
-    ):
+    if hc_mix_up.fallback_reason(hyper_input, t, up, hc_count=self.hc_count) is not None:
         return None
-    result = hc_combine_norm_down(*args[:5], down, args[5], hc_count=self.hc_count, t_out=t)
+    result = hc_combine_norm_down(*call, hc_count=self.hc_count, t_out=t)
     if isinstance(result, FallbackReason):
         return None
     residual_out, normed_out, t = result
